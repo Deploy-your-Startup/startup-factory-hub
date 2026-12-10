@@ -3,7 +3,8 @@ x-worker: &worker
   build:
     context: .
     dockerfile: Worker.Dockerfile
-  image: startup-factory-worker:0.2
+    additional_contexts:
+      windmill-base: service:windmill
   volumes:
     - ${FACTORY_DATA_DIR:?Run scripts/start-compose.py}:/factory-data
   depends_on:
@@ -23,7 +24,9 @@ services:
       retries: 20
     restart: unless-stopped
   windmill:
-    image: ghcr.io/windmill-labs/windmill:1.600.0
+    build:
+      context: .
+      dockerfile: Windmill.Dockerfile
     environment:
       MODE: server
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/windmill
