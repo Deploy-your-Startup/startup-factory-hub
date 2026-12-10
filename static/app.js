@@ -1,4 +1,4 @@
-import {nativeApi} from './windmill-api.js';
+import {nativeApi,config} from './windmill-api.js';
 import {showReader,initReaderUi} from './reader-ui.js';
 import {initHomeUi,updateHomeUi} from './home-ui.js';
 import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
@@ -15,6 +15,7 @@ const $ = id => document.getElementById(id);
 let token = new URLSearchParams(location.hash.slice(1)).get('token') || sessionStorage.getItem('factory-windmill-token') || '';
 if (location.hash.startsWith('#token=')) history.replaceState(null, '', location.pathname);
 if (token) sessionStorage.setItem('factory-windmill-token', token);
+let localAccess = false;
 let state = null, activeId = sessionStorage.getItem('factory-run') || '', detail = null, selectedStation = '';
 let initialRunChosen=false,activeFactoryId=sessionStorage.getItem('factory-selected')||'',refreshSequence=0;
 let viewMode=sessionStorage.getItem('factory-view')||'home';
@@ -171,7 +172,7 @@ $('load-models').onclick=()=>action(async()=>{const result=await api('/model-pro
 $('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
 $('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||state.factory.start);
 $('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);refresh(true);};
-async function checkHealth(){if(!token)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
+async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
 async function openOrder(factoryId) {
@@ -194,5 +195,9 @@ showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
 initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader});
-if(!token)$('auth-wall').hidden=false;else refresh(true).then(checkHealth);
-setInterval(()=>{if(token&&!busy)refresh();},5000);setInterval(checkHealth,30000);
+config().then(settings => {
+ localAccess = settings.localAccess === true;
+ if(token || localAccess) refresh(true).then(checkHealth);
+ else $('auth-wall').hidden=false;
+}).catch(() => { $('auth-wall').hidden=false; });
+setInterval(()=>{if((token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);

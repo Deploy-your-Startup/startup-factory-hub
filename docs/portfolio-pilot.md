@@ -50,3 +50,7 @@ Der Owner kann einen Auftrag mit seinem Git-Stand in der lokalen Factory hinterl
 ```
 
 Die Halle zeigt den Titel und Commit. **Vorprüfung starten** führt die Playbook-Vorprüfung in Windmill aus und zeigt Befunde oder die nächste Station an. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
+
+### Lokaler Direktzugang
+
+Für einen persönlichen Test auf dem eigenen Rechner kann der UI-Container den eingeschränkten Factory-Zugangsschlüssel für die Oberfläche verwenden. Dazu die UI an `127.0.0.1:8787` binden, die Datei mit dem UI-Schlüssel für den Prozess lesbar und schreibgeschützt einhängen und `FACTORY_LOCAL_UI_KEY_FILE` auf diesen Containerpfad setzen. Der Browser öffnet die Factory dann direkt. Die Freischaltung gilt für lokale Browser auf diesem Rechner. Die Einstellung und die Schlüsseldatei gehören zur privaten Installation. Entfernt man die Einstellung und erstellt den UI-Container neu, erscheint wieder die Anmeldung.
