@@ -24,7 +24,7 @@ def preview(line, args):
     entry = line["stations"][line["entry"]]
     if entry["uses"] != "feature.prepare" or set(entry["on"]) != {"ready", "failed"}:
         raise ValueError("Pilot expects feature.prepare with ready and failed exits")
-    code = Path(__file__).with_name("prepare.py").read_text()
+    code = Path(__file__).with_name("portfolio_prepare.py").read_text()
     prepare = script(
         "prepare",
         entry["label"],

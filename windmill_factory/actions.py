@@ -3,7 +3,6 @@
 from windmill_factory.errors import ActionError as HTTPException
 
 import os
-import json
 
 
 import yaml
@@ -27,6 +26,7 @@ from windmill_factory import (
     factories,
     monitoring,
     model_registry,
+    portfolio_runs,
     integrations,
     coach_context,
     browser_login,
@@ -64,25 +64,16 @@ class NewRun(BaseModel):
     task: str
 
 
+class PortfolioOrder(BaseModel):
+    portfolio_project: str
+    order_key: str
+
+
 class Decision(BaseModel):
     action: str
     digest: str | None = None
     feedback: str = ""
     question_id: str | None = None
-
-
-def portfolio_snapshot():
-    path = core.DATA / "portfolio.json"
-    if not path.is_file():
-        return None
-    catalog = json.loads(path.read_text())
-    for hall in catalog["halls"]:
-        latest = core.DATA / "portfolio-latest" / (hall["name"] + ".json")
-        if latest.is_file():
-            receipt = json.loads(latest.read_text())
-            if receipt["playbook_sha256"] == hall["digest"]:
-                hall["receipt"] = receipt
-    return catalog
 
 
 def state():
@@ -97,7 +88,7 @@ def state():
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
-        "portfolio": portfolio_snapshot(),
+        "portfolio": portfolio_runs.snapshot(),
         "factories": [
             factories.public(f) | {"configuration": yaml.safe_load(factory_config.read(f["id"])["content"])}
             for f in core.all_items("factories")
@@ -318,7 +309,9 @@ def project(value: Project):
     return core.save_project(value.model_dump())
 
 
-def new_run(value: NewRun):
+def new_run(value: PortfolioOrder | NewRun):
+    if isinstance(value, PortfolioOrder):
+        return portfolio_runs.start(value.portfolio_project, value.order_key)
     return core.start_run(value.project_id, value.task, value.factory_id)
 
 

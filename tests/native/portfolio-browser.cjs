@@ -16,6 +16,16 @@ const root = path.resolve(__dirname, '../..');
     await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
     await page.getByRole('button', {name: /^Ideenwerkstatt ·/}).click();
     assert.equal(await page.locator('#portfolio-idea-list li').count(), catalog.ideas.length);
+    const scroll = await page.locator('#portfolio-idea-list').evaluate(list => {
+      const dialog = list.closest('dialog'), close = dialog.querySelector('button');
+      const top = close.getBoundingClientRect().top, outside = window.scrollY;
+      list.scrollTop = list.scrollHeight;
+      return {fixed: close.getBoundingClientRect().top === top, outside: window.scrollY === outside,
+              scrollable: list.scrollHeight > list.clientHeight, moved: list.scrollTop > 0,
+              fits: list.scrollWidth <= list.clientWidth};
+    });
+    assert.ok(scroll.fixed && scroll.outside && scroll.fits);
+    if (catalog.ideas.length > 30) assert.ok(scroll.scrollable && scroll.moved);
     await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
     await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
@@ -24,11 +34,32 @@ const root = path.resolve(__dirname, '../..');
       await page.getByRole('link', {name: hall.name + ' · Produktionsstrecke ansehen', exact:true}).click();
       assert.equal(await page.locator('#portfolio-line-title').textContent(), hall.name);
       assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(hall.line.stations).length);
+      if (hall.name === process.env.FACTORY_TEST_ORDER_PROJECT) {
+        const latest = path.join(data, 'portfolio-latest', hall.name + '.json');
+        const prior = fs.existsSync(latest) && JSON.parse(fs.readFileSync(latest)).job;
+        await page.getByRole('button', {name:'Vorprüfung starten'}).click();
+        await page.waitForFunction(() => /Windmill startet|Vorprüfung läuft/.test(document.querySelector('#portfolio-receipt').textContent));
+        await page.waitForFunction(() => /Vorprüfung bestanden/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:30000});
+        const receipt = JSON.parse(fs.readFileSync(latest));
+        assert.notEqual(receipt.job, prior);
+        assert.equal(receipt.outcome, 'ready');
+        assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
+      }
       const link = page.locator('#portfolio-hall .hall-station').first();
       await link.focus();
       await link.press('Enter');
       assert.ok(await page.locator('#portfolio-station').textContent());
       await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
+    }
+    if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
+      await page.getByRole('link', {name: process.env.FACTORY_TEST_STANDARD_PROJECT + ' · Produktionsstrecke ansehen', exact:true}).click();
+      await page.getByRole('button', {name:'Neuer Auftrag auf der Standardstrecke'}).click();
+      await page.waitForFunction(() => document.activeElement?.id === 'task');
+      assert.ok(await page.locator('#composer').isVisible());
+      if (await page.locator('#composer-provider').isVisible()) {
+        await page.locator('#composer-provider').click();
+        await page.locator('#provider-dialog[open]').waitFor();
+      }
     }
     assert.deepEqual(errors, []);
     console.log('PASS portfolio discovery, ideas and all imported production lines');

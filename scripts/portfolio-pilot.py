@@ -5,22 +5,17 @@ import importlib
 import json
 import os
 import sys
-import tempfile
 import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 source = importlib.import_module("pilot.playbook")
-native = importlib.import_module("pilot.native")
+native = importlib.import_module("windmill_factory.portfolio_flow")
 store = importlib.import_module("windmill_factory.store")
 
 
-def save(path, record):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
-        json.dump(record, f, ensure_ascii=False)
-    os.replace(f.name, path)
+save = importlib.import_module("windmill_factory.portfolio_runs").save
 
 
 def main():
@@ -30,11 +25,14 @@ def main():
     parser.add_argument("--data", type=Path, default=ROOT / ".local/compose")
     sub = parser.add_subparsers(dest="action", required=True)
     sub.add_parser("import")
+    stage = sub.add_parser("stage", help="Prepare a pinned order for the hall")
+    stage.add_argument("--title", required=True)
     run = sub.add_parser("run")
-    run.add_argument("--project", required=True)
-    run.add_argument("--repo", type=Path, help="Local worktree of the registered project")
-    run.add_argument("--ref", default="HEAD")
-    run.add_argument("--brief", type=Path, required=True)
+    for command in (stage, run):
+        command.add_argument("--project", required=True)
+        command.add_argument("--repo", type=Path, help="Local worktree of the registered project")
+        command.add_argument("--ref", default="HEAD")
+        command.add_argument("--brief", type=Path, required=True)
     args = parser.parse_args()
     default = (args.playbook or args.hub / "factory.yaml").read_bytes()
     catalog = source.portfolio(args.hub, default)
@@ -46,6 +44,13 @@ def main():
         parser.error("Unknown portfolio project")
     repo = args.repo or args.hub / "projects/startups" / args.project
     line, inputs = source.inputs(repo, args.ref, default, args.brief.read_text())
+    if args.action == "stage":
+        save(
+            args.data / "portfolio-orders" / (args.project + ".json"),
+            {"title": args.title, "line": line, "inputs": inputs},
+        )
+        print("Prepared order for", args.project, "at", inputs["revision"][:8])
+        return 0
     os.environ.setdefault("WM_BASE_URL", "http://127.0.0.1:8787")
     if "WM_TOKEN" not in os.environ:
         os.environ["WM_TOKEN"] = (args.data / "native-admin-token").read_text().strip()

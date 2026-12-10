@@ -1,6 +1,6 @@
 # Portfolio und Produktionsstrecken
 
-Der Pilot ist für eine selbst betriebene Factory eines Owners gedacht. Die Startseite übernimmt eine Halle pro Eintrag aus `projects.yaml → projects`. Ein Import aktualisiert diese Ansicht. Bestehende ausführbare Factories lassen sich weiterhin über ihre eigene Kachel bedienen.
+Der Pilot ist für eine selbst betriebene Factory eines Owners gedacht. Die Startseite übernimmt eine Halle pro Eintrag aus `projects.yaml → projects`. Ein Import aktualisiert diese Ansicht. Ein eindeutig verbundenes, gleichnamiges Projekt lässt sich aus derselben Halle auf der Standardstrecke starten. Weitere ausführbare Factories behalten ihre Kachel.
 
 | Bestandteil | Quelle und Aufgabe |
 |---|---|
@@ -39,3 +39,14 @@ node tests/native/portfolio-browser.cjs
 ```
 
 Der Browsertest erwartet eine laufende lokale Factory mit importiertem Portfolio. Er öffnet die Ideenliste, die Discovery-Strecke und jede importierte Halle über die authentifizierte Oberfläche.
+
+### Einen Auftrag in der Halle starten
+
+Der Owner kann einen Auftrag mit seinem Git-Stand in der lokalen Factory hinterlegen. Er ist danach bei jedem Öffnen der Halle verfügbar.
+
+```sh
+.venv/bin/python scripts/portfolio-pilot.py --hub "$HUB" stage \
+  --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF" --title "$TITLE"
+```
+
+Die Halle zeigt den Titel und Commit. **Vorprüfung starten** führt die Playbook-Vorprüfung in Windmill aus und zeigt Befunde oder die nächste Station an. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.

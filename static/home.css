@@ -32,7 +32,33 @@
 @media(max-width:760px){.home-heading{align-items:flex-start;flex-direction:column;gap:18px}.home-heading p{font-size:13px}.home-ground{margin:12px -4px 0}.home-ground-top{font-size:9px;gap:16px}.home-legend{font-size:10px;gap:14px}:is(#home-campus,.home-zoom-layer) .campus-svg{margin-left:0}}
 @media(prefers-reduced-motion:reduce){#home-campus *{animation:none!important;transition:none!important}}
 
-#portfolio-line, #portfolio-ideas-dialog {width:min(90vw, 58rem);max-height:85vh;overflow:auto}
-#portfolio-line form, #portfolio-ideas-dialog form {float:right}
+
+:is(#portfolio-line, #portfolio-ideas-dialog) {
+  width:min(92vw, 58rem); max-height: min(86dvh, 58rem); padding:0; overflow:hidden;
+}
+:is(#portfolio-line, #portfolio-ideas-dialog)[open] {display:flex;flex-direction:column}
+.portfolio-heading {
+  flex:none;display:flex;align-items:center;justify-content:space-between;gap:1rem;
+  padding:1.2rem 1.5rem;border-bottom:1px solid var(--border);
+}
+.portfolio-heading h2, #portfolio-order h3 {margin:0}
+.portfolio-heading p {margin:.3rem 0 0;color:var(--muted)}
+.portfolio-body,#portfolio-idea-list {
+  min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;
+  padding:.25rem 1.5rem 1rem;margin:0;
+}
+#portfolio-idea-list {list-style:none}
+#portfolio-idea-list li {border-bottom:1px solid var(--border);padding:.9rem 0;overflow-wrap:anywhere;line-height:1.5}
+#portfolio-idea-list li:last-child {border-bottom:0}
+#portfolio-idea-list small,#portfolio-order-revision {display:block;color:var(--muted);margin-top:.25rem}
+#portfolio-workshop {display:flex;flex-wrap:wrap;gap:.5rem;margin-block:1.25rem}
+#portfolio-workshop[hidden],#portfolio-order[hidden] {display:none}
+#portfolio-order {display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-top:1rem}
+#portfolio-receipt {line-height:1.5;overflow-wrap:anywhere}
 #portfolio-line .hall-canvas {width:100%;margin:1rem 0}
-#portfolio-idea-list li {margin-block:.65rem}
+html:has(:is(#portfolio-line, #portfolio-ideas-dialog)[open]) {overflow:hidden}
+@media(max-width:600px){
+  :is(#portfolio-line, #portfolio-ideas-dialog) {width:calc(100% - 1rem);max-height:92dvh}
+  .portfolio-heading {padding:1rem}
+  .portfolio-body,#portfolio-idea-list {padding-inline:1rem}
+}

@@ -1,0 +1,113 @@
+"""Authenticated hall starts. Git inputs come from the owner's staged order."""
+
+import hashlib
+import json
+import os
+import tempfile
+import uuid
+
+from windmill_factory import core, portfolio_flow, store
+from windmill_factory.errors import ActionError
+
+
+def save(path, record):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+        json.dump(record, f, ensure_ascii=False)
+    os.replace(f.name, path)
+
+
+def read(path):
+    try:
+        return json.loads(path.read_text())
+    except FileNotFoundError:
+        return None
+
+
+def order_for(hall):
+    order = read(core.DATA / "portfolio-orders" / (hall["name"] + ".json"))
+    if order and order["inputs"]["playbook_sha256"] == hall["digest"]:
+        return order
+    return None
+
+
+def order_key(order):
+    inputs = order["inputs"]
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
+
+
+def latest(hall):
+    path = core.DATA / "portfolio-latest" / (hall["name"] + ".json")
+    entry = read(path)
+    if entry is None or entry["playbook_sha256"] != hall["digest"]:
+        return None
+    if entry.get("outcome") != "running":
+        return entry
+    job = store.request("GET", store.api("/jobs_u/get/" + entry["job"]), missing=True)
+    if job is None or "success" not in job:
+        return entry
+    if job["success"]:
+        entry.update(job["result"])
+    else:
+        entry.update(outcome="error", findings=["Windmill konnte die Vorprüfung nicht abschließen."])
+    save(core.DATA / "portfolio-runs" / (entry["job"] + ".json"), entry)
+    save(path, entry)
+    return entry
+
+
+def snapshot():
+    catalog = read(core.DATA / "portfolio.json")
+    if catalog:
+        with core.LOCK:
+            for hall in catalog["halls"]:
+                order = order_for(hall)
+                if order:
+                    hall["order"] = {
+                        "title": order["title"],
+                        "revision": order["inputs"]["revision"],
+                        "key": order_key(order),
+                    }
+                receipt = latest(hall)
+                if receipt and order and receipt.get("outcome") != "running":
+                    brief = order["inputs"]["brief"].encode()
+                    if (
+                        receipt["revision"] != order["inputs"]["revision"]
+                        or receipt.get("brief_sha256") != hashlib.sha256(brief).hexdigest()
+                    ):
+                        receipt = None
+                hall["receipt"] = receipt
+    return catalog
+
+
+def start(project, key):
+    with core.LOCK:
+        catalog = read(core.DATA / "portfolio.json") or {}
+        hall = next((h for h in catalog.get("halls", []) if h["name"] == project), None)
+        order = order_for(hall) if hall else None
+        if not order or order_key(order) != key:
+            raise ActionError(
+                409, "Der vorbereitete Auftrag hat sich geändert. Bitte öffne die Halle erneut."
+            )
+        previous = latest(hall)
+        if previous and previous.get("outcome") == "running":
+            return previous
+        definition = portfolio_flow.preview(order["line"], order["inputs"])
+        job = str(uuid.uuid4())
+        try:
+            store.request("POST", store.api("/jobs/run/preview_flow?job_id=" + job), definition)
+        except RuntimeError:
+            if not store.request("GET", store.api("/jobs_u/get/" + job), missing=True):
+                raise
+        receipt = {
+            "job": job,
+            "project": project,
+            "revision": order["inputs"]["revision"],
+            "playbook_sha256": hall["digest"],
+            "station": order["line"]["entry"],
+            "brief_sha256": hashlib.sha256(order["inputs"]["brief"].encode()).hexdigest(),
+            "outcome": "running",
+            "findings": [],
+            "checks": [],
+        }
+        save(core.DATA / "portfolio-latest" / (project + ".json"), receipt)
+        return receipt

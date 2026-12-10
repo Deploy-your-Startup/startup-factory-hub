@@ -129,6 +129,8 @@ async function refresh(force=false){
  $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Verbinde das Repository für diese Factory.';
  $('repo-chip').querySelector('.dot').classList.toggle('mint',!!project);
  $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Factory.';
+ $('composer-provider').hidden=!project||!!state.provider;
+ if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
  $('start').disabled=!project||!state.provider||!state.windmill.configured;
  const requestedId=activeId;
  if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
@@ -159,6 +161,7 @@ async function renderDetail(){
 $('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$('scan-providers').onclick=scanProviders;
 $('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('composer-provider').onclick=()=>openProvider();
 $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/runs',{factory_id:activeFactoryId,task:$('task').value});activeId=r.id;sessionStorage.setItem('factory-run',activeId);selectedStation='';$('task').value='';orderDrafts.delete(activeFactoryId);toast('Feature angenommen. Die Spezifikation startet.');});};
 $('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const f=Object.fromEntries(new FormData(e.target));f.checks=f.checks.split('\n').map(s=>s.trim()).filter(Boolean);f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(e.target.dataset.factoryId)f.factory_id=e.target.dataset.factoryId;const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;e.target.elements.git_token.value='';toast(r.name+' ist verbunden.');});};
 function providerValues(){const value=Object.fromEntries(new FormData($('provider-form')));delete value.preset;if($('provider-form').dataset.editId)value.id=$('provider-form').dataset.editId;return value;}
@@ -171,9 +174,17 @@ $('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim(
 async function checkHealth(){if(!token)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
-initHomeUi({getContext,canNavigate,toast,newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
+async function openOrder(factoryId) {
+ if(!canNavigate()) return;
+ await selectFactory(factoryId,true,'order');
+ $('task').scrollIntoView({block:'center',behavior:'instant'});
+ $('task').focus({preventScroll:true});
+}
+initHomeUi({getContext,canNavigate,toast,
+ openOrder,
+ startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;
-$('designer-new-order').onclick=async()=>{if(!canNavigate())return;const button=$('designer-new-order');button.disabled=true;try{await selectFactory(activeFactoryId,true,'order');$('task').scrollIntoView({block:'center',behavior:'instant'});$('task').focus({preventScroll:true});}finally{button.disabled=false;}};
+$('designer-new-order').onclick=async()=>{const button=$('designer-new-order');button.disabled=true;try{await openOrder(activeFactoryId);}finally{button.disabled=false;}};
 document.querySelector('.wordmark').onclick=event=>{event.preventDefault();openHome();};
 initReaderUi();
 initRepositoryUi({api,getContext});

@@ -11,7 +11,7 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 source = importlib.import_module("pilot.playbook")
-prepare = importlib.import_module("pilot.prepare").prepare
+prepare = importlib.import_module("windmill_factory.portfolio_prepare").prepare
 
 PLAYBOOK = """
 version: 1

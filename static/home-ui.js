@@ -21,8 +21,19 @@ function workshop(factory,runs){
 
 export function updateHomeUi(){
  const {state}=hooks.getContext();if(!state||opening)return;
- const works=state.factories.map(f=>workshop(f,state.runs.filter(r=>r.factory_id===f.id)));
- works.unshift(...portfolioPlots(state.portfolio));
+ const imported = portfolioPlots(state.portfolio), linked = new Set();
+ for (const plot of imported) {
+  const matches = state.factories.filter(factory => {
+   const project = state.projects.find(item => item.id === factory.project_id);
+   return project?.name.toLowerCase() === plot.label.toLowerCase();
+  });
+  if (matches.length === 1) {
+   plot.factoryId = matches[0].id;
+   linked.add(plot.factoryId);
+  }
+ }
+ const works = [...imported, ...state.factories.filter(f => !linked.has(f.id))
+  .map(f => workshop(f, state.runs.filter(r => r.factory_id === f.id)))];
  const next=JSON.stringify(works);if(next===signature)return;signature=next;
  $('home-count').textContent=works.length+' '+(works.length===1?'Factory':'Factories');
  $('home-empty').hidden=works.length>0;
@@ -38,7 +49,7 @@ export function updateHomeUi(){
   if(plot.portfolio){link.setAttribute('aria-label',plot.label+' · Produktionsstrecke ansehen');}
   else if(plot.id){link.dataset.factoryId=plot.id;link.setAttribute('aria-label',plot.label+' · '+plot.statusLabel+(plot.runId?' · Aktuellen Lauf öffnen':' · Factory konfigurieren'));link.querySelector('title').textContent=plot.label+' · '+plot.orders+' Aufträge · '+plot.statusLabel;}
   else{link.setAttribute('role','button');link.setAttribute('aria-label','Neue Factory anlegen');}
-  link.addEventListener('click',event=>{event.preventDefault();if(plot.portfolio){openPortfolioHall(plot.label);return;}if(!opening){plot.id?enterFactory(plot,link):hooks.newFactory();}});
+  link.addEventListener('click',event=>{event.preventDefault();if(plot.portfolio){openPortfolioHall(plot.label, hooks.startPortfolioOrder, plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null);return;}if(!opening){plot.id?enterFactory(plot,link):hooks.newFactory();}});
   link.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();link.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
  }
  if(focused)[...host.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
