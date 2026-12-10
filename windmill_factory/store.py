@@ -1,0 +1,175 @@
+"""Windmill resources/secrets are the persistent store; files hold Git and large artifacts."""
+
+import copy
+import fcntl
+import hashlib
+import os
+import re
+import threading
+from pathlib import Path
+from urllib.parse import quote
+
+import httpx
+
+_cache = {}
+_listed = set()
+SECRET_FIELDS = {"api_key", "git_token", "token", "access_token", "refresh_token", "id_token", "job_token"}
+
+
+def workspace():
+    return os.environ.get("WM_WORKSPACE", "factory")
+
+
+def connection():
+    url = os.environ.get("BASE_INTERNAL_URL", os.environ.get("WM_BASE_URL", "http://127.0.0.1:8800"))
+    token = os.environ.get("WM_TOKEN", "")
+    if not token:
+        raise RuntimeError("Windmill-Jobzugang fehlt.")
+    return url.rstrip("/"), token
+
+
+def request(method, path, body=None, *, missing=False):
+    url, token = connection()
+    with httpx.Client(timeout=30, trust_env=False) as client:
+        response = client.request(
+            method, url + "/api" + path, headers={"Authorization": "Bearer " + token}, json=body
+        )
+    if missing and response.status_code == 404:
+        return None
+    if response.is_error:
+        raise RuntimeError(f"Windmill HTTP {response.status_code}: {method} {path.split('?')[0]}")
+    try:
+        return response.json()
+    except ValueError:
+        return response.text.strip('"')
+
+
+def api(path):
+    return "/w/" + quote(workspace(), safe="") + path
+
+
+def record_path(table, key):
+    if not re.fullmatch(r"[a-z_]+", table) or not re.fullmatch(r"[A-Za-z0-9_-]+", str(key)):
+        raise ValueError("Ungültiger Datensatzschlüssel.")
+    return f"f/factory/state_{table}_{key}"
+
+
+def decode(value):
+    if isinstance(value, dict):
+        return {k: decode(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [decode(v) for v in value]
+    if isinstance(value, str) and value.startswith("$var:f/factory/secret_"):
+        return request("GET", api("/variables/get_value/" + value[5:]))
+    return value
+
+
+def encode(value, path, trail=""):
+    if isinstance(value, dict):
+        result = {}
+        for key, item in value.items():
+            location = trail + "/" + key
+            if key in SECRET_FIELDS and isinstance(item, str) and item:
+                secret = "f/factory/secret_" + hashlib.sha256((path + location).encode()).hexdigest()
+                exists = request("GET", api("/variables/exists/" + secret))
+                body = {"value": item, "is_secret": True, "description": "Factory credential"}
+                if exists:
+                    request("POST", api("/variables/update/" + secret), body)
+                else:
+                    request("POST", api("/variables/create"), {"path": secret, **body})
+                result[key] = "$var:" + secret
+            else:
+                result[key] = encode(item, path, location)
+        return result
+    if isinstance(value, list):
+        return [encode(item, path, trail + "/" + str(i)) for i, item in enumerate(value)]
+    return value
+
+
+def get(table, key):
+    if key is None:
+        return None
+    if (table, key) == ("settings", "windmill"):
+        url, token = connection()
+        return {"url": url, "token": token}
+    identity = (table, key)
+    if identity not in _cache:
+        record = request("GET", api("/resources/get/" + record_path(table, key)), missing=True)
+        _cache[identity] = decode(record["value"]) if record else None
+    return copy.deepcopy(_cache[identity])
+
+
+def put(table, key, value):
+    path = record_path(table, key)
+    exists = request("GET", api("/resources/exists/" + path))
+    encoded = encode(value, path)
+    if exists:
+        request("POST", api("/resources/update_value/" + path), {"value": encoded})
+    else:
+        request(
+            "POST",
+            api("/resources/create"),
+            {
+                "path": path,
+                "value": encoded,
+                "resource_type": "factory_record",
+                "description": "Factory " + table,
+            },
+        )
+    _cache[(table, key)] = copy.deepcopy(value)
+
+
+def all_items(table):
+    if table not in _listed:
+        prefix = record_path(table, "placeholder").removesuffix("placeholder")
+        page = 1
+        while True:
+            rows = request(
+                "GET",
+                api(
+                    "/resources/list?per_page=100&page=" + str(page) + "&path_start=" + quote(prefix, safe="")
+                ),
+            )
+            for row in rows:
+                if row["path"].startswith(prefix):
+                    key = row["path"][len(prefix) :]
+                    get(table, key)
+            if len(rows) < 100:
+                break
+            page += 1
+        _listed.add(table)
+    return [
+        copy.deepcopy(value) for (kind, _), value in _cache.items() if kind == table and value is not None
+    ]
+
+
+def invalidate():
+    _cache.clear()
+    _listed.clear()
+
+
+class FileLock:
+    """Reentrant lock across worker processes sharing the artifact volume."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.lock = threading.RLock()
+        self.depth = 0
+        self.handle = None
+
+    def __enter__(self):
+        self.lock.acquire()
+        if self.depth == 0:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            self.handle = self.path.open("a")
+            fcntl.flock(self.handle, fcntl.LOCK_EX)
+            invalidate()
+        self.depth += 1
+        return self
+
+    def __exit__(self, *args):
+        self.depth -= 1
+        if self.depth == 0:
+            fcntl.flock(self.handle, fcntl.LOCK_UN)
+            self.handle.close()
+        self.lock.release()

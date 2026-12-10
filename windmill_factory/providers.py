@@ -1,0 +1,175 @@
+"""Translate the station tool contract at the model-provider boundary."""
+
+import httpx
+
+
+def chat_completion(provider, payload):
+    from windmill_factory.browser_login import authorized
+
+    provider = authorized(provider)
+    if provider.get("protocol") == "codex":
+        from windmill_factory.codex_client import completion
+
+        return completion(provider, payload)
+    if provider.get("protocol") == "responses":
+        return responses_completion(provider, payload)
+    anthropic = provider.get("protocol", "openai") == "anthropic"
+    headers = {"Content-Type": "application/json"}
+    if anthropic:
+        headers.update({"x-api-key": provider.get("api_key", ""), "anthropic-version": "2023-06-01"})
+        messages, system = [], []
+        for message in payload["messages"]:
+            if message["role"] == "system":
+                system.append(message["content"])
+                continue
+            if message["role"] == "tool":
+                role = "user"
+                blocks = [
+                    {
+                        "type": "tool_result",
+                        "tool_use_id": message["tool_call_id"],
+                        "content": message["content"],
+                    }
+                ]
+            else:
+                role = message["role"]
+                blocks = [{"type": "text", "text": message["content"]}] if message.get("content") else []
+                import json
+
+                for call in message.get("tool_calls", []):
+                    blocks.append(
+                        {
+                            "type": "tool_use",
+                            "id": call["id"],
+                            "name": call["function"]["name"],
+                            "input": json.loads(call["function"]["arguments"]),
+                        }
+                    )
+            if messages and messages[-1]["role"] == role:
+                messages[-1]["content"].extend(blocks)
+            else:
+                messages.append({"role": role, "content": blocks})
+        body = {"model": provider["model"], "max_tokens": 8192, "messages": messages}
+        if system:
+            body["system"] = "\n\n".join(system)
+        if payload.get("tools"):
+            body["tools"] = [
+                {
+                    "name": t["function"]["name"],
+                    "description": t["function"]["description"],
+                    "input_schema": t["function"]["parameters"],
+                }
+                for t in payload["tools"]
+            ]
+        endpoint = "/messages"
+    else:
+        if provider.get("api_key"):
+            headers["Authorization"] = "Bearer " + provider["api_key"]
+        body = {"model": provider["model"], **payload}
+        endpoint = "/chat/completions"
+    with httpx.Client(timeout=180) as client:
+        response = client.post(provider["base_url"].rstrip("/") + endpoint, headers=headers, json=body)
+    if response.status_code >= 400:
+        raise RuntimeError(
+            f"Modellanbieter meldet HTTP {response.status_code}. Adresse, Schlüssel und Modell prüfen."
+        )
+    result = response.json()
+    if anthropic:
+        import json
+
+        text = "\n".join(b["text"] for b in result.get("content", []) if b["type"] == "text")
+        calls = [
+            {
+                "id": b["id"],
+                "type": "function",
+                "function": {"name": b["name"], "arguments": json.dumps(b["input"])},
+            }
+            for b in result.get("content", [])
+            if b["type"] == "tool_use"
+        ]
+        message = {"role": "assistant", "content": text or None}
+        if calls:
+            message["tool_calls"] = calls
+        return {"choices": [{"message": message}]}
+    if not result.get("choices"):
+        raise ValueError("Der Anbieter liefert keine Chat-Completions-Antwort.")
+    return result
+
+
+def responses_completion(provider, payload):
+    instructions, items = [], []
+    for message in payload["messages"]:
+        if message["role"] == "system":
+            instructions.append(message["content"])
+        elif message["role"] == "tool":
+            items.append(
+                {
+                    "type": "function_call_output",
+                    "call_id": message["tool_call_id"],
+                    "output": message["content"],
+                }
+            )
+        else:
+            if message.get("content"):
+                items.append({"role": message["role"], "content": message["content"]})
+            for call in message.get("tool_calls", []):
+                items.append(
+                    {
+                        "type": "function_call",
+                        "call_id": call["id"],
+                        "name": call["function"]["name"],
+                        "arguments": call["function"]["arguments"],
+                    }
+                )
+    body = {
+        "model": provider["model"],
+        "instructions": "\n\n".join(instructions) or "Follow the user request.",
+        "input": items,
+        "store": False,
+        "stream": True,
+    }
+    if payload.get("tools"):
+        body["tools"] = [{"type": "function", **tool["function"]} for tool in payload["tools"]]
+    headers = {"Authorization": "Bearer " + provider["api_key"]}
+    with httpx.Client(timeout=180) as client:
+        response = client.post(provider["base_url"].rstrip("/") + "/responses", headers=headers, json=body)
+    if response.status_code >= 400:
+        raise RuntimeError(
+            f"Modellverbindung meldet HTTP {response.status_code}. Bitte Zugang und Modell prüfen."
+        )
+    if "text/event-stream" in response.headers.get("content-type", "") or response.text.lstrip().startswith(
+        ("data:", "event:")
+    ):
+        import json
+
+        result = None
+        for line in response.text.splitlines():
+            if not line.startswith("data: ") or line[6:] == "[DONE]":
+                continue
+            event = json.loads(line[6:])
+            if event.get("type") == "response.completed":
+                result = event["response"]
+            elif event.get("type") in ("error", "response.failed", "response.incomplete"):
+                raise RuntimeError("Der Modellanbieter konnte die Antwort nicht abschließen.")
+        if result is None:
+            raise RuntimeError("Die Modellantwort wurde unterbrochen.")
+    else:
+        result = response.json()
+    content, calls = [], []
+    for item in result.get("output", []):
+        if item["type"] == "message":
+            content.extend(part["text"] for part in item.get("content", []) if part["type"] == "output_text")
+        elif item["type"] == "function_call":
+            calls.append(
+                {
+                    "id": item["call_id"],
+                    "type": "function",
+                    "function": {"name": item["name"], "arguments": item["arguments"]},
+                }
+            )
+    if not content and not calls:
+        raise RuntimeError("Der Anbieter hat keine nutzbare Antwort geliefert.")
+    message = {"role": "assistant", "content": "\n".join(content) or None}
+    if calls:
+        message["tool_calls"] = calls
+    return {"choices": [{"message": message}]}

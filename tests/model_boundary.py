@@ -1,0 +1,329 @@
+"""Local external-model stand-in. The real app, Windmill, Git and containers remain in use."""
+
+import json
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+
+class Model(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        if self.headers.get("Authorization") == "Bearer bad-key":
+            self.send_error(401)
+            return
+        url = urlsplit(self.path)
+        if url.path == "/backend-api/codex/models":
+            if not parse_qs(url.query).get("client_version") or self.headers.get("Authorization") not in {
+                "Bearer discovery-test-secret",
+                "Bearer browser-discovery-secret",
+            }:
+                self.send_error(400)
+                return
+            data = {
+                "models": [
+                    {"slug": "fixture", "visibility": "list"},
+                    {"slug": "fixture-alternative", "visibility": "list"},
+                    {"slug": "internal-review-model", "visibility": "hide"},
+                ]
+            }
+        elif url.path == "/v1/models":
+            data = {"data": [{"id": "fixture"}, {"id": "fixture-alternative"}]}
+        else:
+            self.send_error(404)
+            return
+        body = json.dumps(data).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if payload.get("model") == "unavailable-model":
+            self.send_error(404)
+            return
+        if self.headers.get("Authorization") == "Bearer bad-key":
+            self.send_error(401)
+            return
+        responses = self.path.endswith("/responses")
+        if responses:
+            converted = []
+            if payload.get("instructions") != "Follow the user request.":
+                converted.append({"role": "system", "content": payload["instructions"]})
+            for item in payload["input"]:
+                if item.get("type") == "function_call_output":
+                    converted.append(
+                        {"role": "tool", "content": item["output"], "tool_call_id": item["call_id"]}
+                    )
+                elif item.get("type") != "function_call":
+                    converted.append(item)
+            payload["messages"] = converted
+        anthropic = self.path.endswith("/messages")
+        if anthropic:
+            assert self.headers["anthropic-version"] == "2023-06-01"
+            assert self.headers["x-api-key"] == "anthropic-test-key"
+            converted = []
+            if payload.get("system"):
+                converted.append({"role": "system", "content": payload["system"]})
+            for m in payload["messages"]:
+                blocks = m["content"]
+                if any(b["type"] == "tool_result" for b in blocks):
+                    converted.extend(
+                        {"role": "tool", "content": b["content"], "tool_call_id": b["tool_use_id"]}
+                        for b in blocks
+                        if b["type"] == "tool_result"
+                    )
+                else:
+                    # Restore separate text blocks after Anthropic groups consecutive user turns.
+                    converted.extend(
+                        {"role": m["role"], "content": b["text"]} for b in blocks if b["type"] == "text"
+                    )
+            payload["messages"] = converted
+        messages = payload["messages"]
+        assert all(not ({"model", "provider_name"} & set(m)) for m in messages)
+        if messages[0]["role"] == "user":
+            answer = {"role": "assistant", "content": "OK"}
+        else:
+            context = json.loads(messages[1]["content"])
+            if context.get("mode") == "factory_coach":
+                import yaml
+
+                if any(
+                    "inspect evidence proof" in str(m.get("content", ""))
+                    for m in messages
+                    if m["role"] == "user"
+                ):
+                    results = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
+                    for result in results:
+                        assert "error" not in result, result
+                    step = len(results)
+                    theme = "deployment/keycloak-theme/fixture/theme.properties"
+                    queries = [
+                        {"action": "repository_refresh"},
+                        {"action": "repository_list", "query": "keycloak"},
+                        {"action": "repository_search", "query": "canonical-theme-marker"},
+                        {"action": "repository_read", "path": theme},
+                        {"action": "runs_list"},
+                    ]
+                    if step >= 5:
+                        run_id = results[4]["items"][0]["id"]
+                        queries.append({"action": "run_read", "run_id": run_id})
+                    if step >= 6:
+                        visit = next(s for s in results[5]["steps"] if s["stage"] == "specify")
+                        queries += [
+                            {"action": "step_read", "step_id": visit["id"], "section": "session"},
+                            {"action": "step_read", "step_id": visit["id"], "section": "log"},
+                            {"action": "repository_read", "path": theme, "run_id": run_id},
+                            {
+                                "action": "run_diff",
+                                "run_id": run_id,
+                                "path": results[5]["run"]["spec_path"] + "/proposal.md",
+                            },
+                        ]
+                    if step < len(queries):
+                        answer = {
+                            "role": "assistant",
+                            "content": None,
+                            "tool_calls": [
+                                {
+                                    "id": "inspect-" + str(step),
+                                    "type": "function",
+                                    "function": {
+                                        "name": "inspect_factory",
+                                        "arguments": json.dumps(queries[step]),
+                                    },
+                                }
+                            ],
+                        }
+                    else:
+                        assert results[1]["items"][0]["path"] == theme
+                        assert results[2]["matches"][0]["path"] == theme
+                        assert "current-canonical-theme-marker" in "\n".join(results[3]["items"])
+                        assert "historical-canonical-theme-marker" in "\n".join(results[8]["items"])
+                        assert results[6]["data"]["items"]
+                        assert "diff --git" in "\n".join(results[9]["items"])
+                        assert "test-secret-never-return" not in json.dumps(results)
+                        answer = {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "reply": "Repository und früheren Lauf geprüft: " + theme,
+                                    "configuration": None,
+                                }
+                            ),
+                        }
+                    self.respond(answer, responses, anthropic)
+                    return
+                question = messages[-1]["content"]
+                factory = yaml.safe_load(context["current_factory_yaml"])
+                meta = None
+                if context.get("scope") == "factory":
+                    assert context["factory"]["id"]
+                    assert "available_projects" in context and "recent_orders" in context
+                    factory["limits"]["rework"] = 2
+                    factory["stations"]["plan_review"]["instructions"] = (
+                        "Prüfe vor der Umsetzung die benötigten Schreibpfade."
+                    )
+                    if "rename factory" in question:
+                        meta = {"name": "Zweite Factory umbenannt"}
+                    if "continue after apply" in question:
+                        factory["stations"]["specify"]["instructions"] = (
+                            "Beschreibe Rückfragen mit Kontext und zwei konkreten Optionen."
+                        )
+                    if "unknown repo" in question:
+                        meta = {"project_id": "missing-repository"}
+                    if "select repository" in question:
+                        meta = {"project_id": context["available_projects"][0]["id"]}
+                else:
+                    factory.setdefault("project_access", {})[context["project"]["id"]] = {
+                        "write_paths": ["deployment/keycloak-theme/fixture/**"]
+                    }
+                if "resources proof" in question:
+                    assert context["instance_runner_resources"]["memory_mb"] >= 256
+                    factory = yaml.safe_load(context["current_factory_yaml"])
+                    factory["resources"] = {"memory_mb": 512, "tmp_mb": 128}
+                    factory["stations"]["verify"]["resources"] = {"memory_mb": 768, "tmp_mb": 256}
+                if "invalid transition" in question:
+                    factory["stations"]["approval"]["next"]["approve"] = "result"
+                answer = {
+                    "role": "assistant",
+                    "content": json.dumps(
+                        {
+                            "reply": payload["model"]
+                            if "report selected model" in question
+                            else "Der Theme-Pfad benötigt eine gezielte Schreibfreigabe. Der bestehende Lauf bleibt unverändert.",
+                            "factory": None if "advice only" in question else meta,
+                            "configuration": None
+                            if "advice only" in question or "metadata only" in question
+                            else yaml.safe_dump(factory, sort_keys=False),
+                        }
+                    ),
+                }
+                self.respond(answer, responses, anthropic)
+                return
+            stage, task = context["station"], context["task"]
+            if "station models proof" in task:
+                alternate = stage in ("specify", "implement")
+                assert payload["model"] == ("fixture-alternative" if alternate else "fixture")
+                assert self.headers["Authorization"] == (
+                    "Bearer alternative-provider-key" if alternate else "Bearer test-secret-never-return"
+                )
+
+            if "configured instructions" in task and stage == "specify":
+                assert "CONFIGURED_INSTRUCTION_PROOF" in messages[0]["content"]
+            result = {"status": "pass", "summary": stage + " geprüft."}
+            cmd = None
+            if stage == "specify":
+                spec = context["spec_path"]
+                if "question" in task and not context["feedback"]:
+                    result = {
+                        "status": "questions",
+                        "summary": "Welche Beschriftung?",
+                        "questions": [
+                            {
+                                "question": "Welche Beschriftung?",
+                                "context": "Die Beschriftung erscheint als Begrüßung in der Anwendung.",
+                                "options": ["Hello", "Hallo"],
+                            }
+                        ]
+                        if "structured" in task
+                        else ["Welche Beschriftung?"],
+                    }
+                else:
+                    cmd = f"mkdir -p {spec}/specs/feature; printf 'Feature plan: add a greeting\\n' > {spec}/proposal.md; printf 'GIVEN a visitor WHEN greeting THEN Hello\\n' > {spec}/specs/feature/spec.md; printf 'Implement greeting and run python3 test_app.py\\n' > {spec}/tasks.md"
+            elif stage == "implement":
+                broken = "rework" in task and "Reparatur" not in context["previous"].get("summary", "")
+                if "limit" in task:
+                    broken = True
+                cmd = (
+                    "printf 'def greeting():\\n    return \""
+                    + ("broken" if broken else "Hello")
+                    + "\"\\n' > app.py"
+                )
+                if "theme grant" in task:
+                    assert "deployment/keycloak-theme/fixture/**" in context["allowed_paths"]
+                    assert "project-scoped grants" in messages[0]["content"]
+                    cmd += "; mkdir -p deployment/keycloak-theme/fixture; echo styled > deployment/keycloak-theme/fixture/theme.css"
+                if "theme ungranted" in task:
+                    cmd += "; mkdir -p deployment/keycloak-theme/fixture; echo nope > deployment/keycloak-theme/fixture/theme.css"
+                if "theme sibling" in task:
+                    cmd += "; mkdir -p deployment/other; echo nope > deployment/other/forbidden"
+                if "protected" in task:
+                    cmd += "; mkdir -p .github; echo nope > .github/forbidden"
+                if "slow" in task:
+                    cmd = "sleep 30; " + cmd
+            elif stage == "rework":
+                result["summary"] = "Reparatur: greeting muss Hello zurückgeben."
+            if cmd and messages[-1]["role"] != "tool":
+                answer = {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "id": "tool-1",
+                            "type": "function",
+                            "function": {"name": "shell", "arguments": json.dumps({"command": cmd})},
+                        }
+                    ],
+                }
+            else:
+                answer = {"role": "assistant", "content": json.dumps(result)}
+        self.respond(answer, responses, anthropic)
+
+    def respond(self, answer, responses, anthropic):
+        if anthropic:
+            blocks = [{"type": "text", "text": answer["content"]}] if answer.get("content") else []
+            blocks.extend(
+                {
+                    "type": "tool_use",
+                    "id": c["id"],
+                    "name": c["function"]["name"],
+                    "input": json.loads(c["function"]["arguments"]),
+                }
+                for c in answer.get("tool_calls", [])
+            )
+            value = {
+                "content": blocks,
+                "role": "assistant",
+                "stop_reason": "tool_use" if answer.get("tool_calls") else "end_turn",
+            }
+        else:
+            value = {"choices": [{"message": answer}]}
+        if responses:
+            output = []
+            if answer.get("content"):
+                output.append(
+                    {
+                        "type": "message",
+                        "role": "assistant",
+                        "content": [{"type": "output_text", "text": answer["content"]}],
+                    }
+                )
+            output.extend(
+                {
+                    "type": "function_call",
+                    "call_id": c["id"],
+                    "name": c["function"]["name"],
+                    "arguments": c["function"]["arguments"],
+                }
+                for c in answer.get("tool_calls", [])
+            )
+            body = (
+                "event: response.completed\ndata: "
+                + json.dumps({"type": "response.completed", "response": {"output": output}})
+                + "\n\n"
+            ).encode()
+        else:
+            body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream" if responses else "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("127.0.0.1", 8868), Model).serve_forever()

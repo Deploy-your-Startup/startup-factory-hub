@@ -1,0 +1,296 @@
+[
+  {
+    "method": "GET",
+    "path": "/state",
+    "action": "state",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factories",
+    "action": "create_factory",
+    "body": "FactoryDetails"
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}",
+    "action": "update_factory",
+    "body": "FactoryDetails"
+  },
+  {
+    "method": "GET",
+    "path": "/monitoring",
+    "action": "factory_monitoring",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/health",
+    "action": "health",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/provider",
+    "action": "provider",
+    "body": "Provider"
+  },
+  {
+    "method": "GET",
+    "path": "/provider/discover",
+    "action": "discover_provider",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/provider/existing-models",
+    "action": "existing_provider_models",
+    "body": "ExistingConnection"
+  },
+  {
+    "method": "POST",
+    "path": "/provider/use-existing",
+    "action": "use_existing",
+    "body": "ExistingConnection"
+  },
+  {
+    "method": "POST",
+    "path": "/provider/models",
+    "action": "provider_models",
+    "body": "Provider"
+  },
+  {
+    "method": "POST",
+    "path": "/provider/connect",
+    "action": "connect_provider",
+    "body": "Provider"
+  },
+  {
+    "method": "POST",
+    "path": "/provider/test",
+    "action": "provider_test",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/model-providers/models",
+    "action": "preview_registered_models",
+    "body": "RegisteredProvider"
+  },
+  {
+    "method": "POST",
+    "path": "/model-providers",
+    "action": "register_provider",
+    "body": "RegisteredProvider"
+  },
+  {
+    "method": "GET",
+    "path": "/model-providers/{provider_id}/models",
+    "action": "registered_models",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/model-providers/{provider_id}/default",
+    "action": "default_provider",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factories/{factory_id}/resources",
+    "action": "read_resources",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/resources",
+    "action": "edit_resources",
+    "body": "ResourceEdit"
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/stations/{stage}/model",
+    "action": "station_model",
+    "body": "StationModel"
+  },
+  {
+    "method": "POST",
+    "path": "/integrations/slack",
+    "action": "connect_slack",
+    "body": "SlackConnection"
+  },
+  {
+    "method": "POST",
+    "path": "/projects",
+    "action": "project",
+    "body": "Project"
+  },
+  {
+    "method": "POST",
+    "path": "/runs",
+    "action": "new_run",
+    "body": "NewRun"
+  },
+  {
+    "method": "POST",
+    "path": "/runs/{run_id}/retry",
+    "action": "retry_run",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/runs/{run_id}",
+    "action": "run",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/runs/{run_id}/decision",
+    "action": "decision",
+    "body": "Decision"
+  },
+  {
+    "method": "POST",
+    "path": "/runs/{run_id}/publish",
+    "action": "publish",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/runs/{run_id}/artifact",
+    "action": "artifact",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/runs/{run_id}/files",
+    "action": "files",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/runs/{run_id}/diff",
+    "action": "diff",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/steps/{step_id}/log",
+    "action": "step_log",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/steps/{step_id}/session",
+    "action": "step_session",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factory/config",
+    "action": "read_factory_config",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factory/config",
+    "action": "edit_factory_config",
+    "body": "FactoryEdit"
+  },
+  {
+    "method": "GET",
+    "path": "/factory/runner-script",
+    "action": "runner_script",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factory/coach-models",
+    "action": "coach_models",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factory/coach",
+    "action": "coach_message",
+    "body": "CoachRequest"
+  },
+  {
+    "method": "GET",
+    "path": "/factory/coach",
+    "action": "latest_coach_session",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factory/coach/{session_id}",
+    "action": "coach_session",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factory/coach/{session_id}/delete",
+    "action": "delete_coach_session",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factory/coach/{session_id}/apply",
+    "action": "coach_apply",
+    "body": "CoachApply"
+  },
+  {
+    "method": "POST",
+    "path": "/factory/coach/{session_id}/retry",
+    "action": "coach_retry",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factories/{factory_id}/inspect",
+    "action": "inspect_factory",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/repository-refresh",
+    "action": "refresh_factory_repository",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/factory.yaml",
+    "action": "factory",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/provider/browser-login",
+    "action": "start_browser_login",
+    "body": "BrowserLoginStart"
+  },
+  {
+    "method": "GET",
+    "path": "/provider/browser-login/{attempt_id}",
+    "action": "browser_login_status",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/provider/browser-login/{attempt_id}/cancel",
+    "action": "cancel_browser_login",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/provider/browser-login/{attempt_id}/models",
+    "action": "browser_login_models",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/provider/browser-login/{attempt_id}/connect",
+    "action": "connect_browser_login",
+    "body": "BrowserLoginConnect"
+  }
+]

@@ -1,0 +1,443 @@
+"""Factory domain operations executed by Windmill scripts. No server or scheduler."""
+
+import hashlib
+import json
+import os
+import re
+import subprocess
+import time
+import tomllib
+import uuid
+from urllib.parse import urlparse
+from pathlib import Path
+import yaml
+from windmill_factory import store, factories
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = Path(os.environ.get("FACTORY_DATA", ROOT / ".local")).resolve()
+CONFIG_PATH = Path(os.environ.get("FACTORY_CONFIG_FILE", ROOT / "factory.yaml"))
+FLOW = yaml.safe_load(CONFIG_PATH.read_text())
+LOCK = store.FileLock(DATA / "native-state.lock")
+UI_TOKEN = ""
+INTERNAL_TOKEN = ""
+get, put, all_items, wm = store.get, store.put, store.all_items, store.request
+
+
+def init():
+    global UI_TOKEN, FLOW
+    DATA.mkdir(parents=True, exist_ok=True)
+    saved = get("settings", "factory_configuration")
+    if saved:
+        FLOW = yaml.safe_load(saved["content"])
+    identity = DATA / "identity-key"
+    if identity.exists():
+        UI_TOKEN = identity.read_text()
+
+
+def runner_resources(value=None):
+    """Persistent runtime limits for newly created job containers, in MiB."""
+    if value is None:
+        value = get("settings", "runner_resources") or {"memory_mb": 1024, "tmp_mb": 256}
+    if not isinstance(value, dict) or set(value) != {"memory_mb", "tmp_mb"}:
+        raise ValueError("Bitte memory_mb und tmp_mb als ganze MiB-Werte angeben.")
+    memory, temporary = value["memory_mb"], value["tmp_mb"]
+    if type(memory) is not int or type(temporary) is not int or memory < 256 or temporary < 64:
+        raise ValueError("Mindestens 256 MiB RAM und 64 MiB temporärer Speicher sind nötig.")
+    if temporary > memory - 256:
+        raise ValueError("Neben dem temporären Speicher müssen mindestens 256 MiB RAM für Prozesse bleiben.")
+    return dict(value)
+
+
+def resource_snapshot(flow):
+    """Resolve process > Factory > instance once when the order attempt starts."""
+    defaults = runner_resources(flow.get("resources"))
+    return {
+        stage: runner_resources(station.get("resources", defaults))
+        for stage, station in flow["stations"].items()
+        if station["kind"] != "human"
+    }
+
+
+def resources_for_step(run, stage):
+    saved = run.get("station_resources", {}).get(stage)
+    if saved is not None:
+        return runner_resources(saved)
+    # Legacy attempts have no frozen resources; keep their former fallback behavior.
+    return resource_snapshot(run["flow"])[stage]
+
+
+def command(args, cwd=None, timeout=120, env=None):
+    p = subprocess.run(
+        args, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout, env=env
+    )
+    if p.returncode:
+        # Git/server errors may contain credential-bearing URLs. Return a bounded, generic error.
+        raise RuntimeError(f"{args[0]} failed (exit {p.returncode}); check connection or configured command.")
+    return p.stdout.strip()
+
+
+def git(path, *args):
+    return command(["git", "-c", "safe.directory=" + str(path), "-C", str(path), *args])
+
+
+def mirror(project):
+    return DATA / "repositories" / (project["id"] + ".git")
+
+
+def validate_url(value):
+    u = urlparse(value)
+    if not u.hostname or u.username or u.password or u.query or u.fragment:
+        raise ValueError("Keine Zugangsdaten oder Parameter in der Adresse hinterlegen.")
+    if u.scheme != "https" and not (
+        u.scheme == "http" and u.hostname in ("localhost", "127.0.0.1", "host.docker.internal")
+    ):
+        raise ValueError("HTTPS verwenden; HTTP ist nur für lokale Anbieter erlaubt.")
+    return value.rstrip("/")
+
+
+def save_provider(value):
+    validate_url(value["base_url"])
+    if not value["model"].strip():
+        raise ValueError("Modellname fehlt.")
+    old = get("settings", "provider") or {}
+    same_endpoint = value["base_url"].rstrip("/") == old.get("base_url", "").rstrip("/") and value.get(
+        "protocol", "openai"
+    ) == old.get("protocol", "openai")
+    value["api_key"] = value.get("api_key") or (old.get("api_key", "") if same_endpoint else "")
+    value["verified"] = False
+    from windmill_factory import model_registry
+
+    return model_registry.save(value, make_default=True)
+
+
+def public_provider(value=None):
+    value = value or get("settings", "provider")
+    if not value:
+        return None
+    return {k: v for k, v in value.items() if k != "api_key"} | {"has_key": bool(value.get("api_key"))}
+
+
+def model_request(payload, provider=None):
+    provider = provider or get("settings", "provider")
+    if not provider:
+        raise ValueError("Bitte zuerst einen Modellanbieter verbinden.")
+    from windmill_factory.providers import chat_completion
+
+    return chat_completion(provider, payload)
+
+
+def git_auth_env(project):
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    if project.get("git_token"):
+        askpass = ROOT / "scripts" / "git-askpass.py"
+        env.update(GIT_ASKPASS=str(askpass), FACTORY_GIT_TOKEN=project["git_token"])
+    return env
+
+
+def save_project(value):
+    factory_id = value.pop("factory_id", None)
+    if factory_id:
+        factories.require(factory_id)
+    source = value["source"].strip()
+    value.pop("image", None)
+    if source.startswith("https://"):
+        validate_url(source)
+    elif not Path(source).is_absolute() or not (Path(source) / ".git").exists():
+        raise ValueError("Eine HTTPS-Git-Adresse oder einen absoluten Repository-Pfad angeben.")
+    if value["checks"] and not all(isinstance(x, str) and x.strip() for x in value["checks"]):
+        raise ValueError("Ungültiges Prüfkommando.")
+    value["id"] = uuid.uuid4().hex[:12]
+    target = mirror(value)
+    target.parent.mkdir(exist_ok=True)
+    command(["git", "clone", "--bare", "--no-hardlinks", "--", source, str(target)], env=git_auth_env(value))
+    ref = value.get("ref", "HEAD").strip() or "HEAD"
+    if ref.startswith("-"):
+        raise ValueError("Ungültiger Git-Ref.")
+    sha = git(target, "rev-parse", "--verify", ref + "^{commit}")
+    if not value["checks"]:
+        value["checks"] = discover_checks(target, sha)
+    if not value["checks"]:
+        raise ValueError(
+            "Keine Prüfkommandos erkannt. Bitte im erweiterten Bereich mindestens ein Projektkommando hinterlegen."
+        )
+    value.update(ref=ref, sha=sha, source=source)
+    put("projects", value["id"], value)
+    if factory_id:
+        factory = factories.require(factory_id)
+        factories.update(factory_id, factory["name"], value["id"])
+    else:
+        factory_id = factories.legacy_factory(value)["id"]
+    return public_project(value) | {"factory_id": factory_id}
+
+
+def discover_checks(target, sha):
+    paths = git(target, "ls-tree", "-r", "--name-only", sha).splitlines()
+    if "mise.toml" in paths:
+        config = tomllib.loads(git(target, "show", sha + ":mise.toml"))
+        tasks = [
+            key
+            for key in config.get("tasks", {})
+            if key.endswith((":lint", ":test")) and not key.startswith("deployment:")
+        ]
+        if tasks:
+            return ["mise run " + task for task in tasks]
+    if "package.json" in paths:
+        scripts = json.loads(git(target, "show", sha + ":package.json")).get("scripts", {})
+        return ["npm run " + key for key in ("lint", "test", "test:e2e") if key in scripts]
+    if "pyproject.toml" in paths:
+        config = tomllib.loads(git(target, "show", sha + ":pyproject.toml"))
+        if "pytest" in config.get("tool", {}):
+            return ["uv run pytest"]
+    return []
+
+
+def public_project(value):
+    return {k: v for k, v in value.items() if k != "git_token"} | {
+        "has_git_token": bool(value.get("git_token"))
+    }
+
+
+def start_run(project_id, task, factory_id=None, *, retry_source=None):
+    with LOCK:
+        if not task.strip() or len(task) > 16000:
+            raise ValueError("Bitte ein Feature mit maximal 16.000 Zeichen beschreiben.")
+        factory = factories.require(factory_id) if factory_id else factories.default_for_project(project_id)
+        if project_id and factory["project_id"] != project_id:
+            raise ValueError("Repository und Factory gehören nicht zusammen.")
+        project_id = factory["project_id"]
+        project = get("projects", project_id)
+        if not project:
+            raise ValueError("Repository nicht gefunden.")
+        if not get("settings", "provider"):
+            raise ValueError("Zuerst einen Modellanbieter verbinden.")
+        if not get("settings", "windmill"):
+            raise ValueError("Windmill ist nicht verbunden.")
+        # Fetch the selected source ref for each run. Dirty working files never enter a run.
+        command(
+            ["git", "-C", str(mirror(project)), "fetch", "--no-tags", "origin", project["ref"]],
+            env=git_auth_env(project),
+        )
+        sha = git(mirror(project), "rev-parse", "FETCH_HEAD^{commit}")
+        run_id = uuid.uuid4().hex[:12]
+        provider = get("settings", "provider")
+        from windmill_factory import factory_config, model_registry
+
+        flow = yaml.safe_load(factory_config.read(factory["id"])["content"])
+        run = dict(
+            id=run_id,
+            project_id=project_id,
+            task=task.strip(),
+            stage="specify",
+            state="queued",
+            base_sha=sha,
+            sha=sha,
+            created=time.time(),
+            step=None,
+            revision=0,
+            rework=0,
+            history=[],
+            messages=[],
+            previous={},
+            feedback="",
+            branch=None,
+            provider=provider,
+            station_providers=model_registry.snapshot(flow, provider),
+            station_resources={},
+            flow=flow,
+            factory_id=factory["id"],
+            order_id=run_id,
+            metrics_version=1,
+            human_events=[],
+            human_wait_seconds=0,
+            project_paths=list(project["allowed_paths"]),
+            spec_path=f"openspec/changes/factory-{run_id}",
+            approved_sha=None,
+            stopped=False,
+            published=False,
+        )
+        if retry_source:
+            answers = list(
+                dict.fromkeys(
+                    [
+                        m["text"]
+                        for m in retry_source["messages"]
+                        if m.get("role") == "user"
+                        or (
+                            m.get("station") == "approval"
+                            and m.get("digest")
+                            and m.get("text", "").startswith("Plan zur Überarbeitung zurückgegeben:")
+                        )
+                    ]
+                    + ([retry_source["feedback"]] if retry_source.get("feedback") else [])
+                )
+            )
+            run.update(
+                parent_run_id=retry_source["id"],
+                order_id=factories.order_id(retry_source),
+                feedback=retry_source.get("feedback") or (answers[-1] if answers else ""),
+                messages=[
+                    {
+                        "role": "user",
+                        "station": "specify",
+                        "text": answer,
+                        "inherited_from": retry_source["id"],
+                    }
+                    for answer in answers
+                ],
+            )
+        put("runs", run_id, run)
+        from windmill_factory import execution
+
+        execution.start_flow(run)
+        return public_run(run)
+
+
+def retry_run(run_id, *, allow_waiting=False):
+    """One successor per latest attempt; repeated clicks open it instead of creating duplicates."""
+    with LOCK:
+        source = get("runs", run_id)
+        if not source:
+            raise ValueError("Auftrag nicht gefunden.")
+        factory_id = factories.for_run(source)
+        order_id = factories.order_id(source)
+        attempts = [
+            r
+            for r in all_items("runs")
+            if factories.for_run(r) == factory_id and factories.order_id(r) == order_id
+        ]
+        latest = max(attempts, key=lambda r: (r["created"], r["id"]))
+        if latest["id"] != source["id"]:
+            return public_run(latest)
+        allowed_states = {"stopped", "completed"}
+        if allow_waiting:
+            allowed_states |= {"needs_input", "awaiting_approval"}
+        if source["state"] not in allowed_states or any(
+            r["state"] in ("queued", "running") for r in attempts
+        ):
+            raise ValueError("Dieser Auftrag ist noch aktiv. Den laufenden Versuch zuerst beenden.")
+        return start_run(source["project_id"], source["task"], factory_id, retry_source=source)
+
+
+def public_run(run):
+    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers")} | {
+        "factory_id": factories.for_run(run),
+        "order_id": factories.order_id(run),
+        "human_request": human_request(run),
+        "configuration": {
+            "flow": run["flow"],
+            "station_resources": run.get("station_resources", {}),
+            "provider": {k: run["provider"].get(k, "") for k in ("name", "model", "protocol")},
+            "station_models": {
+                stage: {k: provider.get(k, "") for k in ("name", "model", "protocol")}
+                for stage, provider in run.get("station_providers", {}).items()
+            },
+        },
+    }
+
+
+def question_context(project_id, sha, spec_path, question):
+    try:
+        proposal = git(mirror(get("projects", project_id)), "show", sha + ":" + spec_path + "/proposal.md")
+    except RuntimeError:
+        return ""
+    for section in re.split(r"(?m)^##? ", proposal):
+        if question and question in section:
+            return section[:2400].replace("**", "").strip()
+    return ""
+
+
+def human_request(run):
+    if run["state"] == "awaiting_approval":
+        return {
+            "station": "approval",
+            "kind": "approval",
+            "questions": [],
+            "summary": "Prüfe den Plan und entscheide, ob die Umsetzung starten darf.",
+        }
+    if run["state"] != "needs_input":
+        return None
+    # Feedback notifications keep only a summary; the actual question belongs to its source visit.
+    source = next(
+        (s for s in reversed(run_steps(run["id"])) if (s.get("result") or {}).get("status") == "questions"),
+        None,
+    )
+    if not source:
+        return None
+    result = source["result"]
+    questions = []
+    for q in result.get("questions", []):
+        if isinstance(q, str) and q.strip():
+            questions.append({"question": q, "context": "", "options": []})
+        elif isinstance(q, dict) and isinstance(q.get("question"), str):
+            questions.append(
+                {
+                    "question": q["question"],
+                    "context": q.get("context", "") if isinstance(q.get("context", ""), str) else "",
+                    "options": [o for o in q["options"] if isinstance(o, str) and o.strip()][:5]
+                    if isinstance(q.get("options"), list)
+                    else [],
+                }
+            )
+    return {
+        "station": source["stage"],
+        "step_id": source["id"],
+        "kind": "questions",
+        "questions": questions,
+        "summary": result.get("summary", ""),
+        "findings": result.get("findings", []),
+        "plan_context": question_context(
+            run["project_id"],
+            source.get("output_sha", run["sha"]),
+            run["spec_path"],
+            questions[0]["question"],
+        )
+        if questions and not questions[0]["context"]
+        else "",
+    }
+
+
+def run_steps(run_id):
+    return sorted([s for s in all_items("steps") if s["run_id"] == run_id], key=lambda s: s["created"])
+
+
+def public_step(step):
+    return {k: v for k, v in step.items() if k not in ("job_token",)}
+
+
+def plan_digest(run):
+    project = get("projects", run["project_id"])
+    tree = git(mirror(project), "ls-tree", "-r", run["sha"], "--", run["spec_path"])
+    if not tree:
+        raise ValueError("Der Spezifikationsentwurf fehlt.")
+    return hashlib.sha256(tree.encode()).hexdigest()
+
+
+def safe_read(path, root):
+    if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink():
+        raise ValueError("Ungültiger Artefaktpfad.")
+    return path.read_text()
+
+
+def publish(run_id):
+    with LOCK:
+        run = get("runs", run_id)
+        if not run or run["state"] != "completed" or not run["branch"]:
+            raise ValueError("Nur abgeschlossene Ergebnisbranches können übertragen werden.")
+        project = get("projects", run["project_id"])
+        if run["published"]:
+            return public_run(run)
+        ref = "refs/heads/" + run["branch"]
+        # No force update. A result branch cannot overwrite main or an unrelated branch.
+        command(
+            ["git", "-C", str(mirror(project)), "push", project["source"], ref + ":" + ref],
+            env=git_auth_env(project),
+        )
+        run["published"] = True
+        put("runs", run_id, run)
+        return public_run(run)
+
+
+def decide(run_id, **kwargs):
+    from windmill_factory.execution import decide as apply_decision
+
+    return apply_decision(run_id, **kwargs)

@@ -1,0 +1,151 @@
+// Presentation tests: real application and renderer, controlled API states, no jobs or writes.
+const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
+const assert=require('node:assert/strict');
+const fs=require('fs');const path=require('path');const http=require('http');
+const {execFileSync}=require('child_process');
+const root=path.resolve(__dirname,'..');
+const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
+const runId='status-fixture';
+let adviser=null;
+const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
+const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
+let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'feedback',task:'Passwortseite gestalten',configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.'),step('4','feedback','pass','Limit für Planüberarbeitungen erreicht.')]};
+const server=http.createServer((req,res)=>{
+ const file=req.url==='/'?'static/index.html':decodeURIComponent(req.url.split('?')[0]).slice(1);
+ const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
+ try{res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[path.extname(target)]||'application/octet-stream');res.end(fs.readFileSync(target));}catch{res.writeHead(404);res.end();}
+});
+(async()=>{
+ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ try{
+ const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[];const writes=[];page.on('pageerror',e=>{errors.push(String(e));console.error('Browser error:',String(e));});
+ await require('./native/fixture.cjs').install(page,route=>{
+  const url=new URL(route.request().url());let data={};
+  if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
+  if(url.pathname==='/api/state')data={factories:[{id:'factory-a',name:'GeldSpur',project_id:null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:[],provider:null,windmill:{configured:true}};
+  else if(url.pathname==='/api/health')data={windmill:'connected'};
+  else if(url.pathname===`/api/runs/${runId}`)data=detail;
+  else if(url.pathname.startsWith('/api/factory/coach')&&!url.pathname.endsWith('-models'))data=adviser;
+  else if(url.pathname.endsWith('/session'))data={recorded:false,step:detail.steps.find(s=>s.id===url.pathname.split('/')[3]),events:[]};
+  return route.fulfill({json:data});
+ });
+ await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
+ assert.equal(await page.locator('#startup-interface, #observability').count(),0);
+ assert.ok((await page.locator('#run-notice').innerText()).includes('keine Chatantwort'));
+ assert.ok((await page.locator('#run-notice').innerText()).includes('Limit für Planüberarbeitungen'));
+ assert.ok((await page.locator('#run-notice').innerText()).includes('deployment/'));
+ assert.ok(await page.locator('#human-attention').isHidden());
+ assert.ok(await page.locator('#retry-order').isVisible());
+ assert.ok((await page.locator('#retry-hint').innerText()).includes('Neuer Start ab Planung'));
+ const hall=page.locator('#factory-hall a[aria-label="Planreview"]'),list=page.locator('#stations [data-station="plan_review"]');
+ assert.equal(await hall.getAttribute('data-state'),'findings');
+ assert.equal(await list.getAttribute('data-state'),'findings');
+ assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).fill),await list.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
+ assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).animationName),'none');
+ await hall.click();
+ assert.ok((await page.locator('#process-status').innerText()).includes('Befunde'));
+ assert.ok(!(await page.locator('#process-status').innerText()).includes('Limit für Planüberarbeitungen'));
+ assert.ok(await page.locator('#process-human').isHidden());
+ await page.locator('#process-view').click();
+ assert.ok((await page.locator('#chat-status').innerText()).includes('deployment/'));
+ assert.ok(!(await page.locator('#chat-status').innerText()).includes('Lauf gestoppt'));
+ assert.ok(await page.locator('#chat-answer-form').isHidden());assert.ok(await page.locator('#chat-events').isVisible());
+ for(const width of [390,320]){
+  await page.setViewportSize({width,height:900});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Page fits '+width);
+  assert.ok(await page.locator('#process-chat').evaluate(e=>e.scrollWidth<=e.clientWidth),'Chat fits '+width);
+ }
+ await page.getByRole('button',{name:'Chat schließen'}).click();
+ await page.setViewportSize({width:1440,height:1100});
+ await page.locator('#factory-hall a[aria-label="Freigabe"]').click();
+ assert.ok((await page.locator('#process-status').innerText()).includes('Noch nicht besucht'));
+ assert.ok(!(await page.locator('#process-status').innerText()).includes('deployment/'));
+ await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ await page.locator('#factory-hall a[aria-label="Feature spezifizieren"]').click();
+ assert.ok((await page.locator('#process-status').innerText()).includes('Abgeschlossen'));
+ assert.ok((await page.locator('#process-status').innerText()).includes('Plan erstellt.'));
+ await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ // The same review finding while automatically revising is NOT a request to the human.
+ detail.steps=detail.steps.slice(0,2);detail.run={...detail.run,state:'queued',stage:'specify'};
+ await page.locator('#run-notice').filter({hasText:'Nächster Schritt in Warteschlange'}).waitFor();
+ assert.ok((await page.locator('#run-notice').innerText()).includes('automatisch weiter'));
+ assert.ok(await page.locator('#human-attention').isHidden());
+ detail.run={...detail.run,state:'running'};
+ await page.locator('#run-notice').filter({hasText:'Factory arbeitet'}).waitFor();
+ assert.ok(await page.locator('#retry-order').isHidden());
+ const activeList=page.locator('#stations [data-station="specify"]');
+ assert.equal(await page.locator('#factory-hall a[aria-label="Feature spezifizieren"] .lamp').evaluate(e=>getComputedStyle(e).fill),await activeList.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
+ detail.run={...detail.run,stage:'rework'};await page.locator('#factory-hall .pallet[data-work=inspect][data-working=true]').waitFor();
+ assert.ok(await page.locator('#factory-hall .tool-inspect').isVisible());
+ assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');
+ await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ // Only an actual persisted question enables human interaction, and it remains amber.
+ detail.run={...detail.run,state:'needs_input',stage:'feedback',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Welcher Ablauf?',context:'Bitte den Einstieg wählen.',options:['Anmeldung','Registrierung']}]}};
+ await page.locator('#human-attention').filter({hasText:'Welcher Ablauf?'}).waitFor();
+ assert.ok(await page.locator('#run-notice').isHidden());
+ assert.equal(await hall.getAttribute('data-state'),'waiting');
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('#factory-hall a[aria-label="Planreview"] .lamp')).fill===getComputedStyle(document.querySelector('#stations [data-station="plan_review"]'),'::before').backgroundColor);
+ assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).fill),await list.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
+ await hall.click();assert.ok(await page.locator('#process-status').isHidden());
+ const humanCard=page.locator('#process-human');assert.ok(await humanCard.isVisible());assert.ok((await humanCard.innerText()).includes('Welcher Ablauf?'));assert.ok((await humanCard.innerText()).includes('Frage beantworten →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
+ await humanCard.focus();await page.keyboard.press('Enter');assert.ok(await page.locator('#process-menu').isHidden());assert.ok(await page.locator('#chat-answer-form').isVisible());assert.ok(await page.locator('#chat-events').isVisible());
+ assert.ok((await page.locator('#chat-request').innerText()).includes('Bitte den Einstieg wählen.'));await page.locator('#chat-request').getByRole('button',{name:'Anmeldung',exact:true}).click();assert.equal(await page.locator('#chat-answer').inputValue(),'Anmeldung');
+ await page.getByRole('button',{name:'Chat schließen'}).click();
+ // Other stations retain their static status while a question is pending elsewhere.
+ await page.locator('#factory-hall a[aria-label="Feature spezifizieren"]').click();assert.ok(await page.locator('#process-human').isHidden());assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ // Viewing an approval remains read-only; only HUMAN opens decision controls.
+ detail.run={...detail.run,state:'awaiting_approval',stage:'approval',approval_digest:'plan-v1',human_request:{kind:'approval',station:'approval',questions:[],summary:'Bitte den Plan prüfen.'}};
+ await page.locator('#attention-open').filter({hasText:'Plan prüfen'}).waitFor();
+ await page.locator('#factory-hall a[aria-label="Freigabe"]').click();
+ assert.ok(await page.locator('#process-status').isHidden());assert.ok((await humanCard.innerText()).includes('Freigabe nötig'));assert.ok((await humanCard.innerText()).includes('Plan prüfen →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
+ for(const width of [1440,390,320]){await page.setViewportSize({width,height:1100});assert.ok(await page.locator('#process-menu').evaluate(e=>e.scrollWidth<=e.clientWidth),'Status card fits '+width);await page.locator('#process-menu').screenshot({path:path.join(root,'.local/process-status-action-'+width+'.png')});}await page.setViewportSize({width:1440,height:1100});
+ assert.ok(await page.locator('#process-stop').isVisible());
+ await page.locator('#process-view').click();assert.ok(await page.locator('#chat-approval').isHidden());
+ await page.getByRole('button',{name:'Chat schließen'}).click();
+ await page.locator('#factory-hall a[aria-label="Freigabe"]').click();await humanCard.focus();await page.keyboard.press('Space');assert.ok(await page.locator('#chat-approve').isVisible());assert.ok(await page.locator('#chat-revise').isVisible());assert.ok(await page.locator('#chat-events').isHidden());
+ assert.ok(await page.locator('#chat-request').isHidden());assert.equal((await page.locator('#process-chat').innerText()).split('Bitte den Plan prüfen.').length-1,1);assert.equal(await page.locator('#chat-status .status-next').count(),0);
+ await page.locator('#process-chat').screenshot({path:path.join(root,'.local/approval-without-duplicate.png')});
+ await page.getByRole('button',{name:'Chat schließen'}).click();
+ // Distinct approval context remains available even without the duplicate summary.
+ detail.run.human_request={...detail.run.human_request,plan_context:'Nur den Einstieg gestalten.',findings:['Tastaturbedienung berücksichtigen.']};
+ await page.reload();await page.locator('#attention-open').click();assert.ok(await page.locator('#chat-request').isVisible());assert.ok((await page.locator('#chat-request').innerText()).includes('Nur den Einstieg gestalten.'));assert.ok((await page.locator('#chat-request').textContent()).includes('Tastaturbedienung berücksichtigen.'));assert.ok(!(await page.locator('#chat-request').innerText()).includes('Bitte den Plan prüfen.'));await page.getByRole('button',{name:'Chat schließen'}).click();
+ // Polling replaces the action card with a static status once help is no longer needed.
+ await page.locator('#factory-hall a[aria-label="Freigabe"]').click();detail.run={...detail.run,state:'queued',stage:'implement',human_request:null};await page.locator('#process-human').waitFor({state:'hidden'});assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ // Resolved earlier findings must not be presented as the cause of a later manual stop.
+ detail.steps.push(step('3','specify','pass','Befund behoben.'),step('4','stop','pass','Vom Menschen gestoppt.'));
+ detail.run={...detail.run,state:'stopped',human_request:null};
+ await page.locator('#run-notice').filter({hasText:'Vom Menschen gestoppt'}).waitFor();
+ assert.ok(!(await page.locator('#run-notice').innerText()).includes('deployment/'));
+ if(!await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-toggle').click();
+ await page.locator('.drawer-new-order').click();
+ await page.waitForFunction(()=>document.querySelector('main').dataset.runId==='');
+ assert.ok(await page.locator('#run-notice').isHidden());
+ assert.ok(await page.locator('#retry-order').isHidden());
+ if(!await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-toggle').click();
+ await page.locator('[data-order-id="'+runId+'"]').click();
+ await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
+ if(await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-close').click();
+ await page.setViewportSize({width:1279,height:955});
+ await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();
+ await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),10);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
+ await page.screenshot({path:path.join(root,'.local','process-coach-topdown.png'),fullPage:true});
+ await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Planreview'));
+ await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ const after=structuredClone(flow);after.stations.plan_review.instructions='Schreibpfade prüfen.';after.project_access={'abcdef123456':{write_paths:['deployment/keycloak-theme/geldspur/**']}};
+ const meta={name:'GeldSpur',project_id:null};adviser={id:'preview-fixture',messages:[],preview:{before:flow,after,factory_before:meta,factory_after:meta,stale:false},proposal:{content:'Preview',diff:'Changes',changes:[],write_paths:[],error:''}};
+ await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=true]').waitFor();
+ assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),1);
+ await page.locator('#coach-hall .factory-shell').focus();await page.keyboard.press('Enter');assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('deployment/keycloak-theme/geldspur/**'));
+ for(const width of [390,320]){await page.setViewportSize({width,height:955});assert.ok(await page.locator('#factory-coach').evaluate(e=>e.scrollWidth<=e.clientWidth));}
+ await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ adviser={...adviser,preview:{...adviser.preview,stale:true}};
+ await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ await page.setViewportSize({width:1279,height:955});
+ await page.getByRole('button',{name:'Factory-Konfiguration öffnen',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
+ console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; no API writes.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

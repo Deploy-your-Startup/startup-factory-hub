@@ -1,0 +1,15 @@
+.local/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.build-tools/
+node_modules/
+
+# Local credentials, databases and editor files
+.env
+.env.*
+!.env.example
+*.sqlite
+*.sqlite-*
+.DS_Store

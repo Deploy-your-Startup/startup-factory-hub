@@ -1,0 +1,120 @@
+# Factory-Oberfläche für Windmill
+
+Die bisherige Factory-Oberfläche läuft direkt auf Windmill. Es gibt keinen separaten Factory-HTTP-Server, keine eigene Warteschlange und keinen eigenen Scheduler. Windmill-Flows steuern Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen, Nacharbeit und Abschluss.
+
+## Frische Installation aus GitHub
+
+Voraussetzungen: Git, Python 3 und Docker mit Compose.
+
+```sh
+git clone https://github.com/Deploy-your-Startup/startup-factory.git
+cd startup-factory
+python3 scripts/start-compose.py
+```
+
+Danach `http://localhost:8787/` öffnen und den Schlüssel aus `.local/compose/native-ui-token` verwenden. Der Start erstellt Windmill, dauerhafte Worker und die Factory-Oberfläche und installiert die Skripte und den Workflow. Repository-Verbindungen, Konten und Aufträge richtest du anschließend in der Oberfläche ein.
+
+Die lesbare native Flow-Definition liegt unter [`windmill/order.flow.json`](windmill/order.flow.json). Sie wird aus [`windmill_factory/flow.py`](windmill_factory/flow.py) erzeugt und enthält keine lokalen Skripthashes oder Zugangsdaten. Die referenzierten Skripte werden durch den Installer bereitgestellt. Nach Ablaufänderungen `python3 scripts/export-windmill-flow.py` ausführen; `--check` prüft, ob der Export aktuell ist.
+
+## Lokal öffnen
+
+Die bereits umgestellte Instanz läuft auf **Port 8787**:
+
+```sh
+python3 scripts/open-local.py
+```
+
+Das öffnet einen persönlichen Zugangslink. Alternativ den Inhalt von `.local/native-ui-token` in das Anmeldefeld einfügen. Der frühere Factory-Schlüssel gilt nicht für die neue Windmill-Anbindung. Der neue Schlüssel darf die Factory-Skripte ausführen und Jobzustände lesen; er ist kein unbeschränkter Windmill-Administratorschlüssel. Die Oberfläche speichert ihn nur in der Browsersitzung.
+
+Neustart der vorhandenen lokalen Installation:
+
+```sh
+.venv/bin/python scripts/start-local-runtime.py
+.venv/bin/python scripts/serve-local.py --restart
+```
+
+Windmill läuft auf Port 8800, seine internen Worker-Endpunkte auf 8801/8802. Diese Installation verwendet auf dem ARM-Host mit 16-KiB-Seiten den bereits eingerichteten QEMU-Startpfad. `start-local-runtime.py` setzt diese vorhandenen Binärdateien voraus. Eine neue Installation nutzt den Compose-Weg unten.
+
+## Architektur
+
+```mermaid
+flowchart LR
+    Browser[Factory-Oberfläche] --> Web[Statische Dateien und API-Proxy :8787]
+    Web --> WM[Windmill-API und Flow-Engine]
+    WM <--> DB[(Windmill PostgreSQL)]
+    WM --> Control[Worker für Bedienaktionen]
+    WM --> Work[Dauerhafte Worker für Projektarbeit]
+    Control <--> Data[(Git-Spiegel, Checkouts, Sitzungen und Codex-Konten)]
+    Work <--> Data
+    Work --> Model[Modellanbieter oder Codex CLI]
+    Work --> Git[Git-Repository]
+```
+
+- **Oberfläche:** `static/windmill-api.js` ordnet Bedienaktionen einzelnen Windmill-Skripten zu, startet Jobs und liest deren Ergebnis. `scripts/serve-ui.mjs` liefert Dateien aus und leitet `/api/` unverändert weiter. Dort liegt keine Geschäftslogik.
+- **Ablauf:** `windmill_factory/flow.py` beschreibt native Windmill-Verzweigungen, Schleifen und Suspend-/Resume-Schritte. Für jeden Auftrag wird ein Flow mit festgehaltenen Skriptversionen erzeugt. Die Python-Funktionen bearbeiten nur ihren jeweiligen Schritt; sie entscheiden nicht über den nächsten Job.
+- **Fachdaten:** Factories, Projekte, Läufe und Prozessbesuche sind Windmill-Ressourcen; Zugangsdaten darin verweisen auf verschlüsselte Windmill-Secret-Variablen. Die Laufdaten bilden den sichtbaren Zustand ab. Windmill kontrolliert die Ausführung und den Abbruch.
+- **Projektarbeit:** Jeder Prozessbesuch erhält einen eigenen Git-Checkout. Der Worker führt Befehle direkt aus. Es gibt keinen zusätzlichen Container pro Job und keinen Docker-Socket im Worker. Git-Artefakte, Beratungen und private Codex-Konten liegen auf einem gemeinsamen dauerhaften Datenträger.
+- **Versionen:** Die Installation legt unveränderliche Kopien des Fachcodes unter `.local/releases/<hash>` an. Windmill-Skripthashes verweisen auf diese Kopien. Neue Installationen verändern bereits gestartete Abläufe nicht.
+
+Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben getrennte Checkouts und bereinigte Umgebungsvariablen, aber keine eigene Betriebssystem-Isolation. Das ist für vertrauenswürdige Projekte gedacht; ein Shellprozess hat die Rechte seines Workers. Die Pfadprüfung schützt die übernommenen Git-Änderungen und ist keine Betriebssystem-Sicherheitsgrenze.
+
+## Bedienung
+
+Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den geprüften Plan freigeben. Kommentarfenster, Enter zum Speichern, Shift+Enter für Zeilenumbrüche, Dateimarkierungen und kompakte Freigaben bleiben erhalten. Die Freigabe wird gegen den konkreten Plan-Digest geprüft. Ein veralteter Plan wird nicht freigegeben.
+
+ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Windmill-Job: Code vorbereiten, in die Zwischenablage kopieren und anschließend „Weiter zu OpenAI“. Warten, Statusabfragen und Abschluss funktionieren über getrennte Skriptaufrufe. Ein Abbruch beendet nur den zugehörigen Anmeldeprozess. Die tatsächliche Kontofreigabe erfolgt weiterhin bei OpenAI.
+
+Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Die abschließende Übertragung des Ergebnisbranches bleibt eine ausdrückliche Bedienaktion; der Ausgangsbranch wird nicht überschrieben.
+
+Die zehn angezeigten Prozesse und ihre Ablaufmetadaten bleiben als kompatible Darstellung erhalten. Die ausführbare Steuerung liegt ausschließlich im nativen Flow. Zusätzliche Anweisungen, Modelle, Schleifen-/Zeitlimits und Schreibpfade können weiterhin über die Factory-Oberfläche bearbeitet werden.
+
+## Dauerhafte Worker mit Docker Compose
+
+```sh
+python3 scripts/start-compose.py
+```
+
+Compose startet PostgreSQL, Windmill, dauerhafte Projekt-/Bedien-Worker und die statische Oberfläche. Die Erstinstallation ersetzt das Windmill-Standardpasswort und richtet Skripte, Flow und UI-Zugang ein. Daten liegen unter `.local/compose`; der UI-Schlüssel dort heißt ebenfalls `native-ui-token`.
+
+RAM wird am Worker eingestellt, beispielsweise in `.local/compose.env`:
+
+```dotenv
+FACTORY_WORKER_MEMORY=8g
+FACTORY_CONTROL_MEMORY=1g
+```
+
+Anschließend `docker compose --env-file .local/compose.env up -d worker control` ausführen. Änderungen können Worker neu starten; laufende Arbeit vorher abschließen. Die Standardwerte sind 4 GiB für vier Projekt-Workerprozesse gemeinsam und 1 GiB für zwei Bedien-Workerprozesse gemeinsam. Es gibt keine RAM- oder tmpfs-Limits pro Factory-Job. Beim lokalen Start gelten die Ressourcen der Host-Instanz.
+
+`Worker.Dockerfile` enthält Python, Node/npm, Git, Codex, mise, uv und grundlegende Build-Werkzeuge. Projektabhängige Dienste oder zusätzliche Systempakete müssen dort ergänzt werden. Lokale Git-Quellen müssen für die Compose-Worker unter demselben Pfad eingebunden sein; alternativ HTTPS-Remotes verwenden. `HOME` liegt auf dem ausführbaren persistenten Datenträger, nicht auf einem `noexec`-tmpfs.
+
+Die Compose-Konfiguration ist validiert. Ein vollständiger Neubau dieses Images wurde auf dem vorliegenden Host nicht durchgeführt; die laufende Umstellung wurde mit den lokalen Windmill-Workern geprüft.
+
+## HTTPS und Zertifikate im Worker
+
+Windmill startet Jobs mit einer bereinigten Umgebung. Der Installer übernimmt deshalb die Zertifikatspfade ausdrücklich in die Skripte: `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` und `NODE_EXTRA_CA_CERTS`. Ohne explizite SSL-Vorgabe verwendet er auf Linux den vorhandenen System-Zertifikatsspeicher `/etc/ssl/certs/ca-certificates.crt`. Zertifikats- und Hostnamenprüfung bleiben aktiviert.
+
+Bei einem eigenen Zertifikatsspeicher `SSL_CERT_FILE` vor der Installation auf dessen absoluten Pfad setzen. Die Datei muss auf allen beteiligten Workern verfügbar sein; in Compose muss die CA im Worker-Image installiert oder dort eingebunden werden. Fehlende explizite Pfade brechen die Installation ab. Nach Änderungen den Installer erneut ausführen. Bereits gestartete Flows behalten ihre Skriptversion; einen wegen Zertifikaten gestoppten Auftrag über **Erneut versuchen** als neuen Lauf starten.
+
+## Installation aktualisieren / Altbestand importieren
+
+```sh
+.venv/bin/python scripts/install-windmill-native.py --workspace factory --data .local
+```
+
+Der Installer verwendet einen vorhandenen `WM_TOKEN` oder meldet sich mit dem lokalen Windmill-Administratorkonto an. `--base-url` und `--password-file` erlauben eine andere Instanz. `--import-legacy` übernimmt die vorhandene `.local/factory.sqlite` einmalig, ohne existierende native Datensätze zu überschreiben. Den alten Server vorher beenden, damit keine weiteren Schreibzugriffe stattfinden.
+
+Die abgeschlossene lokale Migration hat **1 Projekt, 2 Factories, 7 Läufe und 65 Prozessbesuche** übernommen. Historische Läufe werden nicht automatisch neu gestartet. Der wartende Lauf `86966163c39a` ist mit ursprünglichem Status archiviert; er kann über „Erneut versuchen“ einen neuen Windmill-Lauf mit neuer Planfreigabe erhalten. Git-Spiegel, Artefakte und Kontodaten blieben an ihren bisherigen Orten.
+
+Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-native-windmill/`; der ausgebaute Backend-Code und seine alten Tests unter `.local/retired-factory-backend/`. Diese Verzeichnisse enthalten private Daten und gehören nicht in ein öffentliches Repository. Die alte SQLite-Datei wird von der neuen Laufzeit nicht mehr benutzt.
+
+## Prüfen
+
+```sh
+.venv/bin/python -m pytest -q
+.venv/bin/ruff check windmill_factory tests/native
+npm run test:browser
+```
+
+Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
+
+Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/Status-Browsertests verwenden kontrollierte Fachdaten über die echte native API-Anbindung der Oberfläche.

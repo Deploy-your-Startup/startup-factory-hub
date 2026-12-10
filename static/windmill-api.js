@@ -1,0 +1,45 @@
+// UI calls individual native Windmill scripts. Windmill owns authentication and jobs.
+let configuration;
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+async function config() {
+  return configuration ||= fetch('/factory-config.json').then(r => {
+    if (!r.ok) throw new Error('Windmill-Anbindung fehlt.');
+    return r.json();
+  });
+}
+export async function nativeApi(path, body, token, method) {
+  if (!token) throw Object.assign(new Error('Bitte mit deinem Windmill-Zugang anmelden.'), {status:401});
+  const settings = await config(), url = new URL(path, location.origin);
+  method ||= body === undefined ? 'GET' : 'POST';
+  let operation, payload = Object.fromEntries(url.searchParams);
+  for (const route of settings.actions) {
+    if (route.method !== method) continue;
+    const keys = [], pattern = route.path.replace(/\{(\w+)\}/g, (_, key) => { keys.push(key); return '([^/]+)'; });
+    const match = url.pathname.match(new RegExp('^' + pattern + '$'));
+    if (!match) continue;
+    keys.forEach((key, index) => payload[key] = decodeURIComponent(match[index + 1]));
+    if (route.body) payload.value = body;
+    operation = route.action;
+    break;
+  }
+  if (!operation) throw new Error('Diese Aktion ist nicht an Windmill angebunden.');
+  const base = '/api/w/' + encodeURIComponent(settings.workspace);
+  async function request(endpoint, value) {
+    const response = await fetch(base + endpoint, {method:value === undefined ? 'GET' : 'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:value === undefined ? undefined : JSON.stringify(value)});
+    if (!response.ok) throw Object.assign(new Error(response.status === 401 ? 'Dein Windmill-Zugang ist abgelaufen. Bitte erneut anmelden.' : 'Windmill-Anfrage fehlgeschlagen ('+response.status+').'), {status:response.status});
+    const text = await response.text();
+    try { return JSON.parse(text); } catch { return text; }
+  }
+  const job = await request('/jobs/run/p/f/factory/' + operation, {payload:JSON.stringify(payload)});
+  let delay = 100;
+  for (;;) {
+    await sleep(delay);
+    const result = await request('/jobs_u/get/' + job);
+    if (Object.hasOwn(result, 'success')) {
+      if (!result.success) throw new Error('Windmill konnte die Aktion nicht abschließen. Job: ' + job);
+      if (result.result?.error) throw Object.assign(new Error(result.result.error.detail), {status:result.result.error.status});
+      return result.result?.data;
+    }
+    delay = Math.min(1500, delay * 1.5);
+  }
+}

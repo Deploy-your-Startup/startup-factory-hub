@@ -1,0 +1,863 @@
+{
+  "summary": "Factory · Auftrag bis Ergebnis",
+  "description": "Native Flow-Steuerung. Direkte Worker-Ausführung, versionierte Git-Übergaben und Freigaben.",
+  "schema": {
+    "type": "object",
+    "required": [
+      "run_id"
+    ],
+    "properties": {
+      "run_id": {
+        "type": "string"
+      },
+      "plan_revisions": {
+        "type": "integer",
+        "default": 3
+      },
+      "rework": {
+        "type": "integer",
+        "default": 3
+      },
+      "step_seconds": {
+        "type": "integer",
+        "default": 900
+      }
+    }
+  },
+  "value": {
+    "modules": [
+      {
+        "id": "planning",
+        "summary": "Planung, Review und Freigabe",
+        "value": {
+          "type": "whileloopflow",
+          "skip_failures": false,
+          "modules": [
+            {
+              "id": "specify",
+              "summary": "specify",
+              "value": {
+                "type": "script",
+                "path": "f/factory/execute_stage",
+                "input_transforms": {
+                  "payload": {
+                    "type": "javascript",
+                    "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"specify\"})"
+                  }
+                }
+              },
+              "timeout": {
+                "type": "javascript",
+                "expr": "flow_input.step_seconds || 900"
+              }
+            },
+            {
+              "id": "after_specify",
+              "value": {
+                "type": "branchone",
+                "branches": [
+                  {
+                    "expr": "results.specify.status === 'questions'",
+                    "summary": "Rückfrage beantworten",
+                    "modules": [
+                      {
+                        "id": "specification_question",
+                        "summary": "specification_question",
+                        "value": {
+                          "type": "script",
+                          "path": "f/factory/prepare_gate",
+                          "input_transforms": {
+                            "payload": {
+                              "type": "javascript",
+                              "expr": "JSON.stringify({run_id:flow_input.run_id,kind:\"questions\"})"
+                            }
+                          }
+                        },
+                        "timeout": {
+                          "type": "javascript",
+                          "expr": "flow_input.step_seconds || 900"
+                        },
+                        "suspend": {
+                          "required_events": 1,
+                          "timeout": 2592000,
+                          "user_auth_required": true,
+                          "resume_form": {
+                            "schema": {
+                              "type": "object",
+                              "properties": {
+                                "action": {
+                                  "type": "string"
+                                },
+                                "digest": {
+                                  "type": "string"
+                                },
+                                "feedback": {
+                                  "type": "string"
+                                },
+                                "question_id": {
+                                  "type": "string"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "id": "specification_question_decision",
+                        "summary": "specification_question_decision",
+                        "value": {
+                          "type": "script",
+                          "path": "f/factory/consume_gate",
+                          "input_transforms": {
+                            "payload": {
+                              "type": "javascript",
+                              "expr": "JSON.stringify({run_id:flow_input.run_id,decision:resume,gate_job_id:results.specification_question.gate_job_id})"
+                            }
+                          }
+                        },
+                        "timeout": {
+                          "type": "javascript",
+                          "expr": "flow_input.step_seconds || 900"
+                        }
+                      }
+                    ]
+                  },
+                  {
+                    "expr": "results.specify.status === 'pass'",
+                    "summary": "Plan prüfen",
+                    "modules": [
+                      {
+                        "id": "plan_review",
+                        "summary": "plan_review",
+                        "value": {
+                          "type": "script",
+                          "path": "f/factory/execute_stage",
+                          "input_transforms": {
+                            "payload": {
+                              "type": "javascript",
+                              "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"plan_review\"})"
+                            }
+                          }
+                        },
+                        "timeout": {
+                          "type": "javascript",
+                          "expr": "flow_input.step_seconds || 900"
+                        }
+                      },
+                      {
+                        "id": "after_plan_review",
+                        "value": {
+                          "type": "branchone",
+                          "branches": [
+                            {
+                              "expr": "results.plan_review.status === 'questions'",
+                              "summary": "Review-Rückfrage",
+                              "modules": [
+                                {
+                                  "id": "review_question",
+                                  "summary": "review_question",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/prepare_gate",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,kind:\"questions\"})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  },
+                                  "suspend": {
+                                    "required_events": 1,
+                                    "timeout": 2592000,
+                                    "user_auth_required": true,
+                                    "resume_form": {
+                                      "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                          "action": {
+                                            "type": "string"
+                                          },
+                                          "digest": {
+                                            "type": "string"
+                                          },
+                                          "feedback": {
+                                            "type": "string"
+                                          },
+                                          "question_id": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "review_question_decision",
+                                  "summary": "review_question_decision",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/consume_gate",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,decision:resume,gate_job_id:results.review_question.gate_job_id})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "expr": "results.plan_review.status === 'revise'",
+                              "summary": "Plan überarbeiten",
+                              "modules": [
+                                {
+                                  "id": "revise_plan",
+                                  "summary": "revise_plan",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/checkpoint",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"revise\"})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "expr": "results.plan_review.status === 'pass'",
+                              "summary": "Menschliche Freigabe",
+                              "modules": [
+                                {
+                                  "id": "approval",
+                                  "summary": "approval",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/prepare_gate",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,kind:\"approval\"})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  },
+                                  "suspend": {
+                                    "required_events": 1,
+                                    "timeout": 2592000,
+                                    "user_auth_required": true,
+                                    "resume_form": {
+                                      "schema": {
+                                        "type": "object",
+                                        "properties": {
+                                          "action": {
+                                            "type": "string"
+                                          },
+                                          "digest": {
+                                            "type": "string"
+                                          },
+                                          "feedback": {
+                                            "type": "string"
+                                          },
+                                          "question_id": {
+                                            "type": "string"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "id": "approval_decision",
+                                  "summary": "approval_decision",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/consume_gate",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,decision:resume,gate_job_id:results.approval.gate_job_id})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "default": [
+                            {
+                              "id": "plan_failed",
+                              "summary": "plan_failed",
+                              "value": {
+                                "type": "script",
+                                "path": "f/factory/checkpoint",
+                                "input_transforms": {
+                                  "payload": {
+                                    "type": "javascript",
+                                    "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                  }
+                                }
+                              },
+                              "timeout": {
+                                "type": "javascript",
+                                "expr": "flow_input.step_seconds || 900"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                ],
+                "default": [
+                  {
+                    "id": "specification_failed",
+                    "summary": "specification_failed",
+                    "value": {
+                      "type": "script",
+                      "path": "f/factory/checkpoint",
+                      "input_transforms": {
+                        "payload": {
+                          "type": "javascript",
+                          "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                        }
+                      }
+                    },
+                    "timeout": {
+                      "type": "javascript",
+                      "expr": "flow_input.step_seconds || 900"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "id": "planning_outcome",
+              "summary": "planning_outcome",
+              "value": {
+                "type": "script",
+                "path": "f/factory/checkpoint",
+                "input_transforms": {
+                  "payload": {
+                    "type": "javascript",
+                    "expr": "JSON.stringify({run_id:flow_input.run_id,status:results.after_specify.status})"
+                  }
+                }
+              },
+              "timeout": {
+                "type": "javascript",
+                "expr": "flow_input.step_seconds || 900"
+              },
+              "stop_after_if": {
+                "skip_if_stopped": false,
+                "expr": "result.status !== 'revise' || result.revision >= flow_input.plan_revisions"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "build",
+        "value": {
+          "type": "branchone",
+          "branches": [
+            {
+              "expr": "[results.planning].flat(Infinity).at(-1).status === 'approve'",
+              "summary": "Freigegeben",
+              "modules": [
+                {
+                  "id": "implementation",
+                  "summary": "Umsetzung und begrenzte Nacharbeit",
+                  "value": {
+                    "type": "whileloopflow",
+                    "skip_failures": false,
+                    "modules": [
+                      {
+                        "id": "implement",
+                        "summary": "implement",
+                        "value": {
+                          "type": "script",
+                          "path": "f/factory/execute_stage",
+                          "input_transforms": {
+                            "payload": {
+                              "type": "javascript",
+                              "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"implement\"})"
+                            }
+                          }
+                        },
+                        "timeout": {
+                          "type": "javascript",
+                          "expr": "flow_input.step_seconds || 900"
+                        }
+                      },
+                      {
+                        "id": "after_implement",
+                        "value": {
+                          "type": "branchone",
+                          "branches": [
+                            {
+                              "expr": "results.implement.status === 'pass'",
+                              "summary": "Prüfen",
+                              "modules": [
+                                {
+                                  "id": "verify",
+                                  "summary": "verify",
+                                  "value": {
+                                    "type": "script",
+                                    "path": "f/factory/execute_stage",
+                                    "input_transforms": {
+                                      "payload": {
+                                        "type": "javascript",
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"verify\"})"
+                                      }
+                                    }
+                                  },
+                                  "timeout": {
+                                    "type": "javascript",
+                                    "expr": "flow_input.step_seconds || 900"
+                                  }
+                                },
+                                {
+                                  "id": "after_verify",
+                                  "value": {
+                                    "type": "branchone",
+                                    "branches": [
+                                      {
+                                        "expr": "results.verify.status === 'pass'",
+                                        "summary": "Review",
+                                        "modules": [
+                                          {
+                                            "id": "review",
+                                            "summary": "review",
+                                            "value": {
+                                              "type": "script",
+                                              "path": "f/factory/execute_stage",
+                                              "input_transforms": {
+                                                "payload": {
+                                                  "type": "javascript",
+                                                  "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"review\"})"
+                                                }
+                                              }
+                                            },
+                                            "timeout": {
+                                              "type": "javascript",
+                                              "expr": "flow_input.step_seconds || 900"
+                                            }
+                                          },
+                                          {
+                                            "id": "after_review",
+                                            "value": {
+                                              "type": "branchone",
+                                              "branches": [
+                                                {
+                                                  "expr": "results.review.status === 'pass'",
+                                                  "summary": "Fertig",
+                                                  "modules": [
+                                                    {
+                                                      "id": "accepted",
+                                                      "summary": "accepted",
+                                                      "value": {
+                                                        "type": "script",
+                                                        "path": "f/factory/checkpoint",
+                                                        "input_transforms": {
+                                                          "payload": {
+                                                            "type": "javascript",
+                                                            "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"pass\"})"
+                                                          }
+                                                        }
+                                                      },
+                                                      "timeout": {
+                                                        "type": "javascript",
+                                                        "expr": "flow_input.step_seconds || 900"
+                                                      }
+                                                    }
+                                                  ]
+                                                },
+                                                {
+                                                  "expr": "results.review.status === 'revise' && results.review.rework < flow_input.rework",
+                                                  "summary": "Review-Nacharbeit",
+                                                  "modules": [
+                                                    {
+                                                      "id": "review_rework",
+                                                      "summary": "review_rework",
+                                                      "value": {
+                                                        "type": "script",
+                                                        "path": "f/factory/execute_stage",
+                                                        "input_transforms": {
+                                                          "payload": {
+                                                            "type": "javascript",
+                                                            "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"rework\"})"
+                                                          }
+                                                        }
+                                                      },
+                                                      "timeout": {
+                                                        "type": "javascript",
+                                                        "expr": "flow_input.step_seconds || 900"
+                                                      }
+                                                    },
+                                                    {
+                                                      "id": "review_rework_result",
+                                                      "value": {
+                                                        "type": "branchone",
+                                                        "branches": [
+                                                          {
+                                                            "expr": "results.review_rework.status === 'pass'",
+                                                            "summary": "Erneut umsetzen",
+                                                            "modules": [
+                                                              {
+                                                                "id": "review_rework_again",
+                                                                "summary": "review_rework_again",
+                                                                "value": {
+                                                                  "type": "script",
+                                                                  "path": "f/factory/checkpoint",
+                                                                  "input_transforms": {
+                                                                    "payload": {
+                                                                      "type": "javascript",
+                                                                      "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"rework\"})"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                "timeout": {
+                                                                  "type": "javascript",
+                                                                  "expr": "flow_input.step_seconds || 900"
+                                                                }
+                                                              }
+                                                            ]
+                                                          }
+                                                        ],
+                                                        "default": [
+                                                          {
+                                                            "id": "review_rework_failed",
+                                                            "summary": "review_rework_failed",
+                                                            "value": {
+                                                              "type": "script",
+                                                              "path": "f/factory/checkpoint",
+                                                              "input_transforms": {
+                                                                "payload": {
+                                                                  "type": "javascript",
+                                                                  "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                                                }
+                                                              }
+                                                            },
+                                                            "timeout": {
+                                                              "type": "javascript",
+                                                              "expr": "flow_input.step_seconds || 900"
+                                                            }
+                                                          }
+                                                        ]
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              ],
+                                              "default": [
+                                                {
+                                                  "id": "review_failed",
+                                                  "summary": "review_failed",
+                                                  "value": {
+                                                    "type": "script",
+                                                    "path": "f/factory/checkpoint",
+                                                    "input_transforms": {
+                                                      "payload": {
+                                                        "type": "javascript",
+                                                        "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                                      }
+                                                    }
+                                                  },
+                                                  "timeout": {
+                                                    "type": "javascript",
+                                                    "expr": "flow_input.step_seconds || 900"
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        ]
+                                      },
+                                      {
+                                        "expr": "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework",
+                                        "summary": "Prüfbefunde bearbeiten",
+                                        "modules": [
+                                          {
+                                            "id": "verification_rework",
+                                            "summary": "verification_rework",
+                                            "value": {
+                                              "type": "script",
+                                              "path": "f/factory/execute_stage",
+                                              "input_transforms": {
+                                                "payload": {
+                                                  "type": "javascript",
+                                                  "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"rework\"})"
+                                                }
+                                              }
+                                            },
+                                            "timeout": {
+                                              "type": "javascript",
+                                              "expr": "flow_input.step_seconds || 900"
+                                            }
+                                          },
+                                          {
+                                            "id": "verification_rework_result",
+                                            "value": {
+                                              "type": "branchone",
+                                              "branches": [
+                                                {
+                                                  "expr": "results.verification_rework.status === 'pass'",
+                                                  "summary": "Erneut umsetzen",
+                                                  "modules": [
+                                                    {
+                                                      "id": "verification_rework_again",
+                                                      "summary": "verification_rework_again",
+                                                      "value": {
+                                                        "type": "script",
+                                                        "path": "f/factory/checkpoint",
+                                                        "input_transforms": {
+                                                          "payload": {
+                                                            "type": "javascript",
+                                                            "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"rework\"})"
+                                                          }
+                                                        }
+                                                      },
+                                                      "timeout": {
+                                                        "type": "javascript",
+                                                        "expr": "flow_input.step_seconds || 900"
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              ],
+                                              "default": [
+                                                {
+                                                  "id": "verification_rework_failed",
+                                                  "summary": "verification_rework_failed",
+                                                  "value": {
+                                                    "type": "script",
+                                                    "path": "f/factory/checkpoint",
+                                                    "input_transforms": {
+                                                      "payload": {
+                                                        "type": "javascript",
+                                                        "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                                      }
+                                                    }
+                                                  },
+                                                  "timeout": {
+                                                    "type": "javascript",
+                                                    "expr": "flow_input.step_seconds || 900"
+                                                  }
+                                                }
+                                              ]
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    ],
+                                    "default": [
+                                      {
+                                        "id": "environment_blocked",
+                                        "summary": "environment_blocked",
+                                        "value": {
+                                          "type": "script",
+                                          "path": "f/factory/checkpoint",
+                                          "input_transforms": {
+                                            "payload": {
+                                              "type": "javascript",
+                                              "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                            }
+                                          }
+                                        },
+                                        "timeout": {
+                                          "type": "javascript",
+                                          "expr": "flow_input.step_seconds || 900"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          ],
+                          "default": [
+                            {
+                              "id": "implementation_failed",
+                              "summary": "implementation_failed",
+                              "value": {
+                                "type": "script",
+                                "path": "f/factory/checkpoint",
+                                "input_transforms": {
+                                  "payload": {
+                                    "type": "javascript",
+                                    "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                                  }
+                                }
+                              },
+                              "timeout": {
+                                "type": "javascript",
+                                "expr": "flow_input.step_seconds || 900"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "id": "build_outcome",
+                        "summary": "build_outcome",
+                        "value": {
+                          "type": "script",
+                          "path": "f/factory/checkpoint",
+                          "input_transforms": {
+                            "payload": {
+                              "type": "javascript",
+                              "expr": "JSON.stringify({run_id:flow_input.run_id,status:results.after_implement.status})"
+                            }
+                          }
+                        },
+                        "timeout": {
+                          "type": "javascript",
+                          "expr": "flow_input.step_seconds || 900"
+                        },
+                        "stop_after_if": {
+                          "skip_if_stopped": false,
+                          "expr": "result.status !== 'rework' || result.rework > flow_input.rework"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          ],
+          "default": [
+            {
+              "id": "not_approved",
+              "summary": "not_approved",
+              "value": {
+                "type": "script",
+                "path": "f/factory/checkpoint",
+                "input_transforms": {
+                  "payload": {
+                    "type": "javascript",
+                    "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"failed\"})"
+                  }
+                }
+              },
+              "timeout": {
+                "type": "javascript",
+                "expr": "flow_input.step_seconds || 900"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "completion",
+        "value": {
+          "type": "branchone",
+          "branches": [
+            {
+              "expr": "[results.build].flat(Infinity).at(-1).status === 'pass'",
+              "summary": "Ergebnis erzeugen",
+              "modules": [
+                {
+                  "id": "result",
+                  "summary": "result",
+                  "value": {
+                    "type": "script",
+                    "path": "f/factory/execute_stage",
+                    "input_transforms": {
+                      "payload": {
+                        "type": "javascript",
+                        "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"result\"})"
+                      }
+                    }
+                  },
+                  "timeout": {
+                    "type": "javascript",
+                    "expr": "flow_input.step_seconds || 900"
+                  }
+                }
+              ]
+            }
+          ],
+          "default": [
+            {
+              "id": "stop",
+              "summary": "stop",
+              "value": {
+                "type": "script",
+                "path": "f/factory/execute_stage",
+                "input_transforms": {
+                  "payload": {
+                    "type": "javascript",
+                    "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"stop\"})"
+                  }
+                }
+              },
+              "timeout": {
+                "type": "javascript",
+                "expr": "flow_input.step_seconds || 900"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "feedback",
+        "summary": "feedback",
+        "value": {
+          "type": "script",
+          "path": "f/factory/execute_stage",
+          "input_transforms": {
+            "payload": {
+              "type": "javascript",
+              "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"feedback\"})"
+            }
+          }
+        },
+        "timeout": {
+          "type": "javascript",
+          "expr": "flow_input.step_seconds || 900"
+        }
+      }
+    ],
+    "failure_module": {
+      "id": "failure",
+      "summary": "failure",
+      "value": {
+        "type": "script",
+        "path": "f/factory/fail_run",
+        "input_transforms": {
+          "payload": {
+            "type": "javascript",
+            "expr": "JSON.stringify({run_id:flow_input.run_id,error:error})"
+          }
+        }
+      },
+      "timeout": {
+        "type": "javascript",
+        "expr": "flow_input.step_seconds || 900"
+      }
+    }
+  }
+}

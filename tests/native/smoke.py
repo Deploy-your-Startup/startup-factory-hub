@@ -1,0 +1,195 @@
+"""Integration proof against a real Windmill workspace, using only a local model fixture."""
+
+import importlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(ROOT / "tests"))
+Model = importlib.import_module("model_boundary").Model
+os.environ.update(
+    WM_WORKSPACE="factory-native-test",
+    WM_TOKEN=(ROOT / ".local/native-test/native-admin-token").read_text(),
+    FACTORY_DATA=str(ROOT / ".local/native-test"),
+)
+store = importlib.import_module("windmill_factory.store")
+
+
+def call(name, allow_error=False, **payload):
+    job = store.request("POST", store.api("/jobs/run/p/f/factory/" + name), {"payload": json.dumps(payload)})
+    for _ in range(120):
+        value = store.request("GET", store.api("/jobs_u/get/" + job))
+        if "success" in value:
+            assert value["success"], value.get("result")
+            result = value.get("result")
+            assert allow_error or not isinstance(result, dict) or "error" not in result, result
+            return result.get("data", result) if isinstance(result, dict) else result
+        time.sleep(0.25)
+    raise AssertionError("Job timed out: " + job)
+
+
+def until(run_id, states, timeout=120):
+    end = time.time() + timeout
+    previous = None
+    while time.time() < end:
+        store.invalidate()
+        run = store.get("runs", run_id)
+        changed = (run["state"], run["stage"])
+        if changed != previous:
+            print(run_id, *changed, flush=True)
+            previous = changed
+        if run["state"] in states:
+            return run
+        job = store.request("GET", store.api("/jobs_u/get/" + run["windmill_job_id"]))
+        if "success" in job:
+            print(
+                json.dumps({k: job.get(k) for k in ("success", "result", "flow_status")})[:5000], flush=True
+            )
+            raise AssertionError("Flow ended early")
+        time.sleep(0.5)
+    raise AssertionError("Flow timed out")
+
+
+def main():
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    repo = Path(tempfile.mkdtemp(prefix="native-repo-", dir=ROOT / ".local/native-test"))
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL, text=True
+        ).strip()
+
+    git("init", "-b", "main")
+    git("config", "user.email", "test@example.invalid")
+    git("config", "user.name", "Native test")
+    (repo / "app.py").write_text('def greeting():\n    return "Before"\n')
+    (repo / "test_app.py").write_text('from app import greeting\nassert greeting() == "Hello"\n')
+    (repo / ".gitignore").write_text("__pycache__/\n")
+    git("add", ".")
+    git("commit", "-m", "Fixture")
+    call(
+        "connect_provider",
+        value={
+            "name": "Native fixture",
+            "protocol": "openai",
+            "base_url": f"http://127.0.0.1:{server.server_port}/v1",
+            "model": "fixture",
+            "api_key": "test-secret-never-return",
+        },
+    )
+    factory = call("create_factory", value={"name": "Native smoke"})
+    project = call(
+        "project",
+        value={
+            "factory_id": factory["id"],
+            "name": "Native smoke",
+            "source": str(repo),
+            "checks": ["python3 test_app.py"],
+            "allowed_paths": ["app.py", "test_app.py"],
+        },
+    )
+    run = call("new_run", value={"project_id": project["id"], "task": "Add a greeting"})
+    (ROOT / ".local/native-test/last-test-run").write_text(run["id"])
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    assert run["state"] == "awaiting_approval", run.get("error")
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    run = until(run["id"], {"completed", "stopped"})
+    assert run["state"] == "completed", run
+    call("publish", run_id=run["id"])
+    assert git("show", run["branch"] + ":app.py").endswith('return "Hello"')
+    assert git("show", "main:app.py").endswith('return "Before"')
+    print("PASS native approval → implementation → verify → result → publish", flush=True)
+    # Invalid/stale decisions must leave the native gate suspended.
+    run = call("new_run", value={"factory_id": factory["id"], "task": "structured question rework"})
+    run = until(run["id"], {"needs_input", "stopped"})
+    assert run["state"] == "needs_input"
+    call("decision", run_id=run["id"], value={"action": "reply", "feedback": "Hello"})
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    assert run["state"] == "awaiting_approval"
+    rejected = call(
+        "decision", allow_error=True, run_id=run["id"], value={"action": "approve", "digest": "stale"}
+    )
+    assert rejected["error"]["status"] == 409
+    call(
+        "decision",
+        run_id=run["id"],
+        value={
+            "action": "revise",
+            "digest": run["approval_digest"],
+            "feedback": "Bitte den Plan erneut prüfen.",
+        },
+    )
+    # Wait until a NEW gate is reached, rather than accepting the still-visible old projection.
+    prior_gate = run["gate_job_id"]
+    for _ in range(120):
+        time.sleep(0.5)
+        store.invalidate()
+        run = store.get("runs", run["id"])
+        if run["state"] == "awaiting_approval" and run["gate_job_id"] != prior_gate:
+            break
+    else:
+        raise AssertionError("Revised plan did not reach new gate")
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    run = until(run["id"], {"completed", "stopped"})
+    assert run["state"] == "completed"
+    assert run["rework"] == 1
+    steps = call("run", run_id=run["id"])["steps"]
+    assert [s["result"]["status"] for s in steps if s["stage"] == "verify"] == ["failed", "pass"]
+    print("PASS question → answer → stale approval rejected → revision → rework", flush=True)
+    # Enforce zero rework budget with a failing project check.
+    from windmill_factory import factory_config
+    import yaml
+
+    store.invalidate()
+    current = factory_config.read(factory["id"])
+    cfg = yaml.safe_load(current["content"])
+    cfg["limits"]["rework"] = 0
+    call(
+        "edit_factory_config",
+        factory_id=factory["id"],
+        value={"content": yaml.safe_dump(cfg), "revision": current["revision"]},
+    )
+    run = call("new_run", value={"factory_id": factory["id"], "task": "limit rework"})
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    run = until(run["id"], {"completed", "stopped"})
+    assert run["state"] == "stopped" and run["rework"] == 0
+    print("PASS zero rework budget stops after failed check", flush=True)
+    # Stop while a project command is running; no late commit may be accepted.
+    run = call("new_run", value={"factory_id": factory["id"], "task": "slow greeting"})
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    for _ in range(100):
+        time.sleep(0.2)
+        store.invalidate()
+        run = store.get("runs", run["id"])
+        if run["stage"] == "implement":
+            break
+    assert run["stage"] == "implement"
+    before = run["sha"]
+    call("decision", run_id=run["id"], value={"action": "stop"})
+    time.sleep(2)
+    store.invalidate()
+    run = store.get("runs", run["id"])
+    assert run["state"] == "stopped" and run["sha"] == before
+    print("PASS cancellation during implementation", flush=True)
+    run = call("new_run", value={"factory_id": factory["id"], "task": "protected greeting"})
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    run = until(run["id"], {"completed", "stopped"})
+    assert run["state"] == "stopped" and not run["branch"]
+    print("PASS forbidden path fails native job and stops flow", flush=True)
+    server.shutdown()
+
+
+if __name__ == "__main__":
+    main()

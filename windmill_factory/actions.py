@@ -1,0 +1,510 @@
+"""Typed domain functions exposed as individual Windmill scripts, without HTTP routing."""
+
+from windmill_factory.errors import ActionError as HTTPException
+
+import os
+
+
+import yaml
+
+from pathlib import Path
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, StrictInt
+
+from windmill_factory import (
+    core,
+    execution,
+    store,
+    connections,
+    factory_config,
+    resource_config,
+    sessions,
+    write_policy,
+    coach,
+    factories,
+    monitoring,
+    model_registry,
+    integrations,
+    coach_context,
+    browser_login,
+)
+
+
+def PlainTextResponse(text, **kwargs):
+    return str(text)
+
+
+class Provider(BaseModel):
+    name: str = "Mein Modellanbieter"
+    protocol: Literal["openai", "anthropic", "responses", "codex"] = "openai"
+    base_url: str
+    model: str = ""
+    api_key: str = ""
+
+
+class Project(BaseModel):
+    factory_id: str | None = None
+    name: str = Field(min_length=1, max_length=80)
+    source: str
+    ref: str = "HEAD"
+    git_token: str = ""
+    checks: list[str] = Field(default=[])
+    allowed_paths: list[str] = Field(
+        default=["backend/**", "preview/**", "tests/**", "e2e_tests/**", "docs/**"]
+    )
+    image: str = "startup-factory-runner:0.1"
+
+
+class NewRun(BaseModel):
+    project_id: str | None = None
+    factory_id: str | None = None
+    task: str
+
+
+class Decision(BaseModel):
+    action: str
+    digest: str | None = None
+    feedback: str = ""
+    question_id: str | None = None
+
+
+def state():
+    cfg = core.get("settings", "windmill")
+    return {
+        "provider": core.public_provider(),
+        "model_providers": [core.public_provider(p) for p in model_registry.all_providers().values()],
+        "integrations": {"slack": integrations.slack_public()},
+        "projects": [core.public_project(p) for p in core.all_items("projects")],
+        "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs")],
+        "chats": coach.history(),
+        "stations": core.FLOW["stations"],
+        "factory": core.FLOW,
+        "runner_resources": core.runner_resources(),
+        "factories": [
+            factories.public(f) | {"configuration": yaml.safe_load(factory_config.read(f["id"])["content"])}
+            for f in core.all_items("factories")
+        ],
+        "suggested_project": core.get("settings", "suggested_project"),
+        "windmill": {"configured": bool(cfg), "url": cfg["url"] if cfg else ""},
+        "connectors": {
+            "git": "available",
+            "model": "openai-compatible",
+            "thread": "local",
+            "slack": "connected" if integrations.slack_public()["connected"] else "not-configured",
+        },
+    }
+
+
+class FactoryDetails(BaseModel):
+    name: str = Field(min_length=1, max_length=80)
+    project_id: str | None = None
+
+
+def create_factory(value: FactoryDetails):
+    return factories.create(**value.model_dump())
+
+
+def update_factory(factory_id: str, value: FactoryDetails):
+    return factories.update(factory_id, **value.model_dump())
+
+
+def factory_monitoring(factory_id: str | None = None):
+    return monitoring.report(factory_id)
+
+
+def health():
+    # This function itself runs as an authenticated Windmill job; init already read its resource store.
+    return {"windmill": "connected"}
+
+
+def provider(value: Provider):
+    return core.save_provider(value.model_dump())
+
+
+class ExistingConnection(BaseModel):
+    connection_id: str
+    model: str = ""
+    add_only: bool = False
+
+
+def discover_provider():
+    return {"connections": connections.discover()}
+
+
+def existing_provider_models(value: ExistingConnection):
+    provider = connections.resolve(value.connection_id)
+    core.validate_url(provider["base_url"])
+    active = core.get("settings", "provider") or {}
+    same_connection = (
+        provider["base_url"].rstrip("/") == active.get("base_url", "").rstrip("/")
+        and provider["protocol"] == active.get("protocol")
+        and provider["api_key"] == active.get("api_key")
+    )
+    return {
+        "models": connections.models(provider),
+        "model": active.get("model", "") if same_connection else provider["model"],
+    }
+
+
+def use_existing(value: ExistingConnection):
+    provider = connections.resolve(value.connection_id)
+    core.validate_url(provider["base_url"])
+    if value.model.strip():
+        provider["model"] = value.model.strip()
+    if not provider["model"]:
+        return {"needs_model": True, "name": provider["name"], "models": connections.models(provider)}
+    # Only switch the active provider after a real connection check succeeds.
+    core.model_request({"messages": [{"role": "user", "content": "Reply with OK only."}]}, provider)
+    if value.add_only:
+        return model_registry.save({**provider, "verified": True})
+    core.save_provider(provider)
+    saved = core.get("settings", "provider")
+    saved["verified"] = True
+    model_registry.save(saved, provider_id=saved["id"], make_default=True)
+    return core.public_provider(saved)
+
+
+def provider_models(value: Provider):
+    provider = value.model_dump()
+    core.validate_url(provider["base_url"])
+    old = core.get("settings", "provider") or {}
+    if (
+        not provider["api_key"]
+        and provider["base_url"].rstrip("/") == old.get("base_url", "").rstrip("/")
+        and provider["protocol"] == old.get("protocol")
+    ):
+        provider["api_key"] = old.get("api_key", "")
+    return {"models": connections.models(provider)}
+
+
+def connect_provider(value: Provider):
+    provider = value.model_dump()
+    core.validate_url(provider["base_url"])
+    if not provider["model"].strip():
+        raise ValueError("Bitte ein Modell auswählen.")
+    old = core.get("settings", "provider") or {}
+    same_endpoint = provider["base_url"].rstrip("/") == old.get("base_url", "").rstrip("/") and provider[
+        "protocol"
+    ] == old.get("protocol")
+    if not provider["api_key"] and same_endpoint:
+        provider["api_key"] = old.get("api_key", "")
+    core.model_request({"messages": [{"role": "user", "content": "Reply with OK only."}]}, provider)
+    core.save_provider(provider)
+    saved = core.get("settings", "provider")
+    saved["verified"] = True
+    model_registry.save(saved, provider_id=saved["id"], make_default=True)
+    return core.public_provider(saved)
+
+
+def provider_test():
+    core.model_request({"messages": [{"role": "user", "content": "Reply with OK only."}]})
+    value = core.get("settings", "provider")
+    value["verified"] = True
+    model_registry.save(value, provider_id=value["id"], make_default=True)
+    return {"ok": True}
+
+
+class RegisteredProvider(Provider):
+    id: str | None = None
+
+
+def registered_provider_value(value: RegisteredProvider):
+    provider = value.model_dump(exclude={"id"})
+    core.validate_url(provider["base_url"])
+    if value.id:
+        old = model_registry.require(value.id)
+        if old.get("oauth_id"):
+            if provider["api_key"] or any(provider[k] != old[k] for k in ("base_url", "protocol")):
+                raise ValueError("ChatGPT-Zugänge werden über die Browser-Anmeldung verwaltet.")
+            provider.update({k: old[k] for k in ("oauth_id", "auth_type", "account_email") if k in old})
+        if not provider["api_key"] and all(provider[k] == old[k] for k in ("base_url", "protocol")):
+            provider["api_key"] = old.get("api_key", "")
+    return provider
+
+
+def preview_registered_models(value: RegisteredProvider):
+    return {"models": connections.models(registered_provider_value(value))}
+
+
+def register_provider(value: RegisteredProvider):
+    provider = registered_provider_value(value)
+    core.model_request({"messages": [{"role": "user", "content": "Reply with OK only."}]}, provider)
+    return model_registry.save({**provider, "verified": True}, provider_id=value.id)
+
+
+def registered_models(provider_id: str):
+    return model_registry.catalog(provider_id)
+
+
+def default_provider(provider_id: str):
+    return model_registry.select_default(provider_id)
+
+
+class ResourceEdit(BaseModel):
+    model_config = {"extra": "forbid"}
+    stage: str | None = None
+    resources: dict[str, StrictInt] | None
+    revision: str = Field(min_length=1)
+
+
+def read_resources(factory_id: str, stage: str | None = None):
+    return resource_config.read(factory_id, stage)
+
+
+def edit_resources(factory_id: str, value: ResourceEdit):
+    try:
+        return resource_config.save(factory_id, value.stage, value.resources, value.revision)
+    except factory_config.Conflict as error:
+        raise HTTPException(409, str(error)) from None
+
+
+class StationModel(BaseModel):
+    provider_id: str | None = None
+    model: str | None = Field(default=None, max_length=200)
+    revision: str
+
+
+def station_model(factory_id: str, stage: str, value: StationModel):
+    with core.LOCK:
+        current = factory_config.read(factory_id)
+        if current["revision"] != value.revision:
+            raise factory_config.Conflict(
+                "Die Factory wurde inzwischen geändert. Bitte den Prozess erneut öffnen."
+            )
+        flow = yaml.safe_load(current["content"])
+        station = flow["stations"].get(stage)
+        if not station or station["kind"] != "agent":
+            raise ValueError("Eine Modellauswahl gibt es nur für KI-Stationen.")
+        if value.provider_id is None and value.model is None:
+            station.pop("provider_id", None)
+            station.pop("model", None)
+        else:
+            station.update(
+                provider_id=value.provider_id, model=value.model.strip() if value.model else value.model
+            )
+        return factory_config.save(
+            yaml.safe_dump(flow, allow_unicode=True, sort_keys=False), value.revision, factory_id
+        )
+
+
+class SlackConnection(BaseModel):
+    token: str = Field(default="", max_length=2000)
+    channel: str = Field(default="", max_length=200)
+
+
+def connect_slack(value: SlackConnection):
+    return integrations.connect_slack(value.token, value.channel)
+
+
+def project(value: Project):
+    return core.save_project(value.model_dump())
+
+
+def new_run(value: NewRun):
+    return core.start_run(value.project_id, value.task, value.factory_id)
+
+
+def retry_run(run_id: str):
+    return core.retry_run(run_id)
+
+
+def run(run_id: str):
+    result = core.get("runs", run_id)
+    if not result:
+        raise HTTPException(404)
+    return {
+        "run": core.public_run(execution.reconcile(result)),
+        "steps": [core.public_step(s) for s in core.run_steps(run_id)],
+    }
+
+
+def decision(run_id: str, value: Decision):
+    return core.decide(run_id, **value.model_dump())
+
+
+def publish(run_id: str):
+    return core.publish(run_id)
+
+
+def artifact(run_id: str, path: str):
+    run = core.get("runs", run_id)
+    if not run:
+        raise HTTPException(404)
+    if ".." in Path(path).parts or not path.startswith((run["spec_path"] + "/", ".factory/" + run_id + "/")):
+        raise HTTPException(400, "Ungültiger Artefaktpfad.")
+    project = core.get("projects", run["project_id"])
+    return PlainTextResponse(core.git(core.mirror(project), "show", run["sha"] + ":" + path))
+
+
+def files(run_id: str):
+    run = core.get("runs", run_id)
+    if not run:
+        raise HTTPException(404)
+    project = core.get("projects", run["project_id"])
+    paths = core.git(
+        core.mirror(project),
+        "ls-tree",
+        "-r",
+        "--name-only",
+        run["sha"],
+        "--",
+        run["spec_path"],
+        ".factory/" + run_id,
+    ).splitlines()
+    return {"files": paths}
+
+
+def diff(run_id: str):
+    run = core.get("runs", run_id)
+    if not run:
+        raise HTTPException(404)
+    project = core.get("projects", run["project_id"])
+    return PlainTextResponse(
+        core.git(
+            core.mirror(project),
+            "diff",
+            run["base_sha"],
+            run["sha"],
+            "--",
+            *write_policy.allowed_paths(run, project),
+        )
+    )
+
+
+def step_log(step_id: str):
+    step = core.get("steps", step_id)
+    if not step:
+        raise HTTPException(404)
+    if step.get("execution") == "windmill":
+        return str(store.request("GET", store.api("/jobs_u/get_logs/" + step_id)))
+    path = core.DATA / "jobs" / step_id / "container.log"
+    return PlainTextResponse(path.read_text()[-60000:] if path.exists() else "Job wartet auf einen Worker.")
+
+
+def step_session(step_id: str):
+    step = core.get("steps", step_id)
+    if not step:
+        raise HTTPException(404)
+    return sessions.read(step)
+
+
+class FactoryEdit(BaseModel):
+    content: str = Field(max_length=60000)
+    revision: str
+
+
+def read_factory_config(factory_id: str | None = None):
+    return factory_config.read(factory_id)
+
+
+def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
+    try:
+        return factory_config.save(value.content, value.revision, factory_id)
+    except factory_config.Conflict as error:
+        raise HTTPException(409, str(error)) from None
+
+
+class CoachRequest(BaseModel):
+    run_id: str | None = None
+    stage: str | None = None
+    factory_id: str | None = None
+    message: str = Field(min_length=1, max_length=8000)
+    session_id: str | None = None
+    model: str | None = Field(default=None, min_length=1, max_length=200)
+    provider_id: str | None = Field(default=None, max_length=64)
+    connection_id: str | None = Field(default=None, max_length=64)
+
+
+class CoachApply(BaseModel):
+    proposal_id: str
+
+
+def runner_script():
+    path = Path(os.environ.get("FACTORY_RUNNER_SCRIPT", str(core.ROOT / "windmill_factory" / "worker.py")))
+    try:
+        return PlainTextResponse(path.read_text())
+    except OSError:
+        raise ValueError("Das konfigurierte Runner-Skript ist auf dem Server nicht lesbar.") from None
+
+
+def coach_models():
+    return coach.model_catalog()
+
+
+def coach_message(value: CoachRequest):
+    if not value.message.strip():
+        raise ValueError("Bitte beschreiben, was geändert werden soll.")
+    return coach.discuss(**value.model_dump())
+
+
+def latest_coach_session(run_id: str | None = None, stage: str | None = None, factory_id: str | None = None):
+    return coach.latest(run_id, stage, factory_id)
+
+
+def coach_session(session_id: str):
+    return coach.public(coach.read(session_id))
+
+
+def delete_coach_session(session_id: str):
+    return coach.delete(session_id)
+
+
+def coach_apply(session_id: str, value: CoachApply):
+    return coach.apply(session_id, value.proposal_id)
+
+
+def coach_retry(session_id: str):
+    return coach.retry(session_id)
+
+
+def inspect_factory(
+    factory_id: str,
+    action: str = "repository_list",
+    path: str = "",
+    query: str = "",
+    run_id: str = "",
+    step_id: str = "",
+    section: str = "summary",
+    offset: int = 0,
+):
+    if action == "repository_refresh":
+        raise ValueError("Zum Aktualisieren den Aktualisieren-Button verwenden.")
+    return coach_context.Reader(factory_id).inspect(action, path, query, run_id, step_id, section, offset)
+
+
+def refresh_factory_repository(factory_id: str):
+    return coach_context.Reader(factory_id).inspect("repository_refresh")
+
+
+def factory(factory_id: str | None = None):
+    return PlainTextResponse(factory_config.read(factory_id)["content"], media_type="text/yaml")
+
+
+class BrowserLoginStart(BaseModel):
+    account_id: str | None = None
+
+
+class BrowserLoginConnect(BaseModel):
+    model: str = Field(min_length=1, max_length=200)
+
+
+def start_browser_login(value: BrowserLoginStart):
+    return browser_login.start(value.account_id)
+
+
+def browser_login_status(attempt_id: str):
+    return browser_login.status(attempt_id)
+
+
+def cancel_browser_login(attempt_id: str):
+    return browser_login.cancel(attempt_id)
+
+
+def browser_login_models(attempt_id: str):
+    return browser_login.models(attempt_id)
+
+
+def connect_browser_login(attempt_id: str, value: BrowserLoginConnect):
+    return browser_login.connect(attempt_id, value.model)

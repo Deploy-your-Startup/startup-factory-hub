@@ -1,0 +1,187 @@
+import {nativeApi} from './windmill-api.js';
+import {showReader,initReaderUi} from './reader-ui.js';
+import {initHomeUi,updateHomeUi} from './home-ui.js';
+import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
+import {initRepositoryUi} from './repository-ui.js';
+import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
+import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
+import {initWorkspaceUi,updateWorkspace,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
+import {initCoachUi,openFactoryCoach,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
+import {stationLabels} from './run-status.js';
+import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
+import {renderFactoryView,stationStatus} from './factory-view.js';
+'use strict';
+const $ = id => document.getElementById(id);
+let token = new URLSearchParams(location.hash.slice(1)).get('token') || sessionStorage.getItem('factory-windmill-token') || '';
+if (location.hash.startsWith('#token=')) history.replaceState(null, '', location.pathname);
+if (token) sessionStorage.setItem('factory-windmill-token', token);
+let state = null, activeId = sessionStorage.getItem('factory-run') || '', detail = null, selectedStation = '';
+let initialRunChosen=false,activeFactoryId=sessionStorage.getItem('factory-selected')||'',refreshSequence=0;
+let viewMode=sessionStorage.getItem('factory-view')||'home';
+let busy = false, lastDetail = '', toastTimer,renderedFactoryId='';
+const orderDrafts=new Map();
+$('task').addEventListener('input',()=>orderDrafts.set(renderedFactoryId,$('task').value));
+const labels = {queued:'Wartet auf den nächsten Job', running:'Die Fabrik arbeitet', awaiting_approval:'Deine Freigabe ist gefragt', completed:'Ergebnisbranch bereit', stopped:'Lauf gestoppt', needs_input:'Deine Antwort ist gefragt'};
+function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
+function toast(message) { $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,7000); }
+async function api(path,body,raw=false,method){
+ try{return await nativeApi(path,body,token,method);}catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
+}
+
+async function action(fn){if(busy)return;busy=true;document.querySelectorAll('.dialog-error').forEach(e=>e.textContent='');try{await fn();await refresh(true);}catch(e){toast(e.message);const error=$('provider-dialog').open?$('provider-error'):$('repo-dialog').open?$('repo-error'):null;if(error)error.textContent=e.message;}finally{busy=false;}}
+function openSettings(){showConfigurationView();updateConfigurationUi();}
+const repositoryDrafts=new Map();
+function openRepository(){
+ const factory=currentFactory(),id=factory?.id||'',form=$('project-form');
+ if(form.dataset.factoryId!==id){const project=state.projects.find(p=>p.id===factory?.project_id),draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||'',ref:project?.ref||'HEAD',git_token:'',checks:project?.checks?.join('\n')||'',allowed_paths:project?.allowed_paths?.join('\n')||'backend/**\npreview/**\ntests/**\ne2e_tests/**\ndocs/**'};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
+ $('repo-error').textContent='';$('use-local-repo').hidden=!state?.suggested_project;$('repo-dialog').showModal();
+}
+$('project-form').addEventListener('input',e=>repositoryDrafts.set(e.currentTarget.dataset.factoryId||'',Object.fromEntries(new FormData(e.currentTarget))));
+
+let providerInitialized=false;
+const presets={openai:{name:'OpenAI',base_url:'https://api.openai.com/v1',protocol:'responses',link:'https://platform.openai.com/api-keys'},anthropic:{name:'Claude / Anthropic',base_url:'https://api.anthropic.com/v1',protocol:'anthropic',link:'https://console.anthropic.com/settings/keys'},openrouter:{name:'OpenRouter',base_url:'https://openrouter.ai/api/v1',protocol:'openai',link:'https://openrouter.ai/settings/keys'},ollama:{name:'Ollama',base_url:'http://127.0.0.1:11434/v1',protocol:'openai'}};
+function providerPreset(key){const form=$('provider-form'),preset=presets[key];if(preset){for(const k of ['name','base_url','protocol'])form.elements[k].value=preset[k];}else{$('provider-advanced').open=true;}const link=$('provider-key-link');link.hidden=!preset?.link;if(preset?.link){link.href=preset.link;link.textContent='API-Schlüssel bei '+preset.name+' öffnen ↗';}form.elements.api_key.placeholder=key==='ollama'?'Für lokale Instanzen meistens nicht nötig':'Schlüssel hier einfügen';}
+async function openProvider(id=null){
+ id=typeof id==='string'?id:'';
+ $('provider-error').textContent='';const form=$('provider-form');
+ if(!providerInitialized||form.dataset.editId!==id){form.reset();providerPreset('openai');form.dataset.editId=id;$('provider-models').replaceChildren();$('provider-result').textContent='';
+ const value=state?.model_providers?.find(p=>p.id===id);
+ if(value){for(const k of ['name','base_url','model','protocol'])form.elements[k].value=value[k]||'';form.elements.preset.value=Object.keys(presets).find(k=>presets[k].base_url===value.base_url&&presets[k].protocol===value.protocol)||'custom';$('provider-advanced').open=true;}
+ providerInitialized=true;}
+ $('provider-manual').open=!!id&&!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
+ $('provider-manual').hidden=$('provider-form').hidden=!!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
+ $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
+}
+
+async function renderDetectedProvider(item,list){
+ const card=document.createElement('div');card.className='detected-card';
+ const copy=document.createElement('div');copy.append(text('strong',item.name),text('p',item.detail));card.append(copy);list.append(card);
+ if(!item.available)return;
+ let selectedModel=item.model||'';
+ const label=text('label','Modell für '+item.name,'detected-model-label');
+ const select=document.createElement('select');select.setAttribute('aria-label','Modell für '+item.name);select.disabled=true;select.append(new Option('Modelle werden geladen …',''));label.append(select);copy.append(label);
+ const status=text('p','Verfügbare Modelle werden über deinen Zugang geladen.','hint');status.setAttribute('role','status');copy.append(status);
+ const button=text('button','Verwenden →','primary');button.type='button';button.disabled=true;card.append(button);
+ select.onchange=()=>{selectedModel=select.value;button.disabled=!selectedModel;button.textContent='Modell verwenden →';};
+ button.onclick=()=>action(async()=>{
+  button.disabled=true;button.textContent='Prüfe Modell …';
+  try{
+   const result=await api('/provider/use-existing',{connection_id:item.id,model:selectedModel,add_only:true});
+   if(result.needs_model)throw new Error('Bitte zuerst ein Modell auswählen.');
+   providerInitialized=false;
+   $('provider-form').elements.api_key.value='';$('provider-models').replaceChildren();
+   $('provider-result').textContent=item.name+' ist verbunden und geprüft · '+result.model+' ✓';
+   status.textContent='Verbundenes Modell: '+result.model;button.textContent='Verbunden ✓';
+   toast(item.name+' ist als Modellanbieter verfügbar.');
+  }finally{button.disabled=!selectedModel;if(button.textContent==='Prüfe Modell …')button.textContent='Erneut versuchen →';}
+ });
+ try{
+  const result=await api('/provider/existing-models',{connection_id:item.id});selectedModel=result.model||'';
+  select.replaceChildren(new Option('Modell auswählen',''),...result.models.map(m=>new Option(m,m)));
+  if(selectedModel&&!result.models.includes(selectedModel))select.append(new Option(selectedModel+' (bisheriges Modell)',selectedModel));
+  select.value=selectedModel;select.disabled=false;button.disabled=!selectedModel;
+  status.textContent=result.models.length+' Modelle verfügbar. Auswahl mit „Verwenden“ bestätigen.';
+ }catch(error){
+  const input=document.createElement('input');input.value=selectedModel;input.placeholder='Modellname';input.setAttribute('aria-label','Modell für '+item.name);
+  input.oninput=()=>{selectedModel=input.value.trim();button.disabled=!selectedModel;button.textContent='Modell verwenden →';};
+  select.replaceWith(input);button.disabled=!selectedModel;
+  status.textContent='Modellliste konnte nicht geladen werden. „Neu suchen“ versuchen oder Modellnamen eintragen. Der aktive Zugang bleibt erhalten.';
+ }
+}
+async function scanProviders(){
+ const list=$('detected-providers');list.replaceChildren(text('p','Suche nach vorhandenen Zugängen …','hint'));
+ try{
+  const data=await api('/provider/discover');list.replaceChildren();
+  if(!data.connections.length)list.append(text('p','Hier ist noch kein Modellzugang eingerichtet. Verbinde unten deinen Anbieter.','hint'));
+  await Promise.all(data.connections.map(item=>renderDetectedProvider(item,list)));
+ }catch(e){list.replaceChildren(text('p','Die Suche ist fehlgeschlagen. Du kannst einen Anbieter unten manuell verbinden.','hint'));$('provider-error').textContent=e.message;}
+}
+function canNavigate(){if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Ansicht wechselst.');return false;}return true;}
+function openHome(){if(!canNavigate())return;viewMode='home';sessionStorage.setItem('factory-view','home');showFactoryView('home');updateDesignerUi(false);updateHomeUi();updateWorkspace();window.scrollTo({top:0,behavior:'instant'});$('home-title').focus({preventScroll:true});}
+function currentFactory(){return state?.factories.find(f=>f.id===activeFactoryId);}
+async function selectFactory(id,newOrder=false,mode='order'){
+ if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Factory wechselst.');return;}
+ viewMode=mode;sessionStorage.setItem('factory-view',mode);
+ activeFactoryId=id;const runs=state?.runs.filter(r=>r.factory_id===id)||[];const stored=sessionStorage.getItem('factory-run:'+id);
+ activeId=(newOrder||mode==='design')?'':(runs.find(r=>r.id===stored)||runs.find(r=>r.human_request)||runs.slice().sort((a,b)=>b.created-a.created)[0])?.id||'';
+ selectedStation='';lastDetail='';sessionStorage.setItem('factory-selected',id);sessionStorage.setItem('factory-run',activeId);showFactoryView(viewMode);await refresh(true);
+}
+async function selectRun(id){
+ if(viewMode==='design'&&isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du den Auftrag öffnest.');return;}
+ viewMode='order';sessionStorage.setItem('factory-view',viewMode);
+ activeId=id;const run=state?.runs.find(r=>r.id===id);if(run)activeFactoryId=run.factory_id;
+ selectedStation='';lastDetail='';sessionStorage.setItem('factory-run',id);showFactoryView(viewMode);await refresh(true);
+}
+let refreshing=false;
+async function refresh(force=false){
+ if(refreshing&&!force)return;refreshing=true;
+ const sequence=++refreshSequence;
+ try{
+ const nextState=await api('/state');if(sequence!==refreshSequence)return;state=nextState;$('auth-wall').hidden=true;
+ if(!initialRunChosen){initialRunChosen=true;const stored=state.runs.find(r=>r.id===activeId);if(stored)activeFactoryId=stored.factory_id;else if(!activeFactoryId){activeId=state.runs.find(r=>r.human_request)?.id||'';activeFactoryId=state.runs.find(r=>r.id===activeId)?.factory_id||'';}}
+ if(activeId&&!state.runs.some(r=>r.id===activeId))activeId='';
+ const selected=state.runs.find(r=>r.id===activeId);if(selected)activeFactoryId=selected.factory_id;
+ if(!state.factories.some(f=>f.id===activeFactoryId))activeFactoryId=state.factories[0]?.id||'';
+ const factory=currentFactory();if(factory){state.factory=factory.configuration;state.stations=factory.configuration.stations;}
+ sessionStorage.setItem('factory-selected',activeFactoryId);sessionStorage.setItem('factory-run',activeId);if(activeId)sessionStorage.setItem('factory-run:'+activeFactoryId,activeId);
+ const project=state.projects.find(p=>p.id===factory?.project_id);
+ $('repo-label').textContent=project?`01 / ${project.name} verbunden`:'01 / Repository verbinden';
+ $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Verbinde das Repository für diese Factory.';
+ $('repo-chip').querySelector('.dot').classList.toggle('mint',!!project);
+ $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Factory.';
+ $('start').disabled=!project||!state.provider||!state.windmill.configured;
+ const requestedId=activeId;
+ if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
+ else detail=null;
+ if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
+ document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
+ $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
+ await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();await updateDesignerUi(viewMode==='design');updateCoachModels();
+ }catch(e){if(force)toast(e.message);$('health').textContent='Verbindung unterbrochen';}finally{refreshing=false;}
+}
+function renderStations(){
+ if(!state)return;
+ const flow=detail?.run.configuration?.flow||state.factory;
+ const priorFocus=$('stations').contains(document.activeElement)?document.activeElement?.dataset.station:null;
+ $('stations').replaceChildren();
+ Object.entries(flow.stations).forEach(([key,s])=>{
+  const status=stationStatus(key,detail),active=detail?.run.stage===key;
+  const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+({agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
+  button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Mensch benötigt');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
+ });
+ if(priorFocus)[...$('stations').children].find(b=>b.dataset.station===priorFocus)?.focus();
+ renderFactoryView({state,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>selectFactory(activeFactoryId,false,'design')});
+}
+async function selectStation(key){selectedStation=key;await renderDetail();}
+async function renderDetail(){
+ renderStations();updateProcessUi();$('run-state').textContent=detail?(labels[detail.run.state]||detail.run.state):'Bereit, wenn du es bist.';
+}
+$('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$('scan-providers').onclick=scanProviders;
+$('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$('composer').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/runs',{factory_id:activeFactoryId,task:$('task').value});activeId=r.id;sessionStorage.setItem('factory-run',activeId);selectedStation='';$('task').value='';orderDrafts.delete(activeFactoryId);toast('Feature angenommen. Die Spezifikation startet.');});};
+$('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const f=Object.fromEntries(new FormData(e.target));f.checks=f.checks.split('\n').map(s=>s.trim()).filter(Boolean);f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(e.target.dataset.factoryId)f.factory_id=e.target.dataset.factoryId;const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;e.target.elements.git_token.value='';toast(r.name+' ist verbunden.');});};
+function providerValues(){const value=Object.fromEntries(new FormData($('provider-form')));delete value.preset;if($('provider-form').dataset.editId)value.id=$('provider-form').dataset.editId;return value;}
+$('provider-form').onsubmit=e=>{e.preventDefault();action(async()=>{$('provider-result').textContent='Zugang wird geprüft …';try{const result=await api('/model-providers',providerValues());e.target.elements.api_key.value='';$('provider-result').textContent=result.name+' verbunden und geprüft ✓';}catch(error){$('provider-result').textContent='Der bisherige Zugang bleibt erhalten.';throw error;}});};
+$('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent='Aktiver Zugang wird geprüft …';await api('/provider/test',{});$('provider-result').textContent='Verbindung geprüft ✓';});
+$('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' Modelle geladen. Wähle dein Modell im Feld oben.';$('provider-form').elements.model.focus();});
+$('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
+$('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||state.factory.start);
+$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);refresh(true);};
+async function checkHealth(){if(!token)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
+const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
+initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
+initHomeUi({getContext,canNavigate,toast,newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
+$('designer-home').onclick=openHome;
+$('designer-new-order').onclick=async()=>{if(!canNavigate())return;const button=$('designer-new-order');button.disabled=true;try{await selectFactory(activeFactoryId,true,'order');$('task').scrollIntoView({block:'center',behavior:'instant'});$('task').focus({preventScroll:true});}finally{button.disabled=false;}};
+document.querySelector('.wordmark').onclick=event=>{event.preventDefault();openHome();};
+initReaderUi();
+initRepositoryUi({api,getContext});
+initConfigurationUi({api,getContext,refresh:()=>refresh(true),openProvider,back:()=>showFactoryView(viewMode)});
+initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCoach:openFactoryCoach});
+showFactoryView(viewMode);
+initBrowserLogin({api,refresh:()=>refresh(true)});
+initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
+initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader});
+if(!token)$('auth-wall').hidden=false;else refresh(true).then(checkHealth);
+setInterval(()=>{if(token&&!busy)refresh();},5000);setInterval(checkHealth,30000);

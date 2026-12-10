@@ -1,0 +1,200 @@
+"""Strict subprocess fixture for the documented Codex JSON-RPC boundary."""
+
+import json
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+home = Path(os.environ["CODEX_HOME"])
+control = Path(os.environ["FACTORY_CODEX_FIXTURE"])
+assert home.parent == Path(os.environ["FACTORY_DATA"]) / "codex"
+assert not any(k.startswith("OPENAI_") for k in os.environ)
+(home / "fixture.pid").write_text(str(os.getpid()))
+lock = threading.Lock()
+tools = []
+
+
+def send(message):
+    with lock:
+        print(json.dumps(message), flush=True)
+
+
+def mode():
+    return json.loads(control.read_text())
+
+
+def finish_login():
+    while True:
+        state = mode()
+        if state.get("login") in ("success", "failed"):
+            if state["login"] == "success":
+                auth = {
+                    "email": state.get("email", "test@example.invalid"),
+                    "tokens": {
+                        "access_token": "fixture-access-secret",
+                        "refresh_token": "fixture-refresh-secret",
+                    },
+                }
+                (home / "auth.json").write_text(json.dumps(auth))
+                (home / "auth.json").chmod(0o600)
+            send(
+                {
+                    "method": "account/login/completed",
+                    "params": {
+                        "loginId": "fixture-login",
+                        "success": state["login"] == "success",
+                        "error": None if state["login"] == "success" else "fixture-access-secret",
+                    },
+                }
+            )
+            return
+        time.sleep(0.01)
+
+
+for line in sys.stdin:
+    request = json.loads(line)
+    method = request.get("method")
+    if method == "initialized":
+        continue
+    if "error" in request:
+        continue
+    params = request.get("params", {})
+    if method == "initialize":
+        assert params["clientInfo"]["name"] == "startup_factory"
+        assert params["capabilities"]["experimentalApi"] is True
+        result = {"userAgent": "fixture"}
+    elif method == "account/login/start":
+        assert params == {"type": "chatgptDeviceCode"}
+        if mode().get("start_error"):
+            send({"id": request["id"], "error": {"code": -32000, "message": "fixture-access-secret"}})
+            continue
+        result = {
+            "type": "chatgptDeviceCode",
+            "loginId": "fixture-login",
+            "verificationUrl": mode().get("url", "https://auth.openai.com/codex/device"),
+            "userCode": "ABCD-1234",
+        }
+        send({"id": request["id"], "result": result})
+        threading.Thread(target=finish_login, daemon=True).start()
+        continue
+    elif method == "account/read":
+        auth = home / "auth.json"
+        result = {
+            "requiresOpenaiAuth": True,
+            "account": {
+                "type": "chatgpt",
+                "email": json.loads(auth.read_text())["email"],
+                "planType": "plus",
+            }
+            if auth.exists()
+            else None,
+        }
+    elif method == "model/list":
+        assert params["includeHidden"] is False
+        result = (
+            {
+                "data": [{"model": "fixture-one", "hidden": False}, {"model": "hidden", "hidden": True}],
+                "nextCursor": "page2",
+            }
+            if not params["cursor"]
+            else {"data": [{"model": "fixture-two", "hidden": False}], "nextCursor": None}
+        )
+    elif method == "thread/start":
+        assert params["ephemeral"] and params["environments"] == []
+        assert params["approvalPolicy"] == "never" and params["sandbox"] == "read-only"
+        assert params["modelProvider"] == "openai"
+        assert params["model"] in ("fixture-one", "fixture-two")
+        tools = params["dynamicTools"]
+        if tools:
+            assert tools == [
+                {
+                    "type": "function",
+                    "name": "inspect_factory",
+                    "description": "Read",
+                    "inputSchema": {"type": "object"},
+                }
+            ]
+        result = {"thread": {"id": "fixture-thread"}}
+    elif method == "turn/start":
+        assert params["threadId"] == "fixture-thread" and params["environments"] == []
+        history = json.loads(params["input"][0]["text"])
+        assert isinstance(history, list)
+        # An unrelated notification must not complete the request or the model turn.
+        send(
+            {
+                "method": "turn/completed",
+                "params": {"threadId": "other", "turn": {"id": "other", "status": "completed"}},
+            }
+        )
+        send({"id": request["id"], "result": {"turn": {"id": "fixture-turn"}}})
+        state = mode()
+        if state.get("turn") == "failed":
+            send(
+                {
+                    "method": "turn/completed",
+                    "params": {
+                        "threadId": "fixture-thread",
+                        "turn": {
+                            "id": "fixture-turn",
+                            "status": "failed",
+                            "error": {"message": "fixture-access-secret"},
+                        },
+                    },
+                }
+            )
+        elif state.get("turn") == "crash":
+            sys.exit(7)
+        elif state.get("turn") == "unexpected_tool":
+            send(
+                {
+                    "id": "server-1",
+                    "method": "item/commandExecution/requestApproval",
+                    "params": {"threadId": "fixture-thread", "turnId": "fixture-turn"},
+                }
+            )
+        elif tools and history[-1]["role"] != "tool":
+            send(
+                {
+                    "id": "server-1",
+                    "method": "item/tool/call",
+                    "params": {
+                        "threadId": "fixture-thread",
+                        "turnId": "fixture-turn",
+                        "callId": "fixture-call",
+                        "tool": "inspect_factory",
+                        "arguments": {"factory_id": "factory-a"},
+                        "namespace": None,
+                    },
+                }
+            )
+        else:
+            text = "OK"
+            if history[-1]["role"] == "tool":
+                assert history[-1]["tool_call_id"] == "fixture-call"
+                assert json.loads(history[-1]["content"]) == {"name": "Test Factory"}
+                text = "Test Factory is ready."
+            send(
+                {
+                    "method": "item/completed",
+                    "params": {
+                        "threadId": "fixture-thread",
+                        "turnId": "fixture-turn",
+                        "item": {"type": "agentMessage", "text": text},
+                    },
+                }
+            )
+            send(
+                {
+                    "method": "turn/completed",
+                    "params": {
+                        "threadId": "fixture-thread",
+                        "turn": {"id": "fixture-turn", "status": "completed"},
+                    },
+                }
+            )
+        continue
+    else:
+        raise AssertionError("Unexpected method: " + str(method))
+    send({"id": request["id"], "result": result})

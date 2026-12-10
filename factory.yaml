@@ -1,0 +1,59 @@
+version: 1
+name: Startup Factory
+start: specify
+limits:
+  plan_revisions: 3
+  rework: 10
+  agent_turns: 30
+  step_seconds: 900
+stations:
+  specify:
+    number: 1
+    label: Feature spezifizieren
+    kind: agent
+    next: {pass: plan_review, questions: feedback, failed: stop}
+  plan_review:
+    number: 2
+    label: Planreview
+    kind: agent
+    next: {pass: approval, revise: specify, questions: feedback, failed: stop}
+  approval:
+    number: 3
+    label: Freigabe
+    kind: human
+    next: {approve: implement, revise: specify, reject: stop}
+  implement:
+    number: 4
+    label: Umsetzen
+    kind: agent
+    next: {pass: verify, failed: stop}
+  verify:
+    number: 5
+    label: Patch & Tests prüfen
+    kind: script
+    next: {pass: review, failed: rework}
+  review:
+    number: 6
+    label: Review
+    kind: agent
+    next: {pass: result, revise: rework, failed: stop}
+  result:
+    number: 7
+    label: Ergebnisbranch
+    kind: script
+    next: {pass: feedback, failed: stop}
+  rework:
+    number: 8
+    label: Nacharbeit
+    kind: agent
+    next: {pass: implement, failed: stop}
+  stop:
+    number: 9
+    label: Stopp im Thread
+    kind: script
+    next: {pass: feedback}
+  feedback:
+    number: 10
+    label: Rückmeldung im Thread
+    kind: script
+    next: {}

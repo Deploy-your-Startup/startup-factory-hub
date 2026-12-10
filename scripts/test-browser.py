@@ -1,0 +1,25 @@
+"""Native integration suite. Isolated Windmill workspace; no paid model calls."""
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+commands = [
+    [
+        sys.executable,
+        "scripts/install-windmill-native.py",
+        "--workspace",
+        "factory-native-test",
+        "--data",
+        ".local/native-test",
+    ],
+    [sys.executable, "tests/native/smoke.py"],
+    [sys.executable, "tests/native/login.py"],
+    ["node", "tests/native/browser.cjs"],
+    ["node", "tests/reader-browser.cjs"],
+    ["node", "tests/status-browser.cjs"],
+]
+for command in commands:
+    subprocess.run(command, cwd=root, env=os.environ, check=True)

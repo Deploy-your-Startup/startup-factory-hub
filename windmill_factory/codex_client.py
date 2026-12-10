@@ -1,0 +1,281 @@
+"""Private stdio clients for Codex-managed authentication and model turns.
+
+The Factory owns tool execution. Codex receives only declared dynamic tools,
+with environment access disabled; a tool request returns to the existing
+Factory loop, which supplies the tool result in the next conversation snapshot.
+"""
+
+import collections
+import json
+import os
+import queue
+import re
+import subprocess
+import threading
+import time
+
+from windmill_factory import core
+
+RESOURCE = "https://chatgpt.com/backend-api/codex"
+
+
+def home_for(account_id):
+    if not isinstance(account_id, str) or not re.fullmatch(r"[a-f0-9]{32}", account_id):
+        raise ValueError("Ungültiger ChatGPT-Zugang.")
+    root = core.DATA / "codex"
+    root.mkdir(mode=0o700, exist_ok=True)
+    root.chmod(0o700)
+    home = root / account_id
+    home.mkdir(mode=0o700, exist_ok=True)
+    home.chmod(0o700)
+    return home
+
+
+class Client:
+    def __init__(self, account_id):
+        self.home = home_for(account_id)
+        workspace = self.home / "workspace"
+        workspace.mkdir(mode=0o700, exist_ok=True)
+        env = {k: v for k, v in os.environ.items() if not k.startswith(("OPENAI_", "CODEX_"))}
+        env["CODEX_HOME"] = str(self.home)
+        self.events = collections.deque()
+        self.incoming = queue.Queue()
+        self.sequence = 0
+        self.close_lock = threading.Lock()
+        self.closed = False
+        try:
+            self.process = subprocess.Popen(
+                [
+                    "codex",
+                    "app-server",
+                    "-c",
+                    'cli_auth_credentials_store="file"',
+                    "-c",
+                    'model_provider="openai"',
+                    "-c",
+                    'forced_login_method="chatgpt"',
+                    "-c",
+                    'web_search="disabled"',
+                    "-c",
+                    "features.shell_tool=false",
+                ],
+                cwd=workspace,
+                env=env,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
+                text=True,
+                bufsize=1,
+            )
+        except FileNotFoundError:
+            raise ValueError(
+                "Codex ist auf dem Factory-Server nicht installiert. Bitte Codex installieren."
+            ) from None
+        self.reader = threading.Thread(target=self._read, daemon=True)
+        self.reader.start()
+        try:
+            self.request(
+                "initialize",
+                {
+                    "clientInfo": {"name": "startup_factory", "title": "Startup Factory", "version": "0.1.0"},
+                    "capabilities": {"experimentalApi": True},
+                },
+            )
+            self.send({"method": "initialized", "params": {}})
+        except Exception:
+            self.close()
+            raise
+
+    def _read(self):
+        try:
+            for line in self.process.stdout:
+                try:
+                    self.incoming.put(json.loads(line))
+                except ValueError:
+                    continue
+        finally:
+            self.incoming.put(None)
+
+    def send(self, message):
+        try:
+            self.process.stdin.write(json.dumps(message) + "\n")
+            self.process.stdin.flush()
+        except (OSError, ValueError):
+            raise ValueError("Die Verbindung zu Codex wurde beendet. Bitte erneut versuchen.") from None
+
+    def _receive(self, timeout):
+        try:
+            message = self.incoming.get(timeout=max(0, timeout))
+        except queue.Empty:
+            raise ValueError("Codex hat nicht rechtzeitig geantwortet. Bitte erneut versuchen.") from None
+        if message is None:
+            raise ValueError("Codex wurde beendet. Bitte die Verbindung erneut herstellen.")
+        return message
+
+    def request(self, method, params=None, timeout=30):
+        self.sequence += 1
+        request_id = self.sequence
+        self.send({"id": request_id, "method": method, "params": params or {}})
+        deadline = time.monotonic() + timeout
+        while True:
+            message = self._receive(deadline - time.monotonic())
+            if message.get("id") == request_id and "method" not in message:
+                if "error" in message:
+                    # Server errors can include credentials or internal URLs. Do not forward them to the UI.
+                    if method == "account/login/start":
+                        raise ValueError(
+                            "Gerätecode-Anmeldung konnte nicht gestartet werden. Aktiviere sie in deinen "
+                            "ChatGPT-Sicherheitseinstellungen oder frage deinen Workspace-Admin. "
+                            "Prüfe auch die Verbindung zu OpenAI und deine Codex-Version."
+                        )
+                    raise ValueError(
+                        "Codex konnte die Anfrage nicht ausführen. Bitte Zugang und Modell prüfen."
+                    )
+                return message["result"]
+            if "id" in message and "method" in message and method != "turn/start":
+                self.reject(message)
+            else:
+                self.events.append(message)
+
+    def event(self, timeout):
+        return self.events.popleft() if self.events else self._receive(timeout)
+
+    def reject(self, message):
+        self.send({"id": message["id"], "error": {"code": -32601, "message": "Not supported by Factory"}})
+
+    def close(self):
+        with self.close_lock:
+            if self.closed:
+                return
+            self.closed = True
+            if self.process.poll() is None:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=3)
+            self.reader.join(timeout=3)
+            self.process.stdin.close()
+            self.process.stdout.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.close()
+
+
+def require_account(client):
+    account = client.request("account/read", {"refreshToken": True}).get("account")
+    if not account or account.get("type") != "chatgpt":
+        raise ValueError("Bitte diesen Zugang erneut mit ChatGPT anmelden.")
+    return account
+
+
+def models(provider):
+    with Client(provider["oauth_id"]) as client:
+        require_account(client)
+        result, cursor, seen = [], None, set()
+        while True:
+            page = client.request("model/list", {"cursor": cursor, "limit": 100, "includeHidden": False})
+            result.extend(m["model"] for m in page["data"] if not m.get("hidden") and m.get("model"))
+            cursor = page.get("nextCursor")
+            if not cursor:
+                break
+            if cursor in seen:
+                raise ValueError("Codex hat eine ungültige Modellliste geliefert.")
+            seen.add(cursor)
+        if not result:
+            raise ValueError("Für diesen Codex-Zugang sind keine Modelle verfügbar.")
+        return list(dict.fromkeys(result))
+
+
+def completion(provider, payload):
+    tools = {t["function"]["name"]: t["function"] for t in payload.get("tools", [])}
+    system = "\n\n".join(m["content"] for m in payload["messages"] if m["role"] == "system")
+    history = [m for m in payload["messages"] if m["role"] != "system"]
+    with Client(provider["oauth_id"]) as client:
+        require_account(client)
+        thread = client.request(
+            "thread/start",
+            {
+                "model": provider["model"],
+                "modelProvider": "openai",
+                "ephemeral": True,
+                "approvalPolicy": "never",
+                "sandbox": "read-only",
+                "environments": [],
+                "baseInstructions": system or "Follow the user request.",
+                "developerInstructions": (
+                    "Continue the conversation supplied as JSON messages. Its roles, previous tool calls and "
+                    "tool results describe the conversation so far. Do not repeat completed tool calls. "
+                    "Use only the supplied Factory tools. The Factory executes tools and enforces approvals."
+                ),
+                "dynamicTools": [
+                    {
+                        "type": "function",
+                        "name": name,
+                        "description": t.get("description", ""),
+                        "inputSchema": t["parameters"],
+                    }
+                    for name, t in tools.items()
+                ],
+            },
+        )["thread"]["id"]
+        turn = client.request(
+            "turn/start",
+            {
+                "threadId": thread,
+                "environments": [],
+                "input": [{"type": "text", "text": json.dumps(history, ensure_ascii=False)}],
+            },
+        )["turn"]["id"]
+        deadline, content = time.monotonic() + 180, []
+        while True:
+            event = client.event(deadline - time.monotonic())
+            params = event.get("params", {})
+            method = event.get("method")
+            if "id" in event and method:
+                if (
+                    method == "item/tool/call"
+                    and params.get("threadId") == thread
+                    and params.get("turnId") == turn
+                    and params.get("tool") in tools
+                    and not params.get("namespace")
+                ):
+                    # Return control to the existing Factory tool loop without executing anything here.
+                    return {
+                        "choices": [
+                            {
+                                "message": {
+                                    "role": "assistant",
+                                    "content": "\n".join(content) or None,
+                                    "tool_calls": [
+                                        {
+                                            "id": params["callId"],
+                                            "type": "function",
+                                            "function": {
+                                                "name": params["tool"],
+                                                "arguments": json.dumps(params["arguments"]),
+                                            },
+                                        }
+                                    ],
+                                }
+                            }
+                        ]
+                    }
+                client.reject(event)
+                raise ValueError("Codex hat ein nicht freigegebenes Werkzeug angefordert.")
+            if params.get("threadId") != thread:
+                continue
+            if method == "item/completed" and params.get("turnId") == turn:
+                item = params.get("item", {})
+                if item.get("type") == "agentMessage" and item.get("text"):
+                    content.append(item["text"])
+            if method == "turn/completed" and params.get("turn", {}).get("id") == turn:
+                if params["turn"].get("status") != "completed" or not content:
+                    raise ValueError(
+                        "Codex konnte die Modellantwort nicht abschließen. Bitte erneut versuchen."
+                    )
+                return {"choices": [{"message": {"role": "assistant", "content": "\n".join(content)}}]}

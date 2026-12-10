@@ -1,0 +1,53 @@
+// Shared semantics for the hall, station list and process dialogs.
+export const stationLabels={pending:'Noch nicht besucht',queued:'In Warteschlange',running:'Arbeitet',waiting:'Mensch benötigt',passed:'Erledigt',findings:'Befund · Nacharbeit nötig',failed:'Fehlgeschlagen',stopped:'Lauf gestoppt'};
+export function stationStatus(key,detail){
+ const run=detail?.run,latest=detail?.steps.filter(s=>s.stage===key).at(-1);
+ if(run?.human_request?.station===key)return 'waiting';
+ if(key==='stop'&&run?.state==='stopped')return 'stopped';
+ if(run?.stage===key&&['queued','running'].includes(run.state))return run.state;
+ if(key==='approval'&&run?.approved_sha)return 'passed';
+ if(latest?.state==='failed'||latest?.result?.status==='failed')return 'failed';
+ if(latest?.result?.status==='revise')return 'findings';
+ if(latest?.state==='completed')return 'passed';
+ return latest?.state==='running'?'running':'pending';
+}
+export function runStatus(detail){
+ const run=detail?.run;if(!run)return null;
+ const steps=detail.steps||[],request=run.human_request;
+ const label=stage=>run.configuration.flow.stations[stage]?.label||stage;
+ const lastWork=steps.filter(s=>!['stop','feedback'].includes(s.stage)).at(-1);
+ const issue=lastWork&&(['revise','failed'].includes(lastWork.result?.status)||lastWork.state==='failed')?lastWork:null;
+ const base={tone:'neutral',title:'',message:'',next:'',source:null,reason:'',finding:''};
+ if(request)return {...base,tone:'waiting',title:'HUMAN benötigt · '+label(request.station),message:request.kind==='approval'?'Die Umsetzung wartet auf deine Planfreigabe.':'Die Factory wartet auf deine Antwort.',next:'Öffne die Entscheidung, um Kontext und Verlauf zu sehen.',source:request.station};
+ if(run.state==='stopped'){
+  const stop=steps.filter(s=>s.stage==='stop').at(-1);
+  return {...base,tone:'stopped',title:'Lauf gestoppt · Kein Job läuft',message:'Dieser Lauf wartet auf keine Chatantwort und setzt sich nicht automatisch fort.',reason:run.error||stop?.result?.summary||run.previous?.summary||'Der Lauf wurde beendet.',finding:issue?.result?.summary||'',source:issue?.stage||stop?.stage||run.stage,next:issue?'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die Wiederholungszähler beginnen neu; das automatische Limit gilt auch für diesen Versuch. Bestehende Blocker oder fehlende Schreibrechte solltest du vorher im Factory-Chat klären.':'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die bisherigen Versuche bleiben erhalten.'};
+ }
+ if(['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Nächster Schritt in Warteschlange · ':'Factory arbeitet · ')+label(run.stage),message:'Aktuell ist keine Antwort von dir nötig.',next:issue?'Die Factory bearbeitet den Befund automatisch weiter. Erst „HUMAN benötigt“ verlangt eine Antwort.':'Neue Ergebnisse erscheinen automatisch.',finding:issue?.result?.summary||'',source:run.stage};
+ if(run.state==='completed')return {...base,tone:'passed',title:'Lauf abgeschlossen · Ergebnis bereit',message:'Kein Agent arbeitet mehr. Du kannst die Ergebnisse prüfen.',next:run.published?'Der Ergebnisbranch wurde übertragen.':'Der Ergebnisbranch kann nach deiner Prüfung übertragen werden.',source:'result'};
+ if(run.state==='needs_input')return {...base,tone:'waiting',title:'Lauf wartet · Rückmeldung prüfen',message:'Es wurde keine konkrete Rückfrage gespeichert.',next:'Prüfe die letzte Rückmeldung und die Jobausgabe.',source:run.stage};
+ return base;
+}
+
+// A process reports its own visit/decision, independently of the overall order.
+export function processStatus(stage,detail,stepId=null){
+ const run=detail?.run,label=run?.configuration?.flow.stations[stage]?.label||stage;
+ const base={tone:'neutral',title:label+' · Noch nicht besucht',message:'Für diesen Prozess wurde noch kein Besuch aufgezeichnet.',next:'',source:stage,reason:'',finding:''};
+ if(!run)return {...base,title:'Noch kein Auftrag',message:'Für diesen Prozess gibt es noch keinen Lauf.'};
+ const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;
+ if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:label+' · '+(request.kind==='approval'?'Freigabe nötig':'Antwort nötig'),message:request.kind==='approval'?(request.summary||'Dieser Plan wartet auf deine Freigabe.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Öffne die Entscheidung über die Statuskarte im Prozessmenü.'};
+ if(stage==='approval'){
+  const decision=run.messages?.filter(m=>m.station==='approval'&&m.digest).at(-1);
+  if(decision){const approved=decision.text==='Plan freigegeben.';return {...base,tone:approved?'passed':'neutral',title:label+' · '+(approved?'Freigegeben':decision.text.startsWith('Plan abgelehnt')?'Abgelehnt':'Überarbeitung angefordert'),message:decision.text};}
+  if(run.approved_sha)return {...base,tone:'passed',title:label+' · Freigegeben',message:'Der Plan wurde freigegeben.'};
+  return {...base,message:'Für diesen Versuch wurde noch keine Planfreigabe angefordert.'};
+ }
+ if(!visit){if(run.stage===stage&&['queued','running'].includes(run.state))return {...base,tone:'running',title:label+' · '+(run.state==='queued'?'In Warteschlange':'Arbeitet'),message:run.state==='queued'?'Dieser Prozess wartet auf seinen nächsten Job.':'Dieser Prozess wird ausgeführt.'};return base;}
+ const prefix=label+' · Besuch '+(visits.indexOf(visit)+1)+' · ';
+ if(visit.state==='cancelled')return {...base,tone:'stopped',title:prefix+'Abgebrochen',message:visit.result?.summary||'Dieser Besuch wurde abgebrochen.'};
+ if(['queued','running'].includes(visit.state))return {...base,tone:'running',title:prefix+(visit.state==='queued'?'In Warteschlange':'Arbeitet'),message:visit.state==='queued'?'Dieser Besuch wartet auf die Ausführung.':'Der Prozess arbeitet. Neue Ausgaben erscheinen im Verlauf.'};
+ const status=visit.result?.status;
+ if(status==='questions'){const answered=run.messages?.some(m=>m.role==='user'&&m.question_id===visit.id);return {...base,title:prefix+(answered?'Rückfrage beantwortet':'Rückfrage dokumentiert'),message:visit.result.summary||'Dieser Besuch hat eine Rückfrage erstellt.',next:'Dieser historische Besuch wartet auf keine neue Antwort.'};}
+ const failed=visit.state==='failed'||status==='failed',findings=status==='revise';
+ return {...base,tone:failed?'stopped':findings?'findings':'passed',title:prefix+(failed?'Fehlgeschlagen':findings?'Befunde · Nacharbeit nötig':'Abgeschlossen'),message:visit.result?.summary||'Dieser Besuch ist abgeschlossen.',next:findings?'Die Befunde gehören zu diesem Besuch. Öffne den Verlauf für die Einzelheiten.':''};
+}

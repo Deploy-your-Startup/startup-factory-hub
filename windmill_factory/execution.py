@@ -1,0 +1,328 @@
+"""Windmill step implementations. Branches and loops live exclusively in flow.py."""
+
+import fnmatch
+import json
+import os
+import time
+import uuid
+
+from windmill_factory import core, flow, sessions, store, worker, write_policy
+from windmill_factory.errors import ActionError
+from windmill_factory.prompts import BASE, STAGES
+
+
+def start_flow(run):
+    definition = flow.for_run(run)
+    path = "f/factory/order_" + run["id"]
+    store.request("POST", store.api("/flows/create"), {"path": path, **definition})
+    job_id = str(uuid.uuid4())
+    run.update(windmill_job_id=job_id, windmill_flow_path=path, execution="windmill", stage="specify")
+    core.put("runs", run["id"], run)
+    try:
+        store.request(
+            "POST",
+            store.api("/jobs/run/f/" + path + "?job_id=" + job_id),
+            {"run_id": run["id"], **run["flow"]["limits"]},
+        )
+    except Exception:
+        # A lost response must not start a second flow. The preassigned job ID is stable.
+        if not store.request("GET", store.api("/jobs_u/get/" + job_id), missing=True):
+            run.update(state="stopped", stopped=True, error="Windmill-Flow konnte nicht gestartet werden.")
+            core.put("runs", run["id"], run)
+            raise
+
+
+def require_run(run_id):
+    run = core.get("runs", run_id)
+    if not run:
+        raise ValueError("Auftrag nicht gefunden.")
+    return run
+
+
+def require_flow(run_id):
+    run = require_run(run_id)
+    root = os.environ.get("WM_ROOT_FLOW_JOB_ID") or os.environ.get("WM_FLOW_JOB_ID")
+    if root != run.get("windmill_job_id"):
+        raise ValueError("Dieser Schritt gehört nicht zum Windmill-Flow des Auftrags.")
+    return run
+
+
+def checkpoint(run_id, status):
+    run = require_flow(run_id)
+    return {"run_id": run_id, "status": status, "revision": run["revision"], "rework": run["rework"]}
+
+
+def prepare_gate(run_id, kind):
+    with core.LOCK:
+        run = require_flow(run_id)
+        job_id = os.environ["WM_JOB_ID"]
+        run.update(
+            state="awaiting_approval" if kind == "approval" else "needs_input",
+            gate_job_id=job_id,
+            gate_kind=kind,
+            human_wait_started=time.time(),
+        )
+        if kind == "approval":
+            run.update(stage="approval", step=None, approval_digest=core.plan_digest(run))
+        core.put("runs", run_id, run)
+        return {"run_id": run_id, "gate_job_id": job_id, "digest": run.get("approval_digest")}
+
+
+def validate_decision(run, action, digest=None, feedback="", question_id=None, **_):
+    if run["state"] == "awaiting_approval" and action in {"approve", "revise", "reject"}:
+        if digest != run.get("approval_digest") or digest != core.plan_digest(run):
+            raise ActionError(409, "Der Planstand hat sich geändert. Bitte neu laden.")
+        if action == "revise" and not feedback.strip():
+            raise ValueError("Bitte den Änderungswunsch beschreiben.")
+    elif run["state"] == "needs_input" and action == "reply":
+        if not feedback.strip():
+            raise ValueError("Bitte die offene Frage beantworten.")
+        request = core.human_request(run)
+        if not request or (question_id and question_id != request["step_id"]):
+            raise ActionError(409, "Die Rückfrage hat sich geändert. Bitte erneut öffnen.")
+    else:
+        raise ActionError(409, "Diese Entscheidung ist für den aktuellen Stand nicht möglich.")
+
+
+def decide(run_id, action, **decision):
+    with core.LOCK:
+        run = require_run(run_id)
+        if not run.get("windmill_job_id"):
+            raise ValueError("Dieser historische Lauf ist archiviert. Bitte einen neuen Versuch starten.")
+        if action == "stop":
+            store.request(
+                "POST",
+                store.api("/jobs_u/queue/cancel/" + run["windmill_job_id"]),
+                {"reason": "Vom Menschen gestoppt."},
+            )
+            run.update(state="stopped", stopped=True, finished=time.time(), error="Vom Menschen gestoppt.")
+            if run.get("step"):
+                step = core.get("steps", run["step"])
+                if step and step["state"] == "running":
+                    step.update(state="cancelled", finished=time.time())
+                    core.put("steps", step["id"], step)
+            core.put("runs", run_id, run)
+            return core.public_run(run)
+        validate_decision(run, action, **decision)
+        # Resume is authenticated. The subsequent native flow step independently revalidates the digest.
+        gate = store.request("GET", store.api("/jobs_u/get/" + run["gate_job_id"]))
+        store.request(
+            "POST", store.api("/jobs/flow/resume/" + gate["parent_job"]), {"action": action, **decision}
+        )
+        return core.public_run(run)
+
+
+def consume_gate(run_id, decision, gate_job_id):
+    with core.LOCK:
+        run = require_flow(run_id)
+        if run.get("gate_job_id") != gate_job_id:
+            raise ActionError(409, "Diese Entscheidung wurde bereits verarbeitet.")
+        if not isinstance(decision, dict):
+            raise ValueError("Ungültige Entscheidung.")
+        validate_decision(run, **decision)
+        action, feedback = decision["action"], decision.get("feedback", "")
+        if action == "reply":
+            request = core.human_request(run)
+            run["messages"].append(
+                {
+                    "station": request["station"],
+                    "role": "user",
+                    "text": feedback,
+                    "question_id": request["step_id"],
+                    "time": time.time(),
+                }
+            )
+        else:
+            text = {
+                "approve": "Plan freigegeben.",
+                "revise": "Plan zur Überarbeitung zurückgegeben: " + feedback,
+                "reject": "Plan abgelehnt.",
+            }[action]
+            run["messages"].append(
+                {"station": "approval", "text": text, "time": time.time(), "digest": decision["digest"]}
+            )
+            if action == "approve":
+                run["approved_sha"] = run["sha"]
+        run.update(feedback=feedback, state="running", gate_job_id=None)
+        run.setdefault("human_events", []).append({"action": action, "time": time.time()})
+        run["human_wait_seconds"] = run.get("human_wait_seconds", 0) + max(
+            0, time.time() - run.pop("human_wait_started", time.time())
+        )
+        core.put("runs", run_id, run)
+        return checkpoint(run_id, "revise" if action == "reply" else action)
+
+
+def execute_stage(run_id, stage):
+    job_id = os.environ["WM_JOB_ID"]
+    with core.LOCK:
+        run = require_flow(run_id)
+        if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
+            raise ValueError("Auftrag gestoppt oder Prozess unbekannt.")
+        if stage == "implement" and (
+            not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
+        ):
+            raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
+        prior = core.get("steps", job_id)
+        if prior and prior.get("result"):
+            return {"run_id": run_id, **prior["result"]}
+        step = {
+            "id": job_id,
+            "run_id": run_id,
+            "stage": stage,
+            "state": "running",
+            "created": time.time(),
+            "started": time.time(),
+            "input_sha": run["sha"],
+            "result": None,
+            "execution": "windmill",
+        }
+        run.update(stage=stage, step=job_id, state="running")
+        run["history"].append(job_id)
+        core.put("steps", job_id, step)
+        core.put("runs", run_id, run)
+    project = core.get("projects", run["project_id"])
+    work = core.DATA / "jobs" / job_id / "repo"
+    work.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
+        core.git(work, "checkout", "--detach", step["input_sha"])
+        core.git(work, "config", "user.name", "Startup Factory")
+        core.git(work, "config", "user.email", "factory@localhost")
+        config = {
+            "stage": stage,
+            "workdir": str(work),
+            "checks": project["checks"],
+            "max_turns": run["flow"]["limits"]["agent_turns"],
+            "command_timeout": min(600, run["flow"]["limits"]["step_seconds"]),
+            "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
+            "prompt": BASE
+            + write_policy.prompt(run)
+            + STAGES.get(stage, "")
+            + "\n"
+            + run["flow"]["stations"][stage].get("instructions", ""),
+            "context": {
+                "station": stage,
+                "task": run["task"],
+                "spec_path": run["spec_path"],
+                "base_sha": run["base_sha"],
+                "candidate_sha": step["input_sha"],
+                "allowed_paths": write_policy.allowed_paths(run, project),
+                "previous": run["previous"],
+                "feedback": run["feedback"],
+                "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
+            },
+        }
+        result = worker.main(config, lambda payload: sessions.request(step, run, payload))
+        if result.get("status") not in {"pass", "failed", "revise", "questions"}:
+            raise ValueError("Ungültiges Prozessergebnis.")
+        core.git(work, "add", "--all")
+        for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
+            allowed = (stage == "specify" and path.startswith(run["spec_path"] + "/")) or (
+                stage == "implement"
+                and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
+            )
+            if (
+                write_policy.protected(path, run)
+                or (stage != "specify" and path.startswith(run["spec_path"] + "/"))
+                or not allowed
+            ):
+                raise ValueError("Unerlaubte Dateiänderung: " + path)
+        if stage == "specify" and result["status"] == "pass":
+            for path in ("proposal.md", "tasks.md", "specs/feature/spec.md"):
+                if not core.safe_read(work / run["spec_path"] / path, work).strip():
+                    raise ValueError("Spezifikation unvollständig.")
+        artifact = work / ".factory" / run_id / job_id
+        if not artifact.resolve().is_relative_to(work.resolve()):
+            raise ValueError("Ungültiges Artefaktverzeichnis.")
+        artifact.mkdir(parents=True, exist_ok=True)
+        if stage == "result":
+            result.update(branch="factory/" + run_id, candidate_sha=step["input_sha"])
+            patch = core.git(
+                work,
+                "diff",
+                "--binary",
+                run["base_sha"],
+                step["input_sha"],
+                "--",
+                *write_policy.allowed_paths(run, project),
+            )
+            (artifact / "result.patch").write_text(patch + "\n")
+        (artifact / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+        core.git(work, "add", "--all")
+        core.git(work, "commit", "-m", "factory: " + stage + " (" + run_id + ")")
+        sha = core.git(work, "rev-parse", "HEAD")
+        with core.LOCK:
+            latest = require_run(run_id)
+            if latest.get("step") != job_id or latest["state"] == "stopped":
+                raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
+            core.git(work, "push", "origin", "HEAD:refs/heads/runs/" + run_id)
+            step.update(state="completed", result=result, output_sha=sha, finished=time.time())
+            latest.update(sha=sha, previous=result)
+            latest["messages"].append(
+                {"station": stage, "text": result.get("summary", ""), "time": time.time()}
+            )
+            if stage == "specify" and result["status"] != "questions":
+                latest["revision"] += 1
+            if stage == "rework":
+                latest["rework"] += 1
+            if stage == "stop":
+                latest["stopped"] = True
+            if stage == "result" and result["status"] == "pass":
+                latest["branch"] = "factory/" + run_id
+            if latest.get("branch"):
+                core.git(core.mirror(project), "update-ref", "refs/heads/" + latest["branch"], sha)
+            if stage == "feedback":
+                latest.update(
+                    state="stopped" if latest["stopped"] else "completed", step=None, finished=time.time()
+                )
+            core.put("steps", job_id, step)
+            core.put("runs", run_id, latest)
+        return {"run_id": run_id, **result, "rework": latest["rework"]}
+    except Exception as error:
+        with core.LOCK:
+            step.update(
+                state="failed", result={"status": "failed", "summary": str(error)}, finished=time.time()
+            )
+            core.put("steps", job_id, step)
+        raise
+    finally:
+        worker.clean_children()
+
+
+def fail_run(run_id, error=None):
+    with core.LOCK:
+        run = require_flow(run_id)
+        if run["state"] == "stopped":
+            return {"run_id": run_id, "status": "failed"}
+        run.update(
+            state="stopped",
+            stopped=True,
+            finished=time.time(),
+            error="Windmill-Job fehlgeschlagen. Jobprotokoll prüfen.",
+        )
+        core.put("runs", run_id, run)
+    return {"run_id": run_id, "status": "failed"}
+
+
+def reconcile(run):
+    """Project native cancellation/failure into the UI; never advance the flow."""
+    if run.get("execution") != "windmill" or run["state"] in {"completed", "stopped"}:
+        return run
+    job = store.request("GET", store.api("/jobs_u/get/" + run["windmill_job_id"]), missing=True)
+    if job and "success" in job and (job.get("canceled") or not job["success"]):
+        with core.LOCK:
+            run = require_run(run["id"])
+            if run["state"] not in {"completed", "stopped"}:
+                run.update(
+                    state="stopped",
+                    stopped=True,
+                    finished=time.time(),
+                    error="Windmill hat den Lauf abgebrochen oder wegen eines Fehlers beendet.",
+                )
+                if run.get("step"):
+                    step = core.get("steps", run["step"])
+                    if step and step["state"] == "running":
+                        step.update(state="failed", finished=time.time())
+                        core.put("steps", step["id"], step)
+                core.put("runs", run["id"], run)
+    return run
