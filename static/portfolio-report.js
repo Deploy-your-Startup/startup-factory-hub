@@ -1,3 +1,4 @@
+import {showReader} from './reader-ui.js';
 import {labelOf} from './portfolio-ui.js';
 
 const el = id => document.getElementById(id);
@@ -6,6 +7,58 @@ function node(tag, value) {
   const item = document.createElement(tag);
   item.textContent = value;
   return item;
+}
+
+const stepNames = {prepare:'Auftrag prüfen', plan_review:'Planreview', route_ready:'Übergabe', route_failed:'Übergabe'};
+const inputNames = {brief:'Auftrag', interface:'Startup-Interface', resources:'Ressourcen', receipt:'Eingangsprüfung', request:'Review-Auftrag', edges:'Ausgänge'};
+let selectedStep;
+function traceView(run, step) {
+  const host = el('report-trace');
+  host.replaceChildren();
+  if (!step) return;
+  const section = (cls, title) => {
+    const part = node('section','');
+    part.className = cls;
+    part.append(node('h3', title));
+    host.append(part);
+    return part;
+  };
+  const file = (parent, title, value) => {
+    const btn = node('button', title + ' ↗');
+    btn.className = 'block-route';
+    btn.onclick = () => showReader(title, typeof value === 'string' ? value : JSON.stringify(value, null, 2));
+    parent.append(btn);
+  };
+  host.className = 'process-blueprint';
+  const inputs = section('block-input','In');
+  for (const [key,label] of Object.entries(inputNames)) {
+    if (step.inputs[key] != null) file(inputs, label, step.inputs[key]);
+  }
+  if (step.id === 'plan_review') {
+    const brief = run.steps.find(s => s.id === 'prepare')?.inputs.brief;
+    if (brief) file(inputs, 'Zugehöriger Auftrag', brief);
+  }
+  file(inputs, 'Eingabedaten', step.inputs);
+  const center = node('section','');
+  center.className = 'station-block';
+  const head = node('div','');
+  head.className = 'station-block-head';
+  head.append(node('h3',stepNames[step.id]), node('span', step.success == null ? 'In Arbeit' :
+    step.success && !['failed','error'].includes(step.output?.outcome) ? 'Abgeschlossen' : 'Gestoppt'));
+  center.append(head);
+  const meta = node('div','');
+  meta.className = 'station-block-body';
+  if (step.id === 'plan_review') meta.append(node('strong', run.assessment?.model || 'Sprowi'));
+  else meta.append(node('strong','Windmill'));
+  if (step.duration_ms != null) meta.append(node('small', number.format(Math.round(step.duration_ms / 1000)) + ' s in Windmill'));
+  center.append(meta);
+  host.append(center);
+  const outputs = section('block-output','Out');
+  if (step.output == null) outputs.append(node('p','Ausgabe steht aus'));
+  else {
+    if (step.output.assessment) file(outputs, 'Planreview', step.output.assessment);
+    file(outputs, 'Stationsergebnis', step.output);
+  }
 }
 
 function render(run) {
@@ -45,6 +98,30 @@ function render(run) {
       review.outcome === 'findings' ? 'offene Punkte' : 'bestanden'].filter(Boolean).join(' · ')));
     visits.append(node('li', 'Übergabe an ' + next));
   }
+  const steps = run.steps || [];
+  if (steps.length) {
+    visits.replaceChildren();
+    const current = steps.find(s => s.id === selectedStep) || steps.at(-1);
+    for (const step of steps) {
+      const row = node('li',''), button = node('button', stepNames[step.id]);
+      if (step.id === 'plan_review' && review?.model) button.append(node('small', review.model));
+      button.setAttribute('aria-pressed',String(step === current));
+      button.onclick = () => {
+        selectedStep = step.id;
+        const url = new URL(location.href);
+        url.searchParams.set('schritt', selectedStep);
+        history.replaceState(null,'',url);
+        for (const other of visits.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other === button));
+        traceView(run,step);
+      };
+      row.append(button);
+      visits.append(row);
+    }
+    traceView(run,current);
+  } else {
+    el('report-trace').replaceChildren(node('p','Für diesen Lauf sind derzeit keine Stationsdaten verfügbar.'));
+    el('report-trace').className = '';
+  }
   const findings = el('report-findings');
   findings.replaceChildren();
   if (review?.error) findings.append(node('p', review.error));
@@ -62,32 +139,49 @@ function render(run) {
 }
 
 export function initPortfolioReport(api) {
-  const job = new URLSearchParams(location.search).get('lauf');
-  if (!job) return;
   const dialog = el('portfolio-report');
-  let done = false;
-  async function load() {
-    if (done) return;
-    if (!document.querySelector('main').hidden && el('auth-wall').hidden) {
-      if (!dialog.open) dialog.showModal();
-      try {
-        const run = await api('/runs/portfolio-' + encodeURIComponent(job));
-        if (done) return;
-        render(run);
-        if (run.outcome !== 'running') return;
-      } catch (error) {
-        el('report-status').textContent = error.message;
-        if (error.status === 404) return;
+  let generation = 0;
+  function open(url) {
+    const job = url.searchParams.get('lauf');
+    if (!job) return;
+    const generationId = ++generation;
+    selectedStep = url.searchParams.get('schritt');
+    for (const id of ['report-stations','report-trace','report-findings','report-metrics','report-identity','report-project']) el(id).replaceChildren();
+    el('report-title').textContent = 'Laufauswertung';
+    el('report-status').textContent = 'Lauf wird geladen …';
+    async function load() {
+      if (generation !== generationId) return;
+      if (!document.querySelector('main').hidden && el('auth-wall').hidden) {
+        if (!dialog.open) dialog.showModal();
+        try {
+          const run = await api('/runs/portfolio-' + encodeURIComponent(job));
+          if (generation !== generationId) return;
+          render(run);
+          if (run.outcome !== 'running') return;
+        } catch (error) {
+          if (generation !== generationId) return;
+          el('report-status').textContent = error.message;
+          if (error.status === 404) return;
+        }
       }
+      setTimeout(load,1500);
     }
-    if (!done) setTimeout(load, 1500);
+    load();
   }
+  document.addEventListener('click', event => {
+    const link = event.target.closest('a[href^="?lauf="]');
+    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const url = new URL(link.href);
+    history.replaceState(null,'',url);
+    open(url);
+  });
   dialog.addEventListener('close', () => {
-    done = true;
+    generation++;
     const url = new URL(location.href);
     url.searchParams.delete('lauf');
+    url.searchParams.delete('schritt');
     history.replaceState(null, '', url);
   });
-  el('report-status').textContent = 'Lauf wird geladen …';
-  load();
+  open(new URL(location.href));
 }

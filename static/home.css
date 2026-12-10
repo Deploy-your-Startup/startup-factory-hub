@@ -97,3 +97,29 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #report-findings article {border-top:1px solid var(--border);padding:.8rem 0}
 #report-findings article p {margin:.3rem 0}
 #report-stations {padding-left:1.3rem;line-height:1.7}
+#home-activity {display:flex;flex-wrap:wrap;gap:.5rem;padding:0 8px}
+#home-activity :is(a,button) {display:inline-flex;align-items:center;gap:.55rem;margin-top:.7rem;font-size:.85rem}
+#home-activity :is(a,button)::before {content:"";width:.55rem;height:.55rem;border-radius:50%;background:#a5c9a1}
+#home-activity [data-state=waiting]::before {background:#e3bb7b}
+#home-activity [data-state=interrupted]::before {background:#d6a5a0}
+#home-campus .campus-plot[data-state=waiting] :is(.mf-window,.floor-sub,.mf-lamp) {fill:#e3bb7b}
+#home-campus .campus-plot[data-state=running] .plate {opacity:.85;fill:#9acb9f1c;stroke:#9acb9f88}
+#home-campus .campus-plot[data-state=waiting] .plate {opacity:.85;fill:#e3bb7b12;stroke:#e3bb7b66}
+#portfolio-station-trace {color:var(--accent);font-size:.8rem}
+#portfolio-report {width:min(60rem,94vw)}
+#report-stations {list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:.5rem}
+#report-stations button {text-align:left;background:transparent}
+#report-stations button[aria-pressed=true] {border-color:var(--accent);color:var(--accent)}
+#report-stations button small {display:block}
+#report-trace {margin-block:1.75rem}
+#report-trace .block-route {width:100%;text-align:left;color:#202225;background:#e4e0d8}
+#home-page .home-heading {align-items:center}
+#home-page .home-heading h1 {margin:.3em 0}
+#home-sectors:not([hidden]) {display:flex;align-items:center;gap:.8rem}
+#home-sectors button {font-size:1rem;padding:.3rem .6rem}
+#home-campus:has([data-state=running]) .win {fill:#a89a7d}
+#home-campus:has([data-state=waiting]) .win {fill:#60594d}
+#home-campus .campus-plot[data-state=waiting] .mf-lamp {animation:none}
+
+#home-activity a {border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;text-decoration:none}
+#home-activity a:hover {border-color:var(--accent)}

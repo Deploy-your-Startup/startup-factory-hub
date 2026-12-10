@@ -65,6 +65,8 @@ Der Start speichert die Auswahl privat unter `.local/`. Für eine Installation m
 
 **Aktuellen Lauf ansehen** öffnet die Auswertung. Der Link funktioniert auch nach einem Neuladen. **Letzte Läufe** enthält bis zu zehn Einträge pro Projekt. Die Auswertung zeigt das tatsächlich verwendete Modell, die Review-Dauer, offene Punkte und verfügbare Tokenmessungen. Bei Codex sind Cache-Lesezugriffe in den Eingabetokens enthalten. Die Gesamtsumme zählt Eingabe und Ausgabe jeweils einmal. Fehlende Messwerte erscheinen als „Nicht gemeldet“.
 
+Auf dem **Fabrikgelände** öffnet der Status neben dem Auftragsnamen direkt den Laufbericht. Ein aktiver Windmill-Lauf beleuchtet die Halle und bewegt ihr Förderband. Bei einer Übergabe an einen Menschen zeigt die Halle „Freigabe nötig“. Öffne im Bericht eine ausgeführte Station. Unter **In** liest du ihre Eingabedaten, unter **Out** ihr gespeichertes Ergebnis. Der Bericht übernimmt die Daten der Windmill-Jobs. Bei älteren Läufen ohne abrufbare Stationsdaten bleibt die gespeicherte Zusammenfassung sichtbar.
+
 ### Lokaler Direktzugang
 
 Für einen persönlichen Test auf dem eigenen Rechner kann der UI-Container den eingeschränkten Factory-Zugangsschlüssel für die Oberfläche verwenden. Dazu die UI an `127.0.0.1:8787` binden, die Datei mit dem UI-Schlüssel für den Prozess lesbar und schreibgeschützt einhängen und `FACTORY_LOCAL_UI_KEY_FILE` auf diesen Containerpfad setzen. Der Browser öffnet die Factory dann direkt. Die Freischaltung gilt für lokale Browser auf diesem Rechner. Die Einstellung und die Schlüsseldatei gehören zur privaten Installation. Entfernt man die Einstellung und erstellt den UI-Container neu, erscheint wieder die Anmeldung.

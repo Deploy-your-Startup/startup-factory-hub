@@ -30,8 +30,14 @@ const root = path.resolve(__dirname, '../..');
     await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
     await page.getByRole('button', {name: '← Alle Factories'}).click();
+    async function selectHall(name) {
+      const plot = page.locator('.campus-plot[data-project=' + JSON.stringify(name) + ']');
+      while (!(await plot.count()) && await page.locator('#home-prev').isEnabled()) await page.locator('#home-prev').click();
+      while (!(await plot.count()) && await page.locator('#home-next').isEnabled()) await page.locator('#home-next').click();
+      await plot.click();
+    }
     for (const hall of catalog.halls) {
-      await page.getByRole('link', {name: hall.name + ' · Produktionsstrecke ansehen', exact:true}).click();
+      await selectHall(hall.name);
       await page.getByRole('heading', {name:hall.name, exact:true}).waitFor();
       assert.equal(await page.locator('dialog[open]').count(), 0);
       assert.ok(await page.locator('#home-page').isHidden());
@@ -62,13 +68,12 @@ const root = path.resolve(__dirname, '../..');
       await page.getByRole('button', {name: '← Alle Factories'}).click();
     }
     if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
-      const hallLink = page.getByRole('link', {name: process.env.FACTORY_TEST_STANDARD_PROJECT + ' · Produktionsstrecke ansehen', exact:true});
-      await hallLink.click();
+      await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
       await page.locator('#portfolio-details summary').click();
       await page.getByRole('button', {name:'Standardstrecke gestalten'}).click();
       await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
       await page.locator('#designer-home').click();
-      await hallLink.click();
+      await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
       await page.getByRole('button', {name:'Neuer Auftrag auf der Standardstrecke'}).click();
       await page.waitForFunction(() => document.activeElement?.id === 'task');
       assert.ok(await page.locator('#composer').isVisible());
@@ -87,6 +92,14 @@ const root = path.resolve(__dirname, '../..');
       await page.locator('#report-metrics strong').first().waitFor();
       assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('de-DE').format(measured.total));
       assert.ok((await page.locator('#report-stations').innerText()).includes(receipt.assessment.model));
+      await page.locator('#report-stations').getByRole('button',{name:'Auftrag prüfen'}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Auftrag ↗',exact:true}).click();
+      assert.ok((await page.locator('#reader-body').innerText()).trim().length > 0);
+      await page.locator('#reader').press('Escape');
+      await page.locator('#report-stations').getByRole('button',{name:/Planreview/}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Stationsergebnis ↗'}).click();
+      assert.equal(JSON.parse(await page.locator('#reader-body').innerText()).assessment.usage.total, measured.total);
+      await page.locator('#reader').press('Escape');
       assert.ok((await page.locator('#report-identity').textContent()).includes(job));
     }
     assert.deepEqual(errors, []);

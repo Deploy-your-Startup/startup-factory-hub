@@ -1,8 +1,11 @@
 """Authenticated hall starts. Git inputs come from the owner's staged order."""
 
 import hashlib
+import json
 import uuid
 from datetime import datetime, timezone
+
+import httpx
 
 from windmill_factory import core, portfolio_flow, store
 from windmill_factory.errors import ActionError
@@ -68,8 +71,58 @@ def report(job):
             if order and order["inputs"]["playbook_sha256"] == entry["playbook_sha256"]:
                 station = order["line"]["stations"].get(result["next"])
                 if station:
-                    return {**result, "next_label": station["label"]}
-        return result
+                    result = {**result, "next_label": station["label"]}
+    return {**result, "steps": run_steps(job, result["outcome"] != "running")}
+
+
+def run_steps(job, finished):
+    path = core.DATA / "portfolio-traces" / (job + ".json")
+    cached = read(path)
+    if cached is not None:
+        return cached
+    steps = []
+    complete = True
+
+    def children(parent):
+        nonlocal complete
+        for module in (parent.get("flow_status") or {}).get("modules", []):
+            key = module["id"]
+            if not module.get("job"):
+                complete = False
+                continue
+            child_id = str(uuid.UUID(module["job"]))
+            child = store.request("GET", store.api("/jobs_u/get/" + child_id), missing=True)
+            if child is None:
+                complete = False
+            elif key == "route":
+                children(child)
+            elif key in ("prepare", "plan_review", "route_ready", "route_failed"):
+                payload = (child.get("args") or {}).get("payload")
+                inputs = json.loads(payload) if isinstance(payload, str) else payload or {}
+                fields = ("brief", "interface", "resources", "revision", "playbook_sha256") if key == "prepare" else (
+                    "receipt", "request", "station", "edges", "checks", "outcome", "findings", "next"
+                )
+                step = {field: child.get(field) for field in ("success", "duration_ms", "started_at")}
+                output = child.get("result")
+                # Failed Windmill jobs can include stack traces and worker internals.
+                if child.get("success") is False:
+                    output = {"outcome": "error"}
+                steps.append({
+                    **step, "id": key, "inputs": {k: inputs[k] for k in fields if k in inputs},
+                    "output": output,
+                })
+                if child.get("success") is None:
+                    complete = False
+
+    try:
+        root = store.request("GET", store.api("/jobs_u/get/" + job), missing=True)
+        if root:
+            children(root)
+    except (RuntimeError, ValueError, httpx.RequestError):
+        complete = False
+    if finished and complete and len(steps) >= 2:
+        save(path, steps)
+    return steps
 
 
 def history():
