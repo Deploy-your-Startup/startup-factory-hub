@@ -43,14 +43,14 @@ def shell(command, timeout=None):
         output, _ = process.communicate(timeout=timeout or TIMEOUT)
         return {"exit_code": process.returncode, "output": output[-24000:]}
     except subprocess.TimeoutExpired:
-        os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
         return {"exit_code": 124, "output": "Command exceeded its time limit."}
     finally:
         try:
             os.killpg(process.pid, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        if process.returncode is None:
+            process.communicate()
         CHILDREN.discard(process.pid)
 
 
