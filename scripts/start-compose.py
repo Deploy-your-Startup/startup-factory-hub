@@ -1,8 +1,11 @@
 """Start Windmill, persistent workers and the static Factory UI."""
 
+import os
 import secrets
 import subprocess
 from pathlib import Path
+
+from compose_admin import bootstrap
 
 root = Path(__file__).resolve().parents[1]
 data = root / ".local/compose"
@@ -14,7 +17,9 @@ if not envfile.exists():
     )
     envfile.chmod(0o600)
 command = ["docker", "compose", "--env-file", str(envfile)]
-subprocess.run(command + ["up", "--build", "-d"], cwd=root, check=True)
+os.chdir(root)
+subprocess.run(command + ["up", "--build", "-d", "windmill", "worker", "control"], check=True)
+bootstrap(command, data / "windmill-admin-password")
 subprocess.run(
     command
     + [
@@ -33,4 +38,5 @@ subprocess.run(
     cwd=root,
     check=True,
 )
+subprocess.run(command + ["up", "--build", "-d", "ui"], check=True)
 print("Factory: http://localhost:8787/ — Windmill UI token file:", data / "native-ui-token")

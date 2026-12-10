@@ -1,0 +1,84 @@
+"""Initialize only the well-known seed account of this pinned Compose database."""
+
+import os
+import secrets
+import subprocess
+import tempfile
+import time
+
+# Exact fresh-install marker from Windmill v1.600.0 users.rs.
+SEED_HASH = "$argon2id$v=19$m=4096,t=3,p=1$oLJo/lPn/gezXCuFOEyaNw$i0T2tCkw3xUFsrBIKZwr8jVNHlIfoxQe+HfDnLtd12I"
+
+
+def bootstrap(command, password_file):
+    sql = command + [
+        "exec",
+        "-T",
+        "db",
+        "psql",
+        "-XAtq",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "postgres",
+        "-d",
+        "windmill",
+    ]
+    seed = f"email='admin@windmill.dev' AND password_hash='{SEED_HASH}'"
+    for _ in range(90):
+        row = subprocess.run(
+            sql, input=f"SELECT EXISTS(SELECT 1 FROM password WHERE {seed});", capture_output=True, text=True
+        )
+        if row.returncode == 0:
+            break
+        time.sleep(1)
+    else:
+        raise RuntimeError("Windmill database migrations did not finish")
+    if row.stdout.strip() == "f":
+        if not password_file.is_file():
+            raise RuntimeError("Existing admin account: supply its password in " + str(password_file))
+        return
+    if row.stdout.strip() != "t":
+        raise RuntimeError("Unexpected Windmill seed account state")
+    if not password_file.exists():
+        # Publish only a complete private file. Concurrent starters use the same winner.
+        with tempfile.NamedTemporaryFile(dir=password_file.parent, delete=False) as pending:
+            pending.write(secrets.token_urlsafe(32).encode())
+        try:
+            os.link(pending.name, password_file)
+        except FileExistsError:
+            pass
+        finally:
+            os.unlink(pending.name)
+    hashed = (
+        subprocess.check_output(
+            command
+            + [
+                "exec",
+                "-T",
+                "worker",
+                "argon2",
+                secrets.token_hex(16),
+                "-id",
+                "-m",
+                "16",
+                "-t",
+                "3",
+                "-p",
+                "1",
+                "-e",
+            ],
+            input=password_file.read_bytes().strip(),
+        )
+        .decode()
+        .strip()
+    )
+    if not hashed.startswith("$argon2id$") or "'" in hashed:
+        raise RuntimeError("Argon2 failed")
+    subprocess.run(
+        sql,
+        input=f"UPDATE password SET password_hash='{hashed}' WHERE {seed};",
+        text=True,
+        check=True,
+        stdout=subprocess.DEVNULL,
+    )
