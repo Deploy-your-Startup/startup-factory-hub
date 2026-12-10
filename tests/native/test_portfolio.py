@@ -1,0 +1,67 @@
+"""Integration checks with a real hub, Git history and CLI."""
+
+import importlib
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+source = importlib.import_module("pilot.playbook")
+prepare = importlib.import_module("pilot.prepare").prepare
+
+PLAYBOOK = """
+version: 1
+workflows:
+  feature:
+    entry: preflight
+    stations:
+      preflight:
+        uses: feature.prepare
+        label: Read the brief
+        crew: machine
+        on:
+          ready: {to: owner}
+          failed: {to: stop}
+      owner: {uses: factory.approval, label: Approve, crew: human}
+      stop: {uses: factory.stop, label: Stop, crew: machine}
+  discovery:
+    entry: ideas
+    stations:
+      ideas: {uses: sprowi.discovery, label: Ideas, crew: ai}
+"""
+
+
+def test_import_and_pin(tmp_path):
+    hub = tmp_path / "hub"
+    project = hub / "projects/startups/cards"
+    project.mkdir(parents=True)
+    (hub / "projects.yaml").write_text("projects: [{name: cards}, {name: other}]\ntooling: [{name: tool}]")
+    (hub / "factory.yaml").write_text(PLAYBOOK)
+    (hub / "ideas").mkdir()
+    (hub / "ideas/001-demo.md").write_text("# A proposal\n\n## Ziel\n\nnew-startup\n")
+    (project / "factory.yaml").write_text(PLAYBOOK.replace("owner", "board"))
+    data = tmp_path / "data"
+    cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", hub, "--data", data, "import"]
+    subprocess.run(cli, check=True)
+    subprocess.run(cli, check=True)
+    catalog = json.loads((data / "portfolio.json").read_text())
+    assert [h["name"] for h in catalog["halls"]] == ["cards", "other"]
+    assert catalog["halls"][0]["line"]["spine"] == ["preflight", "board"]
+    assert catalog["halls"][1]["line"]["spine"] == ["preflight", "owner"]
+    assert catalog["ideas"][0]["target"] == "new-startup"
+    source.git(project, "init", "-q")
+    source.git(project, "add", ".")
+    source.git(project, "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "base")
+    (project / "startup-interface.yaml").write_text("version: 1\nactions: {}")
+    line, args = source.inputs(project, "HEAD", PLAYBOOK.encode(), "A brief")
+    assert args["interface"] is None
+    assert prepare(args)["outcome"] == "failed"
+    assert line["stations"]["preflight"]["on"]["ready"]["to"] == "board"
+    (project / "factory.yaml").write_text(PLAYBOOK.replace("to: owner", "to: missing"))
+    with pytest.raises(subprocess.CalledProcessError):
+        subprocess.run(cli, check=True, capture_output=True)
+    assert json.loads((data / "portfolio.json").read_text()) == catalog

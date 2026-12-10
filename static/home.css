@@ -31,3 +31,8 @@
 .home-zoom-layer .mf-steam{display:none}
 @media(max-width:760px){.home-heading{align-items:flex-start;flex-direction:column;gap:18px}.home-heading p{font-size:13px}.home-ground{margin:12px -4px 0}.home-ground-top{font-size:9px;gap:16px}.home-legend{font-size:10px;gap:14px}:is(#home-campus,.home-zoom-layer) .campus-svg{margin-left:0}}
 @media(prefers-reduced-motion:reduce){#home-campus *{animation:none!important;transition:none!important}}
+
+#portfolio-line, #portfolio-ideas-dialog {width:min(90vw, 58rem);max-height:85vh;overflow:auto}
+#portfolio-line form, #portfolio-ideas-dialog form {float:right}
+#portfolio-line .hall-canvas {width:100%;margin:1rem 0}
+#portfolio-idea-list li {margin-block:.65rem}

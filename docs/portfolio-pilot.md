@@ -1,0 +1,41 @@
+# Portfolio und Produktionsstrecken
+
+Der Pilot ist für eine selbst betriebene Factory eines Owners gedacht. Die Startseite übernimmt eine Halle pro Eintrag aus `projects.yaml → projects`. Ein Import aktualisiert diese Ansicht. Bestehende ausführbare Factories lassen sich weiterhin über ihre eigene Kachel bedienen.
+
+| Bestandteil | Quelle und Aufgabe |
+|---|---|
+| Portfolio | Der Hub registriert Startups in `projects.yaml`. Die Ideenwerkstatt zeigt die `discovery`-Strecke des Hubs und Vorschläge aus `ideas/NNN-*.md`. |
+| Idee | Eine Idee kann Input für ein Startup, der Keim eines neuen Startups oder noch offen sein. Im optionalen Markdown-Abschnitt `## Ziel` steht dafür der registrierte Projektname oder `new-startup`. Vorschläge ohne Zuordnung bleiben im Portfolio. Ein Owner entscheidet über die Auswahl. |
+| Produktionsstrecke | Die Halle zeigt `workflows.feature` aus der `factory.yaml` des jeweiligen Startups. Ohne eigene Datei gilt die Portfolio-Strecke. Bedingungen und Übergänge stehen unter `on`. |
+| Startup-Schnittstelle | `startup-interface.yaml` bindet benannte Aktionen an Befehle und Ressourcen an Dateien im Startup-Repo. Die Vorprüfung liest sie aus dem gepinnten Git-Commit. Projektmetadaten einer vorhandenen `startup.yaml` können dort bleiben. |
+| Ausführung | Der Pilot übersetzt die Eingangsstation und ihre Ausgänge in einen nativen Windmill-Flow. Ein Job hält Commit, Playbook- und Auftragshash sowie die nächste Station fest. |
+| Weitere Stationen | Der Entwurf sieht Sprowi für Ideenvorschläge, Planung, Umsetzung und Review vor. Projektcode und Checks sollen in separaten, kurzlebigen Sandboxes laufen. Für diesen Importpfad sind diese Adapter noch offen. |
+
+## Lokal ausprobieren
+
+Starte die Factory mit `python3 scripts/start-compose.py`. Die folgenden Befehle laufen im Runner-Repository mit installiertem `requirements.txt`. `HUB` bezeichnet den lokalen Portfolio-Checkout mit `projects.yaml`, `ideas/` und `projects/startups/<name>/`.
+
+```sh
+.venv/bin/python scripts/portfolio-pilot.py --hub "$HUB" import
+.venv/bin/python scripts/portfolio-pilot.py --hub "$HUB" run \
+  --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF"
+```
+
+Der Default ist `$HUB/factory.yaml` im Format des [Template-Vorschlags](https://github.com/Deploy-your-Startup/startup-factory-template/pull/66). Liegt das Playbook noch in einem separaten Template-Checkout, vor `import` oder `run` die Option `--playbook /pfad/zur/factory.yaml` angeben. Für einen abgetrennten Startup-Checkout kann `run --repo /pfad/zum/worktree` verwenden. Der Import zeigt den lokalen Entwurf, der Lauf liest die Produktionsstrecke und Schnittstelle des Startups aus `--ref`. Private Projektdaten, Ergebnisdateien und Token gehören ins ignorierte Compose-Datenverzeichnis.
+
+Öffne die Factory-Startseite und wähle eine importierte Halle. Ein Klick auf eine Station zeigt ihre möglichen Ausgänge. Die Ideenwerkstatt sitzt über dem Gelände. Ein erneuter Import übernimmt Änderungen an der Registry, den Ideen und den Strecken.
+
+## Umfang des Durchstichs
+
+Der Eingang muss `feature.prepare` mit einem `ready`- und einem `failed`-Ausgang sein. Ein echter Windmill-Worker prüft Auftrag, Schnittstellen-Version, vorhandene Test-Richtlinie und deklarierte Checks. Die native Verzweigung wählt das im Playbook angegebene Ziel. Der CLI-Exitcode ist 0 für eine erfolgreiche Vorprüfung und 2 für fachliche Befunde. Die Dateien unter `.local/compose/portfolio-runs/` enthalten je Job das Ergebnis. Die Halle zeigt die letzte Vorprüfung für ein passendes Playbook.
+
+Beim Kartenalbum-Vergleich fehlte am Basis-Commit von PR #99 die Schnittstelle. Der erste Job nahm den Ausgang zu `stop`. Ein lokaler Testcommit auf derselben Basis ergänzte die Test-Richtlinie und drei bestehende mise-Checks. Mit demselben Auftrag und Playbook erreichte der zweite Job den Ausgang zu `plan-review`. Der Durchstich endet an dieser Übergabe. Modellreview, Freigabe, Patch-Erstellung und Ausführung der deklarierten Checks sind die nächsten Integrationsschritte. Offene Entscheidungen für Justin und Philipp sind die Modell- und Budgetbindung pro Station und die Übergabe von Sandbox-Nachweisen an Windmill.
+
+## Prüfen
+
+```sh
+.venv/bin/python -m pytest -q
+node tests/native/portfolio-browser.cjs
+```
+
+Der Browsertest erwartet eine laufende lokale Factory mit importiertem Portfolio. Er öffnet die Ideenliste, die Discovery-Strecke und jede importierte Halle über die authentifizierte Oberfläche.

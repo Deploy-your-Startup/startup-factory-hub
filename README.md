@@ -1,5 +1,7 @@
 # Factory-Oberfläche für Windmill
 
+[Portfolio-Durchstich mit projektspezifischen Produktionsstrecken](docs/portfolio-pilot.md)
+
 Die bisherige Factory-Oberfläche läuft direkt auf Windmill. Es gibt keinen separaten Factory-HTTP-Server, keine eigene Warteschlange und keinen eigenen Scheduler. Windmill-Flows steuern Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen, Nacharbeit und Abschluss.
 
 ## Ziel für die selbst gehostete Factory

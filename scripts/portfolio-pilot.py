@@ -1,0 +1,69 @@
+"""Import a local portfolio and run its feature preflight through native Windmill."""
+
+import argparse
+import importlib
+import json
+import os
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+source = importlib.import_module("pilot.playbook")
+native = importlib.import_module("pilot.native")
+store = importlib.import_module("windmill_factory.store")
+
+
+def save(path, record):
+    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
+        json.dump(record, f, ensure_ascii=False)
+    os.replace(f.name, path)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--hub", type=Path, required=True)
+    parser.add_argument("--playbook", type=Path, help="Portfolio default (default: HUB/factory.yaml)")
+    parser.add_argument("--data", type=Path, default=ROOT / ".local/compose")
+    sub = parser.add_subparsers(dest="action", required=True)
+    sub.add_parser("import")
+    run = sub.add_parser("run")
+    run.add_argument("--project", required=True)
+    run.add_argument("--repo", type=Path, help="Local worktree of the registered project")
+    run.add_argument("--ref", default="HEAD")
+    run.add_argument("--brief", type=Path, required=True)
+    args = parser.parse_args()
+    default = (args.playbook or args.hub / "factory.yaml").read_bytes()
+    catalog = source.portfolio(args.hub, default)
+    if args.action == "import":
+        save(args.data / "portfolio.json", catalog)
+        print(f"Imported {len(catalog['halls'])} halls and {len(catalog['ideas'])} ideas.")
+        return 0
+    if args.project not in {hall["name"] for hall in catalog["halls"]}:
+        parser.error("Unknown portfolio project")
+    repo = args.repo or args.hub / "projects/startups" / args.project
+    line, inputs = source.inputs(repo, args.ref, default, args.brief.read_text())
+    os.environ.setdefault("WM_BASE_URL", "http://127.0.0.1:8787")
+    if "WM_TOKEN" not in os.environ:
+        os.environ["WM_TOKEN"] = (args.data / "native-admin-token").read_text().strip()
+    job = store.request("POST", store.api("/jobs/run/preview_flow"), native.preview(line, inputs))
+    print("Windmill job", job, flush=True)
+    for _ in range(120):
+        result = store.request("GET", store.api("/jobs_u/get/" + job))
+        if "success" in result:
+            if not result["success"]:
+                raise RuntimeError(f"Windmill job {job} failed: {result.get('result')}")
+            receipt = result["result"] | {"job": job, "project": args.project}
+            save(args.data / "portfolio-runs" / (job + ".json"), receipt)
+            save(args.data / "portfolio-latest" / (args.project + ".json"), receipt)
+            print(json.dumps(receipt, ensure_ascii=False, indent=2))
+            return 0 if receipt["outcome"] == "ready" else 2
+        time.sleep(0.5)
+    raise RuntimeError("Windmill job still pending: " + job)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

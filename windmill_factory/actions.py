@@ -3,6 +3,7 @@
 from windmill_factory.errors import ActionError as HTTPException
 
 import os
+import json
 
 
 import yaml
@@ -70,6 +71,20 @@ class Decision(BaseModel):
     question_id: str | None = None
 
 
+def portfolio_snapshot():
+    path = core.DATA / "portfolio.json"
+    if not path.is_file():
+        return None
+    catalog = json.loads(path.read_text())
+    for hall in catalog["halls"]:
+        latest = core.DATA / "portfolio-latest" / (hall["name"] + ".json")
+        if latest.is_file():
+            receipt = json.loads(latest.read_text())
+            if receipt["playbook_sha256"] == hall["digest"]:
+                hall["receipt"] = receipt
+    return catalog
+
+
 def state():
     cfg = core.get("settings", "windmill")
     return {
@@ -82,6 +97,7 @@ def state():
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
+        "portfolio": portfolio_snapshot(),
         "factories": [
             factories.public(f) | {"configuration": yaml.safe_load(factory_config.read(f["id"])["content"])}
             for f in core.all_items("factories")
