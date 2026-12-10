@@ -11,25 +11,16 @@ SEED_HASH = "$argon2id$v=19$m=4096,t=3,p=1$oLJo/lPn/gezXCuFOEyaNw$i0T2tCkw3xUFsr
 
 
 def bootstrap(command, password_file):
-    sql = command + [
-        "exec",
-        "-T",
-        "db",
-        "psql",
-        "-XAtq",
-        "-v",
-        "ON_ERROR_STOP=1",
-        "-U",
-        "postgres",
-        "-d",
-        "windmill",
-    ]
-    seed = f"email='admin@windmill.dev' AND password_hash='{SEED_HASH}'"
+    psql = ["psql", "-XAtq", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", "windmill"]
+    sql = [*command, "exec", "-T", "db", *psql]
+    account = "email='admin@windmill.dev'"
+    seed = f"{account} AND password_hash='{SEED_HASH}'"
+    # The HTTP API is ready before Windmill's asynchronous queue migration.
+    ready = "EXISTS (SELECT 1 FROM windmill_migrations WHERE name='v2_finalize_job_completed')"
+    query = f"SELECT password_hash='{SEED_HASH}' FROM password WHERE {account} AND {ready};"
     for _ in range(90):
-        row = subprocess.run(
-            sql, input=f"SELECT EXISTS(SELECT 1 FROM password WHERE {seed});", capture_output=True, text=True
-        )
-        if row.returncode == 0:
+        row = subprocess.run(sql, input=query, capture_output=True, text=True)
+        if row.returncode == 0 and row.stdout.strip() in {"t", "f"}:
             break
         time.sleep(1)
     else:
@@ -50,25 +41,11 @@ def bootstrap(command, password_file):
             pass
         finally:
             os.unlink(pending.name)
+    # Windmill stores the encoded hash in varchar(100). Use a 16-character salt.
+    argon = ["argon2", secrets.token_urlsafe(12), "-id", "-m", "16", "-t", "3", "-p", "1", "-e"]
     hashed = (
         subprocess.check_output(
-            command
-            + [
-                "exec",
-                "-T",
-                "worker",
-                "argon2",
-                secrets.token_hex(16),
-                "-id",
-                "-m",
-                "16",
-                "-t",
-                "3",
-                "-p",
-                "1",
-                "-e",
-            ],
-            input=password_file.read_bytes().strip(),
+            [*command, "exec", "-T", "worker", *argon], input=password_file.read_bytes().strip()
         )
         .decode()
         .strip()
