@@ -23,7 +23,7 @@ Starte die Factory mit `python3 scripts/start-compose.py`. Die folgenden Befehle
 
 Der Default ist `$HUB/factory.yaml` im Format des [Template-Vorschlags](https://github.com/Deploy-your-Startup/startup-factory-template/pull/66). Liegt das Playbook noch in einem separaten Template-Checkout, vor `import` oder `run` die Option `--playbook /pfad/zur/factory.yaml` angeben. Für einen abgetrennten Startup-Checkout kann `run --repo /pfad/zum/worktree` verwenden. Der Import zeigt den lokalen Entwurf, der Lauf liest die Produktionsstrecke und Schnittstelle des Startups aus `--ref`. Private Projektdaten, Ergebnisdateien und Token gehören ins ignorierte Compose-Datenverzeichnis.
 
-Öffne die Factory-Startseite und wähle eine importierte Halle. Ein Klick auf eine Station zeigt ihre möglichen Ausgänge. Die Ideenwerkstatt sitzt über dem Gelände. Ein erneuter Import übernimmt Änderungen an der Registry, den Ideen und den Strecken.
+Öffne die Factory-Startseite und wähle eine importierte Halle. Die Produktionsstrecke öffnet sich als eigene Hallenansicht. Wähle eine Station und öffne **Streckendetails**, um ihre möglichen Ausgänge zu sehen. Über **← Alle Factories** kommst du zurück aufs Gelände. Die Ideenwerkstatt sitzt über dem Gelände. Ein erneuter Import übernimmt Änderungen an der Registry, den Ideen und den Strecken.
 
 ## Umfang des Durchstichs
 
@@ -49,7 +49,7 @@ Der Owner kann einen Auftrag mit seinem Git-Stand in der lokalen Factory hinterl
   --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF" --title "$TITLE"
 ```
 
-Die Halle zeigt den Titel und Commit. **Vorprüfung starten** führt die Playbook-Vorprüfung in Windmill aus und zeigt Befunde oder die nächste Station an. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
+Die Halle zeigt den Auftragstitel. Der Commit steht unter **Streckendetails**. **Vorprüfung starten** führt die Playbook-Vorprüfung in Windmill aus und zeigt Befunde oder die nächste Station an. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
 
 ### Lokaler Direktzugang
 

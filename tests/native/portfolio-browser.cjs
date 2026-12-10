@@ -29,9 +29,12 @@ const root = path.resolve(__dirname, '../..');
     await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
     await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
-    await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
+    await page.getByRole('button', {name: '← Alle Factories'}).click();
     for (const hall of catalog.halls) {
       await page.getByRole('link', {name: hall.name + ' · Produktionsstrecke ansehen', exact:true}).click();
+      await page.getByRole('heading', {name:hall.name, exact:true}).waitFor();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.ok(await page.locator('#home-page').isHidden());
       assert.equal(await page.locator('#portfolio-line-title').textContent(), hall.name);
       assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(hall.line.stations).length);
       if (hall.name === process.env.FACTORY_TEST_ORDER_PROJECT) {
@@ -45,14 +48,26 @@ const root = path.resolve(__dirname, '../..');
         assert.equal(receipt.outcome, 'ready');
         assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
       }
+      await page.getByRole('button', {name:'Halle vergrößern'}).click();
+      assert.equal(await page.locator('#portfolio-zoom-reset').textContent(), '120 %');
+      await page.getByRole('button', {name:'Halle einpassen'}).click();
+      assert.ok(await page.locator('#portfolio-source').isHidden());
       const link = page.locator('#portfolio-hall .hall-station').first();
       await link.focus();
       await link.press('Enter');
       assert.ok(await page.locator('#portfolio-station').textContent());
-      await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
+      assert.equal(await link.getAttribute('data-selected'), 'true');
+      assert.equal(await page.locator('#portfolio-hall [data-selected=true]').count(), 1);
+      await page.getByRole('button', {name: '← Alle Factories'}).click();
     }
     if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
-      await page.getByRole('link', {name: process.env.FACTORY_TEST_STANDARD_PROJECT + ' · Produktionsstrecke ansehen', exact:true}).click();
+      const hallLink = page.getByRole('link', {name: process.env.FACTORY_TEST_STANDARD_PROJECT + ' · Produktionsstrecke ansehen', exact:true});
+      await hallLink.click();
+      await page.locator('#portfolio-details summary').click();
+      await page.getByRole('button', {name:'Standardstrecke gestalten'}).click();
+      await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
+      await page.locator('#designer-home').click();
+      await hallLink.click();
       await page.getByRole('button', {name:'Neuer Auftrag auf der Standardstrecke'}).click();
       await page.waitForFunction(() => document.activeElement?.id === 'task');
       assert.ok(await page.locator('#composer').isVisible());

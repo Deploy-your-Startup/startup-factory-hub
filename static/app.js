@@ -181,7 +181,8 @@ async function openOrder(factoryId) {
  $('task').scrollIntoView({block:'center',behavior:'instant'});
  $('task').focus({preventScroll:true});
 }
-initHomeUi({getContext,canNavigate,toast,
+initHomeUi({getContext,canNavigate,toast,openHome,
+ openPortfolioView:()=>{viewMode='portfolio';sessionStorage.setItem('factory-view','home');showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
  startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;

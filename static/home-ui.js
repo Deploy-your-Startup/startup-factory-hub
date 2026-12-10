@@ -21,7 +21,7 @@ function workshop(factory,runs){
 
 export function updateHomeUi(){
  const {state}=hooks.getContext();if(!state||opening)return;
- const imported = portfolioPlots(state.portfolio), linked = new Set();
+ const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
  for (const plot of imported) {
   const matches = state.factories.filter(factory => {
    const project = state.projects.find(item => item.id === factory.project_id);
@@ -49,7 +49,7 @@ export function updateHomeUi(){
   if(plot.portfolio){link.setAttribute('aria-label',plot.label+' · Produktionsstrecke ansehen');}
   else if(plot.id){link.dataset.factoryId=plot.id;link.setAttribute('aria-label',plot.label+' · '+plot.statusLabel+(plot.runId?' · Aktuellen Lauf öffnen':' · Factory konfigurieren'));link.querySelector('title').textContent=plot.label+' · '+plot.orders+' Aufträge · '+plot.statusLabel;}
   else{link.setAttribute('role','button');link.setAttribute('aria-label','Neue Factory anlegen');}
-  link.addEventListener('click',event=>{event.preventDefault();if(plot.portfolio){openPortfolioHall(plot.label, hooks.startPortfolioOrder, plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null);return;}if(!opening){plot.id?enterFactory(plot,link):hooks.newFactory();}});
+  link.addEventListener('click',event=>{event.preventDefault();if(!opening){plot.id?enterFactory(plot,link):hooks.newFactory();}});
   link.addEventListener('keydown',event=>{if(event.key===' '){event.preventDefault();link.dispatchEvent(new MouseEvent('click',{bubbles:true}));}});
  }
  if(focused)[...host.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
@@ -73,9 +73,14 @@ async function enterFactory(plot,link){
    const scale=Math.min(5,innerWidth*.7/tile.width);
    await clone.animate([{transform:'none'},{transform:`translate(${innerWidth/2-cx}px,${innerHeight*.47-cy}px) scale(${scale})`}],{duration:560,easing:'cubic-bezier(.4,0,.15,1)',fill:'forwards'}).finished;
   }
-  if(plot.runId)await hooks.openRun(plot.runId);else await hooks.openDesigner(plot.id);
+  if(plot.portfolio){
+   hooks.openPortfolioView();
+   openPortfolioHall(plot.label, hooks.startPortfolioOrder,
+     plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null,
+     plot.factoryId ? () => hooks.openDesigner(plot.factoryId) : null);
+  }else if(plot.runId)await hooks.openRun(plot.runId);else await hooks.openDesigner(plot.id);
   if(!reduced){
-   const hall=$(plot.runId?'factory-hall':'designer-hall');
+   const hall=$(plot.portfolio?'portfolio-hall':plot.runId?'factory-hall':'designer-hall');
    hall.animate([{opacity:.25,transform:'scale(.88)'},{opacity:1,transform:'scale(1)'}],{duration:420,easing:'cubic-bezier(.22,.74,.24,1)'});
    await layer.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).finished;
   }
@@ -83,12 +88,12 @@ async function enterFactory(plot,link){
  finally{
   layer?.remove();regions.forEach((element,index)=>element.inert=inertBefore[index]);
   opening=false;$('home-page').removeAttribute('aria-busy');updateHomeUi();
-  $(plot.runId?'order-title':'designer-title').focus({preventScroll:true});
+  $(plot.portfolio?'portfolio-line-title':plot.runId?'order-title':'designer-title').focus({preventScroll:true});
  }
 }
 
 export function initHomeUi(value){
- hooks=value;$('home-new-factory').onclick=()=>{if(hooks.getContext().state)hooks.newFactory();};
+ hooks=value;$('portfolio-back').onclick=hooks.openHome;$('home-new-factory').onclick=()=>{if(hooks.getContext().state)hooks.newFactory();};
  new ResizeObserver(()=>{
   const host=$('home-campus');if(!host.clientWidth)return;
   const needsPan=host.scrollWidth>host.clientWidth+1;

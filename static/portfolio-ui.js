@@ -1,4 +1,5 @@
 import {renderHallScene} from './vendor/dys/hall.mjs';
+import {bindHallZoom} from './factory-view.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -6,29 +7,49 @@ let current;
 let activeHall = null;
 const starting = new Set();
 
+const labels = new Map([
+  ['Check the brief and startup interface','Auftrag prüfen'], ['Review the plan','Planreview'],
+  ['Approve the brief','Freigabe'], ['Build the change','Bauen'], ['Run checks and prove scenarios','Prüfen'],
+  ['Review the change','Review'], ['Verified patch ready','Übergabe'], ['Rework','Nacharbeit'], ['Stop','Stopp'],
+  ['Research','Recherche'], ['Build and review ideas','Ideen entwickeln'], ['Choose an idea','Idee auswählen']
+]);
+const labelOf = station => labels.get(station.label) || station.label;
+const captions = new Map([
+  ['Check the brief and startup interface', 'Auftrag'], ['Build and review ideas', 'Ideen'],
+  ['Choose an idea', 'Auswahl']
+]);
+function shortOf(station) {
+  const label = captions.get(station.label) || labelOf(station);
+  return label.length <= 10 ? label : label.slice(0, 9) + '…';
+}
+let activeStation, sceneSignature, setZoom;
+
 function orderStatus(hall) {
-  const section = element('portfolio-order'), start = element('portfolio-start');
-  section.hidden = !hall.order;
-  if (hall.order) {
-    element('portfolio-order-title').textContent = hall.order.title;
-    element('portfolio-order-revision').textContent = 'Git-Stand ' + hall.order.revision.slice(0, 8);
-  }
-  const receipt = hall.receipt, status = element('portfolio-receipt');
-  start.disabled = starting.has(hall.name) || receipt?.outcome === 'running';
-  if (starting.has(hall.name)) status.textContent = 'Windmill startet die Vorprüfung …';
-  else if (!receipt) status.textContent = hall.order ? 'Windmill prüft den Auftrag und die Startup-Schnittstelle.' : 'Für diese Halle ist noch kein Auftrag vorbereitet.';
-  else if (receipt.outcome === 'running') status.textContent = 'Vorprüfung läuft in Windmill …';
-  else if (receipt.outcome === 'ready') {
-    const next = hall.line.stations[receipt.next];
-    status.textContent = 'Vorprüfung bestanden · ' + receipt.checks.join(', ') +
-      '. Nächste Station: ' + (next?.label || receipt.next) + '. ' +
-      (next?.uses === 'sprowi.plan-review' ? 'Das Sprowi-Planreview ist noch nicht angebunden.' : 'Die Vorprüfung endet hier.');
-  } else status.textContent = 'Vorprüfung gestoppt · ' + receipt.findings.join(' · ');
+  const receipt = hall.receipt, running = receipt?.outcome === 'running';
+  element('portfolio-order').hidden = !hall.order && !receipt;
+  element('portfolio-start').hidden = !hall.order;
+  element('portfolio-start').disabled = starting.has(hall.name) || running;
+  element('portfolio-order-title').textContent = hall.order?.title || 'Letzte Vorprüfung';
+  const revision = hall.order?.revision || receipt?.revision;
+  element('portfolio-order-revision').textContent = revision?.slice(0,8) || '';
+  element('portfolio-version').hidden = !revision;
+  element('portfolio-check-row').hidden = !receipt?.checks?.length;
+  element('portfolio-checks').textContent = (receipt?.checks || []).join(' · ');
+  const next = hall.line.stations[receipt?.next];
+  element('portfolio-limit').textContent = next?.uses === 'sprowi.plan-review'
+    ? 'Die Anbindung des Sprowi-Planreviews steht noch aus.' : '';
+  let status = 'Bereit zur Vorprüfung';
+  if (starting.has(hall.name)) status = 'Windmill startet die Vorprüfung …';
+  else if (running) status = 'Vorprüfung läuft …';
+  else if (receipt?.outcome === 'ready') status = 'Vorprüfung bestanden' + (next ? ' · ' + labelOf(next) + ' ausstehend' : '');
+  else if (receipt) status = ['Vorprüfung gestoppt', ...receipt.findings].join(' · ');
+  element('portfolio-receipt').textContent = status;
 }
 
-
-function showLine(title, line, source, receipt) {
-  const dialog = element('portfolio-line');
+function renderLine(title, line, receipt) {
+  const signature = JSON.stringify([title, line, receipt?.job, receipt?.outcome]);
+  if (signature === sceneSignature) return;
+  sceneSignature = signature;
   const stations = new Map(Object.entries(line.stations).map(([id, s], index) =>
     [id, {...s, id, index: index + 1, role: s.uses === 'factory.stop' ? 'stop' : s.uses === 'factory.handoff' ? 'handoff' : 'station'}]));
   const spine = line.spine.map(id => stations.get(id)), edges = new Map();
@@ -40,36 +61,56 @@ function showLine(title, line, source, receipt) {
   }
   const travelled = new Set(receipt ? [receipt.station + ':' + receipt.outcome] : []);
   const scene = {stations, spine, edges, travelled, entry: stations.get(line.entry)};
-  element('portfolio-line-title').textContent = title;
-  element('portfolio-source').textContent = source;
   const hall = element('portfolio-hall');
+  const focusSite = hall.contains(document.activeElement) ? document.activeElement?.dataset.site : null;
+  const selection = stations.get(activeStation) || stations.get(receipt?.next) || scene.entry;
   const rendered = renderHallScene(scene, {
-    html: escape, labelOf: s => s.label, shortOf: s => s.id, hrefOf: s => '#portfolio-station-' + s.index,
-    stateOf: s => receipt?.station === s.id ? (receipt.outcome === 'ready' ? 'passed' : 'failed') : 'pending',
-    selected: stations.get(receipt?.next ?? line.entry), workpiece: 'plan', parts: [], live: false,
-    name: title, sign: 'Startup Factory'
+    html: escape, labelOf, shortOf, hrefOf: s => '#portfolio-station-' + s.index,
+    stateOf: s => receipt?.station === s.id ? ({ready:'passed',running:'running'}[receipt.outcome] || 'failed') : 'pending',
+    selected: selection, workpiece: 'plan', parts: [], live: false, name: title, sign: 'Startup Factory'
   });
   hall.innerHTML = rendered.markup;
+  hall.querySelector('.pallet')?.remove();
+  hall.querySelector('.sign')?.remove();
   hall.style.setProperty('--scene-ratio', rendered.ratio);
-  const detail = element('portfolio-station');
-  function select(s) {
-    const targets = Object.entries(s.on).map(([result, edge]) => result + ' → ' + stations.get(edge.to).label);
-    detail.textContent = [s.label, s.uses, ...targets].join(' · ');
+  const links = [...hall.querySelectorAll('a[data-site]')];
+  function select(station) {
+    element('portfolio-station').textContent = labelOf(station);
+    const targets = Object.entries(station.on).map(([result, edge]) => result + ' → ' + labelOf(stations.get(edge.to)));
+    element('portfolio-transitions').textContent = [station.uses, ...targets].join(' · ');
+    for (const link of links) link.dataset.selected = String(Number(link.dataset.site) === station.index);
   }
-  for (const link of hall.querySelectorAll('a[data-site]')) {
-    link.onclick = e => { e.preventDefault(); select([...stations.values()][Number(link.dataset.site) - 1]); };
+  for (const link of links) {
+    const station = [...stations.values()][Number(link.dataset.site) - 1];
+    link.onclick = event => {event.preventDefault(); activeStation = station.id; select(station);};
   }
-  select(stations.get(receipt?.next ?? line.entry));
-  element('portfolio-order').hidden = true;
-  element('portfolio-standard-order').hidden = true;
-  element('portfolio-receipt').textContent = '';
-  dialog.showModal();
+  select(selection);
+  if (focusSite) links.find(link => link.dataset.site===focusSite)?.focus({preventScroll:true});
 }
 
-export function portfolioPlots(portfolio) {
+function showLine(title, line, source, receipt) {
+  activeStation = null;
+  sceneSignature = '';
+  element('portfolio-line-title').textContent = title;
+  element('portfolio-source').textContent = source;
+  element('portfolio-details').open = false;
+  for (const id of ['portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-designer']) element(id).hidden = true;
+  element('portfolio-limit').textContent = '';
+  setZoom ||= bindHallZoom('portfolio', value => {
+    const hall = element('portfolio-hall');
+    hall.style.width = value+'%';
+    hall.style.setProperty('--hall-zoom', value/100);
+  });
+  setZoom(100);
+  element('portfolio-viewport').scrollTo(0,0);
+  renderLine(title, line, receipt);
+  element('portfolio-line-title').focus({preventScroll:true});
+}
+
+export function portfolioPlots(portfolio, openView) {
   current = portfolio;
   const viewed = portfolio?.halls.find(hall => hall.name === activeHall);
-  if (viewed && element('portfolio-line').open) orderStatus(viewed);
+  if (viewed && !element('portfolio-line').hidden) {orderStatus(viewed); renderLine(viewed.name, viewed.line, viewed.receipt);}
   element('portfolio-workshop').hidden = !portfolio;
   if (!portfolio) return [];
   element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + portfolio.ideas.length + ' Ideen';
@@ -92,6 +133,7 @@ export function portfolioPlots(portfolio) {
   };
   element('portfolio-discovery').onclick = () => {
     activeHall = null;
+    openView();
     showLine('Ideenwerkstatt', portfolio.discovery, 'Portfolio · discovery');
   };
   return portfolio.halls.map(hall => ({
@@ -101,14 +143,16 @@ export function portfolioPlots(portfolio) {
   }));
 }
 
-export function openPortfolioHall(name, startOrder, openOrder) {
+export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
   activeHall = name;
   const hall = current.halls.find(item => item.name === name);
   showLine(name, hall.line, hall.source + ' · factory.yaml · feature', hall.receipt);
   orderStatus(hall);
   const standard = element('portfolio-standard-order');
   standard.hidden = !openOrder;
-  standard.onclick = () => { element('portfolio-line').close(); openOrder(); };
+  standard.onclick = openOrder;
+  element('portfolio-designer').hidden = !openDesigner;
+  element('portfolio-designer').onclick = openDesigner;
   element('portfolio-start').onclick = async () => {
     if (!hall.order || starting.has(name)) return;
     starting.add(name);
