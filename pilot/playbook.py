@@ -83,7 +83,7 @@ def line_view(line):
         "spine": spine,
         "entry": line["entry"],
         "stations": {
-            key: {k: station[k] for k in ("label", "uses", "crew")}
+            key: {k: station[k] for k in ("label", "uses", "crew", "engine", "model") if k in station}
             | {"on": {outcome: {"to": edge["to"]} for outcome, edge in station.get("on", {}).items()}}
             for key, station in line["stations"].items()
         },

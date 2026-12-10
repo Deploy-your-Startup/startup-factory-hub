@@ -113,6 +113,25 @@ async function selectRun(id){
  activeId=id;const run=state?.runs.find(r=>r.id===id);if(run)activeFactoryId=run.factory_id;
  selectedStation='';lastDetail='';sessionStorage.setItem('factory-run',id);showFactoryView(viewMode);await refresh(true);
 }
+const entry = $('factory-entry');
+const main = document.querySelector('main');
+let slowEntry;
+function entryStatus(message, failed=false) {
+ clearTimeout(slowEntry);
+ entry.hidden=false;
+ entry.toggleAttribute('data-error',failed);
+ $('entry-status').textContent=message;
+ $('entry-retry').hidden=!failed;
+ if(!failed) slowEntry=setTimeout(()=>{
+  $('entry-status').textContent='Die Verbindung zur Factory dauert länger.';
+  $('entry-retry').hidden=false;
+ },12000);
+}
+function closeEntry() {
+ clearTimeout(slowEntry);
+ entry.hidden=true;
+}
+$('entry-retry').onclick=()=>location.reload();
 let refreshing=false;
 async function refresh(force=false){
  if(refreshing&&!force)return;refreshing=true;
@@ -139,8 +158,20 @@ async function refresh(force=false){
  if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
  $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
- await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();await updateDesignerUi(viewMode==='design');updateCoachModels();
- }catch(e){if(force)toast(e.message);$('health').textContent='Verbindung unterbrochen';}finally{refreshing=false;}
+ await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
+ if(main.hidden){
+  closeEntry();
+  main.hidden=false;
+  document.querySelector('header').inert=false;
+  updateHomeUi();
+ }
+ await updateDesignerUi(viewMode==='design');updateCoachModels();
+ }catch(e){
+  if(main.hidden && e.status!==401) entryStatus('Die Factory-Daten konnten nicht geladen werden.', true);
+  else if(force) toast(e.message);
+  if(e.status===401) closeEntry();
+  $('health').textContent='Verbindung unterbrochen';
+ }finally{refreshing=false;}
 }
 function renderStations(){
  if(!state)return;
@@ -171,7 +202,7 @@ $('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent
 $('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' Modelle geladen. Wähle dein Modell im Feld oben.';$('provider-form').elements.model.focus();});
 $('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
 $('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||state.factory.start);
-$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);refresh(true);};
+$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Factory-Daten werden geladen …');refresh(true).then(checkHealth);};
 async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
@@ -196,9 +227,12 @@ showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
 initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader});
+entryStatus('Factory wird geöffnet …');
 config().then(settings => {
  localAccess = settings.localAccess === true;
- if(token || localAccess) refresh(true).then(checkHealth);
- else $('auth-wall').hidden=false;
-}).catch(() => { $('auth-wall').hidden=false; });
-setInterval(()=>{if((token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);
+ if(token || localAccess) {
+  entryStatus(viewMode==='home'?'Dein Fabrikgelände wird geladen …':'Factory-Daten werden geladen …');
+  refresh(true).then(checkHealth);
+ } else {closeEntry();$('auth-wall').hidden=false;}
+}).catch(() => {entryStatus('Die Factory-Verbindung konnte nicht geladen werden.',true);});
+setInterval(()=>{if(!main.hidden&&(token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);

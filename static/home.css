@@ -74,3 +74,12 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
   .portfolio-heading {padding:1rem}
   #portfolio-idea-list {padding-inline:1rem}
 }
+
+#factory-entry {width:min(18rem,80%);margin:clamp(5rem,24vh,14rem) auto;text-align:center;color:var(--muted)}
+.entry-track {width:5rem;height:3px;margin:auto;background:var(--border);border-radius:3px;overflow:hidden}
+.entry-track::after {content:"";display:block;width:40%;height:100%;background:var(--accent);animation:entry-travel 1.3s ease-in-out infinite alternate}
+@keyframes entry-travel {to {transform:translateX(150%)}}
+@media (prefers-reduced-motion:reduce) {.entry-track::after {animation:none}}
+#factory-entry[data-error] .entry-track {display:none}
+#portfolio-line .portfolio-selection {display:grid;gap:3px;min-width:0}
+.portfolio-selection small {color:var(--muted);overflow-wrap:anywhere}

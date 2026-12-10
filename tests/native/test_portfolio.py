@@ -31,7 +31,7 @@ workflows:
   discovery:
     entry: ideas
     stations:
-      ideas: {uses: sprowi.discovery, label: Ideas, crew: ai}
+      ideas: {uses: sprowi.discovery, label: Ideas, crew: ai, engine: claude, model: test-model}
 """
 
 
@@ -52,6 +52,8 @@ def test_import_and_pin(tmp_path):
     assert [h["name"] for h in catalog["halls"]] == ["cards", "other"]
     assert catalog["halls"][0]["line"]["spine"] == ["preflight", "board"]
     assert catalog["halls"][1]["line"]["spine"] == ["preflight", "owner"]
+    station = catalog["discovery"]["stations"]["ideas"]
+    assert (station["engine"], station["model"]) == ("claude", "test-model")
     assert catalog["ideas"][0]["target"] == "new-startup"
     source.git(project, "init", "-q")
     source.git(project, "add", ".")

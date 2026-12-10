@@ -15,13 +15,34 @@ const {once} = require('node:events');
     const page = await browser.newPage();
     await page.goto('http://127.0.0.1:8877/');
     await page.locator('#auth-wall').waitFor({state:'visible'});
+    assert.ok(await page.locator('#factory-entry').isHidden());
+    assert.ok(await page.locator('main').isHidden());
     await page.close();
     for (let visit = 0; visit < 2; visit++) {
       const session = await browser.newContext();
       const page = await session.newPage();
-      await page.goto(local);
+      if (visit === 0) {
+        let resume;
+        const gate = new Promise(resolve => { resume = resolve; });
+        await page.route('**/factory-config.json', async route => {
+          await gate;
+          await route.abort('failed');
+        }, {times: 1});
+        await page.goto(local, {waitUntil:'domcontentloaded'});
+        await page.getByText('Factory wird geöffnet …', {exact:true}).waitFor();
+        assert.ok(await page.locator('main').isHidden());
+        assert.ok(await page.locator('#auth-wall').isHidden());
+        resume();
+        await page.getByText('Die Factory-Verbindung konnte nicht geladen werden.').waitFor();
+        assert.ok(await page.locator('#auth-wall').isHidden());
+        await page.getByRole('button', {name:'Erneut versuchen'}).click();
+      } else {
+        await page.goto(local);
+      }
       await page.waitForFunction(() => document.getElementById('health')?.textContent.includes('Windmill verbunden'));
       assert.ok(await page.locator('#auth-wall').isHidden());
+      assert.ok(await page.locator('#factory-entry').isHidden());
+      assert.ok(await page.getByRole('heading', {name:'Dein Fabrikgelände.'}).isVisible());
       assert.equal(await page.evaluate(() => sessionStorage.getItem('factory-windmill-token')), null);
       const restricted = await page.evaluate(async () => {
         const {workspace} = await (await fetch('/factory-config.json')).json();

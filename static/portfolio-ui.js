@@ -29,20 +29,24 @@ function orderStatus(hall) {
   element('portfolio-order').hidden = !hall.order && !receipt;
   element('portfolio-start').hidden = !hall.order;
   element('portfolio-start').disabled = starting.has(hall.name) || running;
-  element('portfolio-order-title').textContent = hall.order?.title || 'Letzte Vorprüfung';
+  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Factory-Lauf';
   const revision = hall.order?.revision || receipt?.revision;
   element('portfolio-order-revision').textContent = revision?.slice(0,8) || '';
   element('portfolio-version').hidden = !revision;
   element('portfolio-check-row').hidden = !receipt?.checks?.length;
   element('portfolio-checks').textContent = (receipt?.checks || []).join(' · ');
+  element('portfolio-job-row').hidden = !receipt?.job;
+  element('portfolio-job').textContent = receipt?.job || '';
   const next = hall.line.stations[receipt?.next];
   element('portfolio-limit').textContent = next?.uses === 'sprowi.plan-review'
     ? 'Die Anbindung des Sprowi-Planreviews steht noch aus.' : '';
-  let status = 'Bereit zur Vorprüfung';
-  if (starting.has(hall.name)) status = 'Windmill startet die Vorprüfung …';
-  else if (running) status = 'Vorprüfung läuft …';
-  else if (receipt?.outcome === 'ready') status = 'Vorprüfung bestanden' + (next ? ' · ' + labelOf(next) + ' ausstehend' : '');
-  else if (receipt) status = ['Vorprüfung gestoppt', ...receipt.findings].join(' · ');
+  let status = 'Bereit zum Start';
+  if (starting.has(hall.name)) status = 'Windmill startet den Lauf …';
+  else if (running) status = 'Läuft · Auftrag wird geprüft …';
+  else if (receipt?.outcome === 'ready') status = next?.uses === 'sprowi.plan-review'
+    ? 'Eingangsprüfung bestanden · Planreview blockiert, Sprowi ist noch nicht angebunden.'
+    : 'Eingangsprüfung bestanden' + (next ? ' · Nächste Station: ' + labelOf(next) : '');
+  else if (receipt) status = ['Lauf an der Eingangsprüfung gestoppt', ...receipt.findings].join(' · ');
   element('portfolio-receipt').textContent = status;
 }
 
@@ -76,6 +80,12 @@ function renderLine(title, line, receipt) {
   const links = [...hall.querySelectorAll('a[data-site]')];
   function select(station) {
     element('portfolio-station').textContent = labelOf(station);
+    const executor = element('portfolio-executor');
+    if (station.crew === 'ai' || station.crew === 'pair') {
+      executor.textContent = ['Vorgesehen', station.engine, station.model || 'Modell nicht angegeben'].filter(Boolean).join(' · ');
+    } else {
+      executor.textContent = station.crew === 'human' ? 'Freigabe durch dich' : 'Automatisch · ohne KI-Modell';
+    }
     const targets = Object.entries(station.on).map(([result, edge]) => result + ' → ' + labelOf(stations.get(edge.to)));
     element('portfolio-transitions').textContent = [station.uses, ...targets].join(' · ');
     for (const link of links) link.dataset.selected = String(Number(link.dataset.site) === station.index);
@@ -94,7 +104,7 @@ function showLine(title, line, source, receipt) {
   element('portfolio-line-title').textContent = title;
   element('portfolio-source').textContent = source;
   element('portfolio-details').open = false;
-  for (const id of ['portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-designer']) element(id).hidden = true;
+  for (const id of ['portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer']) element(id).hidden = true;
   element('portfolio-limit').textContent = '';
   setZoom ||= bindHallZoom('portfolio', value => {
     const hall = element('portfolio-hall');
@@ -162,7 +172,11 @@ export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
       const updated = current.halls.find(item => item.name === name);
       if (updated) updated.receipt = receipt;
       starting.delete(name);
-      if (updated && activeHall === name) orderStatus(updated);
+      if (updated && activeHall === name) {
+        activeStation = null;
+        orderStatus(updated);
+        renderLine(updated.name, updated.line, receipt);
+      }
     } catch (error) {
       starting.delete(name);
       if (activeHall === name) {

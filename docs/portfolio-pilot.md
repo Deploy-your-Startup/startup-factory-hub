@@ -49,7 +49,7 @@ Der Owner kann einen Auftrag mit seinem Git-Stand in der lokalen Factory hinterl
   --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF" --title "$TITLE"
 ```
 
-Die Halle zeigt den Auftragstitel. Der Commit steht unter **Streckendetails**. **Vorprüfung starten** führt die Playbook-Vorprüfung in Windmill aus und zeigt Befunde oder die nächste Station an. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
+Die Halle zeigt den Auftragstitel. Der Commit steht unter **Streckendetails**. **Factory-Lauf starten** startet den Windmill-Job an der Eingangsstation des Playbooks. Die Halle zeigt den erreichten Übergang, bei fehlendem Sprowi-Adapter den blockierten Planreview. Unter **Streckendetails** steht die Job-ID. Eine ausgewählte KI-Station zeigt Engine und Modell aus dem importierten Playbook. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
 
 ### Lokaler Direktzugang
 
