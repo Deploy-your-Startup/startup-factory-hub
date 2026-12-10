@@ -8,8 +8,8 @@ Der Pilot ist für eine selbst betriebene Factory eines Owners gedacht. Die Star
 | Idee | Eine Idee kann Input für ein Startup, der Keim eines neuen Startups oder noch offen sein. Im optionalen Markdown-Abschnitt `## Ziel` steht dafür der registrierte Projektname oder `new-startup`. Vorschläge ohne Zuordnung bleiben im Portfolio. Ein Owner entscheidet über die Auswahl. |
 | Produktionsstrecke | Die Halle zeigt `workflows.feature` aus der `factory.yaml` des jeweiligen Startups. Ohne eigene Datei gilt die Portfolio-Strecke. Bedingungen und Übergänge stehen unter `on`. |
 | Startup-Schnittstelle | `startup-interface.yaml` bindet benannte Aktionen an Befehle und Ressourcen an Dateien im Startup-Repo. Die Vorprüfung liest sie aus dem gepinnten Git-Commit. Projektmetadaten einer vorhandenen `startup.yaml` können dort bleiben. |
-| Ausführung | Der Pilot übersetzt die Eingangsstation und ihre Ausgänge in einen nativen Windmill-Flow. Ein Job hält Commit, Playbook- und Auftragshash sowie die nächste Station fest. |
-| Weitere Stationen | Der Entwurf sieht Sprowi für Ideenvorschläge, Planung, Umsetzung und Review vor. Projektcode und Checks sollen in separaten, kurzlebigen Sandboxes laufen. Für diesen Importpfad sind diese Adapter noch offen. |
+| Ausführung | Windmill führt die Eingangsstation aus und übergibt einen erfolgreichen Auftrag am Ausgang zu `sprowi.plan-review` an den lokalen Sprowi-Worker. Ein Job hält Commit, Playbook- und Auftragshash sowie die nächste Station fest. |
+| Weitere Stationen | Der Entwurf sieht Sprowi für Ideenvorschläge, Planung, Umsetzung und Review vor. Projektcode und Checks sollen in separaten, kurzlebigen Sandboxes laufen. Das Planreview läuft in einer Sprowi-Sandbox. Umsetzung und Veröffentlichung nach Freigabe sind für diesen Importpfad noch offen. |
 
 ## Lokal ausprobieren
 
@@ -29,7 +29,7 @@ Der Default ist `$HUB/factory.yaml` im Format des [Template-Vorschlags](https://
 
 Der Eingang muss `feature.prepare` mit einem `ready`- und einem `failed`-Ausgang sein. Ein echter Windmill-Worker prüft Auftrag, Schnittstellen-Version, vorhandene Test-Richtlinie und deklarierte Checks. Die native Verzweigung wählt das im Playbook angegebene Ziel. Der CLI-Exitcode ist 0 für eine erfolgreiche Vorprüfung und 2 für fachliche Befunde. Die Dateien unter `.local/compose/portfolio-runs/` enthalten je Job das Ergebnis. Die Halle zeigt die letzte Vorprüfung für ein passendes Playbook.
 
-Beim Kartenalbum-Vergleich fehlte am Basis-Commit von PR #99 die Schnittstelle. Der erste Job nahm den Ausgang zu `stop`. Ein lokaler Testcommit auf derselben Basis ergänzte die Test-Richtlinie und drei bestehende mise-Checks. Mit demselben Auftrag und Playbook erreichte der zweite Job den Ausgang zu `plan-review`. Der Durchstich endet an dieser Übergabe. Modellreview, Freigabe, Patch-Erstellung und Ausführung der deklarierten Checks sind die nächsten Integrationsschritte. Offene Entscheidungen für Justin und Philipp sind die Modell- und Budgetbindung pro Station und die Übergabe von Sandbox-Nachweisen an Windmill.
+Beim Kartenalbum-Vergleich fehlte am Basis-Commit von PR #99 die Schnittstelle. Der erste Job nahm den Ausgang zu `stop`. Ein lokaler Testcommit auf derselben Basis ergänzte die Test-Richtlinie und drei bestehende mise-Checks. Mit demselben Auftrag und Playbook erreichte der zweite Job den Ausgang zu `plan-review`. Dieser frühere CLI-Vergleich endete an der Übergabe. Über die Halle führt Windmill inzwischen auch das Modellreview aus und zeichnet den Übergang zur nächsten Station auf. Offene Entscheidungen für Justin und Philipp sind die Modell- und Budgetbindung pro Station und die Übergabe von Sandbox-Nachweisen an Windmill.
 
 ## Prüfen
 
@@ -50,6 +50,20 @@ Der Owner kann einen Auftrag mit seinem Git-Stand in der lokalen Factory hinterl
 ```
 
 Die Halle zeigt den Auftragstitel. Der Commit steht unter **Streckendetails**. **Factory-Lauf starten** startet den Windmill-Job an der Eingangsstation des Playbooks. Die Halle zeigt den erreichten Übergang, bei fehlendem Sprowi-Adapter den blockierten Planreview. Unter **Streckendetails** steht die Job-ID. Eine ausgewählte KI-Station zeigt Engine und Modell aus dem importierten Playbook. Ein laufender Job bleibt beim Schließen und Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes Vorbereiten des Auftrags. **Neuer Auftrag auf der Standardstrecke** öffnet das vorhandene Auftragsformular, wenn genau eine Factory über ein gleichnamiges Projekt verbunden ist. Dieses Formular startet den bestehenden Modellablauf mit Planreview und Freigabe und benötigt einen verbundenen Modellanbieter.
+
+### Sprowi an die Factory anschließen
+
+Ein Owner verbindet den lokalen Sprowi-Hub beim Start. Der Hub benötigt die Factory-Planreview-Module, Docker Sandboxes, das konfigurierte Modellkonto und für jedes Startup einen sauberen Checkout unter `projects/startups/<name>` am vorbereiteten Commit. Die Produktionsstrecke und der Auftrag stammen aus dem ausgewählten Startup. Die Verbindung gilt für alle registrierten Hallen.
+
+```sh
+python3 scripts/start-compose.py --sprowi-hub "$HUB"
+```
+
+Der Start speichert die Auswahl privat unter `.local/`. Für eine Installation mit einem anderen Modellkonto lassen sich `--review-engine` und `--review-model` beim Start festlegen. Zugangsdaten verwaltet der vorhandene Sprowi-Hub. Während eines laufenden Reviews bleibt der Host-Worker aktiv.
+
+**Factory-Lauf starten** legt einen Windmill-Flow an. Nach der Eingangsprüfung fordert dieser genau das Planreview an. Sprowi liest den gepinnten Auftrag und nutzt seine Agent-Sandbox. Windmill wartet auf das Urteil, folgt dem im Playbook benannten Ausgang und speichert das Ergebnis unter derselben Job-ID. Bei fehlender Verbindung oder ungültigem Urteil sieht der Owner den Fehler im Lauf.
+
+**Aktuellen Lauf ansehen** öffnet die Auswertung. Der Link funktioniert auch nach einem Neuladen. **Letzte Läufe** enthält bis zu zehn Einträge pro Projekt. Die Auswertung zeigt das tatsächlich verwendete Modell, die Review-Dauer, offene Punkte und verfügbare Tokenmessungen. Bei Codex sind Cache-Lesezugriffe in den Eingabetokens enthalten. Die Gesamtsumme zählt Eingabe und Ausgabe jeweils einmal. Fehlende Messwerte erscheinen als „Nicht gemeldet“.
 
 ### Lokaler Direktzugang
 

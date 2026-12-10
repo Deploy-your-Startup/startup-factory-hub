@@ -13,7 +13,7 @@ const labels = new Map([
   ['Review the change','Review'], ['Verified patch ready','Übergabe'], ['Rework','Nacharbeit'], ['Stop','Stopp'],
   ['Research','Recherche'], ['Build and review ideas','Ideen entwickeln'], ['Choose an idea','Idee auswählen']
 ]);
-const labelOf = station => labels.get(station.label) || station.label;
+export const labelOf = station => labels.get(station.label) || station.label;
 const captions = new Map([
   ['Check the brief and startup interface', 'Auftrag'], ['Build and review ideas', 'Ideen'],
   ['Choose an idea', 'Auswahl']
@@ -37,12 +37,30 @@ function orderStatus(hall) {
   element('portfolio-checks').textContent = (receipt?.checks || []).join(' · ');
   element('portfolio-job-row').hidden = !receipt?.job;
   element('portfolio-job').textContent = receipt?.job || '';
+  const latest = element('portfolio-latest-link');
+  latest.hidden = !receipt;
+  if (receipt) latest.href = '?lauf=' + encodeURIComponent(receipt.job);
+  const history = element('portfolio-history');
+  history.hidden = !hall.runs?.length;
+  const list = history.querySelector('ul');
+  if (list.dataset.jobs !== JSON.stringify(hall.runs || [])) {
+    list.dataset.jobs = JSON.stringify(hall.runs || []);
+    list.replaceChildren(...(hall.runs || []).map(run => {
+      const row = document.createElement('li'), a = document.createElement('a');
+      a.href = '?lauf=' + encodeURIComponent(run.job);
+      a.textContent = (run.title || hall.name) + ' · ' + run.job.slice(0,8);
+      row.append(a);
+      return row;
+    }));
+  }
   const next = hall.line.stations[receipt?.next];
   element('portfolio-limit').textContent = next?.uses === 'sprowi.plan-review'
     ? 'Die Anbindung des Sprowi-Planreviews steht noch aus.' : '';
   let status = 'Bereit zum Start';
   if (starting.has(hall.name)) status = 'Windmill startet den Lauf …';
-  else if (running) status = 'Läuft · Auftrag wird geprüft …';
+  else if (running) status = receipt.active_review ? 'Sprowi prüft den Plan …' : 'Windmill führt den Auftrag aus …';
+  else if (receipt?.assessment) status = receipt.assessment.outcome === 'failed'
+    ? 'Planreview gestoppt · Details im Lauf' : 'Planreview abgeschlossen · ' + (next ? labelOf(next) : 'Ergebnis liegt vor');
   else if (receipt?.outcome === 'ready') status = next?.uses === 'sprowi.plan-review'
     ? 'Eingangsprüfung bestanden · Planreview blockiert, Sprowi ist noch nicht angebunden.'
     : 'Eingangsprüfung bestanden' + (next ? ' · Nächste Station: ' + labelOf(next) : '');
@@ -70,7 +88,10 @@ function renderLine(title, line, receipt) {
   const selection = stations.get(activeStation) || stations.get(receipt?.next) || scene.entry;
   const rendered = renderHallScene(scene, {
     html: escape, labelOf, shortOf, hrefOf: s => '#portfolio-station-' + s.index,
-    stateOf: s => receipt?.station === s.id ? ({ready:'passed',running:'running'}[receipt.outcome] || 'failed') : 'pending',
+    stateOf: s => {
+      if (receipt?.assessment && s.id === line.entry) return 'passed';
+      return receipt?.station === s.id ? ({ready:'passed', passed:'passed', findings:'findings', running:'running'}[receipt.outcome] || 'failed') : 'pending';
+    },
     selected: selection, workpiece: 'plan', parts: [], live: false, name: title, sign: 'Startup Factory'
   });
   hall.innerHTML = rendered.markup;
@@ -104,7 +125,7 @@ function showLine(title, line, source, receipt) {
   element('portfolio-line-title').textContent = title;
   element('portfolio-source').textContent = source;
   element('portfolio-details').open = false;
-  for (const id of ['portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer']) element(id).hidden = true;
+  for (const id of ['portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer','portfolio-history','portfolio-latest-link']) element(id).hidden = true;
   element('portfolio-limit').textContent = '';
   setZoom ||= bindHallZoom('portfolio', value => {
     const hall = element('portfolio-hall');

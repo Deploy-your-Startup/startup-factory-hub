@@ -21,6 +21,10 @@
   <button id="entry-retry" class="quiet" type="button" hidden>Erneut versuchen</button>
 </section>
 <main hidden>
+<dialog id="portfolio-report" aria-labelledby="report-title">
+  <div class="report-heading"><div><small id="report-project"></small><h2 id="report-title">Laufauswertung</h2></div><form method="dialog"><button class="quiet">Schließen</button></form></div>
+  <div class="report-body"><p id="report-status" role="status"></p><div id="report-metrics"></div><h3 id="report-stations-title" hidden>Stationen</h3><ol id="report-stations"></ol><section id="report-findings"></section><small id="report-identity"></small></div>
+</dialog>
 <section id="portfolio-line" hidden aria-labelledby="portfolio-line-title">
   <div class="designer-heading">
     <div><button id="portfolio-back" class="portfolio-back" type="button">← Alle Factories</button>
@@ -28,6 +32,7 @@
     <div class="designer-heading-actions"><button id="portfolio-standard-order" class="quiet" type="button" hidden>Neuer Auftrag auf der Standardstrecke</button></div>
   </div>
   <div id="portfolio-order" class="factory-repository" hidden><div><strong id="portfolio-order-title"></strong><p id="portfolio-receipt" class="hint" role="status"></p></div><button id="portfolio-start" type="button" class="primary">Factory-Lauf starten</button></div>
+  <div class="report-links"><a id="portfolio-latest-link" hidden>Aktuellen Lauf ansehen →</a><details id="portfolio-history" hidden><summary>Letzte Läufe</summary><ul></ul></details></div>
   <div class="designer-layout"><section class="designer-canvas" aria-label="Produktionsstrecke">
     <div class="designer-toolbar"><div class="portfolio-selection" aria-live="polite"><strong id="portfolio-station"></strong><small id="portfolio-executor"></small></div><div>
     <button id="portfolio-zoom-out" type="button" class="quiet" aria-label="Halle verkleinern">−</button>

@@ -320,6 +320,8 @@ def retry_run(run_id: str):
 
 
 def run(run_id: str):
+    if run_id.startswith("portfolio-"):
+        return portfolio_runs.report(run_id.removeprefix("portfolio-"))
     result = core.get("runs", run_id)
     if not result:
         raise HTTPException(404)

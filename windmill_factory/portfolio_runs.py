@@ -1,27 +1,12 @@
 """Authenticated hall starts. Git inputs come from the owner's staged order."""
 
 import hashlib
-import json
-import os
-import tempfile
 import uuid
+from datetime import datetime, timezone
 
 from windmill_factory import core, portfolio_flow, store
 from windmill_factory.errors import ActionError
-
-
-def save(path, record):
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    with tempfile.NamedTemporaryFile(dir=path.parent, mode="w", delete=False) as f:
-        json.dump(record, f, ensure_ascii=False)
-    os.replace(f.name, path)
-
-
-def read(path):
-    try:
-        return json.loads(path.read_text())
-    except FileNotFoundError:
-        return None
+from windmill_factory.portfolio_storage import order_key, read, save
 
 
 def order_for(hall):
@@ -31,35 +16,80 @@ def order_for(hall):
     return None
 
 
-def order_key(order):
-    inputs = order["inputs"]
-    return hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-
-
 def latest(hall):
     path = core.DATA / "portfolio-latest" / (hall["name"] + ".json")
     entry = read(path)
     if entry is None or entry["playbook_sha256"] != hall["digest"]:
         return None
+    return reconcile(entry)
+
+
+def reconcile(entry):
     if entry.get("outcome") != "running":
         return entry
     job = store.request("GET", store.api("/jobs_u/get/" + entry["job"]), missing=True)
     if job is None or "success" not in job:
+        active = core.DATA / "portfolio-review" / "requests" / (entry["job"] + ".json")
+        if active.exists():
+            return {**entry, "active_review": True}
         return entry
     if job["success"]:
         entry.update(job["result"])
     else:
-        entry.update(outcome="error", findings=["Windmill konnte die Vorprüfung nicht abschließen."])
+        entry.update(outcome="error", findings=["Windmill konnte den Lauf nicht abschließen."])
     save(core.DATA / "portfolio-runs" / (entry["job"] + ".json"), entry)
-    save(path, entry)
+    path = core.DATA / "portfolio-latest" / (entry["project"] + ".json")
+    if (read(path) or {}).get("job") == entry["job"]:
+        save(path, entry)
     return entry
+
+
+def report(job):
+    try:
+        job = str(uuid.UUID(job))
+    except ValueError:
+        raise ActionError(404) from None
+    with core.LOCK:
+        entry = read(core.DATA / "portfolio-runs" / (job + ".json"))
+        if not entry:
+            entry = next(
+                (
+                    v
+                    for path in (core.DATA / "portfolio-latest").glob("*.json")
+                    if (v := read(path)) and v.get("job") == job
+                ),
+                None,
+            )
+        if not entry:
+            raise ActionError(404)
+        result = reconcile(entry)
+        if result.get("next") and not result.get("next_label"):
+            order = read(core.DATA / "portfolio-orders" / (entry["project"] + ".json"))
+            if order and order["inputs"]["playbook_sha256"] == entry["playbook_sha256"]:
+                station = order["line"]["stations"].get(result["next"])
+                if station:
+                    return {**result, "next_label": station["label"]}
+        return result
+
+
+def history():
+    projects = {}
+    files = (core.DATA / "portfolio-runs").glob("*.json")
+    for path in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True):
+        entry = read(path)
+        rows = projects.setdefault(entry["project"], [])
+        if len(rows) < 10:
+            rows.append({k: entry.get(k) for k in ("job", "title", "outcome", "started")})
+    return projects
 
 
 def snapshot():
     catalog = read(core.DATA / "portfolio.json")
     if catalog:
         with core.LOCK:
+            recent = history()
             for hall in catalog["halls"]:
+                hall["runs"] = recent.get(hall["name"], [])
                 order = order_for(hall)
                 if order:
                     hall["order"] = {
@@ -90,9 +120,12 @@ def start(project, key):
             )
         previous = latest(hall)
         if previous and previous.get("outcome") == "running":
+            if previous.get("order_key", key) != key:
+                raise ActionError(409, "In dieser Halle läuft bereits ein anderer Auftrag.")
             return previous
-        definition = portfolio_flow.preview(order["line"], order["inputs"])
         job = str(uuid.uuid4())
+        request = {"job": job, "project": project, "order_key": key, "revision": order["inputs"]["revision"]}
+        definition = portfolio_flow.preview(order["line"], order["inputs"], request)
         try:
             store.request("POST", store.api("/jobs/run/preview_flow?job_id=" + job), definition)
         except RuntimeError:
@@ -101,6 +134,9 @@ def start(project, key):
         receipt = {
             "job": job,
             "project": project,
+            "title": order["title"],
+            "order_key": key,
+            "started": datetime.now(timezone.utc).isoformat(),
             "revision": order["inputs"]["revision"],
             "playbook_sha256": hall["digest"],
             "station": order["line"]["entry"],
@@ -109,5 +145,6 @@ def start(project, key):
             "findings": [],
             "checks": [],
         }
+        save(core.DATA / "portfolio-runs" / (job + ".json"), receipt)
         save(core.DATA / "portfolio-latest" / (project + ".json"), receipt)
         return receipt

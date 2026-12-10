@@ -83,3 +83,17 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #factory-entry[data-error] .entry-track {display:none}
 #portfolio-line .portfolio-selection {display:grid;gap:3px;min-width:0}
 .portfolio-selection small {color:var(--muted);overflow-wrap:anywhere}
+.report-links {display:flex;align-items:baseline;gap:1.5rem;flex-wrap:wrap;margin:0 0 1rem}
+.report-links a {color:var(--accent)}
+.report-links details {color:var(--muted);font-size:.875rem}
+.report-links li {margin:.55rem 0}
+#portfolio-report {width:min(44rem,94vw);max-height:88dvh;padding:0;overflow:auto}
+.report-heading {display:flex;justify-content:space-between;align-items:center;gap:1rem;padding:1.2rem 1.4rem;border-bottom:1px solid var(--border)}
+.report-heading h2 {margin:.25rem 0 0}
+.report-body {padding:0 1.4rem 1.4rem}
+#report-metrics {display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5rem,1fr));gap:1rem;margin:1.4rem 0}
+#report-metrics strong {display:block;font-variant-numeric:tabular-nums;font-size:1.35rem}
+#report-identity,.report-heading small,#report-metrics small,#report-findings small {color:var(--muted);overflow-wrap:anywhere}
+#report-findings article {border-top:1px solid var(--border);padding:.8rem 0}
+#report-findings article p {margin:.3rem 0}
+#report-stations {padding-left:1.3rem;line-height:1.7}

@@ -41,11 +41,11 @@ const root = path.resolve(__dirname, '../..');
         const latest = path.join(data, 'portfolio-latest', hall.name + '.json');
         const prior = fs.existsSync(latest) && JSON.parse(fs.readFileSync(latest)).job;
         await page.getByRole('button', {name:'Factory-Lauf starten'}).click();
-        await page.waitForFunction(() => /Windmill startet|Auftrag wird geprüft/.test(document.querySelector('#portfolio-receipt').textContent));
-        await page.waitForFunction(() => /Eingangsprüfung bestanden/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:30000});
+        await page.waitForFunction(() => /Windmill startet|Windmill führt/.test(document.querySelector('#portfolio-receipt').textContent));
+        await page.waitForFunction(() => /Eingangsprüfung bestanden|Planreview abgeschlossen/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:1860000});
         const receipt = JSON.parse(fs.readFileSync(latest));
         assert.notEqual(receipt.job, prior);
-        assert.equal(receipt.outcome, 'ready');
+        assert.ok(['ready','passed','findings'].includes(receipt.outcome));
         assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
       }
       await page.getByRole('button', {name:'Halle vergrößern'}).click();
@@ -76,6 +76,18 @@ const root = path.resolve(__dirname, '../..');
         await page.locator('#composer-provider').click();
         await page.locator('#provider-dialog[open]').waitFor();
       }
+    }
+    if (process.env.FACTORY_TEST_REVIEW_JOB) {
+      const job = process.env.FACTORY_TEST_REVIEW_JOB;
+      const receipt = JSON.parse(fs.readFileSync(path.join(data, 'portfolio-runs', job + '.json')));
+      const measured = receipt.assessment.usage;
+      assert.equal(measured.total, measured.input + measured.output);
+      assert.ok(measured.total > 0);
+      await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/?lauf=' + job);
+      await page.locator('#report-metrics strong').first().waitFor();
+      assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('de-DE').format(measured.total));
+      assert.ok((await page.locator('#report-stations').innerText()).includes(receipt.assessment.model));
+      assert.ok((await page.locator('#report-identity').textContent()).includes(job));
     }
     assert.deepEqual(errors, []);
     console.log('PASS portfolio discovery, ideas and all imported production lines');

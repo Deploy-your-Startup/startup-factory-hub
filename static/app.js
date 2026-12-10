@@ -1,3 +1,4 @@
+import {initPortfolioReport} from './portfolio-report.js';
 import {nativeApi,config} from './windmill-api.js';
 import {showReader,initReaderUi} from './reader-ui.js';
 import {initHomeUi,updateHomeUi} from './home-ui.js';
@@ -13,7 +14,7 @@ import {renderFactoryView,stationStatus} from './factory-view.js';
 'use strict';
 const $ = id => document.getElementById(id);
 let token = new URLSearchParams(location.hash.slice(1)).get('token') || sessionStorage.getItem('factory-windmill-token') || '';
-if (location.hash.startsWith('#token=')) history.replaceState(null, '', location.pathname);
+if (location.hash.startsWith('#token=')) history.replaceState(null, '', location.pathname + location.search);
 if (token) sessionStorage.setItem('factory-windmill-token', token);
 let localAccess = false;
 let state = null, activeId = sessionStorage.getItem('factory-run') || '', detail = null, selectedStation = '';
@@ -236,3 +237,5 @@ config().then(settings => {
  } else {closeEntry();$('auth-wall').hidden=false;}
 }).catch(() => {entryStatus('Die Factory-Verbindung konnte nicht geladen werden.',true);});
 setInterval(()=>{if(!main.hidden&&(token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);
+
+initPortfolioReport(api);
