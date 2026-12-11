@@ -242,6 +242,10 @@ class Model(BaseHTTPRequestHandler):
                 else:
                     cmd = f"mkdir -p {spec}/specs/feature; printf 'Feature plan: add a greeting\\n' > {spec}/proposal.md; printf 'GIVEN a visitor WHEN greeting THEN Hello\\n' > {spec}/specs/feature/spec.md; printf 'Implement greeting and run python3 test_app.py\\n' > {spec}/tasks.md"
             elif stage == "implement":
+                if task == "interrupted implementation" and getattr(self.server, "interrupt_build", False):
+                    self.server.interrupt_build = False
+                    self.send_error(503)
+                    return
                 broken = "rework" in task and "Reparatur" not in context["previous"].get("summary", "")
                 if "limit" in task:
                     broken = True

@@ -17,7 +17,12 @@ def start_flow(run):
     path = "f/factory/order_" + run["id"]
     store.request("POST", store.api("/flows/create"), {"path": path, **definition})
     job_id = str(uuid.uuid4())
-    run.update(windmill_job_id=job_id, windmill_flow_path=path, execution="windmill", stage="specify")
+    run.update(
+        windmill_job_id=job_id,
+        windmill_flow_path=path,
+        execution="windmill",
+        stage="implement" if run.get("resume_implementation") else "specify",
+    )
     core.put("runs", run["id"], run)
     try:
         store.request(

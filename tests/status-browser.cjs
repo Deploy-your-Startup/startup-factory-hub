@@ -183,7 +183,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('[data-project="Beispielbetrieb"][aria-label="Beispielbetrieb · Arbeitet"]').waitFor();
  await plot.focus();await page.keyboard.press('Enter');
  await page.locator('#order-title').waitFor();
- assert.equal(await page.locator('main').getAttribute('data-run-id'),runId);
+ await page.locator('main[data-run-id="'+runId+'"]').waitFor();
  assert.ok(await page.locator('#portfolio-line').isHidden());
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
  console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; no API writes.');

@@ -80,6 +80,7 @@ for line in sys.stdin:
         threading.Thread(target=finish_login, daemon=True).start()
         continue
     elif method == "account/read":
+        assert params.get("refreshToken") is False
         auth = home / "auth.json"
         result = {
             "requiresOpenaiAuth": True,
@@ -103,11 +104,16 @@ for line in sys.stdin:
         )
     elif method == "thread/start":
         assert params["ephemeral"] and params["environments"] == []
-        assert params["approvalPolicy"] == "never" and params["sandbox"] == "read-only"
+        assert params["approvalPolicy"] == "never"
+        expected = mode().get("write_workspace")
+        assert params["sandbox"] == ("workspace-write" if expected else "read-only")
+        assert params.get("cwd") == expected
         assert params["modelProvider"] == "openai"
         assert params["model"] in ("fixture-one", "fixture-two")
         tools = params["dynamicTools"]
-        if tools:
+        if mode().get("station_probe"):
+            assert [tool["name"] for tool in tools] == ["shell"]
+        elif tools:
             assert tools == [
                 {
                     "type": "function",
@@ -163,8 +169,14 @@ for line in sys.stdin:
                         "threadId": "fixture-thread",
                         "turnId": "fixture-turn",
                         "callId": "fixture-call",
-                        "tool": "inspect_factory",
-                        "arguments": {"factory_id": "factory-a"},
+                        "tool": "shell" if state.get("station_probe") else "inspect_factory",
+                        "arguments": {
+                            "command": "echo probe > probe.txt && cat probe.txt"
+                            if state.get("write_workspace")
+                            else "cat probe.txt"
+                        }
+                        if state.get("station_probe")
+                        else {"factory_id": "factory-a"},
                         "namespace": None,
                     },
                 }
@@ -173,8 +185,12 @@ for line in sys.stdin:
             text = "OK"
             if history[-1]["role"] == "tool":
                 assert history[-1]["tool_call_id"] == "fixture-call"
-                assert json.loads(history[-1]["content"]) == {"name": "Test Factory"}
-                text = "Test Factory is ready."
+                if state.get("station_probe"):
+                    assert json.loads(history[-1]["content"]) == {"exit_code": 0, "output": "probe\n"}
+                    text = json.dumps({"status": "pass", "summary": "Schreibprobe geprüft."})
+                else:
+                    assert json.loads(history[-1]["content"]) == {"name": "Test Factory"}
+                    text = "Test Factory is ready."
             send(
                 {
                     "method": "item/completed",

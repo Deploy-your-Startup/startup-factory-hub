@@ -2,6 +2,8 @@
 
 import importlib
 import json
+import os
+import tempfile
 import shlex
 import sys
 import time
@@ -77,6 +79,43 @@ def main():
         assert result["oauth_id"] == authorized["account_id"] and result["verified"]
         assert "fixture-access-secret" not in json.dumps(result)
         print("PASS native device-code login, model catalog and account connection", flush=True)
+        from windmill_factory import browser_login, core, sessions, worker
+        from unittest.mock import patch
+
+        saved_run = core.get("runs", (data / "last-test-run").read_text())
+        provider = browser_login.provider_for(authorized["account_id"], models["models"][0])
+        with (
+            tempfile.TemporaryDirectory(dir=data / "jobs") as scratch,
+            patch.dict(
+                os.environ,
+                {"PATH": str(folder) + ":" + os.environ["PATH"], "FACTORY_CODEX_FIXTURE": str(control)},
+            ),
+        ):
+            work = Path(scratch) / "repo"
+            work.mkdir()
+            for station in ("specify", "implement", "review"):
+                can_write = station != "review"
+                if can_write:
+                    (work / "probe.txt").unlink(missing_ok=True)
+                control_state({"station_probe": True, "write_workspace": str(work) if can_write else None})
+                step = {"stage": station, "id": Path(scratch).name}
+                saved_run["station_providers"][station] = provider
+                result = worker.main(
+                    {
+                        "stage": station,
+                        "workdir": str(work),
+                        "max_turns": 2,
+                        "command_timeout": 10,
+                        "prompt": "Check the probe",
+                        "context": {"task": "Check the probe"},
+                    },
+                    lambda payload: sessions.request(step, saved_run, payload),
+                )
+                assert result["status"] == "pass" and (work / "probe.txt").read_text() == "probe\n"
+        print(
+            "PASS Codex specification and implementation write to their assigned checkout; review reads",
+            flush=True,
+        )
         control_state({"login": "waiting"})
         other = call("start_browser_login", value={})
         wait_for(other, "waiting")

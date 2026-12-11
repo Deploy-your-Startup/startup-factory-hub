@@ -154,7 +154,12 @@ for operation in operations:
         if old.get("content") == content and old.get("tag") == body["tag"]:
             hashes[path] = old["hash"]
             continue
-    hashes[path] = store.request("POST", store.api("/scripts/create"), body)
+    store.request("POST", store.api("/scripts/create"), body)
+    # The create endpoint returns unquoted hex, which may resemble a JSON number.
+    saved = store.request("GET", store.api("/scripts/get/p/" + path))
+    if saved["content"] != content:
+        raise RuntimeError("Windmill script changed during installation: " + path)
+    hashes[path] = saved["hash"]
 store.put("settings", "native_scripts", {"hashes": hashes})
 path = "f/factory/order"
 old = store.request("GET", store.api("/flows/get/" + path), missing=True)
