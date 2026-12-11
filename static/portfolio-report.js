@@ -172,7 +172,7 @@ export function initPortfolioReport(api) {
     const link = event.target.closest('a[href^="?lauf="]');
     if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    const url = new URL(link.href);
+    const url = new URL(link.getAttribute('href'), location.href);
     history.replaceState(null,'',url);
     open(url);
   });

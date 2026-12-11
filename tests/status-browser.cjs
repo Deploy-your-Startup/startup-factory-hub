@@ -6,7 +6,7 @@ const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const runId='status-fixture';
-let adviser=null, portfolio=null;
+let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
 let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'feedback',task:'Passwortseite gestalten',configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.'),step('4','feedback','pass','Limit für Planüberarbeitungen erreicht.')]};
@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
  await require('./native/fixture.cjs').install(page,route=>{
   const url=new URL(route.request().url());let data={};
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
-  if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:[],provider:null,windmill:{configured:true}};
+  if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,windmill:{configured:true}};
   else if(url.pathname==='/api/health')data={windmill:'connected'};
   else if(url.pathname===`/api/runs/${runId}`)data=detail;
   else if(url.pathname.startsWith('/api/factory/coach')&&!url.pathname.endsWith('-models'))data=adviser;
@@ -135,7 +135,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Planreview'));
  await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
  const after=structuredClone(flow);after.stations.plan_review.instructions='Schreibpfade prüfen.';after.project_access={'abcdef123456':{write_paths:['deployment/keycloak-theme/geldspur/**']}};
- const meta={name:'GeldSpur',project_id:null};adviser={id:'preview-fixture',messages:[],preview:{before:flow,after,factory_before:meta,factory_after:meta,stale:false},proposal:{content:'Preview',diff:'Changes',changes:[],write_paths:[],error:''}};
+ const meta={name:'GeldSpur',project_id:connected?'repo-a':null};adviser={id:'preview-fixture',messages:[],preview:{before:flow,after,factory_before:meta,factory_after:meta,stale:false},proposal:{content:'Preview',diff:'Changes',changes:[],write_paths:[],error:''}};
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=true]').waitFor();
  assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),1);
  await page.locator('#coach-hall .factory-shell').focus();await page.keyboard.press('Enter');assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('deployment/keycloak-theme/geldspur/**'));
@@ -162,6 +162,14 @@ const server=http.createServer((req,res)=>{
  portfolioHall.receipt.active_review=true;
  await page.getByRole('link',{name:'Beispielbetrieb · Entwurf prüfen',exact:true}).waitFor();
  await plot.locator('.mf-roof').first().click();
+ await page.locator('#portfolio-report[open]').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('lauf'),'test-job');
+ await page.keyboard.press('Escape');
+ const runningReceipt=portfolioHall.receipt;
+ portfolioHall.receipt=null;
+ await page.locator('[data-project="Beispielbetrieb"][data-state="pending"]').waitFor();
+ await plot.click();
+ portfolioHall.receipt=runningReceipt;
  await page.locator('#portfolio-hall [aria-label="Entwurf prüfen"][data-working="true"]').waitFor();
  portfolioHall.receipt={...portfolioHall.receipt,active_review:false,outcome:'findings',station:'inspect',next:'accept',assessment:{outcome:'findings'}};
  await page.locator('#portfolio-hall [aria-label="Freigabe"][data-state="waiting"]').waitFor();
@@ -169,6 +177,14 @@ const server=http.createServer((req,res)=>{
  assert.equal(await plot.getAttribute('data-state'),'waiting');
  assert.ok(await plot.locator('.mf-steam').first().isHidden());
  assert.equal(await page.locator('[data-project="Andere Halle"]').getAttribute('data-state'),'pending');
+ connected=true;
+ portfolioHall.receipt=null;
+ detail.run.state='running';
+ await page.locator('[data-project="Beispielbetrieb"][aria-label="Beispielbetrieb · Arbeitet"]').waitFor();
+ await plot.focus();await page.keyboard.press('Enter');
+ await page.locator('#order-title').waitFor();
+ assert.equal(await page.locator('main').getAttribute('data-run-id'),runId);
+ assert.ok(await page.locator('#portfolio-line').isHidden());
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
  console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; no API writes.');
  }finally{await browser.close();}

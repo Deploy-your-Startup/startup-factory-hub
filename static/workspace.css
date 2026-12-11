@@ -81,3 +81,5 @@
 .drawer-chat-row{display:flex;align-items:center;margin-left:24px;min-width:0}.drawer-chat-row .drawer-chat{width:auto;flex:1;min-width:0;margin-left:0}.drawer-chat-delete{flex:0 0 30px;padding:7px;border:0;background:transparent;color:var(--muted);border-radius:6px}.drawer-chat-delete:hover{color:#efb0aa;background:#d6a5a018}.drawer-chat-delete svg{display:block;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}#delete-chat-title{overflow-wrap:anywhere;font-weight:600}#delete-chat-dialog .two{margin-top:24px}
 
 .station-script{padding:16px;border:1px solid #a7c7e245;background:#a7c7e208;border-radius:10px;margin-bottom:20px}.station-script>h3{margin-top:0}.station-script .hint{font-size:12px;line-height:1.6}.station-script .property-values pre{font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}.station-script-source{margin-top:12px}.script-empty{color:#e3bb7b;font-size:13px}
+
+.drawer-factory-links{display:flex;align-items:center}.drawer-factory-links .factory-link{flex:1;min-width:0}.drawer-edit-factory{color:var(--accent);background:transparent;border-color:transparent}

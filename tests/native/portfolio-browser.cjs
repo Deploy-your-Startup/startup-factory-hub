@@ -39,10 +39,27 @@ const root = path.resolve(__dirname, '../..');
       const plot = page.locator('.campus-plot[data-project=' + JSON.stringify(name) + ']');
       while (!(await plot.count()) && await page.locator('#home-prev').isEnabled()) await page.locator('#home-prev').click();
       while (!(await plot.count()) && await page.locator('#home-next').isEnabled()) await page.locator('#home-next').click();
+      const target = await plot.getAttribute('href');
       await plot.click();
+      return target;
     }
     for (const hall of catalog.halls) {
-      await selectHall(hall.name);
+      const target = await selectHall(hall.name);
+      if (target.startsWith('?lauf=')) {
+        await page.locator('#portfolio-report[open]').waitFor();
+        assert.equal(new URL(page.url()).search, target);
+        await page.keyboard.press('Escape');
+        continue;
+      }
+      await page.waitForFunction(() => !document.querySelector('#home-page').hidden ? false :
+        !document.querySelector('#portfolio-line').hidden || !!document.querySelector('main').dataset.runId);
+      if (await page.locator('#portfolio-line').isHidden()) {
+        const runId = await page.locator('main').getAttribute('data-run-id');
+        assert.ok(runId);
+        assert.equal(await page.locator('#factory-heading').textContent(), hall.name);
+        await page.locator('.wordmark').click();
+        continue;
+      }
       await page.getByRole('heading', {name:hall.name, exact:true}).waitFor();
       assert.equal(await page.locator('dialog[open]').count(), 0);
       assert.ok(await page.locator('#home-page').isHidden());

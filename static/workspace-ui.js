@@ -1,3 +1,4 @@
+import {activeDestination} from './home-ui.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,navSignature='',scopeSignature='',editing=null,initial=false,monitoring=false,monitorBusy=false,lastReport=0,reportGeneration=0;
@@ -17,10 +18,22 @@ export function updateWorkspace(){
  const factory=state.factories.find(f=>f.id===activeFactoryId);
  $('factory-heading').textContent=factory?.name||'Deine nächste Factory.';
  $('current-factory').textContent=factory?.name||'Keine Factory ausgewählt';
- const signature=JSON.stringify([state.factories.map(f=>[f.id,f.name,f.project_id]),state.runs.map(r=>[r.id,r.factory_id,r.order_id,r.task,r.state,r.created]),state.chats||[],activeFactoryId,activeId,hooks.getContext().viewMode]);
+ const signature=JSON.stringify([state.factories.map(f=>[f.id,f.name,f.project_id,activeDestination(f.id)]),state.runs.map(r=>[r.id,r.factory_id,r.order_id,r.task,r.state,r.created]),state.chats||[],activeFactoryId,activeId,hooks.getContext().viewMode]);
  if(signature!==navSignature){navSignature=signature;const list=$('factory-list'),scroll=$('workspace-drawer').scrollTop;for(const d of list.querySelectorAll('details[data-collapse-key]'))sessionStorage.setItem('factory-drawer:'+d.dataset.collapseKey,String(d.open));list.replaceChildren();
   if(!state.factories.length)list.append(node('p','Hier beginnen deine Factories. Lege eine neue Factory an.','hint'));
-  for(const f of state.factories){const group=node('section','','drawer-factory');const button=actionButton(f.name,async()=>{drawer(false);await hooks.openDesigner(f.id);},'factory-link');button.append(node('span','⚙','factory-gear'));button.setAttribute('aria-label',f.name+' · Factory bearbeiten');button.dataset.factoryId=f.id;button.setAttribute('aria-current',f.id===activeFactoryId&&hooks.getContext().viewMode==='design'?'page':'false');group.append(button);
+  for(const f of state.factories){
+   const group=node('section','','drawer-factory'), target=activeDestination(f.id);
+   const edit=async()=>{drawer(false);await hooks.openDesigner(f.id);};
+   const row=node('div','','drawer-factory-links');
+   const button=target?.href?node('a',f.name,'factory-link'):actionButton(f.name,target?async()=>{drawer(false);await hooks.selectRun(target.run);}:edit,'factory-link');
+   if(target?.href){button.href=target.href;button.onclick=()=>drawer(false);}
+   button.setAttribute('aria-label',f.name+(target?' · Aktuellen Lauf öffnen':' · Factory bearbeiten'));
+   button.dataset.factoryId=f.id;
+   button.setAttribute('aria-current',f.id===activeFactoryId&&(target?.run===activeId||hooks.getContext().viewMode==='design')?'page':'false');
+   row.append(button);
+   if(target){const gear=actionButton('⚙',edit,'drawer-edit-factory');gear.setAttribute('aria-label',f.name+' · Factory bearbeiten');row.append(gear);}
+   else button.append(node('span','⚙','factory-gear'));
+   group.append(row);
    if(f.id===activeFactoryId){const runs=state.runs.filter(r=>r.factory_id===f.id).sort((a,b)=>a.created-b.created);const orders=new Map();for(const run of runs){const id=run.order_id||run.id;if(!orders.has(id))orders.set(id,[]);orders.get(id).push(run);}
     const orderList=node('details','','drawer-orders');rememberDisclosure(orderList,'orders:'+f.id,true);orderList.append(node('summary',orders.size+' Aufträge','drawer-caption'));group.append(orderList);
     for(const [id,attempts] of [...orders].reverse()){const latest=attempts.at(-1);const order=node('div','','drawer-order');const title=actionButton('',async()=>{await hooks.selectRun(latest.id);closeMobile();},'order-link');title.dataset.orderId=id;title.dataset.runId=latest.id;title.title=latest.task;title.append(node('span',latest.task),node('small',states[latest.state]||latest.state));title.classList.toggle('selected',attempts.some(r=>r.id===activeId));order.append(title);
