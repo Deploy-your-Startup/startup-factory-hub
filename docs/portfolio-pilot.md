@@ -85,3 +85,5 @@ wird verdeckt eingegeben und als Windmill-Secret gespeichert. Ein bereits
 passender Token kann dem Prozess über `FACTORY_GITHUB_TOKEN` bereitgestellt
 werden. Die Modellauswahl öffnet sich beim ersten Start in der Oberfläche.
 Die Auswahl umfasst Claude mit Anthropic-API-Schlüssel, OpenAI, OpenRouter, Ollama und eigene kompatible Endpunkte. Für ein ChatGPT-Abo erfolgt die Anmeldung über den Gerätecode des Codex-Clients.
+
+Die Abnahmekriterien für verbundene Startups stehen in [ADR 0001](adr/0001-portfolio-onboarding.md). Für lokale Tests unterstützt `scripts/onboard-portfolio.py` die Optionen `--local-checkouts` und `--port`.

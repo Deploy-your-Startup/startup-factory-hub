@@ -23,7 +23,7 @@ def main():
         git("config", "user.name", "Registry test")
         git("config", "user.email", "test@example.invalid")
         first = {"name": "GeldSpur catalog", "repo": str(source), "ref": "main"}
-        second = {"name": "panda-puff", "repo": "https://example.invalid/panda-puff.git"}
+        second = {"name": "panda-puff", "repo": f"https://example.invalid/{source.name}/panda-puff.git"}
 
         def commit(entries):
             (source / "projects.yaml").write_text(
@@ -80,7 +80,7 @@ def main():
         commit([first])
         call("sync_project_registry", value={"force": True})
         assert not next(f for f in call("state")["factories"] if f["id"] == panda["id"])["registry"]["active"]
-        commit([first, second, {"name": "New project", "repo": "https://example.invalid/new.git"}])
+        commit([first, second, {"name": "New project", "repo": f"https://example.invalid/{source.name}/new.git"}])
         call("sync_project_registry", value={"force": True})
         state = call("state")
         assert next(f for f in state["factories"] if f["id"] == panda["id"])["registry"]["active"]

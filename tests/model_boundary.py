@@ -254,6 +254,13 @@ class Model(BaseHTTPRequestHandler):
                     + ("broken" if broken else "Hello")
                     + "\"\\n' > app.py"
                 )
+                if (
+                    task == "partial build"
+                    and messages[-1]["role"] == "tool"
+                    and getattr(self.server, "partial_build", False)
+                ):
+                    self.server.partial_build = False
+                    result.update(status="failed", error_kind="turn_limit")
                 if "theme grant" in task:
                     assert "deployment/keycloak-theme/fixture/**" in context["allowed_paths"]
                     assert "project-scoped grants" in messages[0]["content"]
