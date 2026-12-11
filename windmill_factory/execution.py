@@ -3,6 +3,7 @@
 import fnmatch
 import json
 import os
+import tempfile
 import time
 import uuid
 
@@ -16,7 +17,12 @@ def start_flow(run):
     path = "f/factory/order_" + run["id"]
     store.request("POST", store.api("/flows/create"), {"path": path, **definition})
     job_id = str(uuid.uuid4())
-    run.update(windmill_job_id=job_id, windmill_flow_path=path, execution="windmill", stage="specify")
+    run.update(
+        windmill_job_id=job_id,
+        windmill_flow_path=path,
+        execution="windmill",
+        stage="implement" if run.get("resume_implementation") else "specify",
+    )
     core.put("runs", run["id"], run)
     try:
         store.request(
@@ -152,6 +158,31 @@ def consume_gate(run_id, decision, gate_job_id):
         return checkpoint(run_id, "revise" if action == "reply" else action)
 
 
+PLAN_FILES = ("proposal.md", "tasks.md", "specs/feature/spec.md")
+
+
+def save_plan_documents(work, spec_path, documents):
+    if not isinstance(documents, dict) or set(documents) != set(PLAN_FILES):
+        raise ValueError("Spezifikation benötigt proposal.md, tasks.md und specs/feature/spec.md.")
+    for name in PLAN_FILES:
+        target = work / spec_path / name
+        if (
+            not target.is_relative_to(work)
+            or target.resolve() != target
+            or not isinstance(documents[name], str)
+            or not documents[name].strip()
+        ):
+            raise ValueError("Ungültiges Spezifikationsdokument: " + name)
+    for name in PLAN_FILES:
+        target = work / spec_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent, delete=False
+        ) as pending:
+            pending.write(documents[name])
+        os.replace(pending.name, target)
+
+
 def execute_stage(run_id, stage):
     job_id = os.environ["WM_JOB_ID"]
     with core.LOCK:
@@ -215,6 +246,8 @@ def execute_stage(run_id, stage):
         result = worker.main(config, lambda payload: sessions.request(step, run, payload))
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
+        if stage == "specify" and result["status"] == "pass" and "documents" in result:
+            save_plan_documents(work, run["spec_path"], result.pop("documents"))
         core.git(work, "add", "--all")
         for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
             allowed = (stage == "specify" and path.startswith(run["spec_path"] + "/")) or (
@@ -228,7 +261,7 @@ def execute_stage(run_id, stage):
             ):
                 raise ValueError("Unerlaubte Dateiänderung: " + path)
         if stage == "specify" and result["status"] == "pass":
-            for path in ("proposal.md", "tasks.md", "specs/feature/spec.md"):
+            for path in PLAN_FILES:
                 if not core.safe_read(work / run["spec_path"] / path, work).strip():
                     raise ValueError("Spezifikation unvollständig.")
         artifact = work / ".factory" / run_id / job_id

@@ -26,9 +26,11 @@ from windmill_factory import (
     factories,
     monitoring,
     model_registry,
+    portfolio_runs,
     integrations,
     coach_context,
     browser_login,
+    project_registry,
 )
 
 
@@ -63,6 +65,22 @@ class NewRun(BaseModel):
     task: str
 
 
+class PortfolioOrder(BaseModel):
+    portfolio_project: str
+    order_key: str
+
+
+class ProjectRegistry(BaseModel):
+    source: str = Field(min_length=1, max_length=2000)
+    ref: str = Field(default="HEAD", min_length=1, max_length=200)
+    git_token: str = Field(default="", max_length=4000)
+    clear_git_token: bool = False
+
+
+class RegistrySync(BaseModel):
+    force: bool = False
+
+
 class Decision(BaseModel):
     action: str
     digest: str | None = None
@@ -74,6 +92,7 @@ def state():
     cfg = core.get("settings", "windmill")
     return {
         "provider": core.public_provider(),
+        "project_registry": project_registry.public(),
         "model_providers": [core.public_provider(p) for p in model_registry.all_providers().values()],
         "integrations": {"slack": integrations.slack_public()},
         "projects": [core.public_project(p) for p in core.all_items("projects")],
@@ -82,6 +101,7 @@ def state():
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
+        "portfolio": portfolio_runs.snapshot(),
         "factories": [
             factories.public(f) | {"configuration": yaml.safe_load(factory_config.read(f["id"])["content"])}
             for f in core.all_items("factories")
@@ -299,10 +319,27 @@ def connect_slack(value: SlackConnection):
 
 
 def project(value: Project):
-    return core.save_project(value.model_dump())
+    payload = value.model_dump()
+    if not payload["git_token"]:
+        payload["git_token"] = project_registry.project_token(value.factory_id, value.source)
+    return core.save_project(payload)
 
 
-def new_run(value: NewRun):
+def read_project_registry():
+    return project_registry.public()
+
+
+def save_project_registry(value: ProjectRegistry):
+    return project_registry.save(**value.model_dump())
+
+
+def sync_project_registry(value: RegistrySync):
+    return project_registry.sync(value.force)
+
+
+def new_run(value: PortfolioOrder | NewRun):
+    if isinstance(value, PortfolioOrder):
+        return portfolio_runs.start(value.portfolio_project, value.order_key)
     return core.start_run(value.project_id, value.task, value.factory_id)
 
 
@@ -311,6 +348,8 @@ def retry_run(run_id: str):
 
 
 def run(run_id: str):
+    if run_id.startswith("portfolio-"):
+        return portfolio_runs.report(run_id.removeprefix("portfolio-"))
     result = core.get("runs", run_id)
     if not result:
         raise HTTPException(404)

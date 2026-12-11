@@ -3,14 +3,14 @@
 import httpx
 
 
-def chat_completion(provider, payload):
+def chat_completion(provider, payload, *, write_workspace=None):
     from windmill_factory.browser_login import authorized
 
     provider = authorized(provider)
     if provider.get("protocol") == "codex":
         from windmill_factory.codex_client import completion
 
-        return completion(provider, payload)
+        return completion(provider, payload, write_workspace=write_workspace)
     if provider.get("protocol") == "responses":
         return responses_completion(provider, payload)
     anthropic = provider.get("protocol", "openai") == "anthropic"

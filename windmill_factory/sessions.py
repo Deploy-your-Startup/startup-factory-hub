@@ -73,7 +73,11 @@ def request(step, run, payload):
     messages = payload.get("messages", [])
     record(step, run, messages)
     response = core.model_request(
-        payload, run.get("station_providers", {}).get(step["stage"], run["provider"])
+        payload,
+        run.get("station_providers", {}).get(step["stage"], run["provider"]),
+        write_workspace=core.DATA / "jobs" / step["id"] / "repo"
+        if step["stage"] in {"specify", "implement"}
+        else None,
     )
     record(step, run, messages + [response["choices"][0]["message"]])
     return response

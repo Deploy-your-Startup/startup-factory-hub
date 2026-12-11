@@ -1,16 +1,30 @@
 # Factory-Oberfläche für Windmill
 
+[Portfolio-Durchstich mit projektspezifischen Produktionsstrecken](docs/portfolio-pilot.md)
+
 Die bisherige Factory-Oberfläche läuft direkt auf Windmill. Es gibt keinen separaten Factory-HTTP-Server, keine eigene Warteschlange und keinen eigenen Scheduler. Windmill-Flows steuern Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen, Nacharbeit und Abschluss.
+
+## Ziel für die selbst gehostete Factory
+
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Der aktuelle Prototyp hat zehn feste Stationen. Diese drei Eigenschaften sollen sich an einem echten Feature-Lauf prüfen lassen:
+
+- **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
+- **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Factory das vor dem ersten Modellaufruf.
+- **Ein nachvollziehbarer Lauf.** Der Owner gibt Brief und Szenarien vor dem Build frei. Die Prüfung läuft isoliert auf einer frischen Kopie. Zu jedem Szenario gehört ein bestandener Test. Befunde gehen mit ihrem Nachweis in eine begrenzte Nacharbeit. Ein unabhängiges Review geht der Übergabe des geprüften Patches voraus. Der Owner entscheidet über PR und Merge.
+
+Die Halle soll für jeden Besuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt. Die Portfolioübersicht führt in die Halle des jeweiligen Startups.
 
 ## Frische Installation aus GitHub
 
-Voraussetzungen: Git, Python 3 und Docker mit Compose.
+Voraussetzungen: Git, Python 3 und Docker mit BuildKit und Compose ab 2.17 (gemeinsame Build-Kontexte).
 
 ```sh
 git clone https://github.com/Deploy-your-Startup/startup-factory.git
 cd startup-factory
 python3 scripts/start-compose.py
 ```
+
+Beim ersten Start kompiliert Docker den Windmill-Server aus dem öffentlichen Quellstand von v1.600.0. Beide Worker verwenden dieselbe Binary. Der erste Rust-Build benötigt entsprechend Zeit und Speicherplatz. Die Build-Anleitung und der genaue Commit stehen im [Windmill.Dockerfile](Windmill.Dockerfile). Windmills [Lizenz dieser Version](https://github.com/windmill-labs/windmill/blob/v1.600.0/LICENSE) beschreibt die AGPL-Binary und die gesonderten Bedingungen der vorkompilierten Community Edition. Die Windmill-Lizenztexte liegen im gebauten Image unter `/usr/share/doc/windmill/`.
 
 Danach `http://localhost:8787/` öffnen und den Schlüssel aus `.local/compose/native-ui-token` verwenden. Der Start erstellt Windmill, dauerhafte Worker und die Factory-Oberfläche und installiert die Skripte und den Workflow. Repository-Verbindungen, Konten und Aufträge richtest du anschließend in der Oberfläche ein.
 
@@ -59,6 +73,12 @@ flowchart LR
 Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben getrennte Checkouts und bereinigte Umgebungsvariablen, aber keine eigene Betriebssystem-Isolation. Das ist für vertrauenswürdige Projekte gedacht; ein Shellprozess hat die Rechte seines Workers. Die Pfadprüfung schützt die übernommenen Git-Änderungen und ist keine Betriebssystem-Sicherheitsgrenze.
 
 ## Bedienung
+
+Unter **Konfiguration → Projektverzeichnis** lässt sich ein Git-Repository mit einer `projects.yaml` verbinden. Das Repository-Formular verwendet dieselben Felder für Git-Adresse, Branch und optionalen Zugriffstoken wie die einzelnen Factories. Es liest ausschließlich die Liste `projects` mit `name`, `repo` und optional `ref` (Standard `HEAD`); `tooling` wird nicht importiert. Auch ein lokales Git-Repository ist möglich; gelesen wird immer der committed Stand des ausgewählten Branches.
+
+Die Projekte erscheinen automatisch auf dem Fabrikgelände. Solange die Startseite geöffnet ist, wird das Verzeichnis höchstens einmal pro Minute aktualisiert; **Projekte aktualisieren** lädt es sofort neu. Bestehende Factories werden anhand von Repository und Branch wiederverwendet, individuelle Namen, Konfigurationen und Läufe bleiben erhalten. Neue Factories haben ihre Git-Adresse bereits im Repository-Formular eingetragen und werden dort vor dem ersten Auftrag verbunden. Ein gespeicherter Verzeichnis-Token kann dabei nur für Projekt-Repositories auf demselben HTTPS-Host und Port übernommen werden. Tokens werden als verschlüsselte Windmill-Variablen gespeichert und nicht an die Oberfläche zurückgegeben. Ein leeres Tokenfeld behält den Zugang zum unveränderten Verzeichnis; die Checkbox entfernt ihn ausdrücklich.
+
+Fehler beim Abruf oder ungültiges YAML lassen die letzte erfolgreiche Übersicht bestehen. Entfernte importierte Projekte verschwinden vom Gelände, ihre Factories und bisherigen Läufe bleiben in der Seitenleiste erreichbar. Bereits vorher manuell angelegte Factories bleiben auch auf dem Gelände sichtbar.
 
 Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den geprüften Plan freigeben. Kommentarfenster, Enter zum Speichern, Shift+Enter für Zeilenumbrüche, Dateimarkierungen und kompakte Freigaben bleiben erhalten. Die Freigabe wird gegen den konkreten Plan-Digest geprüft. Ein veralteter Plan wird nicht freigegeben.
 

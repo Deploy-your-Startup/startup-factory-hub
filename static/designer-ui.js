@@ -2,15 +2,15 @@ import {initResourceEditor,openResourceEditor,closeResourceEditor} from './resou
 import {renderProcessProperties} from './process-properties.js';
 import {resourceRows} from './resource-properties.js';
 import {initStationModelUi,openStationModel,resetStationModel,syncStationModelAvailability} from './station-model-ui.js';
-import {renderConfigurationHall} from './factory-view.js';
+import {renderConfigurationHall,bindHallZoom} from './factory-view.js';
 import {mountFactoryCoach,isCoachBusy,factoryCoachPreview} from './coach-ui.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
-let hooks,factoryId='',selected=null,signature='',zoom=100,propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
+let hooks,factoryId='',selected=null,signature='',propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const equal=(a,b)=>canonical(a)===canonical(b);
 const limitNames={plan_revisions:'Planüberarbeitungen',rework:'Nacharbeitsschleifen',agent_turns:'Agentenschritte pro Job',step_seconds:'Zeitlimit pro Job (Sekunden)'};
-function setZoom(value){zoom=Math.max(70,Math.min(180,value));$('designer-hall').style.width=zoom+'%';$('designer-zoom-reset').textContent=zoom+' %';$('designer-zoom-out').disabled=zoom===70;$('designer-zoom-in').disabled=zoom===180;}
+let setZoom;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
@@ -119,12 +119,12 @@ function syncLayout(){
 function setConversation(value){
  if(conversation===value)return;layoutTransition?.skipTransition();const id=factoryId,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const apply=()=>{if(factoryId!==id)return;conversation=value;sessionStorage.setItem('factory-conversation:'+id,String(value));syncLayout();signature='';setZoom(100);render();};
- const finish=()=>{if(factoryId===id&&!$('factory-designer').hidden){if(value){const thread=$('factory-coach').querySelector('.coach-workbench');thread.scrollTop=thread.scrollHeight;}document.querySelector('.designer-layout').scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});if(!isCoachBusy())$('coach-input').focus({preventScroll:true});}};
+ const finish=()=>{if(factoryId===id&&!$('factory-designer').hidden){if(value){const thread=$('factory-coach').querySelector('.coach-workbench');thread.scrollTop=thread.scrollHeight;}$('factory-designer').querySelector('.designer-layout').scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});if(!isCoachBusy())$('coach-input').focus({preventScroll:true});}};
  if(document.startViewTransition&&!reduced){layoutTransition=document.startViewTransition(apply);layoutTransition.finished.then(finish).catch(()=>{});}else{apply();finish();}
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
- hooks=value;initStationModelUi(value);initResourceEditor({...value,pending:()=>comparison().pending});$('designer-zoom-in').onclick=()=>setZoom(zoom+20);$('designer-zoom-out').onclick=()=>setZoom(zoom-20);$('designer-zoom-reset').onclick=()=>setZoom(100);$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ hooks=value;initStationModelUi(value);initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
  $('designer-rules').onclick=()=>selectStation(null);
  $('designer-properties-chat').onclick=()=>{$('designer-properties').close();setConversation(true);focusChat();};
  document.addEventListener('factory-coach-resumed',e=>{if(e.detail.factoryId===factoryId)setConversation(true);});

@@ -1,15 +1,15 @@
 // UI calls individual native Windmill scripts. Windmill owns authentication and jobs.
 let configuration;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-async function config() {
+export async function config() {
   return configuration ||= fetch('/factory-config.json').then(r => {
     if (!r.ok) throw new Error('Windmill-Anbindung fehlt.');
     return r.json();
   });
 }
 export async function nativeApi(path, body, token, method) {
-  if (!token) throw Object.assign(new Error('Bitte mit deinem Windmill-Zugang anmelden.'), {status:401});
   const settings = await config(), url = new URL(path, location.origin);
+  if (!settings.localAccess && !token) throw Object.assign(new Error('Bitte mit deinem Windmill-Zugang anmelden.'), {status:401});
   method ||= body === undefined ? 'GET' : 'POST';
   let operation, payload = Object.fromEntries(url.searchParams);
   for (const route of settings.actions) {
@@ -25,7 +25,7 @@ export async function nativeApi(path, body, token, method) {
   if (!operation) throw new Error('Diese Aktion ist nicht an Windmill angebunden.');
   const base = '/api/w/' + encodeURIComponent(settings.workspace);
   async function request(endpoint, value) {
-    const response = await fetch(base + endpoint, {method:value === undefined ? 'GET' : 'POST', headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'}, body:value === undefined ? undefined : JSON.stringify(value)});
+    const response = await fetch(base + endpoint, {method:value === undefined ? 'GET' : 'POST', headers:{...(settings.localAccess ? {'X-Factory-Local':'1'} : {Authorization:'Bearer '+token}),'Content-Type':'application/json'}, body:value === undefined ? undefined : JSON.stringify(value)});
     if (!response.ok) throw Object.assign(new Error(response.status === 401 ? 'Dein Windmill-Zugang ist abgelaufen. Bitte erneut anmelden.' : 'Windmill-Anfrage fehlgeschlagen ('+response.status+').'), {status:response.status});
     const text = await response.text();
     try { return JSON.parse(text); } catch { return text; }

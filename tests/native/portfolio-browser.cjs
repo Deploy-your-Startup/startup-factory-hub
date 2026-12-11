@@ -1,0 +1,130 @@
+// Real authenticated surface after importing a portfolio with the pilot CLI.
+const {chromium} = require('playwright');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const root = path.resolve(__dirname, '../..');
+(async () => {
+  const data = process.env.FACTORY_DATA || path.join(root, '.local/compose');
+  const catalog = JSON.parse(fs.readFileSync(path.join(data, 'portfolio.json'), 'utf8'));
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
+  try {
+    const page = await browser.newPage({viewport: {width: 390, height: 844}});
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    const token = fs.readFileSync(path.join(data, 'native-ui-token'), 'utf8').trim();
+    await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
+    if (process.env.FACTORY_TEST_REGISTERED === '1') {
+      await page.waitForFunction(count => document.querySelectorAll('#factory-list .factory-link').length >= count, catalog.halls.length);
+      const sidebar = await page.locator('#factory-list .factory-link').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent));
+      for (const hall of catalog.halls) assert.equal(sidebar.filter(name => name === hall.name).length, 1, hall.name);
+    }
+    await page.getByRole('button', {name: /^Ideenwerkstatt ·/}).click();
+    assert.equal(await page.locator('#portfolio-idea-list li').count(), catalog.ideas.length);
+    const scroll = await page.locator('#portfolio-idea-list').evaluate(list => {
+      const dialog = list.closest('dialog'), close = dialog.querySelector('button');
+      const top = close.getBoundingClientRect().top, outside = window.scrollY;
+      list.scrollTop = list.scrollHeight;
+      return {fixed: close.getBoundingClientRect().top === top, outside: window.scrollY === outside,
+              scrollable: list.scrollHeight > list.clientHeight, moved: list.scrollTop > 0,
+              fits: list.scrollWidth <= list.clientWidth};
+    });
+    assert.ok(scroll.fixed && scroll.outside && scroll.fits);
+    if (catalog.ideas.length > 30) assert.ok(scroll.scrollable && scroll.moved);
+    await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
+    await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
+    assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
+    await page.getByRole('button', {name: '← Alle Factories'}).click();
+    async function selectHall(name) {
+      const plot = page.locator('.campus-plot[data-project=' + JSON.stringify(name) + ']');
+      while (!(await plot.count()) && await page.locator('#home-prev').isEnabled()) await page.locator('#home-prev').click();
+      while (!(await plot.count()) && await page.locator('#home-next').isEnabled()) await page.locator('#home-next').click();
+      const target = await plot.getAttribute('href');
+      await plot.click();
+      return target;
+    }
+    for (const hall of catalog.halls) {
+      const target = await selectHall(hall.name);
+      if (target.startsWith('?lauf=')) {
+        await page.locator('#portfolio-report[open]').waitFor();
+        assert.equal(new URL(page.url()).search, target);
+        await page.keyboard.press('Escape');
+        continue;
+      }
+      await page.waitForFunction(() => !document.querySelector('#home-page').hidden ? false :
+        !document.querySelector('#portfolio-line').hidden || !!document.querySelector('main').dataset.runId);
+      if (await page.locator('#portfolio-line').isHidden()) {
+        const runId = await page.locator('main').getAttribute('data-run-id');
+        assert.ok(runId);
+        assert.equal(await page.locator('#factory-heading').textContent(), hall.name);
+        await page.locator('.wordmark').click();
+        continue;
+      }
+      await page.getByRole('heading', {name:hall.name, exact:true}).waitFor();
+      assert.equal(await page.locator('dialog[open]').count(), 0);
+      assert.ok(await page.locator('#home-page').isHidden());
+      assert.equal(await page.locator('#portfolio-line-title').textContent(), hall.name);
+      assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(hall.line.stations).length);
+      if (hall.name === process.env.FACTORY_TEST_ORDER_PROJECT) {
+        const latest = path.join(data, 'portfolio-latest', hall.name + '.json');
+        const prior = fs.existsSync(latest) && JSON.parse(fs.readFileSync(latest)).job;
+        await page.getByRole('button', {name:'Factory-Lauf starten'}).click();
+        await page.waitForFunction(() => /Windmill startet|Windmill führt/.test(document.querySelector('#portfolio-receipt').textContent));
+        await page.waitForFunction(() => /Eingangsprüfung bestanden|Planreview abgeschlossen/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:1860000});
+        const receipt = JSON.parse(fs.readFileSync(latest));
+        assert.notEqual(receipt.job, prior);
+        assert.ok(['ready','passed','findings'].includes(receipt.outcome));
+        assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
+      }
+      await page.getByRole('button', {name:'Halle vergrößern'}).click();
+      assert.equal(await page.locator('#portfolio-zoom-reset').textContent(), '120 %');
+      await page.getByRole('button', {name:'Halle einpassen'}).click();
+      assert.ok(await page.locator('#portfolio-source').isHidden());
+      const link = page.locator('#portfolio-hall .hall-station').first();
+      await link.focus();
+      await link.press('Enter');
+      assert.ok(await page.locator('#portfolio-station').textContent());
+      assert.ok(await page.locator('#portfolio-executor').textContent());
+      assert.equal(await link.getAttribute('data-selected'), 'true');
+      assert.equal(await page.locator('#portfolio-hall [data-selected=true]').count(), 1);
+      await page.getByRole('button', {name: '← Alle Factories'}).click();
+    }
+    if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
+      await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
+      await page.locator('#portfolio-details summary').click();
+      await page.getByRole('button', {name:'Standardstrecke gestalten'}).click();
+      await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
+      await page.locator('#designer-home').click();
+      await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
+      await page.getByRole('button', {name:'Neuer Auftrag auf der Standardstrecke'}).click();
+      await page.waitForFunction(() => document.activeElement?.id === 'task');
+      assert.ok(await page.locator('#composer').isVisible());
+      if (await page.locator('#composer-provider').isVisible()) {
+        await page.locator('#composer-provider').click();
+        await page.locator('#provider-dialog[open]').waitFor();
+      }
+    }
+    if (process.env.FACTORY_TEST_REVIEW_JOB) {
+      const job = process.env.FACTORY_TEST_REVIEW_JOB;
+      const receipt = JSON.parse(fs.readFileSync(path.join(data, 'portfolio-runs', job + '.json')));
+      const measured = receipt.assessment.usage;
+      assert.equal(measured.total, measured.input + measured.output);
+      assert.ok(measured.total > 0);
+      await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/?lauf=' + job);
+      await page.locator('#report-metrics strong').first().waitFor();
+      assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('de-DE').format(measured.total));
+      assert.ok((await page.locator('#report-stations').innerText()).includes(receipt.assessment.model));
+      await page.locator('#report-stations').getByRole('button',{name:'Auftrag prüfen'}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Auftrag ↗',exact:true}).click();
+      assert.ok((await page.locator('#reader-body').innerText()).trim().length > 0);
+      await page.locator('#reader').press('Escape');
+      await page.locator('#report-stations').getByRole('button',{name:/Planreview/}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Stationsergebnis ↗'}).click();
+      assert.equal(JSON.parse(await page.locator('#reader-body').innerText()).assessment.usage.total, measured.total);
+      await page.locator('#reader').press('Escape');
+      assert.ok((await page.locator('#report-identity').textContent()).includes(job));
+    }
+    assert.deepEqual(errors, []);
+    console.log('PASS portfolio discovery, ideas and all imported production lines');
+  } finally { await browser.close(); }
+})().catch(err => {console.error(err); process.exitCode = 1;});

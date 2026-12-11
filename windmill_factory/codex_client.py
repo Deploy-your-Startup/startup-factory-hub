@@ -167,7 +167,9 @@ class Client:
 
 
 def require_account(client):
-    account = client.request("account/read", {"refreshToken": True}).get("account")
+    # Codex manages token renewal. Forcing renewal on every tool turn races
+    # other stations using the same account.
+    account = client.request("account/read", {"refreshToken": False}).get("account")
     if not account or account.get("type") != "chatgpt":
         raise ValueError("Bitte diesen Zugang erneut mit ChatGPT anmelden.")
     return account
@@ -191,7 +193,7 @@ def models(provider):
         return list(dict.fromkeys(result))
 
 
-def completion(provider, payload):
+def completion(provider, payload, *, write_workspace=None):
     tools = {t["function"]["name"]: t["function"] for t in payload.get("tools", [])}
     system = "\n\n".join(m["content"] for m in payload["messages"] if m["role"] == "system")
     history = [m for m in payload["messages"] if m["role"] != "system"]
@@ -204,7 +206,8 @@ def completion(provider, payload):
                 "modelProvider": "openai",
                 "ephemeral": True,
                 "approvalPolicy": "never",
-                "sandbox": "read-only",
+                "sandbox": "workspace-write" if write_workspace else "read-only",
+                **({"cwd": str(write_workspace)} if write_workspace else {}),
                 "environments": [],
                 "baseInstructions": system or "Follow the user request.",
                 "developerInstructions": (

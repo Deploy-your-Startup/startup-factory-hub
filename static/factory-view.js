@@ -11,6 +11,21 @@ const crew = {agent:'ai',human:'human',script:'machine'};
 const looks = {specify:['draft','Brief'],plan_review:['scan','Planreview'],approval:['stamp','Freigabe'],implement:['build','Bauen'],verify:['flask','Prüfen'],review:['lens','Review'],result:['launch','Ergebnis'],rework:['wrench','Nacharbeit'],stop:['stop','Stopp'],feedback:['package','Rückmeldung']};
 let lastHall='';
 const put = (id,value)=>{$(id).textContent=value;};
+export function bindHallZoom(prefix, resize) {
+ let zoom = 100;
+ const set = value => {
+  zoom = Math.max(70, Math.min(180, value));
+  resize(zoom);
+  $(prefix+'-zoom-reset').textContent = zoom+' %';
+  $(prefix+'-zoom-out').disabled = zoom===70;
+  $(prefix+'-zoom-in').disabled = zoom===180;
+ };
+ $(prefix+'-zoom-out').onclick = () => set(zoom-20);
+ $(prefix+'-zoom-in').onclick = () => set(zoom+20);
+ $(prefix+'-zoom-reset').onclick = () => set(100);
+ return set;
+}
+
 function sceneFor(flow,detail){
  const stations=new Map(Object.entries(flow.stations).map(([id,s])=>[id,{...s,id,index:s.number,crew:crew[s.kind],role:id==='result'?'handoff':id==='stop'?'stop':'station',look:{icon:looks[id]?.[0]},on:Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,{to}]))}]));
  const spine=[],seen=new Set();let id=flow.start;

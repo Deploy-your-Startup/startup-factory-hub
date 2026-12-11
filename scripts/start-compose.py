@@ -1,12 +1,34 @@
 """Start Windmill, persistent workers and the static Factory UI."""
 
+import argparse
+import json
+import os
+import sys
+import time
 import secrets
 import subprocess
 from pathlib import Path
 
+from compose_admin import bootstrap
+
 root = Path(__file__).resolve().parents[1]
 data = root / ".local/compose"
 data.mkdir(parents=True, mode=0o700, exist_ok=True)
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--sprowi-hub", type=Path, help="Local hub with the Sprowi plan-review runtime")
+parser.add_argument("--review-engine", default="")
+parser.add_argument("--review-model", default="")
+options = parser.parse_args()
+review_config = root / ".local/portfolio-review.json"
+if options.sprowi_hub:
+    hub = options.sprowi_hub.resolve()
+    if not (hub / "sprowi/factory-feature.mjs").is_file():
+        parser.error("Sprowi-Hub mit Factory-Planreview erforderlich.")
+    review_config.write_text(
+        json.dumps({"hub": str(hub), "engine": options.review_engine, "model": options.review_model})
+    )
+elif options.review_engine or options.review_model:
+    parser.error("Modelloptionen benötigen --sprowi-hub.")
 envfile = root / ".local/compose.env"
 if not envfile.exists():
     envfile.write_text(
@@ -14,7 +36,9 @@ if not envfile.exists():
     )
     envfile.chmod(0o600)
 command = ["docker", "compose", "--env-file", str(envfile)]
-subprocess.run(command + ["up", "--build", "-d"], cwd=root, check=True)
+os.chdir(root)
+subprocess.run(command + ["up", "--build", "-d", "windmill", "worker", "control"], check=True)
+bootstrap(command, data / "windmill-admin-password")
 subprocess.run(
     command
     + [
@@ -33,4 +57,36 @@ subprocess.run(
     cwd=root,
     check=True,
 )
+subprocess.run(command + ["up", "--build", "-d", "ui"], check=True)
+if review_config.exists():
+    settings = json.loads(review_config.read_text())
+    heartbeat = data / "portfolio-review/heartbeat"
+    if not heartbeat.exists() or time.time() - heartbeat.stat().st_mtime > 45:
+        with (root / ".local/portfolio-review-worker.log").open("a") as log:
+            process = subprocess.Popen(
+                [
+                    sys.executable,
+                    str(root / "scripts/portfolio-review-worker.py"),
+                    "--data",
+                    str(data),
+                    "--hub",
+                    settings["hub"],
+                    "--engine",
+                    settings["engine"],
+                    "--model",
+                    settings["model"],
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=log,
+                stderr=log,
+                start_new_session=True,
+            )
+        for _ in range(50):
+            if heartbeat.exists() and time.time() - heartbeat.stat().st_mtime < 5:
+                break
+            if process.poll() is not None:
+                raise RuntimeError(
+                    "Sprowi-Worker konnte nicht starten. Siehe .local/portfolio-review-worker.log."
+                )
+            time.sleep(0.1)
 print("Factory: http://localhost:8787/ — Windmill UI token file:", data / "native-ui-token")

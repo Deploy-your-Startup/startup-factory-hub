@@ -117,13 +117,13 @@ def public_provider(value=None):
     return {k: v for k, v in value.items() if k != "api_key"} | {"has_key": bool(value.get("api_key"))}
 
 
-def model_request(payload, provider=None):
+def model_request(payload, provider=None, *, write_workspace=None):
     provider = provider or get("settings", "provider")
     if not provider:
         raise ValueError("Bitte zuerst einen Modellanbieter verbinden.")
     from windmill_factory.providers import chat_completion
 
-    return chat_completion(provider, payload)
+    return chat_completion(provider, payload, write_workspace=write_workspace)
 
 
 def git_auth_env(project):
@@ -181,6 +181,11 @@ def discover_checks(target, sha):
         ]
         if tasks:
             return ["mise run " + task for task in tasks]
+        generic = [name for name in ("lint", "test") if name in config.get("tasks", {})]
+        if generic:
+            return ["mise run " + name for name in generic]
+        if "build" in config.get("tasks", {}):
+            return ["mise run build"]
     if "package.json" in paths:
         scripts = json.loads(git(target, "show", sha + ":package.json")).get("scripts", {})
         return ["npm run " + key for key in ("lint", "test", "test:e2e") if key in scripts]
@@ -188,6 +193,8 @@ def discover_checks(target, sha):
         config = tomllib.loads(git(target, "show", sha + ":pyproject.toml"))
         if "pytest" in config.get("tool", {}):
             return ["uv run pytest"]
+    if "tests/test_testing_policy_integration.py" in paths:
+        return ["python3 tests/test_testing_policy_integration.py"]
     return []
 
 
@@ -195,6 +202,53 @@ def public_project(value):
     return {k: v for k, v in value.items() if k != "git_token"} | {
         "has_git_token": bool(value.get("git_token"))
     }
+
+
+def recover_approved_plan(run, source):
+    """Reuse a recorded approval only for the same unmodified first build input."""
+    if (
+        source["state"] != "stopped"
+        or not source.get("approved_sha")
+        or source.get("error") == "Vom Menschen gestoppt."
+        or any(
+            run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "flow", "project_paths")
+        )
+    ):
+        return
+    for step_id in reversed(source["history"]):
+        step = get("steps", step_id)
+        if step["stage"] not in {"stop", "feedback"}:
+            break
+    else:
+        return
+    approved_sha = source["approved_sha"]
+    if (
+        step["stage"] != "implement"
+        or step["input_sha"] != approved_sha
+        or (step.get("result") or {}).get("status") != "failed"
+    ):
+        return
+    digest = plan_digest({**source, "sha": approved_sha})
+    approval = next(
+        (m for m in reversed(source["messages"]) if m.get("station") == "approval" and m.get("digest")),
+        None,
+    )
+    if (
+        not approval
+        or approval["text"] != "Plan freigegeben."
+        or digest != approval["digest"]
+        or digest != source.get("approval_digest")
+    ):
+        return
+    run.update(
+        sha=approved_sha,
+        approved_sha=approved_sha,
+        approval_digest=digest,
+        spec_path=source["spec_path"],
+        previous={"status": "approve", "summary": approval["text"]},
+        resume_implementation=True,
+    )
+    run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
 def start_run(project_id, task, factory_id=None, *, retry_source=None):
@@ -285,6 +339,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
                     for answer in answers
                 ],
             )
+            recover_approved_plan(run, retry_source)
         put("runs", run_id, run)
         from windmill_factory import execution
 

@@ -17,6 +17,10 @@ Do not return markdown fences. Your final status routes the workflow.
 STAGES = {
     "specify": """Specify the feature, not implement it. Read the actual source first.
 Create/update proposal.md, tasks.md and specs/feature/spec.md under context.spec_path.
+You may deliver the documents in the final pass JSON as "documents" with exactly three keys:
+"proposal.md", "tasks.md", and "specs/feature/spec.md". Each value is the complete Markdown text.
+Prefer this delivery method. The Factory worker writes them into context.spec_path in the assigned checkout.
+Use the shell for repository research. A read-only model environment does not prevent document delivery.
 Include scope, exclusions, concrete GIVEN/WHEN/THEN scenarios, exact project check commands,
 and vertical implementation tasks including tests. If a necessary product decision is unresolved,
 return questions and ask one focused question; do not invent a decision. Otherwise return pass.""",

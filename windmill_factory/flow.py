@@ -252,6 +252,8 @@ def definition():
 
 def for_run(run):
     value = copy.deepcopy(definition())
+    if run.get("resume_implementation"):
+        value["value"]["modules"][0] = outcome("planning", "approve")
     # Pin every referenced script for reproducible attempts, even if scripts are updated later.
     from windmill_factory import store
 

@@ -108,6 +108,21 @@ def main():
     assert git("show", run["branch"] + ":app.py").endswith('return "Hello"')
     assert git("show", "main:app.py").endswith('return "Before"')
     print("PASS native approval → implementation → verify → result → publish", flush=True)
+    server.interrupt_build = True
+    broken = call("new_run", value={"factory_id": factory["id"], "task": "interrupted implementation"})
+    broken = until(broken["id"], {"awaiting_approval"})
+    digest = broken["approval_digest"]
+    call("decision", run_id=broken["id"], value={"action": "approve", "digest": digest})
+    broken = until(broken["id"], {"stopped"})
+    recovered = call("retry_run", run_id=broken["id"])
+    recovered = until(recovered["id"], {"completed", "stopped", "awaiting_approval"})
+    assert recovered["state"] == "completed" and recovered["approval_digest"] == digest
+    steps = call("run", run_id=recovered["id"])["steps"]
+    assert steps[0]["stage"] == "implement"
+    print(
+        "PASS interrupted implementation retries the exact approved plan through verify and review",
+        flush=True,
+    )
     # Invalid/stale decisions must leave the native gate suspended.
     run = call("new_run", value={"factory_id": factory["id"], "task": "structured question rework"})
     run = until(run["id"], {"needs_input", "stopped"})

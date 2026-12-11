@@ -232,9 +232,20 @@ class Model(BaseHTTPRequestHandler):
                         if "structured" in task
                         else ["Welche Beschriftung?"],
                     }
+                elif task == "Add a greeting":
+                    assert '"documents"' in messages[0]["content"]
+                    result["documents"] = {
+                        "proposal.md": "Feature plan: add a greeting",
+                        "tasks.md": "Implement greeting and run python3 test_app.py",
+                        "specs/feature/spec.md": "GIVEN a visitor WHEN greeting THEN Hello",
+                    }
                 else:
                     cmd = f"mkdir -p {spec}/specs/feature; printf 'Feature plan: add a greeting\\n' > {spec}/proposal.md; printf 'GIVEN a visitor WHEN greeting THEN Hello\\n' > {spec}/specs/feature/spec.md; printf 'Implement greeting and run python3 test_app.py\\n' > {spec}/tasks.md"
             elif stage == "implement":
+                if task == "interrupted implementation" and getattr(self.server, "interrupt_build", False):
+                    self.server.interrupt_build = False
+                    self.send_error(503)
+                    return
                 broken = "rework" in task and "Reparatur" not in context["previous"].get("summary", "")
                 if "limit" in task:
                     broken = True
