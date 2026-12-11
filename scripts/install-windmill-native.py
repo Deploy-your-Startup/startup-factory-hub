@@ -145,6 +145,8 @@ for operation in operations:
             "provider_test",
             "connect_browser_login",
             "use_existing",
+            "save_project_registry",
+            "sync_project_registry",
         }
         else "factory-control",
         "timeout": 3600 if operation in {"execute_stage", "device_login_wait", "coach_message"} else 300,
@@ -190,18 +192,22 @@ if args.import_legacy:
                             )
                     store.put(table, key, record)
 ui_token = args.data / "native-ui-token"
-if not ui_token.exists():
+ui_scopes = ["jobs:read"] + sorted({"jobs:run:scripts:f/factory/" + a["action"] for a in actions})
+scope_file = args.data / "native-ui-scopes.json"
+saved_scopes = json.loads(scope_file.read_text()) if scope_file.exists() else []
+if not ui_token.exists() or saved_scopes != ui_scopes:
     token = store.request(
         "POST",
         "/users/tokens/create",
         {
             "label": "Factory surface",
             "workspace_id": args.workspace,
-            "scopes": ["jobs:read"] + sorted({"jobs:run:scripts:f/factory/" + a["action"] for a in actions}),
+            "scopes": ui_scopes,
         },
     )
     ui_token.write_text(token)
     ui_token.chmod(0o600)
+    scope_file.write_text(json.dumps(ui_scopes) + "\n")
 config = {
     "release": release.name,
     "workspace": args.workspace,

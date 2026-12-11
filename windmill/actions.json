@@ -292,5 +292,23 @@
     "path": "/provider/browser-login/{attempt_id}/connect",
     "action": "connect_browser_login",
     "body": "BrowserLoginConnect"
+  },
+  {
+    "method": "GET",
+    "path": "/project-registry",
+    "action": "read_project_registry",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/project-registry",
+    "action": "save_project_registry",
+    "body": "ProjectRegistry"
+  },
+  {
+    "method": "POST",
+    "path": "/project-registry/sync",
+    "action": "sync_project_registry",
+    "body": "RegistrySync"
   }
 ]

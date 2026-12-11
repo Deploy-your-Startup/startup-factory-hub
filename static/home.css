@@ -123,3 +123,10 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 
 #home-activity a {border:1px solid var(--border);border-radius:8px;color:var(--text);padding:.55rem .8rem;text-decoration:none}
 #home-activity a:hover {border-color:var(--accent)}
+
+
+.home-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+#registry-source{overflow-wrap:anywhere}
+#registry-clear-token-field{display:flex;align-items:center;gap:8px}
+#registry-clear-token-field[hidden]{display:none}
+#registry-clear-token-field input{width:auto}

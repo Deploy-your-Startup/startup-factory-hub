@@ -28,9 +28,10 @@ function workshop(factory,runs){
 
 export function updateHomeUi(){
  const {state}=hooks.getContext();if(!state||opening)return;
+ const visibleFactories = state.factories.filter(f => !f.registry?.imported || f.registry.active);
  const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
  for (const plot of imported) {
-  const matches = state.factories.filter(factory => {
+  const matches = visibleFactories.filter(factory => {
    const project = state.projects.find(item => item.id === factory.project_id);
    return project?.name.toLowerCase() === plot.label.toLowerCase();
   });
@@ -51,7 +52,7 @@ export function updateHomeUi(){
  for(const plot of imported){
   if(plot.job && !plot.nativeRun) plot.href='?lauf='+encodeURIComponent(plot.job);
  }
- const works = [...imported, ...state.factories.filter(f => !linked.has(f.id))
+ const works = [...imported, ...visibleFactories.filter(f => !linked.has(f.id))
   .map(f => workshop(f, state.runs.filter(r => r.factory_id === f.id)))];
  activeDestinations.clear();
  for (const plot of works) {
