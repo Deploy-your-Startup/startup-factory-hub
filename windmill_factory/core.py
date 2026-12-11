@@ -204,15 +204,22 @@ def public_project(value):
     }
 
 
+def approval_configuration(flow):
+    # Agent call and wall-clock budgets change execution time, not approved work.
+    return {
+        **flow,
+        "limits": {k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds"}},
+    }
+
+
 def recover_approved_plan(run, source):
     """Resume a failed build only under the same plan, base and permissions."""
     if (
         source["state"] != "stopped"
         or not source.get("approved_sha")
         or source.get("error") == "Vom Menschen gestoppt."
-        or any(
-            run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "flow", "project_paths")
-        )
+        or approval_configuration(run["flow"]) != approval_configuration(source["flow"])
+        or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
     ):
         return
     for step_id in reversed(source["history"]):

@@ -129,9 +129,22 @@ def main():
     call("decision", run_id=partial["id"], value={"action": "approve", "digest": partial["approval_digest"]})
     partial = until(partial["id"], {"stopped"})
     built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
+    from windmill_factory import factory_config
+    import yaml
+
+    store.invalidate()
+    settings = factory_config.read(factory["id"])
+    adjusted = yaml.safe_load(settings["content"])
+    adjusted["limits"].update(agent_turns=100, step_seconds=3600)
+    call(
+        "edit_factory_config",
+        factory_id=factory["id"],
+        value={"content": yaml.safe_dump(adjusted), "revision": settings["revision"]},
+    )
     resumed = call("retry_run", run_id=partial["id"])
     resumed = until(resumed["id"], {"completed", "stopped", "awaiting_approval"})
     assert resumed["state"] == "completed" and resumed["resume_sha"] == built["output_sha"]
+    assert resumed["flow"]["limits"]["agent_turns"] == 100
     steps = call("run", run_id=resumed["id"])["steps"]
     assert steps[0]["input_sha"] == built["output_sha"] != partial["approved_sha"]
     print("PASS retry after turn limit retains the verified write scope and partial Git changes", flush=True)
@@ -173,8 +186,6 @@ def main():
     assert [s["result"]["status"] for s in steps if s["stage"] == "verify"] == ["failed", "pass"]
     print("PASS question → answer → stale approval rejected → revision → rework", flush=True)
     # Enforce zero rework budget with a failing project check.
-    from windmill_factory import factory_config
-    import yaml
 
     store.invalidate()
     current = factory_config.read(factory["id"])

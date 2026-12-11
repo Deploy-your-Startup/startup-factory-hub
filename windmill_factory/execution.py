@@ -237,6 +237,7 @@ def execute_stage(run_id, stage):
                 "spec_path": run["spec_path"],
                 "base_sha": run["base_sha"],
                 "candidate_sha": step["input_sha"],
+                "checks": project["checks"],
                 "allowed_paths": write_policy.allowed_paths(run, project),
                 "previous": run["previous"],
                 "feedback": run["feedback"],
