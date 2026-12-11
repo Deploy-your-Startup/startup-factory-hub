@@ -13,6 +13,13 @@ def test_project_command_does_not_inherit_windmill_token(tmp_path, monkeypatch):
     assert result == {"exit_code": 0, "output": "clean"}
 
 
+def test_shell_preserves_status_and_text_around_non_utf8_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(worker, "WORKDIR", str(tmp_path))
+    (tmp_path / "output").write_bytes("Grüße ".encode() + b"\x8b Ende")
+    result = worker.shell("cat output >&2; exit 7")
+    assert result == {"exit_code": 7, "output": "Grüße � Ende"}
+
+
 def test_command_timeout_terminates_background_descendants(tmp_path, monkeypatch):
     monkeypatch.setattr(worker, "WORKDIR", str(tmp_path))
     result = worker.shell("(sleep 1; touch late-output) & wait", timeout=0.1)
