@@ -54,6 +54,8 @@ def register(row, tokens):
     projects = core.all_items("projects")
     matches = [p for p in projects if p["source"].removesuffix(".git").lower() == source[:-4].lower()]
     named = [f for f in core.all_items("factories") if f["name"] == name]
+    if len(named) == 1 and named[0].get("project_id"):
+        matches = [p for p in matches if p["id"] == named[0]["project_id"]]
     if len(matches) > 1 or len(named) > 1:
         raise ValueError(f"{name}: ambiguous existing registration")
     project = matches[0] if matches else None
@@ -62,18 +64,26 @@ def register(row, tokens):
     if project and project["name"] != name:
         raise ValueError(f"{name}: repository already registered as {project['name']}")
     owner = source.split("/")[3]
-    token = (project or {}).get("git_token")
-    try:
-        core.command(
-            ["git", "ls-remote", "--exit-code", source, "HEAD"], env=core.git_auth_env({"git_token": token})
-        )
-        token = token or ""
-    except RuntimeError:
+    previous = (project or {}).get("git_token") or ""
+    candidates = dict.fromkeys((previous, tokens.get(owner, "")))
+    for token in candidates:
+        try:
+            core.command(
+                ["git", "ls-remote", "--exit-code", source, "HEAD"],
+                env=core.git_auth_env({"git_token": token}),
+            )
+            break
+        except RuntimeError:
+            continue
+    else:
+        tokens.pop(owner, None)
         token = token_for(owner, tokens)
-    if project and token != project.get("git_token"):
         core.command(
             ["git", "ls-remote", "--exit-code", source, "HEAD"], env=core.git_auth_env({"git_token": token})
         )
+    if token:
+        tokens[owner] = token
+    if project and token != previous:
         core.put("projects", project["id"], project | {"git_token": token})
     if project:
         if named and not named[0].get("project_id"):
