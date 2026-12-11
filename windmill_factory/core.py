@@ -205,7 +205,7 @@ def public_project(value):
 
 
 def recover_approved_plan(run, source):
-    """Reuse a recorded approval only for the same unmodified first build input."""
+    """Resume a failed build only under the same plan, base and permissions."""
     if (
         source["state"] != "stopped"
         or not source.get("approved_sha")
@@ -224,7 +224,7 @@ def recover_approved_plan(run, source):
     approved_sha = source["approved_sha"]
     if (
         step["stage"] != "implement"
-        or step["input_sha"] != approved_sha
+        or step["input_sha"] != source.get("resume_sha", approved_sha)
         or (step.get("result") or {}).get("status") != "failed"
     ):
         return
@@ -240,12 +240,24 @@ def recover_approved_plan(run, source):
         or digest != source.get("approval_digest")
     ):
         return
+    result = step["result"]
+    exhausted = (
+        result.get("error_kind") == "turn_limit" or result.get("summary") == "Agent turn limit reached."
+    )
+    # Only completed steps have an output commit checked against the write policy.
+    candidate = step["output_sha"] if exhausted and step.get("output_sha") else step["input_sha"]
+    if candidate != approved_sha and plan_digest({**source, "sha": candidate}) != digest:
+        return
+    summary = approval["text"]
+    if candidate != approved_sha:
+        summary += " Die bisherigen Codeänderungen sind im Checkout. Prüfe den Diff und setze die offenen Aufgaben fort."
     run.update(
-        sha=approved_sha,
+        sha=candidate,
+        resume_sha=candidate,
         approved_sha=approved_sha,
         approval_digest=digest,
         spec_path=source["spec_path"],
-        previous={"status": "approve", "summary": approval["text"]},
+        previous={"status": "approve", "summary": summary},
         resume_implementation=True,
     )
     run["messages"].append({**approval, "inherited_from": source["id"]})

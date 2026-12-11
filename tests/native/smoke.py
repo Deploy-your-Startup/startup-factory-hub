@@ -123,6 +123,18 @@ def main():
         "PASS interrupted implementation retries the exact approved plan through verify and review",
         flush=True,
     )
+    server.partial_build = True
+    partial = call("new_run", value={"factory_id": factory["id"], "task": "partial build"})
+    partial = until(partial["id"], {"awaiting_approval"})
+    call("decision", run_id=partial["id"], value={"action": "approve", "digest": partial["approval_digest"]})
+    partial = until(partial["id"], {"stopped"})
+    built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
+    resumed = call("retry_run", run_id=partial["id"])
+    resumed = until(resumed["id"], {"completed", "stopped", "awaiting_approval"})
+    assert resumed["state"] == "completed" and resumed["resume_sha"] == built["output_sha"]
+    steps = call("run", run_id=resumed["id"])["steps"]
+    assert steps[0]["input_sha"] == built["output_sha"] != partial["approved_sha"]
+    print("PASS retry after turn limit retains the verified write scope and partial Git changes", flush=True)
     # Invalid/stale decisions must leave the native gate suspended.
     run = call("new_run", value={"factory_id": factory["id"], "task": "structured question rework"})
     run = until(run["id"], {"needs_input", "stopped"})
