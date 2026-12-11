@@ -36,7 +36,12 @@ def token_for(owner, tokens):
             print(
                 f"Authorize a GitHub token for {owner}. Select your startup repositories and Contents: read."
             )
-            webbrowser.open("https://github.com/settings/personal-access-tokens/new?target_name=" + owner)
+            if not sys.stdin.isatty():
+                raise ValueError("Open onboarding in a terminal to authorize private repositories.")
+            webbrowser.open(
+                "https://github.com/settings/personal-access-tokens/new?name=Startup+Factory&contents=read&target_name="
+                + owner
+            )
             token = getpass.getpass("GitHub token (hidden): ").strip()
         if not token:
             raise ValueError("GitHub access is required. Rerun onboarding to continue.")
@@ -58,16 +63,12 @@ def register(row, tokens):
         raise ValueError(f"{name}: repository already registered as {project['name']}")
     owner = source.split("/")[3]
     token = (project or {}).get("git_token")
-    if token:
-        try:
-            core.command(
-                ["git", "ls-remote", "--exit-code", source, "HEAD"],
-                env=core.git_auth_env({"git_token": token}),
-            )
-        except RuntimeError:
-            print(f"{name}: stored GitHub access failed; reconnect {owner}.")
-            token = None
-    if not token:
+    try:
+        core.command(
+            ["git", "ls-remote", "--exit-code", source, "HEAD"], env=core.git_auth_env({"git_token": token})
+        )
+        token = token or ""
+    except RuntimeError:
         token = token_for(owner, tokens)
     if project and token != project.get("git_token"):
         core.command(
@@ -94,7 +95,14 @@ def main():
     parser.add_argument("--playbook", type=Path, required=True)
     args = parser.parse_args()
     os.environ["WM_TOKEN"] = (data / "native-admin-token").read_text().strip()
-    os.environ.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="credential.helper", GIT_CONFIG_VALUE_0="")
+    os.environ.update(
+        GIT_CONFIG_GLOBAL=os.devnull,
+        GIT_CONFIG_NOSYSTEM="1",
+        GIT_ASKPASS="/usr/bin/false",
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="credential.helper",
+        GIT_CONFIG_VALUE_0="",
+    )
     entries = yaml.safe_load((args.hub / "projects.yaml").read_text())["projects"]
     sources = [url(row["repo"]).lower() for row in entries]
     if len(set(sources)) != len(entries):
