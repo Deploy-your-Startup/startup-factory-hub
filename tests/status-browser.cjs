@@ -156,6 +156,8 @@ const server=http.createServer((req,res)=>{
  const plot = page.locator('[data-project="Beispielbetrieb"]');
  await plot.waitFor();
  assert.equal(await plot.getAttribute('data-state'),'pending');
+ assert.equal(await plot.getAttribute('aria-label'),'Beispielbetrieb · Repository verbinden');
+ assert.equal(await page.locator('#home-count').innerText(),'1 Factory');
  portfolioHall.receipt={job:'test-job',title:'Ein Auftrag',station:'intake',outcome:'running',findings:[]};
  await page.locator('[data-project="Beispielbetrieb"][data-state="running"]').waitFor();
  assert.ok(await plot.locator('.mf-steam').first().isVisible());

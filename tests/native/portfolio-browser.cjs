@@ -14,10 +14,17 @@ const root = path.resolve(__dirname, '../..');
     page.on('pageerror', err => errors.push(err.message));
     const token = fs.readFileSync(path.join(data, 'native-ui-token'), 'utf8').trim();
     await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
-    if (process.env.FACTORY_TEST_REGISTERED === '1') {
-      await page.waitForFunction(count => document.querySelectorAll('#factory-list .factory-link').length >= count, catalog.halls.length);
-      const sidebar = await page.locator('#factory-list .factory-link').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent));
-      for (const hall of catalog.halls) assert.equal(sidebar.filter(name => name === hall.name).length, 1, hall.name);
+    for (const hall of catalog.halls) {
+      if (!(await page.locator('#workspace-drawer').isVisible())) await page.locator('#drawer-toggle').click();
+      const edit = page.getByRole('button', {name: hall.name + ' · Factory bearbeiten', exact: true});
+      await edit.waitFor({timeout: 15000});
+      assert.equal(await edit.count(), 1);
+      await edit.click();
+      await page.locator('#designer-new-order').click();
+      await page.locator('#task').waitFor();
+      const connection = await page.locator('#composer-project').innerText();
+      assert.ok(connection.startsWith('Auftrag für ' + hall.name + ' · ' + hall.name), connection);
+      await page.locator('.wordmark').click();
     }
     await page.getByRole('button', {name: /^Ideenwerkstatt ·/}).click();
     assert.equal(await page.locator('#portfolio-idea-list li').count(), catalog.ideas.length);
