@@ -41,9 +41,25 @@ function openRepository(){
 $('project-form').addEventListener('input',e=>repositoryDrafts.set(e.currentTarget.dataset.factoryId||'',Object.fromEntries(new FormData(e.currentTarget))));
 
 let providerInitialized=false;
-const presets={openai:{name:'OpenAI',base_url:'https://api.openai.com/v1',protocol:'responses',link:'https://platform.openai.com/api-keys'},anthropic:{name:'Claude / Anthropic',base_url:'https://api.anthropic.com/v1',protocol:'anthropic',link:'https://console.anthropic.com/settings/keys'},openrouter:{name:'OpenRouter',base_url:'https://openrouter.ai/api/v1',protocol:'openai',link:'https://openrouter.ai/settings/keys'},ollama:{name:'Ollama',base_url:'http://127.0.0.1:11434/v1',protocol:'openai'}};
-function providerPreset(key){const form=$('provider-form'),preset=presets[key];if(preset){for(const k of ['name','base_url','protocol'])form.elements[k].value=preset[k];}else{$('provider-advanced').open=true;}const link=$('provider-key-link');link.hidden=!preset?.link;if(preset?.link){link.href=preset.link;link.textContent='API-Schlüssel bei '+preset.name+' öffnen ↗';}form.elements.api_key.placeholder=key==='ollama'?'Für lokale Instanzen meistens nicht nötig':'Schlüssel hier einfügen';}
-async function openProvider(id=null){
+const presets={openai:{name:'OpenAI',base_url:'https://api.openai.com/v1',protocol:'responses',link:'https://platform.openai.com/api-keys'},anthropic:{name:'Claude / Anthropic',base_url:'https://api.anthropic.com/v1',protocol:'anthropic',link:'https://console.anthropic.com/settings/keys'},openrouter:{name:'OpenRouter',base_url:'https://openrouter.ai/api/v1',protocol:'openai',link:'https://openrouter.ai/settings/keys'},ollama:{name:'Ollama',base_url:'http://host.docker.internal:11434/v1',protocol:'openai'}};
+function providerPreset(key){const form=$('provider-form'),preset=presets[key];if(preset){for(const k of ['name','base_url','protocol'])form.elements[k].value=preset[k];}else{form.elements.name.value='';form.elements.base_url.value='';form.elements.protocol.value='openai';$('provider-advanced').open=true;}const link=$('provider-key-link');link.hidden=!preset?.link;if(preset?.link){link.href=preset.link;link.textContent='API-Schlüssel bei '+preset.name+' öffnen ↗';}form.elements.api_key.placeholder=key==='ollama'?'Für lokale Instanzen meistens nicht nötig':'Schlüssel hier einfügen';}
+const setupProvider=$('setup-provider');
+for(const option of $('provider-form').elements.preset.options) setupProvider.add(new Option(option.textContent,option.value));
+function setupProviderSections(){
+ const value=setupProvider.value;
+ const manual=Boolean(value && value!=='detected' && value!=='chatgpt');
+ $('browser-login').hidden=value!=='chatgpt';
+ $('detected-providers').closest('section').hidden=value!=='detected';
+ $('provider-manual').hidden=!manual;
+ $('provider-manual').open=manual;
+ if(manual){
+  const form=$('provider-form');
+  form.elements.preset.value=value;
+  form.elements.preset.dispatchEvent(new Event('change'));
+ }
+}
+setupProvider.onchange=setupProviderSections;
+async function openProvider(id=null,setup=false){
  id=typeof id==='string'?id:'';
  $('provider-error').textContent='';const form=$('provider-form');
  if(!providerInitialized||form.dataset.editId!==id){form.reset();providerPreset('openai');form.dataset.editId=id;$('provider-models').replaceChildren();$('provider-result').textContent='';
@@ -52,6 +68,11 @@ async function openProvider(id=null){
  providerInitialized=true;}
  $('provider-manual').open=!!id&&!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
  $('provider-manual').hidden=$('provider-form').hidden=!!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
+ $('setup-provider-label').hidden=!setup;
+ $('provider-form').elements.preset.closest('label').hidden=setup;
+ $('browser-login').hidden=false;
+ $('detected-providers').closest('section').hidden=false;
+ if(setup){setupProvider.value='';setupProviderSections();}
  $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
 }
 
@@ -234,7 +255,7 @@ config().then(settings => {
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Dein Fabrikgelände wird geladen …':'Factory-Daten werden geladen …');
   refresh(true).then(async () => {
-    if(state && new URLSearchParams(location.search).get('setup')==='model' && !state.provider) await openProvider();
+    if(state && new URLSearchParams(location.search).get('setup')==='model' && !state.provider) await openProvider(null,true);
     await checkHealth();
   });
  } else {closeEntry();$('auth-wall').hidden=false;}

@@ -84,4 +84,4 @@ des jeweiligen Owners und gewährt lesenden Zugriff auf die Inhalte. Der Token
 wird verdeckt eingegeben und als Windmill-Secret gespeichert. Ein bereits
 passender Token kann dem Prozess über `FACTORY_GITHUB_TOKEN` bereitgestellt
 werden. Die Modellauswahl öffnet sich beim ersten Start in der Oberfläche.
-Für ein ChatGPT-Abo erfolgt die Anmeldung über den Gerätecode des Codex-Clients.
+Die Auswahl umfasst Claude mit Anthropic-API-Schlüssel, OpenAI, OpenRouter, Ollama und eigene kompatible Endpunkte. Für ein ChatGPT-Abo erfolgt die Anmeldung über den Gerätecode des Codex-Clients.
