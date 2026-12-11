@@ -136,4 +136,8 @@ def main(config, model_request):
             result = shell(args["command"])
             print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
-    return {"status": "failed", "summary": "Agent turn limit reached."}
+    return {
+        "status": "failed",
+        "error_kind": "turn_limit",
+        "summary": "Das Limit für Modellaufrufe wurde erreicht. Der Worker sichert die zulässigen Änderungen.",
+    }
