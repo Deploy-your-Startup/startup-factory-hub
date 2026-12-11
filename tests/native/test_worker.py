@@ -60,3 +60,15 @@ def test_failure_handler_preserves_explicit_human_cancellation(monkeypatch):
     monkeypatch.setattr(core, "put", no_write)
     execution.fail_run("cancelled", error={"message": "job canceled"})
     assert run == {"state": "stopped", "error": "Vom Menschen gestoppt.", "finished": 123}
+
+
+def test_specification_delivery_rejects_redirected_plan_directory(tmp_path):
+    import pytest
+    from windmill_factory.execution import PLAN_FILES, save_plan_documents
+
+    work = tmp_path / "repo"
+    work.mkdir()
+    (work / "openspec").symlink_to(tmp_path, target_is_directory=True)
+    with pytest.raises(ValueError):
+        save_plan_documents(work, "openspec/changes/demo", dict.fromkeys(PLAN_FILES, "Plan"))
+    assert not (tmp_path / "changes").exists()
