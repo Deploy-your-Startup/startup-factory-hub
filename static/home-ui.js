@@ -19,7 +19,7 @@ function workshop(factory,runs){
 
 export function updateHomeUi(){
  const {state}=hooks.getContext();if(!state||opening)return;
- const works=state.factories.map(f=>workshop(f,state.runs.filter(r=>r.factory_id===f.id)));
+ const works=state.factories.filter(f=>!f.registry?.imported||f.registry.active).map(f=>workshop(f,state.runs.filter(r=>r.factory_id===f.id)));
  const next=JSON.stringify(works);if(next===signature)return;signature=next;
  $('home-count').textContent=works.length+' '+(works.length===1?'Factory':'Factories');
  $('home-empty').hidden=works.length>0;

@@ -31,3 +31,8 @@
 .home-zoom-layer .mf-steam{display:none}
 @media(max-width:760px){.home-heading{align-items:flex-start;flex-direction:column;gap:18px}.home-heading p{font-size:13px}.home-ground{margin:12px -4px 0}.home-ground-top{font-size:9px;gap:16px}.home-legend{font-size:10px;gap:14px}:is(#home-campus,.home-zoom-layer) .campus-svg{margin-left:0}}
 @media(prefers-reduced-motion:reduce){#home-campus *{animation:none!important;transition:none!important}}
+.home-actions{display:flex;gap:12px;flex-wrap:wrap;justify-content:flex-end}
+#registry-source{overflow-wrap:anywhere}
+#registry-clear-token-field{display:flex;align-items:center;gap:8px}
+#registry-clear-token-field[hidden]{display:none}
+#registry-clear-token-field input{width:auto}

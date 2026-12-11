@@ -60,6 +60,12 @@ Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben ge
 
 ## Bedienung
 
+Unter **Konfiguration → Projektverzeichnis** lässt sich ein Git-Repository mit einer `projects.yaml` verbinden. Das Repository-Formular verwendet dieselben Felder für Git-Adresse, Branch und optionalen Zugriffstoken wie die einzelnen Factories. Es liest ausschließlich die Liste `projects` mit `name`, `repo` und optional `ref` (Standard `HEAD`); `tooling` wird nicht importiert. Auch ein lokales Git-Repository ist möglich; gelesen wird immer der committed Stand des ausgewählten Branches.
+
+Die Projekte erscheinen automatisch auf dem Fabrikgelände. Solange die Startseite geöffnet ist, wird das Verzeichnis höchstens einmal pro Minute aktualisiert; **Projekte aktualisieren** lädt es sofort neu. Bestehende Factories werden anhand von Repository und Branch wiederverwendet, individuelle Namen, Konfigurationen und Läufe bleiben erhalten. Neue Factories haben ihre Git-Adresse bereits im Repository-Formular eingetragen und werden dort vor dem ersten Auftrag verbunden. Ein gespeicherter Verzeichnis-Token kann dabei nur für Projekt-Repositories auf demselben HTTPS-Host und Port übernommen werden. Tokens werden als verschlüsselte Windmill-Variablen gespeichert und nicht an die Oberfläche zurückgegeben. Ein leeres Tokenfeld behält den Zugang zum unveränderten Verzeichnis; die Checkbox entfernt ihn ausdrücklich.
+
+Fehler beim Abruf oder ungültiges YAML lassen die letzte erfolgreiche Übersicht bestehen. Entfernte importierte Projekte verschwinden vom Gelände, ihre Factories und bisherigen Läufe bleiben in der Seitenleiste erreichbar. Bereits vorher manuell angelegte Factories bleiben auch auf dem Gelände sichtbar.
+
 Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den geprüften Plan freigeben. Kommentarfenster, Enter zum Speichern, Shift+Enter für Zeilenumbrüche, Dateimarkierungen und kompakte Freigaben bleiben erhalten. Die Freigabe wird gegen den konkreten Plan-Digest geprüft. Ein veralteter Plan wird nicht freigegeben.
 
 ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Windmill-Job: Code vorbereiten, in die Zwischenablage kopieren und anschließend „Weiter zu OpenAI“. Warten, Statusabfragen und Abschluss funktionieren über getrennte Skriptaufrufe. Ein Abbruch beendet nur den zugehörigen Anmeldeprozess. Die tatsächliche Kontofreigabe erfolgt weiterhin bei OpenAI.

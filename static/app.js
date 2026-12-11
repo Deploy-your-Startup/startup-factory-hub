@@ -33,10 +33,31 @@ function openSettings(){showConfigurationView();updateConfigurationUi();}
 const repositoryDrafts=new Map();
 function openRepository(){
  const factory=currentFactory(),id=factory?.id||'',form=$('project-form');
- if(form.dataset.factoryId!==id){const project=state.projects.find(p=>p.id===factory?.project_id),draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||'',ref:project?.ref||'HEAD',git_token:'',checks:project?.checks?.join('\n')||'',allowed_paths:project?.allowed_paths?.join('\n')||'backend/**\npreview/**\ntests/**\ne2e_tests/**\ndocs/**'};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
+ const project=state.projects.find(p=>p.id===factory?.project_id);
+ if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',checks:project?.checks?.join('\n')||'',allowed_paths:project?.allowed_paths?.join('\n')||'backend/**\npreview/**\ntests/**\ne2e_tests/**\ndocs/**'};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
+ repositoryMode(false);
+ form.elements.git_token.placeholder=project?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
  $('repo-error').textContent='';$('use-local-repo').hidden=!state?.suggested_project;$('repo-dialog').showModal();
 }
-$('project-form').addEventListener('input',e=>repositoryDrafts.set(e.currentTarget.dataset.factoryId||'',Object.fromEntries(new FormData(e.currentTarget))));
+function repositoryMode(registry){
+ const form=$('project-form');form.dataset.mode=registry?'registry':'project';
+ $('repo-title').textContent=registry?'Deine Projekte. Ein Verzeichnis.':'Dein Code. Dein Repository.';
+ $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Die Projektliste wird beim Öffnen des Fabrikgeländes und anschließend regelmäßig aktualisiert.':'Füge deine Git-Adresse ein oder verwende ein lokales Projekt. Ergebnisse landen auf einem eigenen Branch.';
+ $('repo-name-field').hidden=registry;form.elements.name.disabled=registry;
+ for(const details of form.querySelectorAll('details'))details.hidden=registry;
+ $('registry-clear-token-field').hidden=!registry||!state?.project_registry?.has_git_token;
+ form.elements.clear_git_token.checked=false;
+ $('repo-submit').textContent=registry?'Projektverzeichnis verbinden →':'Repository verbinden →';
+ $('project-result').textContent='';
+}
+function openRegistryRepository(){
+ const form=$('project-form'),registry=state?.project_registry;
+ form.reset();repositoryMode(true);form.dataset.factoryId='';
+ form.elements.source.value=registry?.source||'';form.elements.ref.value=registry?.ref||'HEAD';
+ form.elements.git_token.value='';form.elements.git_token.placeholder=registry?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
+ $('repo-error').textContent='';$('use-local-repo').hidden=true;$('repo-dialog').showModal();
+}
+$('project-form').addEventListener('input',e=>{if(e.currentTarget.dataset.mode!=='registry'){const values=Object.fromEntries(new FormData(e.currentTarget));delete values.clear_git_token;repositoryDrafts.set(e.currentTarget.dataset.factoryId||'',values);}});
 
 let providerInitialized=false;
 const presets={openai:{name:'OpenAI',base_url:'https://api.openai.com/v1',protocol:'responses',link:'https://platform.openai.com/api-keys'},anthropic:{name:'Claude / Anthropic',base_url:'https://api.anthropic.com/v1',protocol:'anthropic',link:'https://console.anthropic.com/settings/keys'},openrouter:{name:'OpenRouter',base_url:'https://openrouter.ai/api/v1',protocol:'openai',link:'https://openrouter.ai/settings/keys'},ollama:{name:'Ollama',base_url:'http://127.0.0.1:11434/v1',protocol:'openai'}};
@@ -144,7 +165,7 @@ function renderStations(){
  const flow=detail?.run.configuration?.flow||state.factory;
  const priorFocus=$('stations').contains(document.activeElement)?document.activeElement?.dataset.station:null;
  $('stations').replaceChildren();
- Object.entries(flow.stations).forEach(([key,s])=>{
+ Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).forEach(([key,s])=>{
   const status=stationStatus(key,detail),active=detail?.run.stage===key;
   const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+({agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
   button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Mensch benötigt');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
@@ -160,7 +181,17 @@ $('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$(
 $('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/runs',{factory_id:activeFactoryId,task:$('task').value});activeId=r.id;sessionStorage.setItem('factory-run',activeId);selectedStation='';$('task').value='';orderDrafts.delete(activeFactoryId);toast('Feature angenommen. Die Spezifikation startet.');});};
-$('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const f=Object.fromEntries(new FormData(e.target));f.checks=f.checks.split('\n').map(s=>s.trim()).filter(Boolean);f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(e.target.dataset.factoryId)f.factory_id=e.target.dataset.factoryId;const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;e.target.elements.git_token.value='';toast(r.name+' ist verbunden.');});};
+$('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const form=e.target,f=Object.fromEntries(new FormData(form));$('repo-submit').disabled=true;
+ try{
+  if(form.dataset.mode==='registry'){
+   $('project-result').textContent='Projektverzeichnis wird gelesen …';
+   const r=await api('/project-registry',{source:f.source,ref:f.ref,git_token:f.git_token,clear_git_token:form.elements.clear_git_token.checked});
+   form.elements.git_token.value='';$('repo-dialog').close();toast(r.project_count+' Projekte aus dem Verzeichnis geladen.');return;
+  }
+  delete f.clear_git_token;f.checks=f.checks.split('\n').map(s=>s.trim()).filter(Boolean);f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
+  const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+' ist verbunden.');
+ }catch(error){$('repo-error').textContent=error.message;$('project-result').textContent='';throw error;}finally{$('repo-submit').disabled=false;}
+});};
 function providerValues(){const value=Object.fromEntries(new FormData($('provider-form')));delete value.preset;if($('provider-form').dataset.editId)value.id=$('provider-form').dataset.editId;return value;}
 $('provider-form').onsubmit=e=>{e.preventDefault();action(async()=>{$('provider-result').textContent='Zugang wird geprüft …';try{const result=await api('/model-providers',providerValues());e.target.elements.api_key.value='';$('provider-result').textContent=result.name+' verbunden und geprüft ✓';}catch(error){$('provider-result').textContent='Der bisherige Zugang bleibt erhalten.';throw error;}});};
 $('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent='Aktiver Zugang wird geprüft …';await api('/provider/test',{});$('provider-result').textContent='Verbindung geprüft ✓';});
@@ -177,7 +208,7 @@ $('designer-new-order').onclick=async()=>{if(!canNavigate())return;const button=
 document.querySelector('.wordmark').onclick=event=>{event.preventDefault();openHome();};
 initReaderUi();
 initRepositoryUi({api,getContext});
-initConfigurationUi({api,getContext,refresh:()=>refresh(true),openProvider,back:()=>showFactoryView(viewMode)});
+initConfigurationUi({api,getContext,refresh:()=>refresh(true),openProvider,openRegistryRepository,openSettings,back:()=>showFactoryView(viewMode)});
 initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCoach:openFactoryCoach});
 showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
