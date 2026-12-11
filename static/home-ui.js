@@ -47,8 +47,7 @@ export function updateHomeUi(){
     plot.stations = native.stations;
    }
    linked.add(plot.factoryId);
-  } else {
-   plot.status = 'setup';
+  } else if (!plot.job && plot.status === 'pending') {
    plot.statusLabel = 'Repository verbinden';
   }
  }
