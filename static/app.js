@@ -72,7 +72,7 @@ async function openProvider(id=null,setup=false){
  $('provider-form').elements.preset.closest('label').hidden=setup;
  $('browser-login').hidden=false;
  $('detected-providers').closest('section').hidden=false;
- if(setup){setupProvider.value='';setupProviderSections();}
+ if(setup){setupProvider.options[0].textContent=state?.provider?'Aktuellen Zugang beibehalten oder anderen wählen':'Zugang auswählen';setupProvider.value='';setupProviderSections();}
  $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
 }
 
@@ -255,7 +255,7 @@ config().then(settings => {
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Dein Fabrikgelände wird geladen …':'Factory-Daten werden geladen …');
   refresh(true).then(async () => {
-    if(state && new URLSearchParams(location.search).get('setup')==='model' && !state.provider) await openProvider(null,true);
+    if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });
  } else {closeEntry();$('auth-wall').hidden=false;}
