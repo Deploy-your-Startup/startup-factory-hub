@@ -233,7 +233,10 @@ config().then(settings => {
  localAccess = settings.localAccess === true;
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Dein Fabrikgelände wird geladen …':'Factory-Daten werden geladen …');
-  refresh(true).then(checkHealth);
+  refresh(true).then(async () => {
+    if(state && new URLSearchParams(location.search).get('setup')==='model' && !state.provider) await openProvider();
+    await checkHealth();
+  });
  } else {closeEntry();$('auth-wall').hidden=false;}
 }).catch(() => {entryStatus('Die Factory-Verbindung konnte nicht geladen werden.',true);});
 setInterval(()=>{if(!main.hidden&&(token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);

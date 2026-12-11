@@ -181,6 +181,11 @@ def discover_checks(target, sha):
         ]
         if tasks:
             return ["mise run " + task for task in tasks]
+        generic = [name for name in ("lint", "test") if name in config.get("tasks", {})]
+        if generic:
+            return ["mise run " + name for name in generic]
+        if "build" in config.get("tasks", {}):
+            return ["mise run build"]
     if "package.json" in paths:
         scripts = json.loads(git(target, "show", sha + ":package.json")).get("scripts", {})
         return ["npm run " + key for key in ("lint", "test", "test:e2e") if key in scripts]
@@ -188,6 +193,8 @@ def discover_checks(target, sha):
         config = tomllib.loads(git(target, "show", sha + ":pyproject.toml"))
         if "pytest" in config.get("tool", {}):
             return ["uv run pytest"]
+    if "tests/test_testing_policy_integration.py" in paths:
+        return ["python3 tests/test_testing_policy_integration.py"]
     return []
 
 

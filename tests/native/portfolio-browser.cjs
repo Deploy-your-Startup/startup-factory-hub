@@ -14,6 +14,11 @@ const root = path.resolve(__dirname, '../..');
     page.on('pageerror', err => errors.push(err.message));
     const token = fs.readFileSync(path.join(data, 'native-ui-token'), 'utf8').trim();
     await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
+    if (process.env.FACTORY_TEST_REGISTERED === '1') {
+      await page.waitForFunction(count => document.querySelectorAll('#factory-list .factory-link').length >= count, catalog.halls.length);
+      const sidebar = await page.locator('#factory-list .factory-link').evaluateAll(nodes => nodes.map(node => node.firstChild.textContent));
+      for (const hall of catalog.halls) assert.equal(sidebar.filter(name => name === hall.name).length, 1, hall.name);
+    }
     await page.getByRole('button', {name: /^Ideenwerkstatt ·/}).click();
     assert.equal(await page.locator('#portfolio-idea-list li').count(), catalog.ideas.length);
     const scroll = await page.locator('#portfolio-idea-list').evaluate(list => {

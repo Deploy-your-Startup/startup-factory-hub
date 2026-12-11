@@ -70,3 +70,18 @@ Auf dem **Fabrikgelände** öffnet der Status neben dem Auftragsnamen direkt den
 ### Lokaler Direktzugang
 
 Für einen persönlichen Test auf dem eigenen Rechner kann der UI-Container den eingeschränkten Factory-Zugangsschlüssel für die Oberfläche verwenden. Dazu die UI an `127.0.0.1:8787` binden, die Datei mit dem UI-Schlüssel für den Prozess lesbar und schreibgeschützt einhängen und `FACTORY_LOCAL_UI_KEY_FILE` auf diesen Containerpfad setzen. Der Browser öffnet die Factory dann direkt. Die Freischaltung gilt für lokale Browser auf diesem Rechner. Die Einstellung und die Schlüsseldatei gehören zur privaten Installation. Entfernt man die Einstellung und erstellt den UI-Container neu, erscheint wieder die Anmeldung.
+
+### Registrierung beim Onboarding
+
+Der Installer kann ein bestehendes Portfolio mit dieser Installation verbinden.
+Für jedes Startup übernimmt die App die GitHub-Adresse aus `projects.yaml`,
+klont das Repository und verknüpft es mit einer Factory in der Seitenleiste.
+Erneutes Onboarding verwendet bestehende Verbindungen. Bei widersprüchlichen
+Namen oder Adressen fordert die App eine Klärung an.
+
+Wer GitHub-Zugriff einrichtet, wählt im Browser die betroffenen Repositories
+des jeweiligen Owners und gewährt lesenden Zugriff auf die Inhalte. Der Token
+wird verdeckt eingegeben und als Windmill-Secret gespeichert. Ein bereits
+passender Token kann dem Prozess über `FACTORY_GITHUB_TOKEN` bereitgestellt
+werden. Die Modellauswahl öffnet sich beim ersten Start in der Oberfläche.
+Für ein ChatGPT-Abo erfolgt die Anmeldung über den Gerätecode des Codex-Clients.
