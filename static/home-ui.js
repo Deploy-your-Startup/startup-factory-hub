@@ -47,6 +47,9 @@ export function updateHomeUi(){
     plot.stations = native.stations;
    }
    linked.add(plot.factoryId);
+  } else {
+   plot.status = 'setup';
+   plot.statusLabel = 'Repository verbinden';
   }
  }
  for(const plot of imported){
@@ -69,7 +72,7 @@ export function updateHomeUi(){
  const sectors = Math.ceil(allPlots.length / sectorSize);
  sector = Math.min(sector, sectors - 1);
  const next=JSON.stringify([sector,allPlots]);if(next===signature)return;signature=next;
- $('home-count').textContent=works.length+' '+(works.length===1?'Factory':'Factories');
+ $('home-count').textContent=visibleFactories.length+' '+(visibleFactories.length===1?'Factory':'Factories');
  $('home-empty').hidden=works.length>0;
  $('home-sectors').hidden=sectors === 1;
  $('home-sector').textContent='Gelände '+(sector+1)+' / '+sectors;
