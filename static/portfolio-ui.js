@@ -189,15 +189,18 @@ export function portfolioPlots(portfolio, openView) {
   };
   element('portfolio-discovery').onclick = () => {
     activeHall = null;
-    openView();
+    openView({discovery:true});
     showLine('Ideenwerkstatt', portfolio.discovery, 'Portfolio · discovery');
   };
   return portfolio.halls.map(hall => {
     const activity = hallActivity(hall.line, hall.receipt);
+    // Windmill can return the stations object in a different order than the line.
+    const stages = [...new Set([hall.line.entry, ...hall.line.spine, ...Object.keys(hall.line.stations)])];
     return {
-      id:'portfolio:' + hall.name, label:hall.name, portfolio:true, href:'#portfolio-' + encodeURIComponent(hall.name),
+      id:'portfolio:' + hall.name, label:hall.name, portfolio:true,
       ...activity, orders:hall.runs?.length || 0, job:hall.receipt?.job, title:hall.receipt?.title,
-      stations:Object.keys(hall.line.stations).map(id => id === activity.stage ? activity.status : 'pending')
+      labels:stages.map(id => labelOf(hall.line.stations[id])),
+      stations:stages.map(id => id === activity.stage ? activity.status : 'pending')
     };
   });
 }

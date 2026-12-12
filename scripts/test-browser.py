@@ -22,6 +22,7 @@ commands = [
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],
     ["node", "tests/registry-browser.cjs"],
+    ["node", "tests/board-browser.cjs"],
 ]
 for command in commands:
     subprocess.run(command, cwd=root, env=os.environ, check=True)

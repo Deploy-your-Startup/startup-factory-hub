@@ -110,7 +110,7 @@ function render(run) {
         selectedStep = step.id;
         const url = new URL(location.href);
         url.searchParams.set('schritt', selectedStep);
-        history.replaceState(null,'',url);
+        history.replaceState(history.state,'',url);
         for (const other of visits.querySelectorAll('button')) other.setAttribute('aria-pressed',String(other === button));
         traceView(run,step);
       };
@@ -141,10 +141,15 @@ function render(run) {
 export function initPortfolioReport(api) {
   const dialog = el('portfolio-report');
   let generation = 0;
-  function open(url) {
+  dialog.addEventListener('close', () => { if (!dialog.open) generation++; });
+  return function open(url) {
     const job = url.searchParams.get('lauf');
-    if (!job) return;
     const generationId = ++generation;
+    if (dialog.open && el('reader').open) el('reader').close();
+    if (!job) {
+      if (dialog.open) dialog.close();
+      return;
+    }
     selectedStep = url.searchParams.get('schritt');
     for (const id of ['report-stations','report-trace','report-findings','report-metrics','report-identity','report-project']) el(id).replaceChildren();
     el('report-title').textContent = 'Laufauswertung';
@@ -167,21 +172,5 @@ export function initPortfolioReport(api) {
       setTimeout(load,1500);
     }
     load();
-  }
-  document.addEventListener('click', event => {
-    const link = event.target.closest('a[href^="?lauf="]');
-    if (!link || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    const url = new URL(link.getAttribute('href'), location.href);
-    history.replaceState(null,'',url);
-    open(url);
-  });
-  dialog.addEventListener('close', () => {
-    generation++;
-    const url = new URL(location.href);
-    url.searchParams.delete('lauf');
-    url.searchParams.delete('schritt');
-    history.replaceState(null, '', url);
-  });
-  open(new URL(location.href));
+  };
 }
