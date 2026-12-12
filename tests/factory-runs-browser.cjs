@@ -5,8 +5,11 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const fixture = require('./native/fixture.cjs');
 const root = path.resolve(__dirname, '..');
-const flow = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'), [
-  '-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'
+const [flow, split] = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'), [
+  '-c',`import json,yaml
+from windmill_factory.line import configure
+template = yaml.safe_load(open("factory.yaml"))
+print(json.dumps([template, configure(template, {"split_build":True}, template)]))`
 ], {cwd:root,encoding:'utf8'}));
 const origin = 'http://factory-runs.test';
 
@@ -29,7 +32,7 @@ async function exercise(browser, linked) {
     {id:'old', order_id:'colors', task:'Farben prüfen', state:'stopped', stage:'feedback'},
     {id:'approval', order_id:'colors', task:'Farben prüfen', state:'awaiting_approval', stage:'approval'},
     {id:'finished', task:'Texte prüfen', state:'completed', stage:'result'},
-    {id:'parallel', task:'Ansicht anpassen', state:'running', stage:'implement'},
+    {id:'parallel', task:'Ansicht anpassen', state:'running', stage:'frontend', configuration:{flow:split}},
     {id:'solo', factory_id:'f1', task:'Prospekt drucken', state:'running', stage:'implement'}
   ].map((run,i) => ({factory_id:'f0',order_id:run.id,created:1700000000+i,...run}));
   const line = {entry:'intake',spine:['intake'],stations:{
@@ -51,7 +54,7 @@ async function exercise(browser, linked) {
     }
     const run = runs.find(r => url.pathname === '/api/runs/'+r.id);
     if (run) return route.fulfill({json:{run:{...run,messages:[],previous:{},base_sha:'a'.repeat(40),
-      sha:'b'.repeat(40),configuration:{flow,provider:{model:'fixture'}}},steps:[]}});
+      sha:'b'.repeat(40),configuration:{flow:run.configuration?.flow || flow,provider:{model:'fixture'}}},steps:[]}});
     const data = {'/api/state':state,'/api/health':{windmill:'connected'},'/api/runs/portfolio-archive':archived};
     return route.fulfill({json:data[url.pathname] ?? null});
   });
@@ -80,6 +83,7 @@ async function exercise(browser, linked) {
   assert.equal(new URL(url).search,'?factory=f0&view=runs');
   assert.equal(await overview.locator('a[href^="?run="]').count(),4);
   assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
+  assert.match(await entry('parallel').innerText(),/Frontend umsetzen/);
   assert.match(await entry('old').innerText(),/Versuch 1/);
   assert.match(await entry('approval').innerText(),/Versuch 2/);
   assert.equal(await entry('solo').count(),0);
