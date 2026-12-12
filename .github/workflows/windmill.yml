@@ -1,0 +1,64 @@
+name: Publish Windmill OSS
+on:
+  push:
+    branches: [main]
+    paths:
+      - Windmill.Dockerfile
+      - WINDMILL-SOURCE.md
+      - scripts/windmill-notices.py
+      - .github/workflows/windmill.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  IMAGE: ghcr.io/deploy-your-startup/windmill-oss
+  VERSION: 1.600.0-${{ github.sha }}
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Compile the locked source and check version and notices
+        run: |
+          docker build --platform linux/${{ matrix.arch }} -f Windmill.Dockerfile \
+            --target distribution --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.documentation=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
+            -t "$IMAGE:$VERSION-${{ matrix.arch }}" .
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - run: docker push "$IMAGE:$VERSION-${{ matrix.arch }}"
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish both architectures together
+        run: |
+          docker buildx imagetools create -t "$IMAGE:$VERSION" \
+            --annotation "index:org.opencontainers.image.description=Windmill OSS v1.600.0. Source and build scripts at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+          docker buildx imagetools inspect "$IMAGE:$VERSION"
