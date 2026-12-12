@@ -89,6 +89,24 @@ die nächste Halle. **Lauf öffnen** zeigt den zugehörigen Auftrag. Ein Klick
 auf Sprowi oder die Schließen-Schaltfläche beendet den Rundgang. Bei
 reduzierter Bewegung wechselt er direkt zur nächsten Halle.
 
+Über **Sprowi fragen** oder die Taste `/` siehst du die Hallen nach
+Dringlichkeit. Sprowi versteht lokale Befehle und nutzt die Statusdaten
+des gesamten Boards. Du kannst zum Beispiel Folgendes eingeben.
+
+- „Was braucht mich?“ zeigt offene Entscheidungen und gestoppte Läufe.
+- „Zeig mir Kursplan“ führt direkt zur passenden Halle.
+- „Schau mal in die Factory“ startet einen automatischen **Kontrollgang**.
+  Sprowi besucht bis zu drei Hallen und meldet anschließend, wo du gefragt
+  bist. **Anhalten** beendet den Kontrollgang an der aktuellen Halle.
+- „Idee für Kursplan: Freie Plätze per Link vergeben“ bereitet die Übergabe
+  an Kursplan vor. Unter **Eigene Idee** kannst du auch eine neue Factory
+  als Ziel wählen.
+
+Solange der Hub geöffnet ist, meldet Sprowi neue Rückfragen, Freigaben,
+Stopps und Ergebnisse. Die Meldungen bleiben in diesem Tab. Die Auswahl
+einer ausgeblendeten Halle hebt den Board-Filter auf. Sprowi genehmigt
+keine Pläne und startet keine Aufträge von selbst.
+
 Mit importierten Ideen öffnet **Ideen holen** die Ideenwerkstatt. Wähle
 **Idee übernehmen**, dann eine verbundene Factory oder **Neue Factory**.
 Eine neue Factory entsteht erst mit **Factory anlegen**. Du kannst ein

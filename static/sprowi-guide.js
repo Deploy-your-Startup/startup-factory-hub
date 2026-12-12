@@ -1,12 +1,18 @@
 import {sprowiFigure} from './sprowi-figure.js';
+import {createDesk,byPriority} from './sprowi-desk.js';
+import {createAlerts} from './sprowi-alerts.js';
 
-const priority = {waiting:0, interrupted:1, running:2, passed:3, pending:4};
 const clamp = (n, low, high) => Math.max(low, Math.min(n, high));
 const distance = (a,b) => Math.hypot(b.x-a.x, b.y-a.y);
 
-function greeting(halls, hasIdeas) {
+function greeting(halls, hasIdeas, announcement) {
   const first = halls[0]?.plot;
   if (!first) return 'Hier ist noch Platz für deine erste Factory. Was möchtest du bauen?';
+  if (announcement === first.id) {
+    const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status)).length;
+    if (urgent > 1) return urgent+' Hallen brauchen dich. Ich zeige dir, wo du anfangen kannst.';
+    return 'Es gibt Neuigkeiten. Soll ich dich direkt zur Halle bringen?';
+  }
   if (first.status === 'waiting') return first.label + (first.statusLabel === 'Antwort nötig'
     ? ' hat eine Frage an dich. Ich zeige dir, wo.' : ' wartet auf deine Freigabe. Gehen wir hin?');
   if (first.status === 'interrupted') return 'Bei ' + first.label + ' hat ein Lauf angehalten. Schauen wir nach?';
@@ -29,7 +35,7 @@ function report({label, status, statusLabel}) {
 
 // The controls stay outside the camera, so the tour never intercepts board
 // gestures. Only the figure moves, using the current on-screen plot position.
-export function createFloorGuide({host, reveal, open}) {
+export function createFloorGuide({host, reveal, open, showAll}) {
   const guide = document.createElement('div');
   guide.className = 'sprowi-guide';
   guide.innerHTML = `
@@ -42,6 +48,7 @@ export function createFloorGuide({host, reveal, open}) {
       <div class="sprowi-byline"><strong>Sprowi</strong><small>Hub-Leiter</small></div>
       <p aria-live="polite"></p>
       <div class="sprowi-options">
+        <button type="button" class="sprowi-ask" aria-label="Sprowi fragen" aria-haspopup="dialog">Sprowi fragen <kbd aria-hidden="true">/</kbd></button>
         <button type="button" class="sprowi-tour"></button>
         <button type="button" class="sprowi-action"></button>
       </div>
@@ -56,6 +63,80 @@ export function createFloorGuide({host, reveal, open}) {
   const home = {x:0, y:0, scale:1};
   let halls = [], target, link, hasIdeas = false, noResults = false;
   let position = home, destination, frame;
+  let board = new Map(), route, timer, recap;
+  const ask = guide.querySelector('.sprowi-ask');
+  const desk = createDesk({
+    guide, visit, inspect, hasIdeas:()=>hasIdeas,
+    ideas:()=>document.getElementById('portfolio-ideas').click()
+  });
+  const alerts = createAlerts(guide, visit, describe);
+  const callout = document.createElement('span');
+  callout.className = 'sprowi-caption';
+  callout.setAttribute('aria-hidden','true');
+  callout.hidden = true;
+  host.append(callout);
+  ask.onclick = () => {
+    cancelInspection();
+    desk.show();
+  };
+  document.addEventListener('keydown', event => {
+    if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey || event.isComposing ||
+        !guide.clientWidth || document.querySelector('dialog[open]') ||
+        event.target.closest('input,textarea,select,[contenteditable]')) return;
+    event.preventDefault();
+    ask.click();
+  });
+
+  function visit(id, automatic = false) {
+    if (!automatic) cancelInspection();
+    const item = board.get(id);
+    if (!item) return;
+    if (!halls.includes(item)) showAll();
+    bubble.hidden = false;
+    if (!automatic) alerts.acknowledge(id);
+    reveal(item);
+    select(item,true);
+    if (!automatic) action.focus({preventScroll:true});
+  }
+
+  // A requested inspection is bounded. Look at up to three priority halls,
+  // then come back with the current status. Never advance during another task.
+  function inspect() {
+    if (!board.size) return;
+    if (halls.length !== board.size) showAll();
+    route = [...board.values()].sort(byPriority).slice(0,3).map(item=>item.plot.id);
+    inspectStop(0);
+    tour.focus({preventScroll:true});
+  }
+
+  function inspectStop(index) {
+    if (!route || !guide.clientWidth || document.hidden || document.querySelector('dialog[open]')) {
+      cancelInspection();
+      return;
+    }
+    if (index >= route.length) {
+      route = null;
+      recap = true;
+      select(null,true);
+      return;
+    }
+    const id = route[index];
+    if (!board.has(id)) return cancelInspection();
+    visit(id,true);
+    timer = setTimeout(()=>inspectStop(index+1),reduced.matches ? 3600 : 4400);
+  }
+
+  function cancelInspection() {
+    clearTimeout(timer);
+    if (route) {
+      route = null;
+      describe();
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancelInspection(); });
+  host.closest('.home-ground').addEventListener('pointerdown', event=>{
+    if (!guide.contains(event.target)) cancelInspection();
+  });
 
   function stop() {
     if (!target || host.hidden) return home;
@@ -111,6 +192,20 @@ export function createFloorGuide({host, reveal, open}) {
     }
     if (!dock.clientWidth) return;
     const point = stop();
+    callout.hidden = !target || host.hidden;
+    if (!callout.hidden) {
+      const {plot} = target;
+      const stage = plot.labels?.[plot.stations.indexOf('running')];
+      const caption = plot.status === 'running' && stage ? stage : plot.statusLabel;
+      const box = host.getBoundingClientRect(), origin = dock.getBoundingClientRect();
+      const x = point.x + origin.left + origin.width/2 - box.left;
+      const y = point.y + origin.bottom - box.top - origin.height*point.scale - 10;
+      callout.hidden = !caption || y < 36 || x < 76 || x > box.width - 76;
+      callout.textContent = caption;
+      callout.dataset.state = plot.status;
+      callout.style.left = x+'px';
+      callout.style.top = y+'px';
+    }
     if (!destination) {
       animate = true;
       position = {x:88, y:-40, scale:1};
@@ -122,15 +217,21 @@ export function createFloorGuide({host, reveal, open}) {
 
   function describe() {
     const index = halls.indexOf(target);
-    guide.querySelector('small').textContent = target ? 'Halle '+(index+1)+' / '+halls.length : 'Hub-Leiter';
+    guide.classList.toggle('inspecting',!!route);
+    guide.querySelector('small').textContent = route ? 'Kontrollgang '+(route.indexOf(target?.plot.id)+1)+' / '+route.length :
+      target ? 'Halle '+(index+1)+' / '+halls.length : 'Hub-Leiter';
     tour.hidden = !halls.length;
-    tour.textContent = !target ? 'Rundgang' : index < halls.length-1 ? 'Weiter →' : 'Zum Eingang';
+    tour.textContent = route ? 'Anhalten' : !target ? 'Rundgang' : index < halls.length-1 ? 'Weiter →' : 'Zum Eingang';
     if (target) {
       const plot = target.plot;
       message.textContent = report(plot);
       action.textContent = plot.runId || plot.job ? 'Lauf öffnen' : 'Halle öffnen';
     } else {
-      message.textContent = noResults ? 'Keine Halle passt zum aktuellen Filter.' : greeting(halls, hasIdeas);
+      if (recap && halls.length) {
+        const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status));
+        message.textContent = urgent.length ? 'Kontrollgang beendet. '+(urgent.length===1 ? 'Eine Halle braucht dich.' : urgent.length+' Hallen brauchen dich.')+
+          ' Fang bei '+urgent[0].plot.label+' an.' : 'Kontrollgang beendet. Momentan braucht keine Halle deine Entscheidung.';
+      } else message.textContent = noResults ? 'Keine Halle passt zum aktuellen Filter.' : greeting(halls, hasIdeas,alerts.currentId);
       action.textContent = hasIdeas ? 'Ideen holen' : 'Neue Factory';
     }
     avatar.setAttribute('aria-expanded', String(!bubble.hidden));
@@ -138,12 +239,14 @@ export function createFloorGuide({host, reveal, open}) {
 
   function select(item, animate = false) {
     target = item;
-    if (!target) halls.sort((a,b) => priority[a.plot.status]-priority[b.plot.status]);
+    if (target) recap = false;
+    if (!target) halls.sort(byPriority);
     describe();
     layout(animate);
   }
 
   function toggle() {
+    cancelInspection();
     bubble.hidden = !bubble.hidden;
     if (bubble.hidden) select(null);
     else {
@@ -156,15 +259,23 @@ export function createFloorGuide({host, reveal, open}) {
   avatar.onclick = toggle;
   guide.querySelector('.sprowi-close').onclick = toggle;
   guide.onkeydown = event => {
-    if (event.key === 'Escape' && !bubble.hidden) toggle();
+    if (event.key === 'Escape' && !event.target.closest('dialog') && !bubble.hidden) toggle();
   };
   tour.onclick = () => {
+    if (route) return cancelInspection();
     const next = halls[halls.indexOf(target)+1];
-    if (next) reveal(next);
+    if (next) {
+      alerts.acknowledge(next.plot.id);
+      reveal(next);
+    }
     select(next,true);
   };
   action.onclick = () => {
-    if (target) open(target.plot);
+    cancelInspection();
+    if (target) {
+      alerts.acknowledge(target.plot.id);
+      open(target.plot);
+    }
     else document.getElementById(hasIdeas ? 'portfolio-ideas' : 'home-new-factory').click();
   };
   new ResizeObserver(() => layout()).observe(dock);
@@ -175,13 +286,18 @@ export function createFloorGuide({host, reveal, open}) {
       hasIdeas = value;
       describe();
     },
-    update(visible, total) {
+    update(visible, items) {
+      if (items !== board) recap = false;
+      board = items;
+      alerts.update(items);
+      desk.update(items.values());
       // Keep the order while touring, even when a run changes status. New
       // halls join at the end. At the entrance reprioritize the visible set.
       const previous = new Map(halls.map((item,i) => [item.plot.id,i]));
       halls = visible;
-      noResults = total > 0 && !halls.length;
+      noResults = items.size > 0 && !halls.length;
       const selected = target && halls.find(item => item.plot.id === target.plot.id);
+      if (!selected && route) cancelInspection();
       if (selected) halls.sort((a,b) => (previous.get(a.plot.id) ?? previous.size)-(previous.get(b.plot.id) ?? previous.size));
       select(selected);
     }
