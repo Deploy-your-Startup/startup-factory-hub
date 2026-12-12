@@ -1,7 +1,7 @@
 import {nativeEntries, portfolioEntries, prepareEntries, renderRunOverview} from './factory-runs.js';
 import {createBoard} from './factory-board.js';
 import {factoryHref, plotHref, portfolioHref, navigatePlot, saveBoard} from './board-navigation.js';
-import {openPortfolioHall, portfolioPlots} from './portfolio-ui.js';
+import {openPortfolioHall, portfolioPlots, visiblePortfolioHall} from './portfolio-ui.js';
 
 const $=id=>document.getElementById(id);
 let hooks, board, signature='', opening=0;
@@ -39,14 +39,26 @@ function workshop(factory,runs){
   active:!!run && ['queued','running','waiting'].includes(run.status),entries};
 }
 
+// The line URL identifies the hall. Resolve its current run from the latest
+// state, both when opening the line and when another tab starts a new attempt.
+function updatePortfolioShortcut(){
+ const hall = visiblePortfolioHall();
+ if (!hall) return;
+ const run = factories.get('portfolio:'+hall)?.nativeRun;
+ const shortcut = $('portfolio-native-run');
+ shortcut.hidden = !run;
+ shortcut.onclick = run ? () => hooks.openRun(run) : null;
+}
+
 export function updateHomeUi(){
  const {state,activeFactoryId}=hooks.getContext();if(!state)return;
  const visibleFactories = state.factories.filter(f => !f.registry?.imported || f.registry.active);
  const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
  const halls = new Map(state.portfolio?.halls.map(hall=>[hall.name,hall]));
  for (const plot of imported) {
-  plot.portfolioStations = plot.labels.length;
-  plot.entries = portfolioEntries(halls.get(plot.label));
+  const hall = halls.get(plot.label);
+  plot.portfolioLine = hall.line;
+  plot.entries = portfolioEntries(hall);
   const matches = visibleFactories.filter(factory => {
    const project = state.projects.find(item => item.id === factory.project_id);
    return project?.name.toLowerCase() === plot.label.toLowerCase();
@@ -94,6 +106,9 @@ export function updateHomeUi(){
    link.textContent='Zur Fabrik · '+selected.label;
   }
  }
+ // A linked standard line can change without changing its portfolio plot.
+ if (selectedOverview) renderRunOverview(factories.get(selectedOverview),hooks);
+ updatePortfolioShortcut();
  board.setIdeas(Boolean(state.portfolio?.ideas?.length));
  const next = JSON.stringify([works,state.portfolio?.ideas?.length]);
  if (next === signature) return;
@@ -101,7 +116,6 @@ export function updateHomeUi(){
  $('home-count').textContent = works.length + (works.length === 1 ? ' Fabrik' : ' Fabriken');
  $('home-empty').hidden = works.length > 0;
  board.setPlots(works);
- if (selectedOverview) renderRunOverview(factories.get(selectedOverview),hooks);
 }
 
 export async function enterFactory(plot){
@@ -118,9 +132,7 @@ export async function enterFactory(plot){
    openPortfolioHall(plot.label, hooks.startPortfolioOrder,
      plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null,
      plot.factoryId ? () => hooks.openDesigner(plot.factoryId) : null);
-   const native = $('portfolio-native-run');
-   native.hidden = !plot.nativeRun;
-   native.onclick = () => hooks.openRun(plot.nativeRun);
+   updatePortfolioShortcut();
   } else await hooks.openDesigner(plot.id);
   const title=$(plot.runId?'order-title':plot.portfolio?'portfolio-line-title':'designer-title');
   if (request===opening && !title.closest('[hidden]')) title.focus({preventScroll:true});

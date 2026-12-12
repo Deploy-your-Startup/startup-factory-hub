@@ -93,6 +93,9 @@ async function exercise(browser, linked) {
   assert.equal(await overview.locator('a[href^="?run="]').count(),4);
   const lines=overview.getByRole('navigation',{name:'Produktionslinien'});
   assert.equal(await lines.getByRole('link').count(),linked?2:1);
+  assert.equal(await lines.locator('#runs-designer .hall-svg[aria-hidden=true] .cell-t').count(),Object.keys(flow.stations).length);
+  if (linked) assert.equal(await lines.locator('#runs-hall .hall-svg[aria-hidden=true] .cell-t').count(),1);
+  assert.equal(await lines.locator('svg a').count(),0);
   assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f0&view=design');
   assert.doesNotMatch(await overview.innerText(),/\b(Hallen?|Strecken?|Factories)\b/);
   assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
@@ -162,12 +165,25 @@ async function exercise(browser, linked) {
     await plot.tap();
     await lines.waitFor();
     assert.match(await overview.innerText(),/2 Produktionslinien · 0 Läufe/);
+    // WHEN another tab changes only the effective flow, THEN the open
+    // standard line preview updates even though the portfolio plot is unchanged.
+    const cells = lines.locator('#runs-designer .hall-svg .cell-t');
+    const baseCount = Object.keys(flow.stations).length;
+    assert.equal(await cells.count(),baseCount);
+    factories[0].effective = split;
+    await cells.nth(baseCount).waitFor({state:'attached',timeout:15000});
+    assert.equal(await cells.count(),Object.keys(split.stations).length);
+    factories[0].effective = flow;
+    await cells.nth(baseCount).waitFor({state:'detached',timeout:15000});
+    assert.equal(await cells.count(),baseCount);
     const portfolioLine=lines.getByRole('link',{name:/Portfoliolinie/});
     assert.equal(await portfolioLine.getAttribute('href'),'?fabrik=Atelier&linie=portfolio');
     await portfolioLine.tap();
     await page.locator('#portfolio-line').waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(),1);
+    const shortcut = page.locator('#portfolio-native-run');
+    assert.ok(await shortcut.isHidden());
     await page.goBack();
     await lines.waitFor();
     assert.ok(await portfolioLine.evaluate(el=>el===document.activeElement));
@@ -188,6 +204,28 @@ async function exercise(browser, linked) {
     assert.ok(await overview.locator('a[href="?lauf=archive"]').isVisible());
     assert.match(await entry('parallel').innerText(),/Standardlinie/);
     assert.match(await overview.locator('a[href="?lauf=archive"]').innerText(),/Portfoliolinie/);
+    // The same portfolio destination offers the current standard run on
+    // both direct navigation and browser history restoration.
+    await portfolioLine.tap();
+    await page.locator('#portfolio-line').waitFor();
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
+    assert.ok(await shortcut.isVisible());
+    await page.goBack();
+    await lines.waitFor();
+    await page.goForward();
+    await page.locator('#portfolio-line').waitFor();
+    assert.ok(await shortcut.isVisible());
+    // WHEN a new attempt starts in another tab, THEN the open shortcut
+    // follows the new attempt as soon as the refreshed state arrives.
+    const [prior] = state.runs;
+    const retry = {...prior,id:'retry',created:prior.created+1};
+    runs.push(retry);
+    state.runs = [{...prior,state:'stopped'},retry];
+    state.portfolio.halls[0].receipt.job = 'refreshed';
+    await page.locator('#portfolio-latest-link[href="?lauf=refreshed"]').waitFor({timeout:15000});
+    await shortcut.tap();
+    await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
+    assert.equal(new URL(page.url()).search,'?run=retry');
 
     // GIVEN a receipt also listed in history, WHEN Sprowi shows the hall,
     // THEN each job appears once and a report closes back to its overview.

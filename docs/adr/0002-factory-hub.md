@@ -42,9 +42,14 @@ Ihre Linien beschreiben die Arbeit. Ihre Läufe zeigen den Fortschritt.
 - Eine wartende Entscheidung und parallel laufende Arbeit können dieselbe
   Fabrik in beiden Filtern anzeigen. Auf dem Board steht sie nur einmal.
 - Das Board bleibt frei verschiebbar. Förderbänder, Abzweige und Nacharbeit
-  gehören zur jeweiligen Produktionslinie. Die isometrischen Fabriken dürfen
-  sich in Silhouette und Ausstattung unterscheiden. Statuslampen und
-  Arbeitssignale folgen ausschließlich echten Ausführungsdaten.
+  gehören zur jeweiligen Produktionslinie. Zwischen Fabriken gibt es keine
+  Verbindungen.
+- Die [AI-Factory-Seite](https://deploy-your-startup.com/ai-factory/) ist
+  die gestalterische Referenz. Der Hub übernimmt die Originalzeichnung
+  und Farben der Fabrik (`miniFactory`) und ihrer Linien (`renderHallScene`).
+  Dachform, Schornsteine und Fassade bleiben einheitlich. Zusätzliche Aufbauten
+  entfallen. Die Linienvorschau zeigt die tatsächlichen Stationen. Statuslampen
+  und Arbeitssignale folgen ausschließlich echten Ausführungsdaten.
 
 ## Adressen und bestehende Links
 

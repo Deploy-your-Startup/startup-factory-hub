@@ -165,23 +165,31 @@ const state = {
     // waiting hall first, walk to it and open its actual run without a write.
     await arrived();
     assert.match(await bubble.innerText(),/Atelier wartet/);
-    // The guide and all three representations of a running hall share the
-    // floor accent. Waiting for the owner has a separate signal.
+    // The guide keeps the DYS accent. Job signals use the same green and
+    // amber as the original factory artwork, including the list and filters.
     const colors = await page.evaluate(() => {
       const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector),pseudo);
       return {
         accent:style('.sprowi-tour').backgroundColor,
         working:style('#home-filters [data-filter="running"]','::before').backgroundColor,
         lamp:style('.campus-plot[data-state="running"] .mf-lamp').fill,
+        litWindow:style('.campus-plot[data-state="running"] .mf-window').fill,
+        litGlass:style('.campus-plot[data-state="running"] .mf-glass').fill,
+        waitingLamp:style('.campus-plot[data-state="waiting"] .mf-lamp').fill,
+        waitingWindow:style('.campus-plot[data-state="waiting"] .mf-window').fill,
         activity:style('.campus-plot[data-state="running"] .board-status','::before').backgroundColor,
         waiting:style('#home-filters [data-filter="waiting"]','::before').backgroundColor
       };
     });
     assert.equal(colors.accent,'rgb(169, 197, 223)');
-    assert.equal(colors.working,colors.accent);
-    assert.equal(colors.lamp,colors.accent);
-    assert.equal(colors.activity,colors.accent);
-    assert.notEqual(colors.waiting,colors.accent);
+    assert.equal(colors.working,'rgb(100, 219, 160)');
+    assert.equal(colors.lamp,colors.working);
+    assert.equal(colors.litWindow,'rgb(215, 199, 170)');
+    assert.equal(colors.litGlass,colors.litWindow);
+    assert.equal(colors.activity,colors.working);
+    assert.equal(colors.waiting,'rgb(244, 197, 114)');
+    assert.equal(colors.waitingLamp,colors.waiting);
+    assert.equal(colors.waitingWindow,'rgb(69, 72, 77)');
     const start = await page.locator('.sprowi-avatar').boundingBox();
     await button('Rundgang').click();
     await page.locator('.sprowi-character[data-pose=walking]').waitFor();

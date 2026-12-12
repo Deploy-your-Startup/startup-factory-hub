@@ -1,7 +1,6 @@
 import {createFloorGuide} from './sprowi-guide.js';
 import {createCampus} from './campus.js';
 import {miniFactory} from './vendor/dys/hall.mjs';
-import {factoryExterior} from './factory-art.js';
 import {bindBoardGestures} from './board-gestures.js';
 
 const $ = id => document.getElementById(id);
@@ -100,9 +99,8 @@ function renderPlot(plot, href) {
   else link.dataset.factoryId = plot.id;
   // Only internal station states reach the renderer. Workspace text is plain DOM text.
   link.insertAdjacentHTML('afterbegin', `<svg class="campus-svg" viewBox="-65 -126 315 272" aria-hidden="true">
-    <path class="slab-edge" d="M-59 22 131 132 247 65v7l-116 67L-59 29Z"/>
     <path class="plate" d="M-59 22 57 -45 247 65 131 132Z"/>
-    <g class="mf-factory">${factoryExterior(plot.id,miniFactory(plot.stations))}</g>
+    <g class="mf-factory">${miniFactory(plot.stations)}</g>
   </svg>`);
   const point = document.createElement('b');
   point.dataset.state = plot.status;
