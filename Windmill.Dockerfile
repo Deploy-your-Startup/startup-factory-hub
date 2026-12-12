@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+ARG WINDMILL_DIST=distribution
 FROM rust:1.90-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     clang cmake python3 libclang-dev libssl-dev libxmlsec1-dev protobuf-compiler \
@@ -32,10 +33,11 @@ LABEL org.opencontainers.image.source="https://github.com/Deploy-your-Startup/st
       org.opencontainers.image.licenses="AGPL-3.0-only" \
       org.opencontainers.image.description="Windmill v1.600.0 without enterprise. Source, license and build instructions: https://github.com/Deploy-your-Startup/startup-factory-hub/blob/main/WINDMILL-SOURCE.md"
 
+FROM ${WINDMILL_DIST} AS payload
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl jq libssl3 libxmlsec1-openssl procps \
     && rm -rf /var/lib/apt/lists/*
-COPY --from=distribution / /
+COPY --from=payload / /
 RUN windmill --version | grep -Fx "Windmill v1.600.0"
 CMD ["windmill"]

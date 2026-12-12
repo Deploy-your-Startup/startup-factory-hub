@@ -36,7 +36,8 @@ jobs:
           persist-credentials: false
       - name: Compile the locked source and check version and notices
         run: |
-          docker build --platform linux/${{ matrix.arch }} -f Windmill.Dockerfile \
+          docker buildx create --driver docker-container --use
+          docker buildx build --load --platform linux/${{ matrix.arch }} -f Windmill.Dockerfile \
             --target distribution --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             --label "org.opencontainers.image.documentation=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
             -t "$IMAGE:$VERSION-${{ matrix.arch }}" .
