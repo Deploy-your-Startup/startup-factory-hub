@@ -1,0 +1,78 @@
+/* The guide owns the world position. All movement here is local to the figure. */
+.sprowi-character { overflow: visible }
+.sprowi-character[data-facing="left"] .sg-facing { transform: translateX(72px) scaleX(-1) }
+.sprowi-character .sg-upper { transform-origin: 36px 71px }
+.sprowi-character .sg-head { transform-origin: 36px 44px }
+.sprowi-character .sg-arm { transform-origin: 46px 48px }
+.sprowi-character .sg-forearm { transform-origin: 53px 59px }
+.sprowi-character .sg-board { transform-origin: 26px 50px }
+.sprowi-character .sg-sprout { transform-origin: 36px 15px }
+.sprowi-character .sg-eyes { transform-origin: 41px 35px }
+
+@media (prefers-reduced-motion: no-preference) {
+  .sprowi-character .sg-upper { animation: sg-breathe 3s ease-in-out infinite }
+  .sprowi-character .sg-sprout { animation: sg-sway 3s ease-in-out infinite }
+  .sprowi-character .sg-eyes { animation: sg-blink 4.2s ease-in-out infinite }
+
+  /* The alternating legs each pivot at the hip, then fold at the knee on the
+     return stroke. One bounce per footfall, two per full stride. */
+  .sprowi-character[data-pose="walking"] { --sg-stride: .68s }
+  .sprowi-character[data-pose="walking"] .sg-near { translate: 4px 0 }
+  .sprowi-character[data-pose="walking"] .sg-far {
+    translate: -4px -1.5px;
+    --sg-offset: calc(var(--sg-stride) / -2);
+  }
+  .sprowi-character[data-pose="walking"] .sg-thigh { animation: sg-step var(--sg-stride) linear var(--sg-offset, 0s) infinite }
+  .sprowi-character[data-pose="walking"] .sg-shin { animation: sg-knee var(--sg-stride) linear var(--sg-offset, 0s) infinite }
+  .sprowi-character[data-pose="walking"] .sg-boot {
+    transform-origin: 0 9px;
+    animation: sg-ankle var(--sg-stride) linear var(--sg-offset, 0s) infinite;
+  }
+  .sprowi-character[data-pose="walking"] .sg-upper { animation: sg-bob calc(var(--sg-stride) / 2) ease-in-out infinite }
+  .sprowi-character[data-pose="walking"] .sg-arm { animation: sg-swing var(--sg-stride) ease-in-out infinite }
+  .sprowi-character[data-pose="walking"] .sg-board { animation: sg-carry var(--sg-stride) ease-in-out infinite }
+  .sprowi-character[data-pose="walking"] .sg-sprout { animation: sg-sway var(--sg-stride) ease-in-out infinite }
+
+  .sprowi-character[data-pose="wave"] .sg-arm { animation: sg-lift 1.6s ease-in-out }
+  .sprowi-character[data-pose="wave"] .sg-forearm { animation: sg-wave 1.6s ease-in-out }
+  .sprowi-character[data-pose="wave"] .sg-head { animation: sg-tilt 1.6s ease-in-out }
+  .sprowi-character[data-pose="wave"] .sg-sprout { animation: sg-sway .55s ease-in-out 3 }
+}
+
+@keyframes sg-breathe { 50% { transform: translateY(1px) scaleY(.993) } }
+@keyframes sg-sway { 25% { transform: rotate(9deg) } 75% { transform: rotate(-8deg) } }
+@keyframes sg-blink { 0%, 62%, 67%, 100% { transform: scaleY(1) } 64%, 65% { transform: scaleY(.08) } }
+@keyframes sg-step {
+  0%, 100% { transform: translateY(1.7px) rotate(-25deg) }
+  25% { transform: translateY(0) rotate(-3deg) }
+  50% { transform: translateY(1.7px) rotate(20deg) }
+  65% { transform: translateY(0) rotate(-7deg) }
+  84% { transform: translateY(-1px) rotate(-36deg) }
+}
+@keyframes sg-knee {
+  0%, 100% { transform: rotate(0) }
+  25%, 50% { transform: rotate(6deg) }
+  65% { transform: rotate(53deg) }
+  84% { transform: rotate(39deg) }
+}
+@keyframes sg-ankle {
+  0%, 100% { transform: rotate(20deg) }
+  25% { transform: rotate(-3deg) }
+  50%, 65% { transform: rotate(-24deg) }
+  84% { transform: rotate(-9deg) }
+}
+@keyframes sg-bob { 50% { transform: translateY(-1.6px) rotate(2deg) } }
+@keyframes sg-swing {
+  0%, 100% { transform: rotate(-21deg) }
+  50% { transform: rotate(34deg) }
+}
+@keyframes sg-carry {
+  0%, 100% { transform: rotate(12deg) }
+  50% { transform: rotate(-30deg) }
+}
+@keyframes sg-lift { 18%, 81% { transform: rotate(-28deg) } }
+@keyframes sg-wave {
+  20%, 49%, 79% { transform: rotate(-128deg) }
+  35%, 64% { transform: rotate(-82deg) }
+}
+@keyframes sg-tilt { 20%, 78% { transform: rotate(-5deg) } }

@@ -1,10 +1,11 @@
 import {renderFactoryFloor} from './vendor/dys/hall.mjs';
+import {createFloorGuide} from './sprowi-guide.js';
 
 import {openPortfolioHall, portfolioPlots} from './portfolio-ui.js';
 
 const $=id=>document.getElementById(id);
 const escape=value=>String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-let hooks,signature='',opening=false;
+let hooks,guide,signature='',opening=false;
 let overflow=false, sector=0;
 const sectorSize = 6;
 let hallOrder = [];
@@ -48,7 +49,7 @@ export function updateHomeUi(){
    }
    linked.add(plot.factoryId);
   } else if (!plot.job && plot.status === 'pending') {
-   plot.statusLabel = 'Repository verbinden';
+   plot.statusLabel = matches.length > 1 ? 'Mehrere Factories' : 'Repository verbinden';
   }
  }
  for(const plot of imported){
@@ -66,7 +67,7 @@ export function updateHomeUi(){
  const placement = id => hallOrder.includes(id) ? hallOrder.indexOf(id) : hallOrder.length;
  works.sort((a,b)=>placement(a.id)-placement(b.id));
  const discovery = state.portfolio ? [{id:'discovery', discovery:true, label:'Ideenwerkstatt',
-  status:'pending', statusLabel:state.portfolio.ideas.length+' Ideen', stations:Object.keys(state.portfolio.discovery.stations).map(()=>'pending'), href:'#discovery'}] : [];
+  ideaCount:state.portfolio.ideas.length, status:'pending', statusLabel:state.portfolio.ideas.length+' Ideen', stations:Object.keys(state.portfolio.discovery.stations).map(()=>'pending'), href:'#discovery'}] : [];
  const allPlots = [...discovery, ...works, {label:'Neue Factory',status:'setup',statusLabel:'Freier Platz',stations:[],href:'#new-factory'}];
  const sectors = Math.ceil(allPlots.length / sectorSize);
  sector = Math.min(sector, sectors - 1);
@@ -110,6 +111,7 @@ export function updateHomeUi(){
   };
   activity.append(button);
  }
+ guide.update(allPlots, sector, sectorSize);
  if(focused)[...host.querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus({preventScroll:true});
 }
 
@@ -156,6 +158,9 @@ async function enterFactory(plot,link){
 
 export function initHomeUi(value){
  hooks=value;
+ guide=createFloorGuide($('home-campus'), next=>{
+  if(sector!==next){sector=next;updateHomeUi();}
+ });
  $('home-prev').onclick=()=>{sector--;updateHomeUi();};
  $('home-next').onclick=()=>{sector++;updateHomeUi();};
  $('portfolio-back').onclick=hooks.openHome;$('home-new-factory').onclick=()=>{if(hooks.getContext().state)hooks.newFactory();};

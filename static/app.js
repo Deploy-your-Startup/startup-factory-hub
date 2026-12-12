@@ -1,4 +1,5 @@
 import {initPortfolioReport} from './portfolio-report.js';
+import {initIdeaHandoff} from './idea-handoff.js';
 import {nativeApi,config} from './windmill-api.js';
 import {showReader,initReaderUi} from './reader-ui.js';
 import {initHomeUi,updateHomeUi} from './home-ui.js';
@@ -237,7 +238,22 @@ $('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$(
 $('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $('composer-provider').onclick=()=>openProvider();
-$('composer').onsubmit=e=>{e.preventDefault();action(async()=>{const r=await api('/runs',{factory_id:activeFactoryId,task:$('task').value});activeId=r.id;sessionStorage.setItem('factory-run',activeId);selectedStation='';$('task').value='';orderDrafts.delete(activeFactoryId);toast('Feature angenommen. Die Spezifikation startet.');});};
+$('composer').onsubmit=e=>{
+ e.preventDefault();
+ const factoryId=activeFactoryId, task=$('task').value;
+ action(async()=>{
+  const run=await api('/runs',{factory_id:factoryId,task});
+  // A new idea may have arrived in this or another hall during the request.
+  if(orderDrafts.get(factoryId)===task)orderDrafts.delete(factoryId);
+  if(renderedFactoryId===factoryId&&$('task').value===task){
+   $('task').value='';
+   if(activeFactoryId===factoryId&&!activeId&&viewMode==='order'){
+    activeId=run.id;sessionStorage.setItem('factory-run',activeId);selectedStation='';
+   }
+  }
+  toast('Feature angenommen. Die Spezifikation startet.');
+ });
+};
 $('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const form=e.target,f=Object.fromEntries(new FormData(form));$('repo-submit').disabled=true;
  try{
   if(form.dataset.mode==='registry'){
@@ -261,10 +277,16 @@ const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,act
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
 async function openOrder(factoryId) {
  if(!canNavigate()) return;
+ const previous=state;
+ // A draft from the previous hall must never be submittable during the refresh.
+ $('composer').hidden=true;
  await selectFactory(factoryId,true,'order');
+ if(state===previous||activeFactoryId!==factoryId||renderedFactoryId!==factoryId||activeId||viewMode!=='order')return false;
  $('task').scrollIntoView({block:'center',behavior:'instant'});
  $('task').focus({preventScroll:true});
+ return true;
 }
+initIdeaHandoff({getContext,canNavigate,openNewFactory,orderDrafts,openOrder,toast});
 initHomeUi({getContext,canNavigate,toast,openHome,
  openPortfolioView:()=>{viewMode='portfolio';sessionStorage.setItem('factory-view','home');showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,

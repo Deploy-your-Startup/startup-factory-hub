@@ -1,4 +1,5 @@
 import {activeDestination} from './home-ui.js';
+import {checkIdea, prepareIdeaOrder} from './idea-handoff.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,navSignature='',scopeSignature='',editing=null,initial=false,monitoring=false,monitorBusy=false,lastReport=0,reportGeneration=0;
@@ -64,12 +65,37 @@ async function loadMonitoring(){
   $('monitor-definitions').replaceChildren(...Object.values(data.definitions).map(text=>node('p',text)));
  }catch(e){if(generation===reportGeneration)$('monitor-error').textContent=e.message;}finally{monitorBusy=false;$('monitoring-page').setAttribute('aria-busy','false');}
 }
-function openFactorySettings(isNew){
+function openFactorySettings(isNew,idea){
  const {state,activeFactoryId}=hooks.getContext();editing=isNew?null:state.factories.find(f=>f.id===activeFactoryId);$('factory-settings-title').textContent=isNew?'Neue Factory':'Factory anpassen';$('factory-settings-name').value=editing?.name||'';
+ if(idea)$('factory-settings-title').textContent='Neue Factory für „'+idea.title+'“';
+ $('factory-settings-form').onsubmit=event=>saveFactorySettings(event,idea);
  $('factory-settings-project').replaceChildren(new Option('Repository später verbinden',''),...state.projects.map(p=>new Option(p.name,p.id)));$('factory-settings-project').value=editing?.project_id||'';
  $('factory-settings-error').textContent='';$('factory-yaml-edit').hidden=isNew;$('factory-settings-save').textContent=isNew?'Factory anlegen →':'Änderungen speichern';closeMobile();$('factory-settings').showModal();
 }
-export function openNewFactory(){openFactorySettings(true);}
+export function openNewFactory({idea}={}){openFactorySettings(true,idea);}
+async function saveFactorySettings(event,idea){
+ event.preventDefault();
+ const submit=$('factory-settings-save'), dialog=$('factory-settings');
+ const close=dialog.querySelector('[data-close]');
+ if(submit.disabled)return;
+ submit.disabled=close.disabled=true;
+ dialog.oncancel=e=>e.preventDefault();
+ $('factory-settings-error').textContent='';
+ try{
+  if(idea)checkIdea(idea);
+  const f=await hooks.api(editing?'/factories/'+editing.id:'/factories',{
+   name:$('factory-settings-name').value,project_id:$('factory-settings-project').value||null
+  });
+  dialog.close();
+  if(idea){
+   await prepareIdeaOrder(f,idea).catch(error=>hooks.toast('Factory angelegt. '+error.message));
+   return;
+  }
+  await hooks.selectFactory(f.id,!editing,!editing&&hooks.getContext().viewMode==='home'?'design':'order');
+  hooks.toast(editing?'Factory gespeichert.':'Factory angelegt.');
+ }catch(error){$('factory-settings-error').textContent=error.message;}
+ finally{submit.disabled=close.disabled=false;dialog.oncancel=null;}
+}
 export function initWorkspaceUi(value){
  hooks=value;
  $('delete-chat-dialog').addEventListener('cancel',e=>{if(deleteBusy)e.preventDefault();});
@@ -84,5 +110,4 @@ export function initWorkspaceUi(value){
  $('drawer-monitoring').onclick=()=>{$('portfolio-line').hidden=true;$('home-page').hidden=true;$('drawer-home').removeAttribute('aria-current');$('configuration-page').hidden=true;monitoring=true;$('drawer-monitoring').setAttribute('aria-current','page');$('factory-page').hidden=true;$('factory-designer').hidden=true;$('monitoring-page').hidden=false;closeMobile();loadMonitoring();};
  $('monitor-scope').onchange=loadMonitoring;$('monitor-refresh').onclick=loadMonitoring;$('monitor-back').onclick=hooks.showSelectedView;
  $('factory-yaml-edit').onclick=()=>{$('factory-settings').close();hooks.openEditor();};
- $('factory-settings-form').onsubmit=async e=>{e.preventDefault();$('factory-settings-save').disabled=true;$('factory-settings-error').textContent='';try{const f=await hooks.api(editing?'/factories/'+editing.id:'/factories',{name:$('factory-settings-name').value,project_id:$('factory-settings-project').value||null});$('factory-settings').close();await hooks.selectFactory(f.id,!editing,!editing&&hooks.getContext().viewMode==='home'?'design':'order');hooks.toast(editing?'Factory gespeichert.':'Factory angelegt.');}catch(error){$('factory-settings-error').textContent=error.message;}finally{$('factory-settings-save').disabled=false;}};
 }

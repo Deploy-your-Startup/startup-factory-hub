@@ -1,0 +1,28 @@
+#portfolio-idea-list li {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:.75rem;
+}
+#portfolio-idea-list button {font-size:.875rem}
+#factory-settings-title {overflow-wrap:anywhere}
+#portfolio-idea-list li:has(.idea-destinations) > button {color:var(--accent);border-color:var(--accent)}
+.idea-destinations {
+  grid-column:1/-1;
+  display:flex;
+  flex-wrap:wrap;
+  align-items:end;
+  gap:.6rem;
+  padding:.9rem;
+  border-radius:10px;
+  background:#111214;
+}
+.idea-destinations label {flex:1 1 14rem;min-width:0;font-size:.85rem;color:var(--muted)}
+.idea-destinations select {display:block;width:100%;margin-top:.3rem}
+.idea-destinations [role=alert] {flex-basis:100%;color:var(--red)}
+.idea-destinations [role=alert]:empty {display:none}
+@media(max-width:540px){
+  #portfolio-idea-list li {grid-template-columns:minmax(0,1fr)}
+  #portfolio-idea-list li > button {justify-self:start}
+  .idea-destinations > * {width:100%}
+}

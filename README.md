@@ -81,6 +81,24 @@ Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben ge
 
 ## Bedienung
 
+### Mit Sprowi durchs Gelände
+
+Auf der Startseite öffnet ein Klick auf Sprowi seine Sprechblase. **Rundgang**
+führt zuerst zu offenen Fragen und Freigaben. Über **Weiter** besucht er
+die nächste Halle. **Lauf öffnen** zeigt den zugehörigen Auftrag. Ein Klick
+auf Sprowi oder die Schließen-Schaltfläche beendet den Rundgang. Bei
+reduzierter Bewegung wechselt er direkt zur nächsten Halle.
+
+Mit importierten Ideen öffnet **Ideen holen** die Ideenwerkstatt. Wähle
+**Idee übernehmen**, dann eine verbundene Factory oder **Neue Factory**.
+Eine neue Factory entsteht erst mit **Factory anlegen**. Du kannst ein
+vorhandenes Repository wählen oder es später verbinden. Sprowi übernimmt
+Titel und Dateipfad in den Auftragsentwurf. Ergänze die Details vor dem
+Start. Entwürfe bleiben im offenen Tab und gehen beim Neuladen verloren.
+Der Rundgang nutzt die vorhandenen Statusdaten und startet keine KI-Aufträge.
+
+### Projekte verbinden
+
 Unter **Konfiguration → Projektverzeichnis** lässt sich ein Git-Repository mit einer `projects.yaml` verbinden. Das Repository-Formular verwendet dieselben Felder für Git-Adresse, Branch und optionalen Zugriffstoken wie die einzelnen Factories. Es liest ausschließlich die Liste `projects` mit `name`, `repo` und optional `ref` (Standard `HEAD`); `tooling` wird nicht importiert. Auch ein lokales Git-Repository ist möglich; gelesen wird immer der committed Stand des ausgewählten Branches.
 
 Die Projekte erscheinen automatisch auf dem Fabrikgelände. Solange die Startseite geöffnet ist, wird das Verzeichnis höchstens einmal pro Minute aktualisiert; **Projekte aktualisieren** lädt es sofort neu. Bestehende Factories werden anhand von Repository und Branch wiederverwendet, individuelle Namen, Konfigurationen und Läufe bleiben erhalten. Neue Factories haben ihre Git-Adresse bereits im Repository-Formular eingetragen und werden dort vor dem ersten Auftrag verbunden. Ein gespeicherter Verzeichnis-Token kann dabei nur für Projekt-Repositories auf demselben HTTPS-Host und Port übernommen werden. Tokens werden als verschlüsselte Windmill-Variablen gespeichert und nicht an die Oberfläche zurückgegeben. Ein leeres Tokenfeld behält den Zugang zum unveränderten Verzeichnis; die Checkbox entfernt ihn ausdrücklich.
@@ -141,6 +159,10 @@ Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-nativ
 .venv/bin/ruff check windmill_factory tests/native
 npm run test:browser
 ```
+
+Für den Rundgang und beide Ideenübergaben genügt mit installierten
+Entwicklungsabhängigkeiten und Chromium auch `node tests/sprowi-browser.cjs`.
+Dieser Browsertest verwendet lokale Antworten an der Windmill-Schnittstelle.
 
 Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
 

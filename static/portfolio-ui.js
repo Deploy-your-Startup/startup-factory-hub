@@ -1,5 +1,6 @@
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
+import {ideaRow} from './idea-handoff.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -174,16 +175,7 @@ export function portfolioPlots(portfolio, openView) {
     const list = element('portfolio-idea-list');
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
     element('portfolio-idea-count').textContent = portfolio.ideas.length + ' Ideen' + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
-    list.replaceChildren(...portfolio.ideas.map(idea => {
-      const row = document.createElement('li');
-      row.textContent = idea.title;
-      if (idea.target) {
-        const meta = document.createElement('small');
-        meta.textContent = idea.target === 'new-startup' ? 'Neues Startup' : idea.target;
-        row.append(meta);
-      }
-      return row;
-    }));
+    list.replaceChildren(...portfolio.ideas.map(ideaRow));
     element('portfolio-ideas-dialog').showModal();
     list.scrollTop = 0;
   };

@@ -1,0 +1,204 @@
+// Real Hub and Windmill UI adapter, with local job responses at the API boundary.
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const root = path.resolve(__dirname, '..');
+const flow = JSON.parse(execFileSync(path.join(root, '.venv/bin/python'),
+  ['-c', 'import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'], {cwd:root}));
+const factories = ['Kursplan','Atelier','Markthalle'].map(name =>
+  ({name, id:name.toLowerCase(), project_id:'project-'+name, configuration:flow}));
+const state = {
+  factories, factory:flow, stations:flow.stations, chats:[], project_registry:{connected:false},
+  projects:factories.map(f => ({id:f.project_id,name:f.name,source:'https://example.invalid/'+f.name,ref:'HEAD'})),
+  runs:[
+    {factory_id:'atelier', id:'approve', created:1, task:'Farben wählen', stage:'approval', state:'awaiting_approval'},
+    {factory_id:'kursplan', id:'build', created:2, task:'Kalender bauen', stage:'implement', state:'running'}
+  ],
+  portfolio:{halls:[],discovery:{stations:{}},ideas:[
+    {file:'001-links.md',title:'Freie Kursplätze per Link vergeben',target:'Kursplan'},
+    {file:'002-tools.md',title:'Werkzeug teilen',target:'new-startup'}
+  ]},
+  provider:{name:'Fixture',model:'test'}, model_providers:[], windmill:{configured:true}
+};
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:900}});
+    page.setDefaultTimeout(7500);
+    const errors = [], writes = [];
+    let releaseRun;
+    const pendingRun = new Promise(resolve => { releaseRun = resolve; });
+    page.on('pageerror', error => errors.push(String(error)));
+    await page.route('http://hub.test/**', route => {
+      const url = new URL(route.request().url());
+      const file = url.pathname === '/' ? 'static/index.html' : url.pathname.slice(1);
+      if (!file.startsWith('static/')) return route.abort();
+      return route.fulfill({path:path.join(root,file)});
+    });
+    await require('./native/fixture.cjs').install(page, async route => {
+      const request = route.request(), url = new URL(request.url());
+      if (request.method() !== 'GET') {
+        writes.push(url.pathname);
+        if (url.pathname === '/api/runs') {
+          await pendingRun;
+          return route.fulfill({json:{id:'submitted'}});
+        }
+        if (url.pathname !== '/api/factories') return route.abort();
+        const factory = {...request.postDataJSON(),id:'fresh',configuration:flow};
+        state.factories.push(factory);
+        return route.fulfill({json:factory});
+      }
+      if (url.pathname === '/api/state') return route.fulfill({json:state});
+      if (url.pathname === '/api/health') return route.fulfill({json:{windmill:'connected'}});
+      if (url.pathname === '/api/runs/approve') {
+        const run = {...state.runs[0], messages:[], previous:{}, sha:'a'.repeat(40),
+          configuration:{flow,provider:{model:'demo'}}, base_sha:'a'.repeat(40), human_request:{
+            kind:'approval', station:'approval', questions:[], summary:'Farben prüfen'
+          }};
+        return route.fulfill({json:{run,steps:[]}});
+      }
+      return route.fulfill({json:null});
+    });
+    await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
+    await page.goto('http://hub.test/');
+    await page.locator('#home-count').filter({hasText:'3 Factories'}).waitFor({timeout:5000});
+    const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
+    const button = name => page.getByRole('button',{name,exact:true});
+    const arrived = () => page.locator('.sprowi-character[data-pose=wave]').waitFor();
+    const home = () => page.locator('.wordmark').click();
+    const ideas = page.getByRole('dialog',{name:'Ideenwerkstatt'});
+    const pick = async title => {
+      await button('Ideen holen').click();
+      await ideas.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'Idee übernehmen'}).click();
+    };
+
+    // GIVEN a working hall and a waiting one WHEN touring THEN visit the
+    // waiting hall first, walk to it and open its actual run without a write.
+    await arrived();
+    assert.match(await bubble.innerText(),/Atelier wartet/);
+    // The guide and all three representations of a running hall share the
+    // floor accent. Waiting for the owner has a separate signal.
+    const colors = await page.evaluate(() => {
+      const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector),pseudo);
+      return {
+        accent:style('.sprowi-tour').backgroundColor,
+        working:style('.home-legend .working').backgroundColor,
+        lamp:style('.campus-plot[data-state="running"] .mf-lamp').fill,
+        activity:style('#home-activity [data-state="running"]','::before').backgroundColor,
+        waiting:style('.home-legend .waiting').backgroundColor
+      };
+    });
+    assert.equal(colors.accent,'rgb(169, 197, 223)');
+    assert.equal(colors.working,colors.accent);
+    assert.equal(colors.lamp,colors.accent);
+    assert.equal(colors.activity,colors.accent);
+    assert.notEqual(colors.waiting,colors.accent);
+    const start = await page.locator('.sprowi-avatar').boundingBox();
+    await button('Rundgang').click();
+    await page.locator('.sprowi-character[data-pose=walking]').waitFor();
+    await arrived();
+    assert.ok((await page.locator('.sprowi-avatar').boundingBox()).x > start.x+50);
+    assert.equal(await page.locator('[data-sprowi]').getAttribute('data-factory-id'),'atelier');
+    await button('Lauf öffnen').click();
+    await page.locator('#order-title').filter({hasText:'Farben wählen'}).waitFor();
+    state.runs[0].state='completed';
+    await home();
+    await bubble.filter({hasText:'Das Ergebnis für Atelier'}).waitFor();
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await button('Weiter →').click();
+    assert.match(await bubble.innerText(),/Kursplan arbeitet/);
+    assert.equal(await page.locator('.sprowi-character').evaluate(e=>e.getAnimations({subtree:true}).length),0);
+    await button('Weiter →').press('Escape');
+    await bubble.waitFor({state:'hidden'});
+    await button('Mit Sprowi sprechen').press('Enter');
+    await bubble.waitFor();
+    assert.deepEqual(writes,[]);
+
+    // GIVEN a saved idea WHEN selecting a connected Factory THEN prepare an
+    // editable order. A second handoff preserves the owner's unsent work.
+    await pick('Freie Kursplätze');
+    assert.equal(await ideas.getByLabel('Ziel-Factory').inputValue(),'kursplan');
+    await button('Auftrag vorbereiten').click();
+    const task = page.locator('#task');
+    await task.waitFor();
+    assert.match(await task.inputValue(),/Freie Kursplätze.*ideas\/001-links.md/s);
+    await task.fill('Mein vorhandener Entwurf');
+    await home();
+    await pick('Freie Kursplätze');
+    await button('An Entwurf anhängen').click();
+    await task.waitFor();
+    assert.match(await task.inputValue(),/^Mein vorhandener Entwurf\s+Freie Kursplätze/);
+    await home();
+    await page.setViewportSize({width:320,height:800});
+    const fits = async () => {
+      const bounds = await bubble.boundingBox();
+      assert.ok(bounds.x>=0 && bounds.x+bounds.width<=320);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    };
+    await fits();
+    await pick('Werkzeug teilen');
+    assert.equal(await ideas.getByLabel('Ziel-Factory').inputValue(),'');
+    assert.ok(await button('Auftrag vorbereiten').isDisabled());
+    await ideas.getByRole('button',{name:'Neue Factory',exact:true}).click();
+    await page.keyboard.press('Escape');
+    assert.deepEqual(writes,[]);
+
+    // WHEN the owner confirms the new Factory THEN only the Factory is
+    // created. The first order is still a draft, even on a narrow screen.
+    await pick('Werkzeug teilen');
+    await ideas.getByRole('button',{name:'Neue Factory',exact:true}).click();
+    await page.locator('#factory-settings-name').fill('Verleih');
+    await page.locator('#factory-settings-project').selectOption('project-Atelier');
+    await page.locator('#factory-settings-save').click();
+    await task.waitFor();
+    assert.match(await page.locator('#composer-project').innerText(),/Verleih.*Atelier/);
+    assert.match(await task.inputValue(),/^Werkzeug teilen.*ideas\/002-tools.md/s);
+    await home();
+
+    // GIVEN a changed import WHEN trying to reuse an open idea THEN the UI
+    // refuses the stale selection. Touring can cross sectors after refresh.
+    await pick('Freie Kursplätze');
+    state.portfolio.ideas[0].title = 'Anderer Inhalt';
+    for (let i=0;i<3;i++) state.factories.push({id:'extra'+i,name:'Test '+i,configuration:flow});
+    await page.locator('#home-count').filter({hasText:'7 Factories'}).waitFor({state:'attached'});
+    await button('An Entwurf anhängen').click();
+    assert.match(await ideas.getByRole('alert').innerText(),/geändert/);
+    await page.keyboard.press('Escape');
+    await button('Rundgang').click();
+    for (let i=0;i<6;i++) {
+      await fits();
+      await button('Weiter →').click();
+    }
+    assert.match(await bubble.innerText(),/Test 2/);
+    assert.equal(await page.locator('[data-sprowi]').getAttribute('data-factory-id'),'extra2');
+    await button('Zum Eingang').click();
+    await fits();
+    assert.deepEqual(writes,['/api/factories']);
+
+    // GIVEN a slow run request WHEN the owner switches halls and prepares
+    // another idea THEN receiving the old run must leave the new draft alone.
+    await pick('Werkzeug teilen');
+    await ideas.getByLabel('Ziel-Factory').selectOption('fresh');
+    await button('An Entwurf anhängen').click();
+    await task.waitFor();
+    const [request] = await Promise.all([
+      page.waitForRequest('**/jobs/run/p/f/factory/new_run'),
+      page.locator('#start').click()
+    ]);
+    assert.equal(JSON.parse(request.postDataJSON().payload).value.factory_id,'fresh');
+    await home();
+    await pick('Anderer Inhalt');
+    await button('An Entwurf anhängen').click();
+    await task.waitFor();
+    const saved = await task.inputValue();
+    releaseRun();
+    await page.locator('#toast').filter({hasText:'Feature angenommen'}).waitFor();
+    assert.equal(await task.inputValue(),saved);
+    assert.ok(saved.startsWith('Mein vorhandener Entwurf'));
+    assert.deepEqual(writes,['/api/factories','/api/runs']);
+    assert.deepEqual(errors,[]);
+    console.log('PASS Sprowi tour, run, drafts, new Factory, stale ideas, mobile, sectors and reduced motion');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

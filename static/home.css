@@ -1,6 +1,11 @@
+@import './idea-handoff.css';
+@import './sprowi-figure.css';
+@import './sprowi-guide.css';
+
 /* The same skyline renderer used at deploy-your-startup.com/ai-factory/. */
 #home-page{padding-top:12px}
-#home-campus,.home-zoom-layer{--green:#a5c9a1;--yellow:#e3bb7b;--red:#d6a5a0;--b:#aeb8b3}
+#home-page,.home-zoom-layer{--accent:#a9c5df;--green:var(--accent);--yellow:#e3bb7b;--red:#d6a5a0;--b:#a4a9b0}
+body:has(#home-page:not([hidden])) > footer {color:var(--muted)}
 .home-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:24px;margin:0 0 12px}
 .home-heading h1{font-size:clamp(36px,4.6vw,64px);margin:14px 0}
 .home-heading p{font-size:14px;color:var(--muted);max-width:570px;margin:0}
@@ -20,7 +25,7 @@
 :is(#home-campus,.home-zoom-layer) .campus-plot:not([data-state=running]) .mf-steam{display:none}
 :is(#home-campus,.home-zoom-layer) .floor-txt{font-size:12px}
 .home-legend{display:flex;gap:22px;flex-wrap:wrap;color:var(--muted);font:11px ui-monospace,monospace;padding:12px 8px 22px}
-.home-legend span{display:inline-flex;align-items:center;gap:7px}.home-legend i{width:6px;height:6px;border-radius:50%;background:#aeb8b3}.home-legend .working{background:#a5c9a1}.home-legend .waiting{background:#e3bb7b}.home-legend .stopped{background:#d6a5a0}
+.home-legend span{display:inline-flex;align-items:center;gap:7px}.home-legend i{width:6px;height:6px;border-radius:50%;background:var(--b)}.home-legend .working{background:var(--accent)}.home-legend .waiting{background:var(--yellow)}.home-legend .stopped{background:var(--red)}
 #home-empty{color:var(--accent);font-size:13px}
 #home-pan-hint{margin:12px 8px 0;color:var(--accent);font-size:11px}
 #drawer-home{width:100%;text-align:left;background:transparent;border-color:transparent;padding:12px;font-size:14px}
@@ -99,11 +104,11 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #report-stations {padding-left:1.3rem;line-height:1.7}
 #home-activity {display:flex;flex-wrap:wrap;gap:.5rem;padding:0 8px}
 #home-activity :is(a,button) {display:inline-flex;align-items:center;gap:.55rem;margin-top:.7rem;font-size:.85rem}
-#home-activity :is(a,button)::before {content:"";width:.55rem;height:.55rem;border-radius:50%;background:#a5c9a1}
-#home-activity [data-state=waiting]::before {background:#e3bb7b}
-#home-activity [data-state=interrupted]::before {background:#d6a5a0}
-#home-campus .campus-plot[data-state=waiting] :is(.mf-window,.floor-sub,.mf-lamp) {fill:#e3bb7b}
-#home-campus .campus-plot[data-state=running] .plate {opacity:.85;fill:#9acb9f1c;stroke:#9acb9f88}
+#home-activity :is(a,button)::before {content:"";width:.55rem;height:.55rem;border-radius:50%;background:var(--accent)}
+#home-activity [data-state=waiting]::before {background:var(--yellow)}
+#home-activity [data-state=interrupted]::before {background:var(--red)}
+#home-campus .campus-plot[data-state=waiting] :is(.mf-window,.floor-sub,.mf-lamp) {fill:var(--yellow)}
+#home-campus .campus-plot[data-state=running] .plate {opacity:.85;fill:#a9c5df1c;stroke:#a9c5df88}
 #home-campus .campus-plot[data-state=waiting] .plate {opacity:.85;fill:#e3bb7b12;stroke:#e3bb7b66}
 #portfolio-station-trace {color:var(--accent);font-size:.8rem}
 #portfolio-report {width:min(60rem,94vw)}
