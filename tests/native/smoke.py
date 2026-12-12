@@ -50,6 +50,12 @@ def until(run_id, states, timeout=120):
             return run
         job = store.request("GET", store.api("/jobs_u/get/" + run["windmill_job_id"]))
         if "success" in job:
+            # The flow may finish between reading the run and reading its job.
+            # Recheck the committed state before reporting an early exit.
+            store.invalidate()
+            final = store.get("runs", run_id)
+            if final["state"] in states:
+                return final
             print(
                 json.dumps({k: job.get(k) for k in ("success", "result", "flow_status")})[:5000], flush=True
             )
