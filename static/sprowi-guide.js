@@ -127,8 +127,10 @@ export function createFloorGuide({host, reveal, open}) {
     tour.textContent = !target ? 'Rundgang' : index < halls.length-1 ? 'Weiter →' : 'Zum Eingang';
     if (target) {
       const plot = target.plot;
-      message.textContent = report(plot);
-      action.textContent = plot.runId || plot.job ? 'Lauf öffnen' : 'Halle öffnen';
+      const multiple = plot.entries.length > 1;
+      message.textContent = multiple ? plot.label+' hat '+plot.entries.length+' Läufe. '+
+        (plot.openCount === 1 ? 'Einer ist noch offen.' : plot.openCount ? plot.openCount+' sind noch offen.' : 'Alle sind beendet.') : report(plot);
+      action.textContent = multiple ? 'Läufe ansehen' : plot.runId || plot.job ? 'Lauf öffnen' : 'Halle öffnen';
     } else {
       message.textContent = noResults ? 'Keine Halle passt zum aktuellen Filter.' : greeting(halls, hasIdeas);
       action.textContent = hasIdeas ? 'Ideen holen' : 'Neue Factory';

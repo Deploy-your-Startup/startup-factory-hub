@@ -51,11 +51,19 @@ function renderPlot(plot, href) {
   link.dataset.id = plot.id;
   link.dataset.state = plot.status;
   const label = plot.label+' · '+plot.statusLabel;
-  link.setAttribute('aria-label', label + (plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Factory konfigurieren'));
+  const multiple = plot.entries.length > 1;
+  const count = multiple ? plot.entries.length + ' Läufe' : '';
+  link.setAttribute('aria-label', label + (multiple ? ' · '+count+' ansehen' : plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Factory konfigurieren'));
   link.title = [label, plot.title].filter(Boolean).join(' · ');
   link.innerHTML = '<strong></strong><span class="board-status"></span>';
   link.querySelector('strong').textContent = plot.label;
   link.querySelector('span').textContent = plot.statusLabel;
+  if (multiple) {
+    const badge = document.createElement('span');
+    badge.className = 'run-count';
+    badge.textContent = plot.openCount > 1 ? plot.openCount+' offen' : count;
+    link.append(badge);
+  }
   const row = link.cloneNode(true);
   if (plot.labels.length) {
     const stages = document.createElement('span');

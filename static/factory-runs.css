@@ -1,0 +1,52 @@
+/* One small cue on the board, then a dedicated page with real links. */
+.run-count {
+  display:inline-flex; align-items:center; justify-content:center;
+  padding:4px 8px; border-radius:12px; font-size:11px; font-weight:600;
+  line-height:1.2; color:#c2dcf1; background:#243241; border:1px solid #43596c;
+}
+.campus-plot .run-count {position:absolute; top:5px; right:3px}
+#home-campus[data-detail=medium] .run-count {font-size:14px}
+#home-campus[data-detail=small] .run-count {display:none}
+#home-list .run-count {grid-column:2; grid-row:1}
+#home-list a:has(.run-count) .board-status {grid-row:2; grid-column:1/-1}
+
+#factory-runs {max-width:980px; margin:0 auto 60px}
+#runs-home {font-size:13px; padding:8px 0}
+.runs-heading, .runs-actions {display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.runs-heading {justify-content:space-between; margin-block:14px 28px}
+.runs-heading>div {min-width:0}
+#runs-title {font-size:clamp(28px,4.2vw,48px); line-height:1.12; letter-spacing:-.05em; margin:8px 0; overflow-wrap:anywhere}
+#runs-count {font-size:14px; color:var(--muted); margin:0}
+.runs-actions button {font-size:13px; padding:10px 12px}
+.run-group {margin-top:24px}
+.run-group h2 {display:flex; align-items:center; gap:10px; font-size:17px; letter-spacing:-.025em; margin:0 0 10px}
+.run-group h2 span {font:12px ui-monospace,monospace; color:var(--muted)}
+.run-link {
+  display:grid; grid-template-columns:minmax(0,1fr) max-content 20px; align-items:center; gap:16px;
+  padding:18px 20px; background:var(--panel); color:var(--text); border:1px solid var(--border);
+  text-decoration:none; --signal:#b3b8c0;
+}
+.run-link:first-of-type {border-radius:12px 12px 0 0}
+.run-link:last-of-type {border-radius:0 0 12px 12px}
+.run-link:only-of-type {border-radius:12px}
+.run-link+.run-link {margin-top:-1px}
+.run-link:is(:hover,:focus-visible) {position:relative; border-color:var(--accent); background:#20272f}
+.run-copy {display:grid; gap:7px; min-width:0; overflow-wrap:anywhere}
+.run-copy strong {font-weight:600; font-size:15px; line-height:1.45; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+.run-copy small {font-size:12px; line-height:1.55; color:var(--muted); font-variant-numeric:tabular-nums}
+.run-link[data-state=running] {--signal:#a9c5df}
+.run-link[data-state=waiting] {--signal:#ebc17d}
+.run-link[data-state=interrupted] {--signal:#e29a96}
+.run-link[data-state=passed] {--signal:#add0ab}
+.run-status {display:inline-flex; align-items:center; gap:8px; color:var(--signal); font-size:13px}
+.run-status::before {content:""; width:7px; height:7px; border-radius:50%; background:currentColor}
+.run-arrow {font-size:18px; color:var(--accent)}
+@media(max-width:680px) {
+  .runs-actions {gap:6px}
+  .runs-actions button {font-size:12px; min-height:40px}
+  .run-link {grid-template-columns:minmax(0,1fr) 18px; padding:14px; gap:8px}
+  .run-status {grid-area:1/1}
+  .run-arrow {grid-area:1/2}
+  .run-copy {grid-column:1/-1}
+  #home-list .run-count {grid-area:auto; justify-self:start}
+}

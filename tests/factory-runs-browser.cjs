@@ -1,0 +1,181 @@
+// The shipped app and native adapter, with only Windmill replaced by a controlled fixture.
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const fixture = require('./native/fixture.cjs');
+const root = path.resolve(__dirname, '..');
+const flow = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'), [
+  '-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'
+], {cwd:root,encoding:'utf8'}));
+const origin = 'http://factory-runs.test';
+
+async function exercise(browser, linked) {
+  const page = await browser.newPage({viewport:linked ? {width:390,height:844} : {width:1366,height:900},
+    hasTouch:linked,reducedMotion:'reduce'});
+  page.setDefaultTimeout(10000);
+  const errors = [];
+  page.on('pageerror', err => errors.push(err.message));
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    const file = url.pathname === '/' ? '/static/index.html' : url.pathname;
+    if (url.origin !== origin || !file.startsWith('/static/')) return route.abort();
+    return route.fulfill({path:path.join(root,file)});
+  });
+  const factories = ['Atelier','Druckerei'].map((name,i) => ({
+    id:'f'+i, name, project_id:'p'+i, configuration:flow
+  }));
+  const runs = [
+    {id:'old', order_id:'colors', task:'Farben prüfen', state:'stopped', stage:'feedback'},
+    {id:'approval', order_id:'colors', task:'Farben prüfen', state:'awaiting_approval', stage:'approval'},
+    {id:'finished', task:'Texte prüfen', state:'completed', stage:'result'},
+    {id:'parallel', task:'Ansicht anpassen', state:'running', stage:'implement'},
+    {id:'solo', factory_id:'f1', task:'Prospekt drucken', state:'running', stage:'implement'}
+  ].map((run,i) => ({factory_id:'f0',order_id:run.id,created:1700000000+i,...run}));
+  const line = {entry:'intake',spine:['intake'],stations:{
+    intake:{label:'Auftrag prüfen',uses:'feature.prepare',crew:'machine',on:{}}
+  }};
+  const archived = {job:'archive',title:'Schrift auswählen',outcome:'ready',station:'intake',
+    project:'Satzerei',started:'2026-01-01T10:00:00Z',revision:'a'.repeat(40)};
+  const state = {
+    factories,runs,projects:factories.map(f => ({id:f.project_id,name:f.name})),chats:[],
+    factory:flow,stations:flow.stations,provider:null,model_providers:[],
+    windmill:{configured:true},project_registry:{connected:false},
+    portfolio:linked ? {ideas:[],discovery:line,halls:[{name:'Atelier',line,runs:[],receipt:null}]} : null
+  };
+  await fixture.install(page, route => {
+    const request = route.request(), url = new URL(request.url());
+    if (request.method() !== 'GET') {
+      errors.push('Unexpected write: '+url.pathname);
+      return route.abort();
+    }
+    const run = runs.find(r => url.pathname === '/api/runs/'+r.id);
+    if (run) return route.fulfill({json:{run:{...run,messages:[],previous:{},base_sha:'a'.repeat(40),
+      sha:'b'.repeat(40),configuration:{flow,provider:{model:'fixture'}}},steps:[]}});
+    const data = {'/api/state':state,'/api/health':{windmill:'connected'},'/api/runs/portfolio-archive':archived};
+    return route.fulfill({json:data[url.pathname] ?? null});
+  });
+  await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','runs-fixture'));
+  await page.goto(origin);
+  const board = page.getByRole('region',{name:'Factory-Board'});
+  const plot = board.getByRole('link',{name:/Atelier/});
+  const single = board.getByRole('link',{name:/Druckerei/});
+  await plot.waitFor();
+  // GIVEN two active orders, one finished order and a prior attempt,
+  // WHEN entering the factory, THEN the user chooses the run.
+  assert.equal(await board.getByRole('link').count(),2);
+  if (linked) assert.equal(await plot.getAttribute('data-project'),'Atelier');
+  else assert.equal(await plot.getAttribute('data-factory-id'),'f0');
+  assert.equal(await plot.getAttribute('href'),'?factory=f0&view=runs');
+  assert.equal(await single.getAttribute('href'),'?run=solo');
+  const overview = page.locator('#factory-runs');
+  const entry = id => overview.locator('a[href="?run='+id+'"]');
+  const zoom = () => page.locator('#home-zoom-level').innerText();
+  await page.locator('#home-zoom-in').click();
+  const level = await zoom(), position = await plot.boundingBox();
+  if (linked) await plot.tap();
+  else await plot.press('Enter');
+  await overview.waitFor();
+  const url = page.url();
+  assert.equal(new URL(url).search,'?factory=f0&view=runs');
+  assert.equal(await overview.locator('a[href^="?run="]').count(),4);
+  assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
+  assert.match(await entry('old').innerText(),/Versuch 1/);
+  assert.match(await entry('approval').innerText(),/Versuch 2/);
+  assert.equal(await entry('solo').count(),0);
+  assert.doesNotMatch(await overview.innerText(), /Prospekt drucken/);
+  for (const [id,label] of [['old',/gestoppt/i],['approval',/Freigabe/i],
+    ['parallel',/Arbeitet|Läuft|Laufend/i],['finished',/Ergebnis|Abgeschlossen|Fertig/i]]) {
+    const row = entry(id);
+    assert.ok(await row.isVisible(), 'Missing run '+id);
+    const text = await row.innerText();
+    assert.ok(text.includes(runs.find(r => r.id === id).task), 'Missing task for '+id);
+    assert.match(text,label);
+  }
+  assert.ok(await overview.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
+
+  // WHEN selecting a different run than the one awaiting approval, THEN Back
+  // and Forward keep both destinations, including the original board camera.
+  await entry('parallel').click();
+  await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
+  assert.equal(new URL(page.url()).search,'?run=parallel');
+  await page.goBack();
+  await overview.waitFor();
+  assert.equal(page.url(),url);
+  assert.ok(await entry('parallel').evaluate(el => el === document.activeElement));
+  await page.goBack();
+  await overview.waitFor({state:'hidden'});
+  await plot.waitFor();
+  assert.equal(page.url(),origin+'/');
+  assert.equal(await zoom(),level);
+  assert.ok(await plot.evaluate(el => el === document.activeElement));
+  const restored = await plot.boundingBox();
+  assert.ok(Math.abs(restored.x-position.x) < 1 && Math.abs(restored.y-position.y) < 1);
+  await page.goForward();
+  await overview.waitFor();
+  assert.equal(page.url(),url);
+  await page.reload();
+  await entry('old').waitFor();
+  assert.equal(page.url(),url);
+  await page.goBack();
+  await overview.waitFor({state:'hidden'});
+
+  // GIVEN a single run, THEN clicking its factory still opens it directly.
+  await page.locator('#home-fit').click();
+  await single.click();
+  await page.locator('#order-title').filter({hasText:'Prospekt drucken'}).waitFor();
+  assert.equal(new URL(page.url()).search,'?run=solo');
+
+  // GIVEN just the two attempts of one order, WHEN using the list, THEN both
+  // are still reachable even though the factory has only one order ID.
+  state.runs = runs.filter(r => r.order_id === 'colors');
+  await page.goto(origin);
+  await page.locator('#home-list-toggle').click();
+  await page.locator('#home-list').getByRole('link',{name:/Atelier/}).click();
+  await entry('old').waitFor();
+  assert.ok(await entry('approval').isVisible());
+  assert.equal(await overview.locator('a[href^="?run="]').count(),2);
+
+  if (linked) {
+    // One native order and one portfolio receipt also require a choice.
+    state.runs = runs.filter(r => r.id === 'parallel');
+    state.portfolio.halls[0].receipt = {...archived,project:'Atelier'};
+    await page.goto(origin);
+    await plot.tap();
+    await entry('parallel').waitFor();
+    assert.equal(new URL(page.url()).search,'?factory=f0&view=runs');
+    assert.ok(await overview.locator('a[href="?lauf=archive"]').isVisible());
+
+    // GIVEN a receipt also listed in history, WHEN Sprowi shows the hall,
+    // THEN each job appears once and a report closes back to its overview.
+    const receipt = {...archived,job:'recent',title:'Schrift prüfen',outcome:'running',started:'2026-01-02T10:00:00Z'};
+    state.portfolio.halls = [{name:'Satzerei',line,receipt,runs:[archived,{...receipt,title:'Alter Titel'}]}];
+    await page.goto(origin);
+    const imported = board.getByRole('link',{name:/Satzerei/});
+    assert.equal(await imported.getAttribute('href'),'?hall=Satzerei&view=runs');
+    await page.getByRole('searchbox',{name:'Factory finden'}).fill('Satzerei');
+    await page.getByRole('button',{name:'Rundgang',exact:true}).click();
+    await page.getByRole('button',{name:'Läufe ansehen',exact:true}).click();
+    await overview.waitFor();
+    assert.equal(new URL(page.url()).search,'?hall=Satzerei&view=runs');
+    assert.equal(await overview.locator('a[href^="?lauf="]').count(),2);
+    assert.match(await overview.locator('a[href="?lauf=recent"]').innerText(),/Schrift prüfen/);
+    await overview.locator('a[href="?lauf=archive"]').click();
+    await page.locator('#portfolio-report[open] #report-title').filter({hasText:archived.title}).waitFor();
+    assert.equal(new URL(page.url()).search,'?lauf=archive');
+    await page.keyboard.press('Escape');
+    await page.waitForURL(origin+'/?hall=Satzerei&view=runs');
+    await overview.waitFor();
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+}
+
+(async () => {
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined,args:['--no-sandbox']});
+  try {
+    await exercise(browser,false);
+    await exercise(browser,true);
+    console.log('PASS factory runs: native and linked board, parallel orders, earlier attempts, direct entry, history and mobile');
+  } finally { await browser.close(); }
+})().catch(err => {console.error(err); process.exitCode = 1;});

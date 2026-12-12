@@ -8,6 +8,10 @@ export function factoryHref(id, mode) {
 
 export function plotHref(plot) {
   if (plot.discovery) return '?view=discovery';
+  if (plot.entries?.length > 1) {
+    if (plot.portfolio && !plot.factoryId) return '?hall='+encodeURIComponent(plot.label)+'&view=runs';
+    return factoryHref(plot.factoryId || plot.id,'runs');
+  }
   if (plot.runId || plot.nativeRun) return '?run=' + encodeURIComponent(plot.runId || plot.nativeRun);
   if (plot.job) return '?lauf=' + encodeURIComponent(plot.job);
   if (plot.portfolio) return '?hall=' + encodeURIComponent(plot.label);
@@ -34,6 +38,9 @@ export function initialDestination() {
 function currentDestination() {
   const params = new URLSearchParams(history.state?.legacyTarget || location.search);
   if (params.get('lauf')) return {report:true};
+  if (params.get('view') === 'runs' && (params.get('factory') || params.get('hall'))) {
+    return {view:'runs',factory:params.get('factory'),hall:params.get('hall')};
+  }
   if (params.get('hall')) return {hall:params.get('hall')};
   if (params.get('run')) return {run:params.get('run'), view:'order'};
   if (params.get('factory')) return {factory:params.get('factory'), view:params.get('view') === 'design' ? 'design' : 'order'};
@@ -45,7 +52,8 @@ function updateTitle(target = currentDestination()) {
   const {state} = hooks.getContext();
   const factoryId = target?.factory || (target?.run && state.runs.find(run => run.id === target.run)?.factory_id);
   const name = factoryId && state.factories.find(f => f.id === factoryId)?.name;
-  const page = target?.hall || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
+  const page = target?.view === 'runs' ? [target.hall,'Läufe'].filter(Boolean).join(' · ') :
+    target?.hall || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
     target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.factory ? 'Neuer Auftrag' : 'Fabrikgelände');
   document.title = [name, page, 'Startup Factory'].filter(Boolean).join(' · ');
 }
@@ -70,6 +78,10 @@ function openReport(href) {
 export async function navigatePlot(plot) {
   if (!hooks.canNavigate()) return;
   const href = plotHref(plot);
+  if (plot.entries?.length > 1) {
+    visit(href);
+    return restoreLocation();
+  }
   if (href.startsWith('?lauf=')) return openReport(href);
   // The shared run and factory selectors record their own destinations, too.
   if (href.startsWith('?hall=')) visit(href);
@@ -92,7 +104,8 @@ function showBoard() {
 export function ensureDestination(target = currentDestination()) {
   if (!hooks || !target || target.report) return true;
   const {state} = hooks.getContext();
-  const missing = (target.factory && !state.factories.some(f => f.id === target.factory)) ||
+  const missing = (target.factory && !state.factories.some(f => f.id === target.factory &&
+    (target.view !== 'runs' || !f.registry?.imported || f.registry.active))) ||
     (target.run && !state.runs.some(run => run.id === target.run)) ||
     (target.hall && !state.portfolio?.halls.some(hall => hall.name === target.hall)) ||
     (target.discovery && !state.portfolio);
@@ -112,6 +125,7 @@ function restoreLocation(initial = false) {
     if (initial && target?.report && history.state?.board) showBoard();
     hooks.report(new URL(location.href));
     if (target?.report || !ensureDestination(target)) return;
+    if (target?.view === 'runs') return hooks.showRuns(target);
     if (target?.hall) {
       const plot = hooks.findPlot('portfolio:' + target.hall);
       // A pinned hall stays a hall even after a new job changes its board link.
@@ -152,10 +166,14 @@ export function initBoardNavigation(options) {
   }));
   document.addEventListener('click', event => {
     if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-    const link = event.target.closest('a[href^="?lauf="]');
+    const link = event.target.closest('a[href^="?lauf="],a[data-runs-link]');
     if (!link) return;
     event.preventDefault();
-    if (hooks.canNavigate()) openReport(link.getAttribute('href'));
+    if (!hooks.canNavigate()) return;
+    if (link.hasAttribute('data-runs-link')) {
+      visit(link.getAttribute('href'));
+      restoreLocation();
+    } else openReport(link.getAttribute('href'));
   });
   document.getElementById('portfolio-report').addEventListener('close', event => {
     if (event.target.open || !currentDestination()?.report) return;
