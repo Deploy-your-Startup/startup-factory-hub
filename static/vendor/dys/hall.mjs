@@ -182,7 +182,7 @@ export function renderHallScene(scene, { html, labelOf, shortOf, stateOf, workOf
 // stations are lit. Drawn around the floor origin in the hall's units.
 const fit = (text, max) => text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
-function miniFactory(stations) {
+export function miniFactory(stations) {
   const teeth = [0, 1, 2].map(index => {
     const x0 = index * 50, x1 = x0 + 50;
     return `<polygon class="mf-glass" points="${P([[x1, -50, 34], [x1, 10, 34], [x1, 10, 52], [x1, -50, 52]])}"/>` +

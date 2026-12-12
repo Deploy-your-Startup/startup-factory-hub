@@ -249,7 +249,7 @@ def recover_verified_candidate(run, source):
         or not source.get("approved_sha")
         or source.get("error") == "Vom Menschen gestoppt."
         or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
-        or run["flow"].get("project_access", {}) != source["flow"].get("project_access", {})
+        or approval_configuration(run["flow"]) != approval_configuration(source["flow"])
         or (source.get("harness") and source["harness"] != run["harness"])
     ):
         return

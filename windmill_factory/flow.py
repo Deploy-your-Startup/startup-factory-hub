@@ -66,13 +66,46 @@ def gate(id, kind):
     return [prepare, consume]
 
 
+def review_stages(stations):
+    reviews = [name for name in ("review", "second_review") if name in stations]
+    if not reviews:
+        raise ValueError("Mindestens ein Code-Review ist erforderlich.")
+    return reviews
+
+
 def definition(run=None):
+    # The portable example keeps the standard line. Live runs use only the pinned stations.
+    stations = run["flow"]["stations"] if run is not None else {"plan_review": {}, "review": {}}
     run = run or {}
-    stations = run.get("flow", {}).get("stations", {})
+    reviews = review_stages(stations)
 
     def can_retry(stage, outcome):
         return stations.get(stage, {}).get("next", {}).get(outcome) != "stop"
 
+    after_specification = gate("approval", "approval")
+    if "plan_review" in stations:
+        after_specification = [
+            stage("plan_review"),
+            branch(
+                "after_plan_review",
+                [
+                    (
+                        "results.plan_review.status === 'questions'",
+                        "Review-Rückfrage",
+                        gate("review_question", "questions"),
+                    ),
+                    (
+                        "results.plan_review.status === 'revise'"
+                        if can_retry("plan_review", "revise")
+                        else "false",
+                        "Plan überarbeiten",
+                        [outcome("revise_plan", "revise")],
+                    ),
+                    ("results.plan_review.status === 'pass'", "Menschliche Freigabe", after_specification),
+                ],
+                [outcome("plan_failed", "failed")],
+            ),
+        ]
     planning_result = task("planning_outcome", "checkpoint", "status:results.after_specify.status")
     planning_result["stop_after_if"] = {
         "skip_if_stopped": False,
@@ -80,7 +113,7 @@ def definition(run=None):
     }
     planning = {
         "id": "planning",
-        "summary": "Planung, Review und Freigabe",
+        "summary": "Planung, Review und Freigabe" if "plan_review" in stations else "Planung und Freigabe",
         "value": {
             "type": "whileloopflow",
             "skip_failures": False,
@@ -96,33 +129,8 @@ def definition(run=None):
                         ),
                         (
                             "results.specify.status === 'pass'",
-                            "Plan prüfen",
-                            [
-                                stage("plan_review"),
-                                branch(
-                                    "after_plan_review",
-                                    [
-                                        (
-                                            "results.plan_review.status === 'questions'",
-                                            "Review-Rückfrage",
-                                            gate("review_question", "questions"),
-                                        ),
-                                        (
-                                            "results.plan_review.status === 'revise'"
-                                            if can_retry("plan_review", "revise")
-                                            else "false",
-                                            "Plan überarbeiten",
-                                            [outcome("revise_plan", "revise")],
-                                        ),
-                                        (
-                                            "results.plan_review.status === 'pass'",
-                                            "Menschliche Freigabe",
-                                            gate("approval", "approval"),
-                                        ),
-                                    ],
-                                    [outcome("plan_failed", "failed")],
-                                ),
-                            ],
+                            "Plan prüfen" if "plan_review" in stations else "Menschliche Freigabe",
+                            after_specification,
                         ),
                     ],
                     [outcome("specification_failed", "failed")],
@@ -153,8 +161,32 @@ def definition(run=None):
             ),
         ]
 
+    # A pass advances to the next independent reviewer. A finding always returns to
+    # the outer implementation loop, so the entire patch must be checked again.
+    after_verify = [outcome("accepted", "pass")]
+    for name in reversed(reviews):
+        expression = f"results.{name}.status === 'revise' && results.{name}.rework < flow_input.rework"
+        after_verify = [
+            stage(name),
+            branch(
+                "after_" + name,
+                [
+                    (
+                        f"results.{name}.status === 'pass'",
+                        "Fertig" if name == reviews[-1] else "Zweites Review",
+                        after_verify,
+                    ),
+                    (
+                        expression if can_retry(name, "revise") else "false",
+                        "Review-Nacharbeit",
+                        rework(name + "_rework"),
+                    ),
+                ],
+                [outcome(name + "_failed", "failed")],
+            ),
+        ]
+
     build_start = [stage("implement")]
-    ready_to_verify = "results.implement.status === 'pass'"
     if run.get("resume_verify") or run.get("resume_implementation"):
         planning = outcome("planning", "approve")
     if run.get("resume_verify"):
@@ -167,7 +199,22 @@ def definition(run=None):
                 [outcome("resume_candidate", "recheck")],
             ),
         ]
-        ready_to_verify += " || results.implement.status === 'recheck'"
+    if "frontend" in stations:
+        # A resumed candidate skips both builders once, never a later repair.
+        cases = [("results.implement.status === 'pass'", "Frontend umsetzen", [stage("frontend")])]
+        if run.get("resume_verify"):
+            cases.append(
+                (
+                    "results.implement.status === 'recheck'",
+                    "Unveränderten Stand prüfen",
+                    [outcome("resume_frontend", "recheck")],
+                )
+            )
+        build_start.append(branch("after_backend", cases, [outcome("backend_failed", "failed")]))
+    last_build = "after_backend" if "frontend" in stations else "implement"
+    ready_to_verify = f"results.{last_build}.status === 'pass'"
+    if run.get("resume_verify"):
+        ready_to_verify += f" || results.{last_build}.status === 'recheck'"
     build_loop = {
         "id": "implementation",
         "summary": "Umsetzung und begrenzte Nacharbeit",
@@ -190,27 +237,7 @@ def definition(run=None):
                                         (
                                             "results.verify.status === 'pass'",
                                             "Review",
-                                            [
-                                                stage("review"),
-                                                branch(
-                                                    "after_review",
-                                                    [
-                                                        (
-                                                            "results.review.status === 'pass'",
-                                                            "Fertig",
-                                                            [outcome("accepted", "pass")],
-                                                        ),
-                                                        (
-                                                            "results.review.status === 'revise' && results.review.rework < flow_input.rework"
-                                                            if can_retry("review", "revise")
-                                                            else "false",
-                                                            "Review-Nacharbeit",
-                                                            rework("review_rework"),
-                                                        ),
-                                                    ],
-                                                    [outcome("review_failed", "failed")],
-                                                ),
-                                            ],
+                                            after_verify,
                                         ),
                                         (
                                             "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework"
@@ -290,6 +317,7 @@ def for_run(run):
                 key = {
                     "repair": "implement",
                     "review_rework": "rework",
+                    "second_review_rework": "rework",
                     "verification_rework": "rework",
                     "specification_question": "specify",
                     "review_question": "plan_review",

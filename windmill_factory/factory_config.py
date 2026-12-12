@@ -1,11 +1,12 @@
 """Validated edits of the supported Factory configuration; existing runs retain their snapshot."""
 
 import hashlib
+import json
 import re
 
 import yaml
 
-from windmill_factory import core, write_policy
+from windmill_factory import core, line, write_policy
 
 
 class Conflict(ValueError):
@@ -48,7 +49,22 @@ def read(factory_id=None):
             "content", core.CONFIG_PATH.read_text()
         )
     )
-    return {"content": content, "revision": hashlib.sha256(content.encode()).hexdigest()}
+    # The same editor draft must never follow a reconnect to a different project or commit.
+    scope = [content]
+    if factory:
+        project = core.get("projects", factory.get("project_id")) or {}
+        portfolio = core.get("settings", "portfolio_workflow") or {}
+        scope.extend(
+            [
+                factory_id,
+                factory.get("project_id"),
+                project.get("sha"),
+                project.get("contract_preview"),
+                portfolio.get("content"),
+            ]
+        )
+    revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+    return {"content": content, "revision": revision}
 
 
 def parse(content):
@@ -58,6 +74,21 @@ def parse(content):
         return yaml.load(content, Loader=UniqueLoader)
     except yaml.YAMLError:
         raise ValueError("Ungültiges YAML. Bitte Einrückung und Werte prüfen.") from None
+
+
+def editable_flow(document, project, stage=None):
+    """Expose the active graph without copying unrelated project overrides into Hub settings."""
+    from windmill_factory import contracts
+
+    base = parse(document["content"])
+    details = contracts.describe(project, base) if project else {}
+    effective = details.get("effective", base)
+    if stage is not None and stage not in effective["stations"]:
+        raise ValueError("Die Station ist in dieser Linie nicht aktiv.")
+    if effective.get("line") != base.get("line"):
+        base = line.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
+        base["limits"]["rework"] = effective["limits"]["rework"]
+    return base
 
 
 OPTIONS = {
@@ -82,12 +113,23 @@ def validate_flow(value):
     if (
         not isinstance(value, dict)
         or set(value)
-        - {"version", "name", "start", "limits", "stations", "project_access", "resources", "acceptance"}
+        - {
+            "version",
+            "name",
+            "start",
+            "limits",
+            "stations",
+            "project_access",
+            "resources",
+            "acceptance",
+            "line",
+            "inactive_stations",
+        }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
         raise ValueError("version, name, start, limits und stations müssen erhalten bleiben.")
     if type(value["version"]) is not int or value["version"] != 1 or value["start"] != baseline["start"]:
-        raise ValueError("Version und Einstieg sind im PoC fest vorgegeben.")
+        raise ValueError("Die Linie benötigt Version 1 und beginnt mit der Spezifikation.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 100:
         raise ValueError("Der Name muss zwischen 1 und 100 Zeichen haben.")
     if "resources" in value:
@@ -112,13 +154,18 @@ def validate_flow(value):
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
             raise ValueError(f"{key} muss eine ganze Zahl zwischen {low} und {high} sein.")
+    options = line.choices(value.get("line", {}))
+    expected = line.topology(baseline, options)
+    inactive = value.get("inactive_stations", {})
+    if not isinstance(inactive, dict) or set(inactive) - (line.OPTIONAL - expected.keys()):
+        raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
     stations = value["stations"]
-    if not isinstance(stations, dict) or set(stations) != set(baseline["stations"]):
+    if not isinstance(stations, dict) or set(stations) != set(expected):
         raise ValueError(
-            "Dieser PoC benötigt alle zehn Stationen. Neue Jobtypen sind noch nicht unterstützt."
+            "Die Stationen müssen zur ausgewählten Linie passen. Freigabe, Prüfung und Review sind Pflicht."
         )
     for key, station in stations.items():
-        old = baseline["stations"][key]
+        old = expected[key]
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "kind",
@@ -133,7 +180,7 @@ def validate_flow(value):
                 f"{key}: Unterstützt sind label, instructions, resources und Modellwahl sowie die vorhandenen Ablaufangaben."
             )
         allowed_routes = [old["next"]]
-        outcome = {"plan_review": "revise", "review": "revise", "verify": "failed"}.get(key)
+        outcome = line.RETRY_OUTCOMES.get(key)
         if outcome:
             allowed_routes.append({**old["next"], outcome: "stop"})
         if station.get("next") not in allowed_routes or any(
@@ -141,7 +188,7 @@ def validate_flow(value):
             for field in ("number", "kind")
         ):
             raise ValueError(
-                f"{key}: Nummer, Jobtyp und Übergänge sind im PoC fest. Freigabe und Reviews dürfen nicht umgangen werden."
+                f"{key}: Nummer, Jobtyp oder Übergang passt nicht zur Linie. Freigabe und Reviews dürfen nicht umgangen werden."
             )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
@@ -198,6 +245,13 @@ def validate_flow(value):
             raise ValueError(f"{key}: instructions muss Text mit höchstens 8000 Zeichen sein.")
         if instructions and station["kind"] != "agent":
             raise ValueError(f"{key}: Zusätzliche Agenten-Anweisungen sind nur an KI-Stationen möglich.")
+    if inactive:
+        # Validate parked settings too. Their edges are regenerated on reactivation.
+        for key, prior in inactive.items():
+            if not isinstance(prior, dict) or not isinstance(prior.get("next"), dict):
+                raise ValueError(f"{key}: Ungültige gespeicherte Station.")
+        check = line.configure(value, dict.fromkeys(line.DEFAULTS, True), baseline)
+        validate_flow(check)
     return value
 
 

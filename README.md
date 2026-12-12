@@ -6,7 +6,7 @@ Die bisherige Factory-Oberfläche läuft direkt auf Windmill. Es gibt keinen sep
 
 ## Ziel für die selbst gehostete Factory
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Der aktuelle Prototyp hat zehn feste Stationen. Diese drei Eigenschaften sollen sich an einem echten Feature-Lauf prüfen lassen:
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat zehn Stationen. Eine Factory kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Factory das vor dem ersten Modellaufruf.
@@ -85,6 +85,41 @@ Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben ge
 
 ## Bedienung
 
+### Mit Sprowi durchs Gelände
+
+Auf der Startseite öffnet ein Klick auf Sprowi seine Sprechblase. **Rundgang**
+führt zuerst zu offenen Fragen und Freigaben. Über **Weiter** besucht er
+die nächste Halle. **Lauf öffnen** zeigt den zugehörigen Auftrag. Mit der Schließen-Schaltfläche beendest du den Rundgang. Bei
+reduzierter Bewegung wechselt er direkt zur nächsten Halle.
+
+Über **Sprowi fragen** oder die Taste `/` siehst du die Hallen nach
+Dringlichkeit. Sprowi versteht lokale Befehle und nutzt die Statusdaten
+des gesamten Boards. Du kannst zum Beispiel Folgendes eingeben.
+
+- „Was braucht mich?“ zeigt offene Entscheidungen und gestoppte Läufe.
+- „Zeig mir Kursplan“ führt direkt zur passenden Halle.
+- „Schau mal in die Factory“ startet einen automatischen **Kontrollgang**.
+  Sprowi besucht bis zu drei Hallen und meldet anschließend, wo du gefragt
+  bist. **Anhalten** beendet den Kontrollgang an der aktuellen Halle.
+- „Idee für Kursplan: Freie Plätze per Link vergeben“ bereitet die Übergabe
+  an Kursplan vor. Unter **Eigene Idee** kannst du auch eine neue Factory
+  als Ziel wählen.
+
+Solange der Hub geöffnet ist, meldet Sprowi neue Rückfragen, Freigaben,
+Stopps und Ergebnisse. Die Meldungen bleiben in diesem Tab. Die Auswahl
+einer ausgeblendeten Halle hebt den Board-Filter auf. Sprowi genehmigt
+keine Pläne und startet keine Aufträge von selbst.
+
+Mit importierten Ideen öffnet **Ideen holen** die Ideenwerkstatt. Wähle
+**Idee übernehmen**, dann eine verbundene Factory oder **Neue Factory**.
+Eine neue Factory entsteht erst mit **Factory anlegen**. Du kannst ein
+vorhandenes Repository wählen oder es später verbinden. Sprowi übernimmt
+Titel und Dateipfad in den Auftragsentwurf. Ergänze die Details vor dem
+Start. Entwürfe bleiben im offenen Tab und gehen beim Neuladen verloren.
+Der Rundgang nutzt die vorhandenen Statusdaten und startet keine KI-Aufträge.
+
+### Projekte verbinden
+
 Unter **Konfiguration → Projektverzeichnis** lässt sich ein Git-Repository mit einer `projects.yaml` verbinden. Das Repository-Formular verwendet dieselben Felder für Git-Adresse, Branch und optionalen Zugriffstoken wie die einzelnen Factories. Es liest ausschließlich die Liste `projects` mit `name`, `repo` und optional `ref` (Standard `HEAD`); `tooling` wird nicht importiert. Auch ein lokales Git-Repository ist möglich; gelesen wird immer der committed Stand des ausgewählten Branches.
 
 Die Projekte erscheinen automatisch auf dem Fabrikgelände. Solange die Startseite geöffnet ist, wird das Verzeichnis höchstens einmal pro Minute aktualisiert; **Projekte aktualisieren** lädt es sofort neu. Bestehende Factories werden anhand von Repository und Branch wiederverwendet, individuelle Namen, Konfigurationen und Läufe bleiben erhalten. Neue Factories haben ihre Git-Adresse bereits im Repository-Formular eingetragen und werden dort vor dem ersten Auftrag verbunden. Ein gespeicherter Verzeichnis-Token kann dabei nur für Projekt-Repositories auf demselben HTTPS-Host und Port übernommen werden. Tokens werden als verschlüsselte Windmill-Variablen gespeichert und nicht an die Oberfläche zurückgegeben. Ein leeres Tokenfeld behält den Zugang zum unveränderten Verzeichnis; die Checkbox entfernt ihn ausdrücklich.
@@ -97,7 +132,19 @@ ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Wind
 
 Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Die abschließende Übertragung des Ergebnisbranches bleibt eine ausdrückliche Bedienaktion; der Ausgangsbranch wird nicht überschrieben.
 
-Die zehn angezeigten Prozesse und ihre Ablaufmetadaten bleiben als kompatible Darstellung erhalten. Die ausführbare Steuerung liegt ausschließlich im nativen Flow. Zusätzliche Anweisungen, Modelle, Schleifen-/Zeitlimits und Schreibpfade können weiterhin über die Factory-Oberfläche bearbeitet werden.
+### Produktionslinie bearbeiten
+
+Öffne im Designer **Linie bearbeiten**. Die Vorschau zeigt die Stationen und Übergänge
+deiner Factory. Teile den Build in Backend und Frontend auf oder fordere eine zweite
+Meinung an. Lege fest, wie oft eine Änderung zur Nacharbeit zurückgehen darf. Die
+menschliche Freigabe, die Projektprüfungen und mindestens ein Code-Review bleiben
+Pflicht. Erst nach der Übernahme gilt die Linie für neue Aufträge und neue Versuche.
+Laufende Aufträge behalten ihre bisherige Linie.
+
+In der Halle wählst du pro KI-Station unter **Auftrag & Modell** einen Modellzugang.
+Unter **Projekt & YAML** findest du Anweisungen, Nachweise und Limits. Die
+[Konfigurationsanleitung](docs/station-contracts.md) erklärt, wie du die Linie
+im Portfolio oder im Startup versionierst und wie die Einstellungen zusammenwirken.
 
 ## Dauerhafte Worker mit Docker Compose
 
@@ -145,6 +192,10 @@ Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-nativ
 .venv/bin/ruff check windmill_factory tests/native
 npm run test:browser
 ```
+
+Für den Rundgang und beide Ideenübergaben genügt mit installierten
+Entwicklungsabhängigkeiten und Chromium auch `node tests/sprowi-browser.cjs`.
+Dieser Browsertest verwendet lokale Antworten an der Windmill-Schnittstelle.
 
 Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
 

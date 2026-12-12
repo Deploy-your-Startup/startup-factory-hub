@@ -11,7 +11,7 @@ from pathlib import Path
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, StrictInt
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 
 from windmill_factory import (
     core,
@@ -19,6 +19,8 @@ from windmill_factory import (
     store,
     connections,
     factory_config,
+    contracts,
+    line,
     resource_config,
     sessions,
     write_policy,
@@ -96,6 +98,19 @@ class Decision(BaseModel):
     question_id: str | None = None
 
 
+def factory_view(factory):
+    base = factory_config.parse(factory_config.read(factory["id"])["content"])
+    project = core.get("projects", factory.get("project_id"))
+    details = contracts.describe(project, base) if project else {}
+    return {
+        **factories.public(factory),
+        "configuration": base,
+        "effective": details.get("effective", base),
+        "commands": details.get("harness", {}).get("commands", []),
+        "contract_error": details.get("contract_error"),
+    }
+
+
 def state():
     cfg = core.get("settings", "windmill")
     return {
@@ -110,10 +125,7 @@ def state():
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
         "portfolio": portfolio_runs.snapshot(),
-        "factories": [
-            factories.public(f) | {"configuration": yaml.safe_load(factory_config.read(f["id"])["content"])}
-            for f in core.all_items("factories")
-        ],
+        "factories": [factory_view(f) for f in core.all_items("factories")],
         "suggested_project": core.get("settings", "suggested_project"),
         "windmill": {"configured": bool(cfg), "url": cfg["url"] if cfg else ""},
         "connectors": {
@@ -301,7 +313,7 @@ def station_model(factory_id: str, stage: str, value: StationModel):
             raise factory_config.Conflict(
                 "Die Factory wurde inzwischen geändert. Bitte den Prozess erneut öffnen."
             )
-        flow = yaml.safe_load(current["content"])
+        flow = factory_config.editable_flow(current, target_project(factory_id), stage)
         station = flow["stations"].get(stage)
         if not station or station["kind"] != "agent":
             raise ValueError("Eine Modellauswahl gibt es nur für KI-Stationen.")
@@ -438,53 +450,75 @@ def step_session(step_id: str):
 
 
 class FactoryEdit(BaseModel):
+    model_config = {"extra": "forbid"}
     stage: str | None = None
-    content: str = Field(max_length=60000)
+    content: str | None = Field(default=None, max_length=60000)
     revision: str
+    line: dict[str, StrictBool] | None = None
+    rework: StrictInt | None = Field(default=None, ge=0, le=10)
+    preview: StrictBool = False
+
+
+def target_project(factory_id):
+    factory = factories.require(factory_id) if factory_id else {}
+    return core.get("projects", factory.get("project_id"))
+
+
+def config_view(document, project):
+    base = factory_config.parse(document["content"])
+    details = contracts.describe(project, base) if project else {}
+    effective = details.get("effective", base)
+    return {**document, **details, "effective": effective, "line": line.choices(effective.get("line", {}))}
 
 
 def read_factory_config(factory_id: str | None = None, stage: str | None = None):
-    from windmill_factory import contracts
-
-    document = factory_config.read(factory_id)
-    factory = core.get("factories", factory_id) if factory_id else None
-    if factory and factory.get("project_id"):
-        project = core.get("projects", factory["project_id"])
-        if project:
-            document.update(contracts.describe(project, factory_config.parse(document["content"])))
+    document = config_view(factory_config.read(factory_id), target_project(factory_id))
     if stage is not None:
-        base = factory_config.parse(document["content"])
-        if stage not in base["stations"]:
+        station = document["effective"]["stations"].get(stage)
+        if not station:
             raise ValueError("Unbekannte Station.")
-        effective = document.get("effective", base)
-        document["station_content"] = yaml.safe_dump(
-            effective["stations"][stage], sort_keys=False, allow_unicode=True
-        )
+        document["station_content"] = yaml.safe_dump(station, sort_keys=False, allow_unicode=True)
     return document
+
+
+def edited_yaml(value, current, project, factory_id):
+    if value.line is not None:
+        if not factory_id or value.stage is not None or value.content is not None:
+            raise ValueError("Linienoptionen gelten für genau eine Factory ohne gleichzeitige YAML-Änderung.")
+        if set(value.line) != set(line.DEFAULTS) or value.rework is None:
+            raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
+        base = line.configure(
+            factory_config.parse(current["content"]),
+            value.line,
+            factory_config.parse(core.CONFIG_PATH.read_text()),
+        )
+        base["limits"]["rework"] = value.rework
+    elif value.content is None or value.rework is not None:
+        raise ValueError("Angabe der Factory-Konfiguration fehlt.")
+    elif value.stage is not None:
+        base = factory_config.editable_flow(current, project, value.stage)
+        base["stations"][value.stage] = factory_config.parse(value.content)
+    else:
+        return value.content
+    return yaml.safe_dump(base, sort_keys=False, allow_unicode=True)
 
 
 def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
     try:
-        content = value.content
-        if value.stage is not None:
+        with core.LOCK:
             current = factory_config.read(factory_id)
-            base = factory_config.parse(current["content"])
-            if value.stage not in base["stations"]:
-                raise ValueError("Unbekannte Station.")
-            base["stations"][value.stage] = factory_config.parse(content)
-            content = yaml.safe_dump(base, sort_keys=False, allow_unicode=True)
-        proposed = factory_config.validate(content)
-        if factory_id:
-            from windmill_factory import contracts
-
-            factory = factories.require(factory_id)
-            project = core.get("projects", factory["project_id"]) if factory.get("project_id") else None
-            if project and (
-                project.get("contract_preview")
-                or core.git(core.mirror(project), "ls-tree", project["sha"], "--", contracts.INTERFACE)
-            ):
-                contracts.snapshot(project, project["sha"], proposed)
-        return factory_config.save(content, value.revision, factory_id)
+            if value.revision != current["revision"]:
+                raise factory_config.Conflict(
+                    "Die Factory wurde inzwischen geändert. Bitte öffne sie erneut."
+                )
+            project = target_project(factory_id)
+            content = edited_yaml(value, current, project, factory_id)
+            proposed = factory_config.validate(content)
+            contracts.validate_target(project, proposed)
+            if value.preview:
+                return config_view({**current, "content": content}, project)
+            saved = factory_config.save(content, value.revision, factory_id)
+            return config_view(saved, project) if value.line is not None else saved
     except factory_config.Conflict as error:
         raise HTTPException(409, str(error)) from None
 

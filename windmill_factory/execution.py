@@ -9,7 +9,7 @@ import uuid
 
 from windmill_factory import core, flow, sessions, store, worker, write_policy
 from windmill_factory.errors import ActionError
-from windmill_factory.prompts import BASE, STAGES
+from windmill_factory.prompts import BASE, station_prompt
 
 
 def start_flow(run):
@@ -187,19 +187,52 @@ def save_plan_documents(work, spec_path, documents):
         os.replace(pending.name, target)
 
 
+def verified_evidence(run, stage):
+    """Require a continuous, passing chain from this round's checks through each earlier review."""
+    required = ["verify", *flow.review_stages(run["flow"]["stations"]), "result"]
+    required = required[: required.index(stage)]
+    if len(run["history"]) < len(required):
+        raise ValueError(f"{stage}: Für die Übergabe fehlen Prüfungen oder Reviews.")
+    visits = [core.get("steps", step_id) for step_id in run["history"][-len(required) :]]
+    candidate = run["sha"]
+    for name, visit in zip(reversed(required), reversed(visits), strict=True):
+        if (
+            not visit
+            or visit["run_id"] != run["id"]
+            or visit["stage"] != name
+            or visit["state"] != "completed"
+            or visit.get("output_sha") != candidate
+            or (visit.get("result") or {}).get("status") != "pass"
+        ):
+            raise ValueError(f"{stage}: Erfolgreicher Schritt {name} für den aktuellen Stand fehlt.")
+        candidate = visit["input_sha"]
+    evidence = visits[0]["result"]
+    checks = evidence.get("checks", [])
+    if (
+        not checks
+        or [check["action"] for check in checks] != run["harness"]["selected"]
+        or any(check.get("exit_code") != 0 for check in checks)
+    ):
+        raise ValueError("Für den aktuellen Stand fehlen erfolgreiche Prüfungen.")
+    return evidence
+
+
 def execute_stage(run_id, stage):
     job_id = os.environ["WM_JOB_ID"]
     with core.LOCK:
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
             raise ValueError("Auftrag gestoppt oder Prozess unbekannt.")
-        if stage in {"implement", "verify", "review", "result"} and (
+        if stage in {"implement", "frontend", "verify", "review", "second_review", "rework", "result"} and (
             not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
         ):
             raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
         prior = core.get("steps", job_id)
         if prior and prior.get("result"):
             return {"run_id": run_id, **prior["result"]}
+        evidence = None
+        if stage in {"review", "second_review", "result"}:
+            evidence = verified_evidence(run, stage)
         step = {
             "id": job_id,
             "run_id": run_id,
@@ -243,7 +276,7 @@ def execute_stage(run_id, stage):
             "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
             "prompt": BASE
             + write_policy.prompt(run)
-            + STAGES.get(stage, "")
+            + station_prompt(stage, run["flow"]["stations"])
             + "\n"
             + station.get("instructions", "")
             + scope,
@@ -264,7 +297,13 @@ def execute_stage(run_id, stage):
         }
         if station.get("inputs"):
             config["prompt"] += "\nRead the project documents identified by context.inputs."
-        if stage == "review" and run.get("prior_verification") and not run["rework"]:
+        if stage == "frontend" and run.get("rework_step"):
+            # The backend summary alone cannot carry all feedback for the frontend.
+            config["context"]["rework"] = core.get("steps", run["rework_step"])["result"]
+        if stage in {"review", "second_review"}:
+            # Give both reviewers fresh checks rather than the previous reviewer's verdict.
+            config["context"]["previous"] = evidence
+        if stage in {"review", "second_review"} and run.get("prior_verification") and not run["rework"]:
             ref = run["prior_verification"]
             previous = core.get("steps", ref["step_id"])["result"]
             config["context"]["prior_verification"] = {
@@ -283,7 +322,7 @@ def execute_stage(run_id, stage):
         core.git(work, "add", "--all")
         for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
             allowed = (stage == "specify" and path.startswith(run["spec_path"] + "/")) or (
-                stage == "implement"
+                stage in {"implement", "frontend"}
                 and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
             )
             if (
@@ -330,6 +369,8 @@ def execute_stage(run_id, stage):
                 latest["revision"] += 1
             if stage == "rework":
                 latest["rework"] += 1
+                if "frontend" in latest["flow"]["stations"]:
+                    latest["rework_step"] = job_id
             if stage == "stop":
                 latest["stopped"] = True
             if stage == "result" and result["status"] == "pass":

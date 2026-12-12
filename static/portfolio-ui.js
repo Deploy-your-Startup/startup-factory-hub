@@ -1,5 +1,6 @@
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
+import {ideaRow} from './idea-handoff.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -174,30 +175,24 @@ export function portfolioPlots(portfolio, openView) {
     const list = element('portfolio-idea-list');
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
     element('portfolio-idea-count').textContent = portfolio.ideas.length + ' Ideen' + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
-    list.replaceChildren(...portfolio.ideas.map(idea => {
-      const row = document.createElement('li');
-      row.textContent = idea.title;
-      if (idea.target) {
-        const meta = document.createElement('small');
-        meta.textContent = idea.target === 'new-startup' ? 'Neues Startup' : idea.target;
-        row.append(meta);
-      }
-      return row;
-    }));
+    list.replaceChildren(...portfolio.ideas.map(ideaRow));
     element('portfolio-ideas-dialog').showModal();
     list.scrollTop = 0;
   };
   element('portfolio-discovery').onclick = () => {
     activeHall = null;
-    openView();
+    openView({discovery:true});
     showLine('Ideenwerkstatt', portfolio.discovery, 'Portfolio · discovery');
   };
   return portfolio.halls.map(hall => {
     const activity = hallActivity(hall.line, hall.receipt);
+    // Windmill can return the stations object in a different order than the line.
+    const stages = [...new Set([hall.line.entry, ...hall.line.spine, ...Object.keys(hall.line.stations)])];
     return {
-      id:'portfolio:' + hall.name, label:hall.name, portfolio:true, href:'#portfolio-' + encodeURIComponent(hall.name),
+      id:'portfolio:' + hall.name, label:hall.name, portfolio:true,
       ...activity, orders:hall.runs?.length || 0, job:hall.receipt?.job, title:hall.receipt?.title,
-      stations:Object.keys(hall.line.stations).map(id => id === activity.stage ? activity.status : 'pending')
+      labels:stages.map(id => labelOf(hall.line.stations[id])),
+      stations:stages.map(id => id === activity.stage ? activity.status : 'pending')
     };
   });
 }

@@ -51,25 +51,42 @@ function render(){
  document.dispatchEvent(new Event('factory-coach-updated'));
 }
 function closeOtherDialogs(){for(const id of ['process-menu','process-chat','factory-editor','factory-settings'])if($(id).open)$(id).close();}
+function showTarget(next,description,flow){
+ $('coach-title').textContent=(next.stage?flow.stations[next.stage]?.label||next.stage:next.factoryName)+' · gemeinsam anpassen';$('coach-context').textContent=description;
+}
 async function openTarget(next,description,flow,saved=null){
  closeOtherDialogs();
  if(busy){showCoach();hooks.toast('Der Agent arbeitet noch an der geöffneten Factory.');return;}
  const keepSession=!saved&&!!session&&target?.scope==='factory'&&next.scope==='factory'&&target.factoryId===next.factoryId;
  saveDraft();target=next;if(!keepSession)session=saved;if(saved)sessionStorage.setItem(key(),saved.id);$('coach-error').textContent='';const remembered=session?.id||sessionStorage.getItem(key());$('coach-input').value=drafts.get(remembered?'factory-coach:draft:'+remembered:draftKey())||'';
- $('coach-title').textContent=(next.stage?flow.stations[next.stage].label:next.factoryName)+' · gemeinsam anpassen';$('coach-context').textContent=description;
+ showTarget(next,description,flow);
  render();showCoach();const id=sessionStorage.getItem(key());
  if(!saved&&!keepSession&&id!==''){busy=true;render();try{const params=new URLSearchParams(Object.entries(requestTarget()).filter(([,v])=>v));session=await hooks.api(id?'/factory/coach/'+id:'/factory/coach?'+params);if(session){sessionStorage.setItem(key(),session.id);$('coach-input').value=drafts.get(draftKey())||'';}}catch(e){$('coach-error').textContent=e.message;}finally{busy=false;render();}}
  await updateCoachModels();render();if(!embedded)$('coach-input').focus();
 }
+function factoryDescription(factory,stage,run){
+ const flow=factory.effective||factory.configuration;
+ return 'Factory: '+factory.name+(stage?'\nProzess: '+(flow.stations[stage]?.label||stage):'')+'\nDer Agent kann das Repository durchsuchen und alle Aufträge, Läufe, Ergebnisse und Agentenverläufe dieser Factory einsehen.\nÄnderungen gelten für neue Aufträge und Versuche.'+(run?'\nAuftrag als Kontext: '+run.task:'');
+}
+export function syncFactoryCoachTarget(factory,selected){
+ if(!embedded||target?.scope!=='factory'||target.factoryId!==factory.id)return;
+ const flow=factory.effective||factory.configuration;
+ if(target.stage&&!flow.stations[target.stage])target.stage=flow.stations[selected]?selected:null;
+ target.factoryName=factory.name;
+ const run=hooks.getContext().detail?.run;
+ showTarget(target,factoryDescription(factory,target.stage,run?.id===target.runId?run:null),flow);
+}
 export async function openFactoryCoach(stage=null,saved=null){
  const {factory,detail}=hooks.getContext();if(!factory){hooks.toast('Zuerst eine Factory anlegen.');return;}
  const run=detail?.run.factory_id===factory.id?detail.run:null;
- await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run?.id||null,stage},'Factory: '+factory.name+(stage?'\nProzess: '+factory.configuration.stations[stage].label:'')+'\nDer Agent kann das Repository durchsuchen und alle Aufträge, Läufe, Ergebnisse und Agentenverläufe dieser Factory einsehen.\nÄnderungen gelten für neue Aufträge und Versuche.'+(run?'\nAuftrag als Kontext: '+run.task:''),factory.configuration,saved);
+ const flow=factory.effective||factory.configuration;
+ if(stage&&!flow.stations[stage])stage=null;
+ await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run?.id||null,stage},factoryDescription(factory,stage,run),flow,saved);
 }
 export async function openCoach(stage,saved=null){
  const {detail,factory}=hooks.getContext();if(!detail){await openFactoryCoach(stage);return;}
  const result=detail.steps.filter(s=>s.stage===stage).at(-1)?.result;
- await openTarget({scope:'process',factoryId:factory.id,factoryName:factory.name,runId:detail.run.id,stage},'Prozess: '+detail.run.configuration.flow.stations[stage].label+'\nAuftrag: '+detail.run.task+(result?.summary?'\nBefund: '+result.summary:''),factory.configuration,saved);
+ await openTarget({scope:'process',factoryId:factory.id,factoryName:factory.name,runId:detail.run.id,stage},'Prozess: '+detail.run.configuration.flow.stations[stage].label+'\nAuftrag: '+detail.run.task+(result?.summary?'\nBefund: '+result.summary:''),detail.run.configuration.flow,saved);
 }
 export async function openSavedCoach(entry){
  if(busy||openingSaved){hooks.toast('Bitte kurz warten, bevor du den Chat wechselst.');return;}

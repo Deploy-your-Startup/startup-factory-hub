@@ -23,7 +23,18 @@ Starte die Factory mit `python3 scripts/start-compose.py`. Die folgenden Befehle
 
 Der Default ist `$HUB/factory.yaml` im Format des [Template-Vorschlags](https://github.com/Deploy-your-Startup/startup-factory-template/pull/66). Liegt das Playbook noch in einem separaten Template-Checkout, vor `import` oder `run` die Option `--playbook /pfad/zur/factory.yaml` angeben. Für einen abgetrennten Startup-Checkout kann `run --repo /pfad/zum/worktree` verwenden. Der Import zeigt den lokalen Entwurf, der Lauf liest die Produktionsstrecke und Schnittstelle des Startups aus `--ref`. Private Projektdaten, Ergebnisdateien und Token gehören ins ignorierte Compose-Datenverzeichnis.
 
-Öffne die Factory-Startseite und wähle eine importierte Halle. Die Produktionsstrecke öffnet sich als eigene Hallenansicht. Wähle eine Station und öffne **Streckendetails**, um ihre möglichen Ausgänge zu sehen. Über **← Alle Factories** kommst du zurück aufs Gelände. Die Ideenwerkstatt sitzt über dem Gelände. Ein erneuter Import übernimmt Änderungen an der Registry, den Ideen und den Strecken.
+## Auf dem Fabrikgelände
+
+Alle Hallen stehen auf einem gemeinsamen Board. Jede hat ihre eigene Produktionsstrecke. Eine mit dem Portfolio verknüpfte Factory erscheint einmal. Die Ideenwerkstatt bleibt über dem Gelände erreichbar. Ein erneuter Import übernimmt Änderungen an der Registry, den Ideen und den Strecken.
+
+- Ziehe eine Halle an ihren neuen Platz. Escape bricht das Ziehen ab. Die Anordnung bleibt in diesem Browser unter derselben Adresse gespeichert. Sie ändert keine Aufträge oder Produktionsstrecken.
+- Ziehe die freie Fläche oder halte beim Ziehen die Leertaste gedrückt, um den Ausschnitt zu verschieben. Das Mausrad zoomt zum Zeiger. Auf dem Touchscreen kannst du zwei Finger auseinanderziehen. Beim Hineinzoomen erscheinen bis zu drei Stationsnamen pro Halle.
+- **Alle einpassen** zeigt wieder das ganze Gelände und löscht Such- und Statusfilter. **Anordnung zurücksetzen** stellt die ursprünglichen Plätze wieder her. Du kannst diese Aktion direkt rückgängig machen.
+- In **Factory finden** fokussiert die Eingabetaste den ersten Treffer. Eine weitere Eingabe öffnet ihn. **Liste** zeigt auch lange Namen und Aufträge. Auf dem Board verschieben Pfeiltasten den Ausschnitt und Umschalt + Pfeiltasten die fokussierte Halle. Mit + und − zoomst du, mit 0 passt du alle Hallen ein.
+
+Öffne eine importierte Halle und wähle **Streckendetails**, um mögliche Ausgänge einer Station zu sehen. Bei laufender Arbeit oder vorliegenden Ergebnissen führt der Link direkt zum zugehörigen Lauf oder Bericht. Die Browsernavigation bewahrt Suche, Ausschnitt und Fokus. Die Adresse der Halle, des Designers, des Auftrags oder des Berichts lässt sich nach einer Anmeldung erneut öffnen.
+
+Die Browserprüfungen in `tests/board-browser.cjs` decken Platzieren, Zoom, Suche, Liste und Verlauf mit 10 und 50 Hallen ab. `tests/status-browser.cjs` und `tests/registry-browser.cjs` prüfen Live-Status, Berichte und Projektwechsel mit kontrollierten Daten. `tests/native/portfolio-browser.cjs` prüft den Importbestand einer laufenden Instanz.
 
 ## Umfang des Durchstichs
 

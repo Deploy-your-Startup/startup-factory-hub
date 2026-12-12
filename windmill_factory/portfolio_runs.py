@@ -99,18 +99,24 @@ def run_steps(job, finished):
             elif key in ("prepare", "plan_review", "route_ready", "route_failed"):
                 payload = (child.get("args") or {}).get("payload")
                 inputs = json.loads(payload) if isinstance(payload, str) else payload or {}
-                fields = ("brief", "interface", "resources", "revision", "playbook_sha256") if key == "prepare" else (
-                    "receipt", "request", "station", "edges", "checks", "outcome", "findings", "next"
+                fields = (
+                    ("brief", "interface", "resources", "revision", "playbook_sha256")
+                    if key == "prepare"
+                    else ("receipt", "request", "station", "edges", "checks", "outcome", "findings", "next")
                 )
                 step = {field: child.get(field) for field in ("success", "duration_ms", "started_at")}
                 output = child.get("result")
                 # Failed Windmill jobs can include stack traces and worker internals.
                 if child.get("success") is False:
                     output = {"outcome": "error"}
-                steps.append({
-                    **step, "id": key, "inputs": {k: inputs[k] for k in fields if k in inputs},
-                    "output": output,
-                })
+                steps.append(
+                    {
+                        **step,
+                        "id": key,
+                        "inputs": {k: inputs[k] for k in fields if k in inputs},
+                        "output": output,
+                    }
+                )
                 if child.get("success") is None:
                     complete = False
 

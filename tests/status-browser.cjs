@@ -26,6 +26,10 @@ const server=http.createServer((req,res)=>{
   if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,windmill:{configured:true}};
   else if(url.pathname==='/api/factory/config')data={content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
   else if(url.pathname==='/api/health')data={windmill:'connected'};
+  else if(url.pathname==='/api/runs/portfolio-test-job')data={
+   ...portfolio.halls[0].receipt,project:'Beispielbetrieb',revision:'a'.repeat(40),
+   steps:[{id:'prepare',inputs:{brief:'Auftragsbeleg'},output:{},success:true}]
+  };
   else if(url.pathname===`/api/runs/${runId}`)data=detail;
   else if(url.pathname.startsWith('/api/factory/coach')&&!url.pathname.endsWith('-models'))data=adviser;
   else if(url.pathname.endsWith('/session'))data={recorded:false,step:detail.steps.find(s=>s.id===url.pathname.split('/')[3]),events:[]};
@@ -34,6 +38,21 @@ const server=http.createServer((req,res)=>{
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
+ // During a repair, the prior round's checks remain inspectable but cannot complete the new build.
+ const rounds=await page.evaluate(async () => {
+  const {stationStatus,processStatus}=await import('/static/run-status.js');
+  const stages=['implement','frontend','verify','review','second_review','rework'];
+  const sample={run:{stage:'implement',state:'running'},steps:stages.map(stage=>({id:stage,stage,state:'completed',result:{status:stage==='second_review'?'revise':'pass'}}))};
+  const retry=stages.map(stage=>stationStatus(stage,sample));
+  const history=processStatus('verify',sample,'verify').tone,now=processStatus('verify',sample).title;
+  sample.steps.push({stage:'implement',state:'completed',result:{status:'pass'}});
+  sample.run.stage='frontend';
+  return {retry,history,now,next:stages.map(stage=>stationStatus(stage,sample))};
+ });
+ assert.deepEqual(rounds.retry,['running','previous','previous','previous','previous','passed']);
+ assert.equal(rounds.history,'passed');
+ assert.match(rounds.now,/Vorige Runde/);
+ assert.deepEqual(rounds.next,['passed','running','previous','previous','previous','passed']);
  assert.equal(await page.locator('#startup-interface, #observability').count(),0);
  assert.ok((await page.locator('#run-notice').innerText()).includes('keine Chatantwort'));
  assert.ok((await page.locator('#run-notice').innerText()).includes('Limit für Planüberarbeitungen'));
@@ -162,23 +181,39 @@ const server=http.createServer((req,res)=>{
  const portfolioHall = {name:'Beispielbetrieb',line,runs:[],receipt:null};
  portfolio = {ideas:[],discovery:line,halls:[portfolioHall,{...portfolioHall,name:'Andere Halle'}]};
  await page.locator('#designer-home').click();
- const plot = page.locator('[data-project="Beispielbetrieb"]');
+ const plot = page.locator('#home-campus a.campus-plot[data-project="Beispielbetrieb"]');
  await plot.waitFor();
  assert.equal(await plot.getAttribute('data-state'),'pending');
  assert.equal(await plot.getAttribute('aria-label'),'Beispielbetrieb · Repository verbinden');
- assert.equal(await page.locator('#home-count').innerText(),'1 Factory');
+ // GIVEN one native factory and two independent portfolio halls, THEN each counts once.
+ assert.equal(await page.locator('#home-count').innerText(),'3 Factories');
  portfolioHall.receipt={job:'test-job',title:'Ein Auftrag',station:'intake',outcome:'running',findings:[]};
- await page.locator('[data-project="Beispielbetrieb"][data-state="running"]').waitFor();
+ await page.locator('#home-campus [data-project="Beispielbetrieb"][data-state="running"]').waitFor();
  assert.ok(await plot.locator('.mf-steam').first().isVisible());
  portfolioHall.receipt.active_review=true;
- await page.getByRole('link',{name:'Beispielbetrieb · Entwurf prüfen',exact:true}).waitFor();
+ await page.locator('#home-campus').getByRole('link',{name:'Beispielbetrieb · Entwurf prüfen',exact:true}).waitFor();
+ // GIVEN a running hall, WHEN opening its report, THEN Back, Forward and Escape follow the dialog.
+ const boardUrl=page.url(), report=page.locator('#portfolio-report[open]');
  await plot.locator('.mf-roof').first().click();
- await page.locator('#portfolio-report[open]').waitFor();
+ await report.waitFor();
+ await report.locator('#report-title').filter({hasText:'Ein Auftrag'}).waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('lauf'),'test-job');
+ // GIVEN a receipt open over the report, WHEN going Back, THEN both dialogs leave the board usable.
+ await report.locator('#report-trace').getByRole('button',{name:'Auftrag ↗',exact:true}).click();
+ await page.locator('#reader[open] #reader-body').filter({hasText:'Auftragsbeleg'}).waitFor();
+ await page.goBack();
+ await report.waitFor({state:'hidden'});
+ await page.locator('#reader').waitFor({state:'hidden'});
+ await plot.waitFor();
+ assert.equal(page.url(),boardUrl);
+ await page.goForward();
+ await report.waitFor();
  assert.equal(new URL(page.url()).searchParams.get('lauf'),'test-job');
  await page.keyboard.press('Escape');
+ await page.waitForURL(boardUrl);
  const runningReceipt=portfolioHall.receipt;
  portfolioHall.receipt=null;
- await page.locator('[data-project="Beispielbetrieb"][data-state="pending"]').waitFor();
+ await page.locator('#home-campus [data-project="Beispielbetrieb"][data-state="pending"]').waitFor();
  await plot.click();
  portfolioHall.receipt=runningReceipt;
  await page.locator('#portfolio-hall [aria-label="Entwurf prüfen"][data-working="true"]').waitFor();
@@ -187,14 +222,18 @@ const server=http.createServer((req,res)=>{
  await page.locator('#portfolio-back').click();
  assert.equal(await plot.getAttribute('data-state'),'waiting');
  assert.ok(await plot.locator('.mf-steam').first().isHidden());
- assert.equal(await page.locator('[data-project="Andere Halle"]').getAttribute('data-state'),'pending');
+ assert.equal(await page.locator('#home-campus [data-project="Andere Halle"]').getAttribute('data-state'),'pending');
  connected=true;
  portfolioHall.receipt=null;
  detail.run.state='running';
- await page.locator('[data-project="Beispielbetrieb"][aria-label="Beispielbetrieb · Arbeitet"]').waitFor();
+ await page.locator('#home-campus [data-project="Beispielbetrieb"][aria-label="Beispielbetrieb · Arbeitet"]').waitFor();
+ // WHEN the native project is linked to a hall, THEN its two sources share a single plot.
+ assert.equal(await page.locator('#home-count').innerText(),'2 Factories');
+ assert.equal(await page.locator('#home-campus .campus-plot').count(),2);
  await plot.focus();await page.keyboard.press('Enter');
  await page.locator('#order-title').waitFor();
  await page.locator('main[data-run-id="'+runId+'"]').waitFor();
+ assert.equal(new URL(page.url()).searchParams.get('run'),runId);
  assert.ok(await page.locator('#portfolio-line').isHidden());
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
  console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; no API writes.');
