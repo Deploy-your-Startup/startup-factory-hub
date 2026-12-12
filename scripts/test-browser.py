@@ -22,6 +22,7 @@ commands = [
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],
     ["node", "tests/registry-browser.cjs"],
+    ["node", "tests/board-browser.cjs"],
     ["node", "tests/sprowi-browser.cjs"],
 ]
 for command in commands:

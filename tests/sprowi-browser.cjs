@@ -42,6 +42,11 @@ const state = {
       if (request.method() !== 'GET') {
         writes.push(url.pathname);
         if (url.pathname === '/api/runs') {
+          if (request.postDataJSON().factory_id === 'kursplan') {
+            return route.fulfill({status:400,json:{
+              detail:'startup-interface.yaml fehlt oder ist keine reguläre Datei am gewählten Git-Stand.'
+            }});
+          }
           await pendingRun;
           return route.fulfill({json:{id:'submitted'}});
         }
@@ -66,6 +71,9 @@ const state = {
     await page.locator('#home-count').filter({hasText:'3 Factories'}).waitFor({timeout:5000});
     const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
     const button = name => page.getByRole('button',{name,exact:true});
+    const board = page.getByRole('region',{name:'Factory-Board'});
+    const stop = board.locator('a.campus-plot[data-sprowi]');
+    const zoom = () => page.locator('#home-zoom-level').innerText();
     const arrived = () => page.locator('.sprowi-character[data-pose=wave]').waitFor();
     const home = () => page.locator('.wordmark').click();
     const ideas = page.getByRole('dialog',{name:'Ideenwerkstatt'});
@@ -84,10 +92,10 @@ const state = {
       const style = (selector, pseudo) => getComputedStyle(document.querySelector(selector),pseudo);
       return {
         accent:style('.sprowi-tour').backgroundColor,
-        working:style('.home-legend .working').backgroundColor,
+        working:style('#home-filters [data-filter="running"]','::before').backgroundColor,
         lamp:style('.campus-plot[data-state="running"] .mf-lamp').fill,
-        activity:style('#home-activity [data-state="running"]','::before').backgroundColor,
-        waiting:style('.home-legend .waiting').backgroundColor
+        activity:style('.campus-plot[data-state="running"] .board-status','::before').backgroundColor,
+        waiting:style('#home-filters [data-filter="waiting"]','::before').backgroundColor
       };
     });
     assert.equal(colors.accent,'rgb(169, 197, 223)');
@@ -99,21 +107,52 @@ const state = {
     await button('Rundgang').click();
     await page.locator('.sprowi-character[data-pose=walking]').waitFor();
     await arrived();
-    assert.ok((await page.locator('.sprowi-avatar').boundingBox()).x > start.x+50);
-    assert.equal(await page.locator('[data-sprowi]').getAttribute('data-factory-id'),'atelier');
+    const end = await page.locator('.sprowi-avatar').boundingBox();
+    assert.ok(Math.hypot(end.x-start.x,end.y-start.y)>50);
+    assert.equal(await stop.getAttribute('data-id'),'atelier');
+    assert.equal(await stop.getAttribute('href'),'?run=approve');
+
+    // WHEN zooming during the tour and following its action THEN the same
+    // hall remains highlighted and Back returns to the saved camera.
+    const before = await zoom();
+    await button('Hineinzoomen').click();
+    const savedZoom = await zoom();
+    assert.ok(parseInt(savedZoom,10)>parseInt(before,10));
+    assert.equal(await stop.getAttribute('data-id'),'atelier');
     await button('Lauf öffnen').click();
     await page.locator('#order-title').filter({hasText:'Farben wählen'}).waitFor();
+    assert.equal(new URL(page.url()).search,'?run=approve');
     state.runs[0].state='completed';
-    await home();
+    await page.goBack();
     await bubble.filter({hasText:'Das Ergebnis für Atelier'}).waitFor();
+    assert.equal(await zoom(),savedZoom);
+    assert.equal(await stop.getAttribute('data-state'),'passed');
     await page.emulateMedia({reducedMotion:'reduce'});
     await button('Weiter →').click();
     assert.match(await bubble.innerText(),/Kursplan arbeitet/);
+    assert.equal(await stop.getAttribute('data-id'),'kursplan');
     assert.equal(await page.locator('.sprowi-character').evaluate(e=>e.getAnimations({subtree:true}).length),0);
     await button('Weiter →').press('Escape');
     await bubble.waitFor({state:'hidden'});
     await button('Mit Sprowi sprechen').press('Enter');
     await bubble.waitFor();
+
+    // GIVEN a filtered board WHEN changing views THEN only matching halls
+    // are toured and a hidden hall cannot remain the current destination.
+    const search = page.getByRole('searchbox',{name:'Factory finden'});
+    await search.fill('Atelier');
+    await button('Rundgang').click();
+    assert.equal(await stop.getAttribute('data-id'),'atelier');
+    await button('Zum Eingang').waitFor();
+    await page.locator('#home-list-toggle').click();
+    await page.locator('#home-list a[data-sprowi][data-id="atelier"]').waitFor();
+    await page.locator('#home-list-toggle').click();
+    await search.fill('Markthalle');
+    await button('Rundgang').click();
+    assert.equal(await stop.getAttribute('data-id'),'markthalle');
+    assert.match(await bubble.innerText(),/Markthalle/);
+    await button('Zum Eingang').click();
+    await search.press('Escape');
     assert.deepEqual(writes,[]);
 
     // GIVEN a saved idea WHEN selecting a connected Factory THEN prepare an
@@ -123,6 +162,7 @@ const state = {
     await button('Auftrag vorbereiten').click();
     const task = page.locator('#task');
     await task.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
     assert.match(await task.inputValue(),/Freie Kursplätze.*ideas\/001-links.md/s);
     await task.fill('Mein vorhandener Entwurf');
     await home();
@@ -158,7 +198,7 @@ const state = {
     await home();
 
     // GIVEN a changed import WHEN trying to reuse an open idea THEN the UI
-    // refuses the stale selection. Touring can cross sectors after refresh.
+    // refuses the stale selection. All seven halls are now on one board.
     await pick('Freie Kursplätze');
     state.portfolio.ideas[0].title = 'Anderer Inhalt';
     for (let i=0;i<3;i++) state.factories.push({id:'extra'+i,name:'Test '+i,configuration:flow});
@@ -166,16 +206,33 @@ const state = {
     await button('An Entwurf anhängen').click();
     assert.match(await ideas.getByRole('alert').innerText(),/geändert/);
     await page.keyboard.press('Escape');
+    assert.equal(await board.locator('a.campus-plot').count(),7);
     await button('Rundgang').click();
     for (let i=0;i<6;i++) {
       await fits();
       await button('Weiter →').click();
     }
     assert.match(await bubble.innerText(),/Test 2/);
-    assert.equal(await page.locator('[data-sprowi]').getAttribute('data-factory-id'),'extra2');
+    assert.equal(await stop.getAttribute('data-id'),'extra2');
+    assert.equal(await stop.getAttribute('href'),'?factory=extra2&view=design');
+    await fits();
     await button('Zum Eingang').click();
     await fits();
     assert.deepEqual(writes,['/api/factories']);
+
+    // GIVEN an idea for an older project WHEN Windmill rejects the missing
+    // contract THEN the owner sees which file is missing and keeps the draft.
+    await pick('Anderer Inhalt');
+    await button('An Entwurf anhängen').click();
+    await task.waitFor();
+    const rejected = await task.inputValue();
+    assert.match(rejected,/Anderer Inhalt/);
+    await page.locator('#start').click();
+    await page.locator('#toast').filter({hasText:'startup-interface.yaml fehlt'}).waitFor();
+    assert.equal(await task.inputValue(),rejected);
+    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
+    assert.deepEqual(writes,['/api/factories','/api/runs']);
+    await home();
 
     // GIVEN a slow run request WHEN the owner switches halls and prepares
     // another idea THEN receiving the old run must leave the new draft alone.
@@ -193,12 +250,14 @@ const state = {
     await button('An Entwurf anhängen').click();
     await task.waitFor();
     const saved = await task.inputValue();
+    assert.equal(saved,rejected);
     releaseRun();
     await page.locator('#toast').filter({hasText:'Feature angenommen'}).waitFor();
     assert.equal(await task.inputValue(),saved);
     assert.ok(saved.startsWith('Mein vorhandener Entwurf'));
-    assert.deepEqual(writes,['/api/factories','/api/runs']);
+    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
+    assert.deepEqual(writes,['/api/factories','/api/runs','/api/runs']);
     assert.deepEqual(errors,[]);
-    console.log('PASS Sprowi tour, run, drafts, new Factory, stale ideas, mobile, sectors and reduced motion');
+    console.log('PASS Sprowi tour, zoom, Back, filtered list, drafts, contract rejection, new Factory, stale ideas, mobile and reduced motion');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

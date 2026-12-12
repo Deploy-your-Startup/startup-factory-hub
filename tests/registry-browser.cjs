@@ -20,13 +20,14 @@ const server=http.createServer((req,res)=>{
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
   const errors=[];page.on('pageerror',error=>errors.push(String(error)));
+  let preview,selection;
   await require('./native/fixture.cjs').install(page,async route=>{
    const request=route.request(),url=new URL(request.url());
    if(request.method()==='GET'){
     let data={};
-    if(url.pathname==='/api/state')data=state;
+    if(url.pathname==='/api/state'){await selection;data=state;}
     else if(url.pathname==='/api/health')data={windmill:'connected'};
-    else if(url.pathname==='/api/factory/coach')data=null;
+    else if(url.pathname==='/api/factory/coach'){await preview;data=null;}
     return route.fulfill({json:data});
    }
    const body=request.postDataJSON();writes.push({path:url.pathname,body});
@@ -73,7 +74,24 @@ const server=http.createServer((req,res)=>{
   await page.locator('#repo-submit').click();await page.locator('#repo-dialog').waitFor({state:'hidden'});
   await page.locator('#configuration-back').click();
   assert.equal(await page.locator('#home-campus [data-factory-id]').count(),2);
-  await page.locator('#home-campus [data-factory-id=panda]').click();
+  // GIVEN a slow designer preview, WHEN going Back before it loads, THEN return to the board.
+  const panda=page.locator('#home-campus a.campus-plot[data-factory-id=panda]');
+  const designer=page.locator('#designer-title').filter({hasText:'panda-puff'});
+  const boardUrl=page.url();
+  let release;
+  preview=new Promise(resolve=>{release=resolve;});
+  await panda.click();
+  await designer.waitFor();
+  await page.locator('#designer-chat-host #coach-preview[aria-busy="true"]').waitFor({state:'attached'});
+  assert.equal(new URL(page.url()).searchParams.get('factory'),'panda');
+  assert.equal(new URL(page.url()).searchParams.get('view'),'design');
+  await page.goBack();
+  release();
+  await panda.waitFor();
+  assert.equal(page.url(),boardUrl);
+  await page.goForward();
+  await designer.waitFor();
+  await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
   await page.locator('#repo-chip').click();
   assert.ok(await page.locator('#repo-name-field').isVisible());assert.equal(await form.locator('details:visible').count(),2);
   assert.equal(await form.locator('[name=source]').inputValue(),'https://example.invalid/panda-puff.git');
@@ -83,7 +101,32 @@ const server=http.createServer((req,res)=>{
   await page.locator('#repo-submit').click();await page.locator('#project-result').filter({hasText:'Verbunden'}).waitFor();
   assert.equal(await form.locator('[name=git_token]').inputValue(),'');
   await page.getByRole('button',{name:'Repository schließen',exact:true}).click();
-  await page.locator('#designer-home').click();await page.locator('#home-registry-settings').click();
+  await page.locator('#designer-home').click();
+  // GIVEN two connected projects, WHEN switching designers over a slow connection,
+  // THEN an order can only be composed for the newly selected factory.
+  state.factories[1].project_id='geld-project';
+  state.projects.push({id:'geld-project',name:'GeldSpur',source:'https://example.invalid/geldspur.git',ref:'main'});
+  await page.setViewportSize({width:390,height:844});
+  for(const factory of state.factories){
+   await page.locator('#drawer-toggle').click();
+   selection=new Promise(resolve=>{release=resolve;});
+   await page.getByRole('button',{name:factory.name+' · Factory bearbeiten',exact:true}).click();
+   await page.locator('#factory-entry').waitFor();
+   const task=page.locator('#task');
+   assert.ok(await task.isHidden());
+   release();
+   await page.locator('#designer-new-order').click();
+   await task.waitFor();
+   assert.equal(new URL(page.url()).searchParams.get('factory'),factory.id);
+   assert.equal(new URL(page.url()).searchParams.get('view'),'order');
+   assert.equal(await page.locator('main').getAttribute('data-factory-id'),factory.id);
+   assert.ok((await page.locator('#composer-project').innerText()).startsWith('Auftrag für '+factory.name+' · '+factory.name));
+   assert.equal(await task.inputValue(),'');
+   await task.fill('Entwurf für '+factory.name);
+   await page.locator('.wordmark').click();
+  }
+  await page.setViewportSize({width:1440,height:1000});
+  await page.locator('#home-registry-settings').click();
   failSync=true;await page.locator('#registry-refresh').click();await page.locator('#registry-error').filter({hasText:'Git-Zugriff'}).waitFor();
   await page.locator('#configuration-back').click();assert.equal(await page.locator('#home-campus [data-factory-id]').count(),2);
   assert.ok((await page.locator('#home-registry-status').innerText()).includes('bleibt erhalten'));
@@ -94,10 +137,22 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('#home-campus [data-factory-id]').count(),3);
   state.factories.find(f=>f.id==='third').registry.active=false;
   await page.locator('#home-count').filter({hasText:'2 Factories'}).waitFor({timeout:10000});
+  // GIVEN an open order, WHEN polling removes its factory, THEN return to the board
+  // instead of offering an order for a different project at the old address.
+  await panda.click();
+  await page.locator('#designer-new-order').click();
+  await page.locator('#task').waitFor();
+  assert.equal(new URL(page.url()).searchParams.get('factory'),'panda');
+  assert.equal(new URL(page.url()).searchParams.get('view'),'order');
+  state.factories=state.factories.filter(factory=>factory.id!=='panda');
+  await page.waitForURL(boardUrl,{timeout:10000});
+  await page.locator('#home-campus [data-factory-id=geld]').waitFor();
+  assert.ok(await page.locator('#task').isHidden());
+  assert.equal(await panda.count(),0);
   await page.setViewportSize({width:390,height:844});
   await page.locator('#home-registry-settings').click();await page.locator('#registry-configure').click();
   assert.ok(await page.locator('#repo-submit').isVisible());
   assert.deepEqual(errors,[]);
-  console.log('PASS registry UI: shared form, credential clearing, factory prefilling, failure retention, automatic refresh, removed projects and mobile settings');
+  console.log('PASS registry UI: credentials, designer history, project-specific orders, failure retention, automatic refresh, removed projects and mobile settings');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1;});

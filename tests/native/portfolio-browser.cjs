@@ -42,20 +42,21 @@ const root = path.resolve(__dirname, '../..');
     await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
     await page.getByRole('button', {name: '← Alle Factories'}).click();
+    assert.equal(await page.locator('#home-campus .campus-plot[data-project]').count(), catalog.halls.length);
     async function selectHall(name) {
-      const plot = page.locator('.campus-plot[data-project=' + JSON.stringify(name) + ']');
-      while (!(await plot.count()) && await page.locator('#home-prev').isEnabled()) await page.locator('#home-prev').click();
-      while (!(await plot.count()) && await page.locator('#home-next').isEnabled()) await page.locator('#home-next').click();
+      const plot = page.locator('#home-campus a.campus-plot[data-project=' + JSON.stringify(name) + ']');
       const target = await plot.getAttribute('href');
       await plot.click();
       return target;
     }
     for (const hall of catalog.halls) {
+      const boardUrl = page.url();
       const target = await selectHall(hall.name);
       if (target.startsWith('?lauf=')) {
         await page.locator('#portfolio-report[open]').waitFor();
         assert.equal(new URL(page.url()).search, target);
         await page.keyboard.press('Escape');
+        await page.waitForURL(boardUrl);
         continue;
       }
       await page.waitForFunction(() => !document.querySelector('#home-page').hidden ? false :
