@@ -1,4 +1,5 @@
 import {createFloorGuide} from './sprowi-guide.js';
+import {createCampus} from './campus.js';
 import {miniFactory} from './vendor/dys/hall.mjs';
 import {factoryExterior} from './factory-art.js';
 import {bindBoardGestures} from './board-gestures.js';
@@ -117,17 +118,25 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   let camera = {x:0, y:0, scale:1, fit:true};
   let extent, mapScale, timer, beforeSearch, pendingPlots;
   const point = id => positions.get(id);
-  const snapshot = () => ({...camera, filter, focus, search:search.value, list:!list.hidden, scroll:list.scrollTop});
+  const snapshot = () => ({...camera, filter, focus, search:search.value, list:!list.hidden, scroll:list.scrollTop,
+    scene:campus.active, page:campus.page, yardScroll:campus.scroll});
   const remember = () => {
     clearTimeout(timer);
     timer = setTimeout(saveBoard, 140);
   };
 
+  const campus = createCampus({
+    open(plot) { focus = plot.id; navigatePlot(plot); },
+    changePage() { focus=null; guide.resetStop(); remember(); },
+    onMove() { guide.layout(); remember(); }
+  });
   const guide = createFloorGuide({
+    campus,
     host,
     showAll:fit,
     open(plot) { focus = plot.id; navigatePlot(plot); },
     reveal({plot, link, row}) {
+      if (campus.active) return campus.reveal(plot.id);
       if (!list.hidden) {
         row.scrollIntoView({block:'nearest', behavior:'instant'});
         return;
@@ -290,7 +299,9 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     $('home-no-results').hidden = !items.size || visible.length > 0;
     $('home-feedback').textContent = visible.length+' von '+items.size+' Fabriken';
     layout();
-    guide.update(visible.map(id => items.get(id)), items);
+    const matches = visible.map(id => items.get(id));
+    if (campus.active) campus.render(matches,items.size > 0 && (term !== '' || filter !== 'all'));
+    guide.update(matches, items);
   }
 
   function fit() {
@@ -302,16 +313,17 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     remember();
   }
 
-  function setList(enabled) {
-    host.hidden = enabled;
+  function setList(enabled, scene = false) {
+    campus.setActive(scene);
+    host.hidden = enabled || scene;
     list.hidden = !enabled;
     const toggle = $('home-list-toggle');
     toggle.querySelector('span').textContent = enabled ? 'Board' : 'Liste';
     toggle.querySelector('path').setAttribute('d', enabled ?
       'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' :
       'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1');
-    document.querySelector('.board-footer').hidden = enabled;
-    if (enabled) map.hidden = true;
+    document.querySelector('.board-footer').hidden = enabled || scene;
+    if (enabled || scene) map.hidden = true;
     else layout();
     guide.layout();
   }
@@ -323,9 +335,15 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     filter = state.filter;
     search.value = state.search;
     focus = state.focus;
-    setList(state.list);
+    setList(state.list,!!state.scene);
+    if (campus.active) campus.page = state.page;
     applyFilters();
     if (state.list) list.scrollTop = state.scroll;
+    if (campus.active) {
+      campus.scroll = state.yardScroll;
+      campus.find(focus)?.focus({preventScroll:true});
+      return;
+    }
     const item = items.get(focus);
     if (item && !item.link.hidden) (state.list ? item.row : item.link).focus({preventScroll:true});
   }
@@ -395,6 +413,10 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     }
     if (event.key !== 'Enter' || !visible.length) return;
     const first = items.get(visible[0]);
+    if (campus.active) {
+      campus.reveal(first.plot.id);
+      return campus.find(first.plot.id)?.focus();
+    }
     if (!list.hidden) return first.row.focus();
     camera = {...point(visible[0]), scale:Math.min(2,host.clientWidth/220,host.clientHeight/180), fit:false};
     paint();
@@ -406,7 +428,15 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     filter = filter === button.dataset.filter ? 'all' : button.dataset.filter;
     filterChanged();
   };
-  $('home-list-toggle').onclick = () => { setList(list.hidden); remember(); };
+  $('home-scene-toggle').onclick = () => {
+    beforeSearch = null;
+    guide.resetStop();
+    setList(false,!campus.active);
+    campus.remember();
+    applyFilters();
+    saveBoard();
+  };
+  $('home-list-toggle').onclick = () => { beforeSearch = null; setList(list.hidden); saveBoard(); };
   $('home-zoom-in').onclick = () => zoom(1.25);
   $('home-zoom-out').onclick = () => zoom(.8);
   $('home-zoom-level').onclick = () => zoom(1/camera.scale);
@@ -426,6 +456,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     remember();
   };
   bindBoardGestures(host,{pan, zoom, fit, move, finish});
+  if (campus.preferred()) setList(false,true);
   new ResizeObserver(layout).observe(host);
   return {setPlots, setIdeas:guide.setIdeas, restore, snapshot, find:id => items.get(id)?.plot};
 }

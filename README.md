@@ -108,6 +108,12 @@ die Zuordnung, die Adressen und die Browsernavigation.
 
 ### Mit Sprowi durch den Factory Hub
 
+Über **Gelände** siehst du bis zu sechs Fabriken auf einem gemeinsamen
+Fabrikboden. Die Pfeile wechseln den Abschnitt. **Nachtschicht** schaltet
+die Beleuchtung um. Auf dem Handy kannst du das Gelände seitlich verschieben.
+**Zum Board** bringt dich zurück zu deiner eigenen Anordnung. Der Browser
+merkt sich die gewählte Ansicht zwischen Board und Gelände.
+
 Klicke auf Sprowi, um seine Sprechblase zu öffnen. **Rundgang** führt zuerst
 zu offenen Fragen und Freigaben. Über **Weiter** besucht er die nächste Fabrik.
 Je nach Fabrik bietet er **Fabrik öffnen**, **Produktionslinien ansehen**,

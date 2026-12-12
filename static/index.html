@@ -122,12 +122,26 @@
         <button data-filter="running" data-state="running" aria-pressed="false" hidden>Arbeitet <span></span></button>
         <button data-filter="interrupted" data-state="interrupted" aria-pressed="false" hidden>Gestoppt <span></span></button>
       </div>
+      <button id="yard-night" class="quiet" type="button" aria-pressed="false" aria-label="Nachtschicht" title="Nachtschicht">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10ZM17 3v6m-3-3h6"/></svg>
+        <span>Nachtschicht</span>
+      </button>
+      <button id="home-scene-toggle" class="quiet" type="button" aria-controls="yard" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+        <span>Gelände</span>
+      </button>
       <button id="home-list-toggle" class="quiet" aria-controls="home-list home-campus">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1"/></svg>
         <span>Liste</span>
       </button>
     </div>
     <div class="board-stage">
+      <div id="yard" class="yard-scene" role="region" aria-label="Fabrikgelände" tabindex="0" hidden></div>
+      <div id="yard-pages" aria-label="Abschnitte" role="group" hidden>
+        <button id="yard-prev" class="quiet" aria-label="Voriger Abschnitt">←</button>
+        <span aria-live="polite"></span>
+        <button id="yard-next" class="quiet" aria-label="Nächster Abschnitt">→</button>
+      </div>
       <div id="home-campus" role="region" aria-label="Factory Hub" aria-describedby="home-keys" tabindex="0">
         <div id="home-world"></div>
       </div>

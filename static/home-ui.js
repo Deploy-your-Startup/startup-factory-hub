@@ -95,7 +95,7 @@ export function updateHomeUi(){
   }
  }
  board.setIdeas(Boolean(state.portfolio?.ideas?.length));
- const next = JSON.stringify(works);
+ const next = JSON.stringify([works,state.portfolio?.ideas?.length]);
  if (next === signature) return;
  signature = next;
  $('home-count').textContent = works.length + (works.length === 1 ? ' Fabrik' : ' Fabriken');

@@ -174,11 +174,12 @@ export function portfolioPlots(portfolio, openView) {
   if (viewed && !element('portfolio-line').hidden) {orderStatus(viewed); renderLine(viewed.name, viewed.line, viewed.receipt);}
   element('portfolio-workshop').hidden = !portfolio;
   if (!portfolio) return [];
-  element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + portfolio.ideas.length + ' Ideen';
+  const count = portfolio.ideas.length === 1 ? '1 Idee' : portfolio.ideas.length + ' Ideen';
+  element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + count;
   element('portfolio-ideas').onclick = () => {
     const list = element('portfolio-idea-list');
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
-    element('portfolio-idea-count').textContent = portfolio.ideas.length + ' Ideen' + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
+    element('portfolio-idea-count').textContent = count + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
     list.replaceChildren(...portfolio.ideas.map(ideaRow));
     element('portfolio-ideas-dialog').showModal();
     list.scrollTop = 0;
