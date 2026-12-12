@@ -2,20 +2,19 @@ import {renderFactoryFloor} from './vendor/dys/hall.mjs';
 import {dressFloor} from './campus-scenery.js';
 
 const key = 'factory-board:campus:v1';
-const sectionSize = 6;
 const html = value => String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const clamp = (x,min,max) => Math.max(min, Math.min(x,max));
 
 // The campus is a projection of the same view as the board. It never writes
 // to the stored coordinates and the only links are the board's own routes.
-export function createCampus({open,changePage,onMove}) {
+export function createCampus({open,onMove}) {
   const host = document.getElementById('yard'), page = document.getElementById('home-page');
-  const pages = document.getElementById('yard-pages'), toggle = document.getElementById('home-scene-toggle');
-  const prev = document.getElementById('yard-prev'), next = document.getElementById('yard-next');
+  const toggle = document.getElementById('home-scene-toggle');
   const night = document.getElementById('yard-night');
   night.onclick = () => night.setAttribute('aria-pressed',String(page.classList.toggle('night')));
   const anchors = new Map();
-  let section = 0, visible = [], svg, filtered;
+  const camera = {x:0, y:0, scale:1, fit:true};
+  let svg, extent;
 
   function setActive(active) {
     host.hidden = !active;
@@ -25,41 +24,33 @@ export function createCampus({open,changePage,onMove}) {
     if (!active) {
       host.replaceChildren();
       anchors.clear();
-      pages.hidden = true;
       svg = null;
     }
   }
 
-  function render(matches, isFiltered = filtered) {
-    visible = matches;
-    filtered = isFiltered;
-    const count = Math.ceil(visible.length/sectionSize);
-    section = clamp(section,0,count-1);
-    pages.hidden = count < 2;
-    prev.disabled = !section;
-    next.disabled = section >= count-1;
-    pages.querySelector('span').textContent = 'Abschnitt '+(section+1)+' / '+count;
-    const batch = visible.slice(section*sectionSize,(section+1)*sectionSize);
-    const plots = batch.map(({plot})=>({...plot,href:'#'}));
+  function render(matches, filtered) {
+    const plots = matches.map(({plot})=>({...plot,href:'#'}));
     const activeId = host.contains(document.activeElement) && document.activeElement.dataset.id;
     anchors.clear();
-    // Use spare plots as real shortcuts. A filtered view shows matches only.
+    // Keep shortcuts at the end so the first factories retain their positions.
     if (!plots.length && filtered) {
       host.replaceChildren();
       svg = null;
       return;
     }
     const ideas = document.getElementById('portfolio-ideas');
-    if (!filtered && plots.length < sectionSize && !document.getElementById('portfolio-workshop').hidden) {
-      plots.unshift({label:'Ideenwerkstatt',statusLabel:ideas.textContent.split('·').pop().trim(),
+    if (!filtered && !document.getElementById('portfolio-workshop').hidden) {
+      plots.push({label:'Ideenwerkstatt',statusLabel:ideas.textContent.split('·').pop().trim(),
         stations:[],status:'pending',href:'#',action:ideas});
     }
-    if (!filtered && plots.length < sectionSize) {
+    if (!filtered) {
       plots.push({label:'Neue Fabrik',statusLabel:'Freier Platz',stations:[],status:'setup',href:'#',
         action:document.getElementById('home-new-factory')});
     }
     host.innerHTML = renderFactoryFloor(plots,{html,title:'Factory Hub'});
     svg = host.querySelector('svg');
+    const {x,y,width,height} = svg.viewBox.baseVal;
+    extent = {x:x+width/2, y:y+height/2, width, height};
     svg.setAttribute('aria-label','Fabriken');
     for (const [index,link] of svg.querySelectorAll('a.campus-plot').entries()) {
       const plot = plots[index];
@@ -69,7 +60,7 @@ export function createCampus({open,changePage,onMove}) {
         link.dataset.shortcut = plot.action.id;
         link.onclick = event => { event.preventDefault(); plot.action.click(); };
       } else {
-        const item = batch.find(item=>item.plot.id === plot.id);
+        const item = matches[index];
         // Keep the factory's distinctive roof, equipment and real station
         // signals when switching views. Only the floor owns its transform.
         const building = item.link.querySelector('.mf-factory').cloneNode(true);
@@ -95,42 +86,55 @@ export function createCampus({open,changePage,onMove}) {
       };
     }
     dressFloor(svg);
-    if (filtered && batch.length===1) reveal(batch[0].plot.id);
+    paint();
     anchors.get(activeId)?.focus({preventScroll:true});
   }
 
-  function move(delta) {
-    section += delta;
-    render(visible);
-    host.scrollLeft = 0;
-    changePage();
-    (delta > 0 && next.disabled ? prev : delta < 0 && prev.disabled ? next : document.activeElement).focus({preventScroll:true});
+  // Narrow screens put the guide above the scene. On desktop keep the
+  // entrance clear of the first row, using any existing margin first.
+  function entranceSpace() {
+    return host.offsetTop ? 0 : Math.min(220,host.clientWidth/4);
   }
-  prev.onclick = () => move(-1);
-  next.onclick = () => move(1);
-  host.addEventListener('scroll',onMove);
 
-  function reveal(id) {
-    const index = visible.findIndex(item=>item.plot.id===id);
-    if (index < 0) return;
-    if (!anchors.has(id)) {
-      section = Math.floor(index/sectionSize);
-      render(visible);
-    }
-    const rect = anchors.get(id).getBoundingClientRect(), box = host.getBoundingClientRect();
-    if (rect.left<box.left+38 || rect.right>box.right-38) {
-      host.scrollLeft += rect.x + rect.width/2 - box.x - box.width/2;
-    }
+  function fitScale() {
+    return svg ? Math.min(1.65,(host.clientWidth-entranceSpace()-12)/extent.width,(host.clientHeight-12)/extent.height) : 1;
   }
+
+  // Use SVG units for both axes so the floor and Sprowi share a projection.
+  function paint() {
+    if (!svg || !host.clientWidth || !host.clientHeight) return;
+    if (camera.fit) {
+      const scale = fitScale();
+      const margin = (host.clientWidth-extent.width*scale)/2;
+      const offset = Math.max(0,entranceSpace()-margin);
+      Object.assign(camera,{x:extent.x-offset/scale, y:extent.y, scale});
+    }
+    const w = host.clientWidth/camera.scale, h = host.clientHeight/camera.scale;
+    svg.setAttribute('viewBox',[camera.x-w/2,camera.y-h/2,w,h].join(' '));
+  }
+
+  function revealLink(link) {
+    if (!link || !host.clientWidth) return;
+    const rect = link.getBoundingClientRect(), box = host.getBoundingClientRect();
+    if (rect.left>=box.left && rect.right<=box.right && rect.top>=box.top && rect.bottom<=box.bottom) return;
+    const bounds = link.getBBox();
+    Object.assign(camera, {fit:false, x:bounds.x+bounds.width/2, y:bounds.y+bounds.height/2,
+      scale:Math.min(camera.scale,(box.width-24)/bounds.width,(box.height-24)/bounds.height)});
+    paint();
+    onMove();
+  }
+  host.addEventListener('focusin',event => {
+    if (event.target.matches('.yard-plot:focus-visible')) revealLink(event.target);
+  });
 
   // Read the actual projected plate and entrance from the SVG. This also works
-  // with an offset viewBox, letterboxing and a horizontally scrolled floor.
+  // after zooming or moving the floor in either direction.
   function stop(link,dock) {
     const entrance = svg.querySelector('.sprowi-floor');
     const start = entrance.getScreenCTM();
     const origin = dock.getBoundingClientRect();
-    const scale = clamp(svg.getScreenCTM().a,.68,1.14);
-    let x = start.e + 12*scale, y = start.f + 5*scale, facing='right';
+    const scale = clamp(camera.scale,host.offsetTop ? .46 : .68,1.14);
+    let x = start.e + 12*camera.scale, y = start.f + 5*camera.scale, facing='right';
     if (link) {
       const plate = link.querySelector('.plate');
       const [a,b,c] = [0,1,3].map(i=>plate.points.getItem(i).matrixTransform(plate.getScreenCTM()));
@@ -146,20 +150,19 @@ export function createCampus({open,changePage,onMove}) {
     const [a,b] = [0,1].map(i=>belt.points.getItem(i).matrixTransform(belt.getScreenCTM()));
     const slope = (b.y-a.y)/(b.x-a.x);
     const dx = (y-a.y-24*scale-slope*(x-a.x))/(2*slope);
-    const localX = px => clamp(px-origin.x-origin.width/2,0,host.clientWidth-origin.width);
-    const turn = {x:localX(x+dx), y:y-slope*dx-origin.bottom, scale:scale*.82};
-    return {x:localX(x), y:y-origin.bottom, scale:link ? scale*.82 : scale, facing, turn};
+    const inset = origin.width*(scale-1)/2;
+    const localX = px => clamp(px-origin.x-origin.width/2,inset,host.clientWidth-origin.width-inset);
+    const localY = py => clamp(py-origin.bottom,host.offsetTop, dock.parentElement.clientHeight-origin.height);
+    const turn = {x:localX(x+dx), y:localY(y-slope*dx), scale:scale*.82};
+    return {x:localX(x), y:localY(y), scale:link ? scale*.82 : scale, facing, turn};
   }
 
   return {
-    render, reveal, setActive, stop,
+    render, paint, fitScale, camera, setActive, stop,
+    reveal:id => revealLink(anchors.get(id)),
     preferred() { try { return localStorage.getItem(key)==='yes'; } catch { return false; } },
     remember() { try { localStorage.setItem(key,host.hidden?'no':'yes'); } catch { /* Optional preference */ } },
     get active() { return !host.hidden; },
-    get page() { return section; },
-    set page(index) { section = Number.isInteger(index) ? index : 0; },
-    get scroll() { return host.scrollLeft; },
-    set scroll(left) { host.scrollLeft = left || 0; },
     find:id => anchors.get(id),
     ready:()=> !!svg && !!host.clientWidth,
     place(point,guide) {
@@ -167,6 +170,7 @@ export function createCampus({open,changePage,onMove}) {
       guide.style.setProperty('--pos-y', point.y+'px');
       guide.style.setProperty('--person', point.scale);
       guide.classList.toggle('yard-right',point.facing==='left');
+      guide.classList.toggle('yard-below',point.y+100-100*point.scale<205);
     }
   };
 }

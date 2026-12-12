@@ -23,10 +23,30 @@ const state = {
   provider:{name:'Fixture',model:'test'},model_providers:[],windmill:{configured:true}
 };
 
+function center({x,y,width,height}) {
+  return {x:x+width/2,y:y+height/2};
+}
+
+async function assertMoved(element,previous,dx,dy) {
+  const start = center(previous), end = center(await element.boundingBox());
+  assert.ok(Math.abs(end.x-start.x-dx)<2 && Math.abs(end.y-start.y-dy)<2,
+    'Expected displacement '+[dx,dy]+', got '+[end.x-start.x,end.y-start.y]);
+}
+
+async function assertInView(scene,plots) {
+  const area = await scene.boundingBox();
+  const clipped = await plots.evaluateAll((links,area)=>links.filter(link=>{
+    const box = link.getBoundingClientRect();
+    return !box.width || !box.height || box.left<area.x-1 || box.right>area.x+area.width+1 ||
+      box.top<area.y-1 || box.bottom>area.y+area.height+1;
+  }).map(link=>link.dataset.id),area);
+  assert.deepEqual(clipped,[],'Factories clipped by the floor viewport');
+}
+
 (async () => {
   const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
   try {
-    const page = await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
+    const page = await browser.newPage({viewport:{width:1366,height:900},hasTouch:true,reducedMotion:'reduce'});
     page.setDefaultTimeout(9000);
     const errors = [], writes = [];
     page.on('pageerror',error=>errors.push(error.message));
@@ -52,7 +72,9 @@ const state = {
     const toggle = page.locator('#home-scene-toggle');
     const scene = page.getByRole('region',{name:'Fabrikgelände',exact:true});
     const plots = scene.locator('svg a.yard-plot[data-id]');
+    const plot = id => scene.locator('a.yard-plot[data-id="'+id+'"]');
     const ids = () => plots.evaluateAll(links=>links.map(a=>a.dataset.id));
+    const zoom = async () => parseInt(await page.locator('#home-zoom-level').innerText(),10);
     const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
     const button = name => page.getByRole('button',{name,exact:true});
     const search = page.getByRole('searchbox',{name:'Fabrik finden'});
@@ -62,8 +84,8 @@ const state = {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     };
 
-    // GIVEN nine halls WHEN switching from the default board THEN each hall
-    // occurs once across the two sections, with its own status and destination.
+    // GIVEN nine factories WHEN switching from the board THEN every factory
+    // fits on one continuous floor, with its own status and destination.
     await board.locator('[data-id="f8"]').waitFor();
     const exterior = root => root.locator('[data-id="f0"] .mf-factory').innerHTML();
     const original = await exterior(board);
@@ -72,8 +94,10 @@ const state = {
     await fits();
     await page.reload();
     await plots.first().waitFor();
-    const first = await ids();
-    assert.equal(first.length,6);
+    const all = await ids();
+    assert.deepEqual([...all].sort(),factories.map(f=>f.id).sort());
+    assert.equal(await page.locator('#yard-pages, #yard-prev, #yard-next').count(),0);
+    await assertInView(scene,plots);
     assert.equal(await exterior(scene),original);
     const night = page.locator('#yard-night');
     const isNight = () => page.locator('#home-page').evaluate(home=>home.classList.contains('night'));
@@ -84,9 +108,7 @@ const state = {
     await night.click();
     assert.equal(await night.getAttribute('aria-pressed'),'false');
     assert.ok(!await isNight());
-    assert.deepEqual(await ids(),first);
-    await page.locator('#yard-next').click();
-    const second = await ids();
+    assert.deepEqual(await ids(),all);
     const workshop = scene.getByRole('button',{name:'Ideenwerkstatt, 1 Idee',exact:true});
     await workshop.press('Space');
     await page.locator('#portfolio-ideas-dialog').waitFor();
@@ -94,28 +116,60 @@ const state = {
     await scene.getByRole('button',{name:/Neue Fabrik/}).click();
     await page.locator('#factory-settings-name').waitFor();
     await page.keyboard.press('Escape');
-    assert.deepEqual([...first,...second].sort(),factories.map(f=>f.id).sort());
-    const away = factories.find(f=>second.includes(f.id) && !state.runs.some(run=>run.factory_id===f.id));
-    const plot = id => scene.locator('a.yard-plot[data-id="'+id+'"]');
 
-    // WHEN opening an idle hall from the second section THEN it opens the
-    // designer and Back restores the same section instead of resetting the view.
+    // WHEN zooming by button or wheel THEN the floor changes size. The roof
+    // under the pointer stays anchored while zooming with the wheel.
+    const away = factories[6], target = plot(away.id), peer = plot('f4');
+    const fittedZoom = await zoom(), fitted = await target.boundingBox();
+    await button('Hineinzoomen').click();
+    assert.ok(await zoom()>fittedZoom && (await target.boundingBox()).width>fitted.width);
+    await button('Herauszoomen').click();
+    assert.equal(await zoom(),fittedZoom);
+    await button('Alle einpassen').click();
+    const building = target.locator('.mf-roof').first();
+    const originalRoof = await building.boundingBox(), anchor = center(originalRoof);
+    await page.mouse.move(anchor.x,anchor.y);
+    await page.mouse.wheel(0,-120);
+    await page.waitForFunction(level=>parseInt(document.querySelector('#home-zoom-level').innerText,10)>level,fittedZoom);
+    await assertMoved(building,originalRoof,0,0);
+    const scaled = await target.boundingBox(), neighbor = await peer.boundingBox();
+    assert.ok(scaled.width>fitted.width);
+
+    // WHEN dragging a building THEN the whole floor pans. No click opens it
+    // and no custom arrangement is saved to the separate board.
+    assert.ok(await target.evaluate(link=>link.matches(':hover')));
+    await page.mouse.down();
+    await page.mouse.move(anchor.x-36,anchor.y+17,{steps:6});
+    await page.mouse.up();
+    await assertMoved(target,scaled,-36,17);
+    await assertMoved(peer,neighbor,-36,17);
+    assert.equal(new URL(page.url()).search,'');
+    assert.ok(await scene.isVisible());
+
+    // WHEN opening an idle factory THEN the designer opens. Back restores
+    // both the zoom and the pan, even after traversing history twice.
+    const saved = await target.boundingBox(), savedZoom = await zoom();
     const destination = '?fabrik='+away.id+'&view=design';
-    assert.equal(await plot(away.id).getAttribute('href'),destination);
-    await plot(away.id).click();
+    assert.equal(await target.getAttribute('href'),destination);
+    await target.click();
     await page.locator('#designer-title').waitFor();
     assert.equal(new URL(page.url()).search,destination);
     assert.equal(new URL(page.url()).searchParams.get('view'),'design');
     await page.goBack();
     await scene.waitFor();
-    assert.deepEqual(await ids(),second);
+    assert.equal(await zoom(),savedZoom);
+    await assertMoved(target,saved,0,0);
     await page.goForward();
     await page.locator('#designer-title').waitFor();
     await page.goBack();
     await scene.waitFor();
-    assert.deepEqual(await ids(),second);
-    await page.locator('#yard-prev').click();
-    assert.deepEqual(await ids(),first);
+    assert.equal(await zoom(),savedZoom);
+    await assertMoved(target,saved,0,0);
+    await scene.press('0');
+    assert.equal(await zoom(),fittedZoom);
+    await assertMoved(target,fitted,0,0);
+    await assertInView(scene,plots);
+    assert.deepEqual(await ids(),all);
     assert.equal(await plot('f0').getAttribute('data-state'),'running');
     assert.equal(await plot('f1').getAttribute('href'),'?run=review');
 
@@ -129,23 +183,46 @@ const state = {
     assert.equal(await overview.locator('a[href^="?run="]').count(),2);
     await page.goBack();
     await scene.waitFor();
-    assert.deepEqual(await ids(),first);
+    assert.deepEqual(await ids(),all);
 
-    // GIVEN one approval WHEN touring THEN Sprowi starts there. A request
-    // for a named hall can take him to another section without opening it.
+    // GIVEN a zoomed floor WHEN touring THEN Sprowi brings the pending
+    // approval and then a named factory into view without opening either.
+    for (let i=0;i<3;i++) await scene.press('+');
+    assert.ok(await zoom()>fittedZoom);
     await button('Rundgang').click();
     await scene.locator('.yard-plot[data-sprowi][data-id="f1"]').waitFor();
+    await assertInView(scene,plot('f1'));
     assert.match(await bubble.innerText(),/Atelier/);
     await button('Sprowi fragen').click();
     const prompt = page.getByRole('textbox',{name:'Frage oder Idee für Sprowi'});
     await prompt.fill('Zeig mir '+away.name);
     await prompt.press('Enter');
     await scene.locator('.yard-plot[data-sprowi][data-id="'+away.id+'"]').waitFor();
-    assert.deepEqual(await ids(),second);
+    await assertInView(scene,target);
+    assert.deepEqual(await ids(),all);
+
+    // GIVEN a narrow viewport WHEN spreading two fingers THEN the same floor
+    // zooms, not the document. Fitting shows all nine factories together.
+    await page.setViewportSize({width:320,height:780});
+    await button('Alle einpassen').click();
+    await assertInView(scene,plots);
+    const compact = await target.boundingBox();
+    // Keep both touches on the floor, clear of the visiting Sprowi button.
+    const yard = await scene.boundingBox();
+    const x = yard.x+yard.width/2, y = yard.y+yard.height*.8;
+    const session = await page.context().newCDPSession(page);
+    const fingers = offset => [{id:1,x:x-offset,y},{id:2,x:x+offset,y}];
+    await session.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:fingers(25)});
+    await session.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:fingers(50)});
+    await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await session.detach();
+    assert.ok((await target.boundingBox()).width>compact.width);
+    assert.equal(await page.evaluate(()=>visualViewport.scale),1);
+    await button('Alle einpassen').click();
+    await assertInView(scene,plots);
 
     // WHEN searching in the narrow view THEN only the requested hall is
     // available. Clearing the search and switching back restores all nine.
-    await page.setViewportSize({width:320,height:780});
     await search.fill('Holz & Ton');
     await plot('f8').waitFor();
     assert.deepEqual(await ids(),['f8']);
@@ -158,21 +235,22 @@ const state = {
     assert.ok(await plot('f8').evaluate(link=>document.activeElement===link));
     await fits();
     await search.press('Escape');
-    assert.deepEqual(await ids(),second);
+    assert.deepEqual(await ids(),all);
     await search.fill('Kein Treffer');
     assert.deepEqual(await ids(),[]);
     await button('Filter löschen').click();
     assert.equal(await search.inputValue(),'');
-    assert.deepEqual(await ids(),first);
+    assert.deepEqual(await ids(),all);
     await toggle.click();
     await board.waitFor();
     assert.equal(await board.locator('a.campus-plot:visible').count(),9);
+    assert.ok(!await page.locator('#home-reset').isVisible());
     assert.ok(!await scene.isVisible());
     await page.reload();
     await board.locator('[data-id="f8"]').waitFor();
     assert.equal(await toggle.getAttribute('aria-pressed'),'false');
     assert.deepEqual(errors,[]);
     assert.deepEqual(writes,[]);
-    console.log('PASS campus: day/night, sections, destinations, history, Sprowi tour, cross-section question, mobile search and board reload');
+    console.log('PASS campus: continuous floor, zoom, pan, pinch, history, destinations, day/night, Sprowi, mobile search and board reload');
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error);process.exitCode=1;});

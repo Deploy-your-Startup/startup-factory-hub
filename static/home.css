@@ -4,10 +4,17 @@
 @import './campus.css';
 @import './factory-runs.css';
 
+/* Keep the footer in the document flow, including between factory views. */
+body {display:flex; flex-direction:column; min-height:100dvh}
+body > :is(header,main) {margin:0}
+body:not(.drawer-open) > :is(header,main) {width:100%; align-self:center}
+main {display:flex; flex-direction:column; flex:auto; gap:24px; padding-bottom:0}
+main > footer {margin-top:auto; padding-bottom:14px}
+#factory-runs {width:100%}
+
 /* Home uses the DYS hall artwork on independent plots. */
 body:has(#home-page:not([hidden])) > header {height:66px}
-main:has(#home-page:not([hidden])) {padding-block:0}
-main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
+main:has(#home-page:not([hidden])) {padding-block:0; gap:9px}
 #home-page {
   --accent:#a9c5df; --green:#64dba0; --yellow:#f4c572; --red:#f18683; --b:#a4a9b0; --status:#a8b5c3;
   display:flex; flex-direction:column; height:calc(100dvh - 100px); min-height:560px; gap:16px
@@ -128,7 +135,7 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 }
 @media(max-width:740px) {
   #home-page {height:calc(100dvh - 72px)}
-  main:has(#home-page:not([hidden])) > footer {margin-top:14px}
+  main:has(#home-page:not([hidden])) {gap:14px}
   body:has(#home-page:not([hidden])) > header {height:58px}
   .home-title-row {width:100%; justify-content:space-between; gap:5px}
   #home-title {font-size:clamp(21px,5.6vw,27px)}
@@ -199,7 +206,8 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
   #portfolio-idea-list {padding-inline:1rem}
 }
 
-#factory-entry {width:min(18rem,80%);margin:clamp(5rem,24vh,14rem) auto;text-align:center;color:var(--muted)}
+#factory-entry {width:min(18rem,80%);margin:auto;text-align:center;color:var(--muted)}
+#factory-entry:not([hidden]) + main {flex:none; padding-top:0}
 .entry-track {width:5rem;height:3px;margin:auto;background:var(--border);border-radius:3px;overflow:hidden}
 .entry-track::after {content:"";display:block;width:40%;height:100%;background:var(--accent);animation:entry-travel 1.3s ease-in-out infinite alternate}
 @keyframes entry-travel {to {transform:translateX(150%)}}

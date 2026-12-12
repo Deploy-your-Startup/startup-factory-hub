@@ -93,11 +93,26 @@ const server=http.createServer((req,res)=>{
  await page.locator('#run-notice').filter({hasText:'Nächster Schritt in Warteschlange'}).waitFor();
  assert.ok((await page.locator('#run-notice').innerText()).includes('automatisch weiter'));
  assert.ok(await page.locator('#human-attention').isHidden());
+ // GIVEN a running visit WHEN its menu opens THEN only the actions look clickable.
+ const reviewSteps=detail.steps;
+ detail.steps=[{id:'1',stage:'specify',state:'running',created:1}];
  detail.run={...detail.run,state:'running'};
  await page.locator('#run-notice').filter({hasText:'Fabrik arbeitet'}).waitFor();
  assert.ok(await page.locator('#retry-order').isHidden());
  const activeList=page.locator('#stations [data-station="specify"]');
  assert.equal(await page.locator('#factory-hall a[aria-label="Feature spezifizieren"] .lamp').evaluate(e=>getComputedStyle(e).fill),await activeList.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
+ await activeList.click();
+ const menu=page.locator('#process-menu'), status=menu.getByRole('status');
+ assert.equal(await menu.getByRole('heading').innerText(),'Feature spezifizieren');
+ assert.equal(await status.locator('strong').innerText(),'Besuch 1 · Arbeitet');
+ assert.match(await status.innerText(),/Neue Ausgaben erscheinen im Verlauf\./);
+ assert.ok(await status.evaluate(el=>{
+  const style=getComputedStyle(el);
+  return style.borderWidth==='0px' && style.backgroundColor==='rgba(0, 0, 0, 0)' && el.tabIndex<0;
+ }));
+ for(const name of [/Prozess anschauen/,/Mit Agent nachsteuern/])assert.ok(await menu.getByRole('button',{name}).isVisible());
+ await menu.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ detail.steps=reviewSteps;
  detail.run={...detail.run,stage:'rework'};await page.locator('#factory-hall .pallet[data-work=inspect][data-working=true]').waitFor();
  assert.ok(await page.locator('#factory-hall .tool-inspect').isVisible());
  assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');

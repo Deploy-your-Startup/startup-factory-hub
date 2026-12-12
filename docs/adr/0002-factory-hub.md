@@ -44,6 +44,10 @@ Ihre Linien beschreiben die Arbeit. Ihre Läufe zeigen den Fortschritt.
 - Das Board bleibt frei verschiebbar. Förderbänder, Abzweige und Nacharbeit
   gehören zur jeweiligen Produktionslinie. Zwischen Fabriken gibt es keine
   Verbindungen.
+- Das Gelände zeigt dieselben Fabriken auf einer durchgehenden Fläche.
+  So bleiben auch bei vielen Projekten die Wege für Sprowis Rundgang sichtbar.
+  Beide Ansichten verwenden dieselben Zoomgesten. Auf dem Gelände bewegt
+  Ziehen immer die Ansicht, damit die Anordnung auf dem Board erhalten bleibt.
 - Die [AI-Factory-Seite](https://deploy-your-startup.com/ai-factory/) ist
   die gestalterische Referenz. Der Hub übernimmt die Originalzeichnung
   und Farben der Fabrik (`miniFactory`) und ihrer Linien (`renderHallScene`).
@@ -67,6 +71,7 @@ kompatibel.
 ## Überprüfung
 
 [Board und alte Lesezeichen](../../tests/board-browser.cjs),
+[Gelände, Zoom und Rundgang](../../tests/campus-browser.cjs),
 [Linienwahl und parallele Aufträge](../../tests/factory-runs-browser.cjs)
 und [Sprowi](../../tests/sprowi-browser.cjs) prüfen die Übergänge und Begriffe
 in der laufenden Oberfläche.

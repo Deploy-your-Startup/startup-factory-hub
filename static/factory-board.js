@@ -108,7 +108,7 @@ function renderPlot(plot, href) {
 }
 
 export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
-  const host = $('home-campus'), world = $('home-world'), list = $('home-list');
+  const host = $('home-campus'), world = $('home-world'), list = $('home-list'), yard = $('yard');
   const search = $('home-search'), map = $('home-minimap'), reset = $('home-reset');
   const filters = [...$('home-filters').querySelectorAll('button')];
   let items = new Map(), positions = new Map(), saved = readLayout(), undo = null;
@@ -117,7 +117,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   let extent, mapScale, timer, beforeSearch, pendingPlots;
   const point = id => positions.get(id);
   const snapshot = () => ({...camera, filter, focus, search:search.value, list:!list.hidden, scroll:list.scrollTop,
-    scene:campus.active, page:campus.page, yardScroll:campus.scroll});
+    scene:campus.active, yardCamera:{...campus.camera}});
   const remember = () => {
     clearTimeout(timer);
     timer = setTimeout(saveBoard, 140);
@@ -125,9 +125,9 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
 
   const campus = createCampus({
     open(plot) { focus = plot.id; navigatePlot(plot); },
-    changePage() { focus=null; guide.resetStop(); remember(); },
-    onMove() { guide.layout(); remember(); }
+    onMove() { updateZoom(); guide.layout(); remember(); }
   });
+  const currentCamera = () => campus.active ? campus.camera : camera;
   const guide = createFloorGuide({
     campus,
     host,
@@ -161,7 +161,22 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     frame.height = h*mapScale+'px';
   }
 
+  function updateZoom() {
+    const {scale} = currentCamera();
+    $('home-zoom-level').textContent = Math.max(1,Math.round(scale*100))+' %';
+    $('home-zoom-in').disabled = scale >= 4;
+    $('home-zoom-out').disabled = scale <= minScale();
+  }
+
+  function paintYard() {
+    if (!campus.active) return;
+    campus.paint();
+    updateZoom();
+    guide.layout();
+  }
+
   function paint() {
+    if (campus.active) return paintYard();
     const {x,y,scale} = camera;
     const tx = host.clientWidth/2-x*scale, ty = host.clientHeight/2-y*scale;
     world.style.transform = 'translate('+tx+'px,'+ty+'px) scale('+scale+')';
@@ -171,9 +186,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     host.dataset.detail = scale < .44 ? 'small' : scale < .8 ? 'medium' : scale < 1.9 ? 'full' : 'near';
     host.style.setProperty('--label-scale', Math.min(2.2, 1/scale));
     host.style.setProperty('--detail', clamp((scale-1.3)/.6,0,1));
-    $('home-zoom-level').textContent = Math.max(1,Math.round(scale*100))+' %';
-    $('home-zoom-in').disabled = scale >= 4;
-    $('home-zoom-out').disabled = scale <= minScale();
+    updateZoom();
     updateMap();
     guide.layout();
   }
@@ -199,7 +212,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   function fitScale() {
     return extent ? Math.min(1.65, (host.clientWidth-12)/extent.width, (host.clientHeight-12)/extent.height) : 1;
   }
-  function minScale() { return Math.min(.2, fitScale()); }
+  function minScale() { return Math.min(.2, campus.active ? campus.fitScale() : fitScale()); }
 
   function layout() {
     if (!host.clientWidth || !host.clientHeight || dragging) return;
@@ -211,22 +224,24 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   }
 
   function pan(dx,dy) {
-    camera.x -= dx/camera.scale;
-    camera.y -= dy/camera.scale;
-    camera.fit = false;
+    const view = currentCamera();
+    view.x -= dx/view.scale;
+    view.y -= dy/view.scale;
+    view.fit = false;
     paint();
     remember();
   }
 
   function zoom(factor, clientX, clientY) {
-    const rect = host.getBoundingClientRect();
-    const scale = clamp(camera.scale*factor,minScale(),4);
+    const view = currentCamera();
+    const rect = (campus.active ? yard : host).getBoundingClientRect();
+    const scale = clamp(view.scale*factor,minScale(),4);
     // Keep the same world point under the cursor or the midpoint of the pinch.
-    const delta = 1/camera.scale - 1/scale;
-    camera.x += ((clientX ?? rect.left+rect.width/2) - rect.left-rect.width/2)*delta;
-    camera.y += ((clientY ?? rect.top+rect.height/2) - rect.top-rect.height/2)*delta;
-    camera.fit = false;
-    camera.scale = scale;
+    const delta = 1/view.scale - 1/scale;
+    view.x += ((clientX ?? rect.left+rect.width/2) - rect.left-rect.width/2)*delta;
+    view.y += ((clientY ?? rect.top+rect.height/2) - rect.top-rect.height/2)*delta;
+    view.fit = false;
+    view.scale = scale;
     paint();
     remember();
   }
@@ -298,15 +313,19 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     $('home-feedback').textContent = visible.length+' von '+items.size+' Fabriken';
     layout();
     const matches = visible.map(id => items.get(id));
-    if (campus.active) campus.render(matches,items.size > 0 && (term !== '' || filter !== 'all'));
+    if (campus.active) {
+      campus.render(matches,items.size > 0 && (term !== '' || filter !== 'all'));
+      updateZoom();
+    }
     guide.update(matches, items);
   }
 
   function fit() {
+    if (search.value || filter !== 'all') camera.fit = campus.camera.fit = true;
     filter = 'all';
     beforeSearch = null;
     search.value = '';
-    camera.fit = true;
+    currentCamera().fit = true;
     applyFilters();
     remember();
   }
@@ -320,7 +339,8 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     toggle.querySelector('path').setAttribute('d', enabled ?
       'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' :
       'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1');
-    document.querySelector('.board-footer').hidden = enabled || scene;
+    document.querySelector('.board-footer').hidden = enabled;
+    $('home-hint').textContent = scene ? 'Ziehen verschiebt das Gelände · Scrollen zoomt' : 'Ziehen verschiebt Fabrik oder Fläche · Scrollen zoomt';
     if (enabled || scene) map.hidden = true;
     else layout();
     guide.layout();
@@ -334,11 +354,10 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     search.value = state.search;
     focus = state.focus;
     setList(state.list,!!state.scene);
-    if (campus.active) campus.page = state.page;
+    Object.assign(campus.camera,state.yardCamera || {fit:true});
     applyFilters();
     if (state.list) list.scrollTop = state.scroll;
     if (campus.active) {
-      campus.scroll = state.yardScroll;
       campus.find(focus)?.focus({preventScroll:true});
       return;
     }
@@ -389,7 +408,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   }
 
   function filterChanged() {
-    camera.fit = true;
+    camera.fit = campus.camera.fit = true;
     applyFilters();
     remember();
   }
@@ -437,7 +456,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
   $('home-list-toggle').onclick = () => { beforeSearch = null; setList(list.hidden); saveBoard(); };
   $('home-zoom-in').onclick = () => zoom(1.25);
   $('home-zoom-out').onclick = () => zoom(.8);
-  $('home-zoom-level').onclick = () => zoom(1/camera.scale);
+  $('home-zoom-level').onclick = () => zoom(1/currentCamera().scale);
   $('home-clear').onclick = $('home-fit').onclick = fit;
   reset.onclick = () => {
     if (undo) { saved = undo; undo = null; }
@@ -454,7 +473,9 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     remember();
   };
   bindBoardGestures(host,{pan, zoom, fit, move, finish});
+  bindBoardGestures(yard,{pan, zoom, fit});
   if (campus.preferred()) setList(false,true);
   new ResizeObserver(layout).observe(host);
+  new ResizeObserver(paintYard).observe(yard);
   return {setPlots, setIdeas:guide.setIdeas, restore, snapshot, find:id => items.get(id)?.plot};
 }
