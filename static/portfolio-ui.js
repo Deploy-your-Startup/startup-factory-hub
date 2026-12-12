@@ -6,6 +6,7 @@ const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
 let current;
 let activeHall = null;
+export const visiblePortfolioHall = () => element('portfolio-line').hidden ? null : activeHall;
 const starting = new Set();
 
 const labels = new Map([
