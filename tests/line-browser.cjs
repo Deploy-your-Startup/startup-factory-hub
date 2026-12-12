@@ -87,7 +87,7 @@ print(json.dumps(flow))
       return send(null);
     });
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
-    const designer = id => page.goto('http://line.test/?factory='+id+'&view=design');
+    const designer = id => page.goto('http://line.test/?fabrik='+id+'&view=design');
     const button = name => page.getByRole('button',{name,exact:true});
     const toggle = name => page.getByRole('switch',{name,exact:true});
     const dialog = page.getByRole('dialog',{name:'Linie bearbeiten'});
@@ -101,8 +101,9 @@ print(json.dumps(flow))
     };
     // GIVEN a project-defined split, WHEN inspecting its stations THEN the
     // resolved graph, model selector and factory-specific commands are shown.
-    await designer('studio');
+    await page.goto('http://line.test/?factory=studio&view=design');
     await page.locator('#designer-line:enabled').waitFor();
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {fabrik:'studio',view:'design'});
     const frontend = async () => {
       await hall.getByRole('link',{name:'Frontend umsetzen bearbeiten'}).click();
       await page.getByRole('tab',{name:'Auftrag & Modell'}).click();
@@ -197,7 +198,7 @@ print(json.dumps(flow))
     await page.locator('#line-save:enabled').click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
-    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Factory');
+    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Fabrik');
     assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
     assert.doesNotMatch(await page.locator('#coach-context').textContent(),/Frontend/);
     await page.locator('#designer-open-conversation').click();

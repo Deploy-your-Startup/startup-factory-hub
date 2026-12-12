@@ -16,7 +16,7 @@ const root = path.resolve(__dirname, '../..');
     await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
     for (const hall of catalog.halls) {
       if (!(await page.locator('#workspace-drawer').isVisible())) await page.locator('#drawer-toggle').click();
-      const edit = page.getByRole('button', {name: hall.name + ' · Factory bearbeiten', exact: true});
+      const edit = page.getByRole('button', {name: hall.name + ' · Fabrik bearbeiten', exact: true});
       await edit.waitFor({timeout: 15000});
       assert.equal(await edit.count(), 1);
       await edit.click();
@@ -39,9 +39,9 @@ const root = path.resolve(__dirname, '../..');
     assert.ok(scroll.fixed && scroll.outside && scroll.fits);
     if (catalog.ideas.length > 30) assert.ok(scroll.scrollable && scroll.moved);
     await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
-    await page.getByRole('button', {name: 'Ideenstrecke ansehen'}).click();
+    await page.getByRole('button', {name: 'Ideenlinie ansehen'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
-    await page.getByRole('button', {name: '← Alle Factories'}).click();
+    await page.getByRole('button', {name: '← Alle Fabriken'}).click();
     assert.equal(await page.locator('#home-campus .campus-plot[data-project]').count(), catalog.halls.length);
     async function selectHall(name) {
       const plot = page.locator('#home-campus a.campus-plot[data-project=' + JSON.stringify(name) + ']');
@@ -51,7 +51,9 @@ const root = path.resolve(__dirname, '../..');
         const overview = page.locator('#factory-runs');
         await overview.waitFor();
         assert.equal(await overview.locator('#runs-title').innerText(), name);
-        assert.ok(await overview.locator('.run-link').count() > 1);
+        const total = await overview.locator('.run-link').count();
+        if (total===0) assert.equal(await overview.locator('#production-lines a:visible').count(),2);
+        else assert.ok(total>1);
         await overview.locator('#runs-hall').click();
         return new URL(page.url()).search;
       }
@@ -84,7 +86,7 @@ const root = path.resolve(__dirname, '../..');
       if (hall.name === process.env.FACTORY_TEST_ORDER_PROJECT) {
         const latest = path.join(data, 'portfolio-latest', hall.name + '.json');
         const prior = fs.existsSync(latest) && JSON.parse(fs.readFileSync(latest)).job;
-        await page.getByRole('button', {name:'Factory-Lauf starten'}).click();
+        await page.getByRole('button', {name:'Lauf starten'}).click();
         await page.waitForFunction(() => /Windmill startet|Windmill führt/.test(document.querySelector('#portfolio-receipt').textContent));
         await page.waitForFunction(() => /Eingangsprüfung bestanden|Planreview abgeschlossen/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:1860000});
         const receipt = JSON.parse(fs.readFileSync(latest));
@@ -92,9 +94,9 @@ const root = path.resolve(__dirname, '../..');
         assert.ok(['ready','passed','findings'].includes(receipt.outcome));
         assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
       }
-      await page.getByRole('button', {name:'Halle vergrößern'}).click();
+      await page.getByRole('button', {name:'Produktionslinie vergrößern'}).click();
       assert.equal(await page.locator('#portfolio-zoom-reset').textContent(), '120 %');
-      await page.getByRole('button', {name:'Halle einpassen'}).click();
+      await page.getByRole('button', {name:'Produktionslinie einpassen'}).click();
       assert.ok(await page.locator('#portfolio-source').isHidden());
       const link = page.locator('#portfolio-hall .hall-station').first();
       await link.focus();
@@ -103,16 +105,16 @@ const root = path.resolve(__dirname, '../..');
       assert.ok(await page.locator('#portfolio-executor').textContent());
       assert.equal(await link.getAttribute('data-selected'), 'true');
       assert.equal(await page.locator('#portfolio-hall [data-selected=true]').count(), 1);
-      await page.getByRole('button', {name: '← Alle Factories'}).click();
+      await page.getByRole('button', {name: '← Alle Fabriken'}).click();
     }
     if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
       await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
       await page.locator('#portfolio-details summary').click();
-      await page.getByRole('button', {name:'Standardstrecke gestalten'}).click();
+      await page.getByRole('button', {name:'Standardlinie gestalten'}).click();
       await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
       await page.locator('#designer-home').click();
       await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
-      await page.getByRole('button', {name:'Neuer Auftrag auf der Standardstrecke'}).click();
+      await page.getByRole('button', {name:'Neuer Auftrag auf der Standardlinie'}).click();
       await page.waitForFunction(() => document.activeElement?.id === 'task');
       assert.ok(await page.locator('#composer').isVisible());
       if (await page.locator('#composer-provider').isVisible()) {

@@ -6,6 +6,7 @@ const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
 let current;
 let activeHall = null;
+export const visiblePortfolioHall = () => element('portfolio-line').hidden ? null : activeHall;
 const starting = new Set();
 
 const labels = new Map([
@@ -48,7 +49,7 @@ function orderStatus(hall) {
   element('portfolio-order').hidden = !hall.order && !receipt;
   element('portfolio-start').hidden = !hall.order;
   element('portfolio-start').disabled = starting.has(hall.name) || running;
-  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Factory-Lauf';
+  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Lauf';
   const revision = hall.order?.revision || receipt?.revision;
   element('portfolio-order-revision').textContent = revision?.slice(0,8) || '';
   element('portfolio-version').hidden = !revision;
@@ -86,10 +87,7 @@ function orderStatus(hall) {
   element('portfolio-receipt').textContent = status;
 }
 
-function renderLine(title, line, receipt) {
-  const signature = JSON.stringify([title, line, receipt?.job, receipt?.outcome, receipt?.active_review, receipt?.next]);
-  if (signature === sceneSignature) return;
-  sceneSignature = signature;
+export function portfolioScene(line, receipt) {
   const stations = new Map(Object.entries(line.stations).map(([id, s], index) =>
     [id, {...s, id, index: index + 1, role: s.uses === 'factory.stop' ? 'stop' : s.uses === 'factory.handoff' ? 'handoff' : 'station'}]));
   const spine = line.spine.map(id => stations.get(id)), edges = new Map();
@@ -100,7 +98,15 @@ function renderLine(title, line, receipt) {
     }
   }
   const travelled = new Set(receipt ? [receipt.station + ':' + receipt.outcome] : []);
-  const scene = {stations, spine, edges, travelled, entry: stations.get(line.entry)};
+  return {stations, spine, edges, travelled, entry: stations.get(line.entry), shortOf};
+}
+
+function renderLine(title, line, receipt) {
+  const signature = JSON.stringify([title, line, receipt?.job, receipt?.outcome, receipt?.active_review, receipt?.next]);
+  if (signature === sceneSignature) return;
+  sceneSignature = signature;
+  const scene = portfolioScene(line, receipt);
+  const {stations} = scene;
   const hall = element('portfolio-hall');
   const focusSite = hall.contains(document.activeElement) ? document.activeElement?.dataset.site : null;
   const activity = hallActivity(line, receipt);
@@ -149,6 +155,8 @@ function showLine(title, line, source, receipt) {
   activeStation = null;
   sceneSignature = '';
   element('portfolio-line-title').textContent = title;
+  element('portfolio-factory-link').hidden = !activeHall;
+  element('portfolio-line-kind').textContent = (activeHall ? 'Portfoliolinie' : 'Ideenlinie')+' · '+Object.keys(line.stations).length+' Stationen';
   element('portfolio-source').textContent = source;
   element('portfolio-details').open = false;
   for (const id of ['portfolio-native-run','portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer','portfolio-history','portfolio-latest-link']) element(id).hidden = true;

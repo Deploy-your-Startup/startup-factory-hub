@@ -7,18 +7,18 @@ const distance = (a,b) => Math.hypot(b.x-a.x, b.y-a.y);
 
 function greeting(halls, hasIdeas, announcement) {
   const first = halls[0]?.plot;
-  if (!first) return 'Hier ist noch Platz für deine erste Factory. Was möchtest du bauen?';
+  if (!first) return 'Hier ist noch Platz für deine erste Fabrik. Was möchtest du bauen?';
   if (announcement === first.id) {
     const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status)).length;
-    if (urgent > 1) return urgent+' Hallen brauchen dich. Ich zeige dir, wo du anfangen kannst.';
-    return 'Es gibt Neuigkeiten. Soll ich dich direkt zur Halle bringen?';
+    if (urgent > 1) return urgent+' Fabriken brauchen dich. Ich zeige dir, wo du anfangen kannst.';
+    return 'Es gibt Neuigkeiten. Soll ich dich direkt zur Fabrik bringen?';
   }
   if (first.status === 'waiting') return first.label + (first.statusLabel === 'Antwort nötig'
     ? ' hat eine Frage an dich. Ich zeige dir, wo.' : ' wartet auf deine Freigabe. Gehen wir hin?');
   if (first.status === 'interrupted') return 'Bei ' + first.label + ' hat ein Lauf angehalten. Schauen wir nach?';
-  if (hasIdeas) return 'Ich habe Ideen für dich. Wollen wir eine davon in eine Factory bringen?';
+  if (hasIdeas) return 'Ich habe Ideen für dich. Wollen wir eine davon in deiner Fabrik ausprobieren?';
   if (first.status === 'running') return first.label + ' arbeitet gerade. Komm mit auf einen Rundgang!';
-  return 'Wollen wir zusammen nachsehen, was in den Hallen los ist?';
+  return 'Wollen wir zusammen nachsehen, was in den Fabriken los ist?';
 }
 
 function report({label, status, statusLabel}) {
@@ -219,7 +219,7 @@ export function createFloorGuide({host, reveal, open, showAll}) {
     const index = halls.indexOf(target);
     guide.classList.toggle('inspecting',!!route);
     guide.querySelector('small').textContent = route ? 'Kontrollgang '+(route.indexOf(target?.plot.id)+1)+' / '+route.length :
-      target ? 'Halle '+(index+1)+' / '+halls.length : 'Hub-Leiter';
+      target ? 'Fabrik '+(index+1)+' / '+halls.length : 'Hub-Leiter';
     tour.hidden = !halls.length;
     tour.textContent = route ? 'Anhalten' : !target ? 'Rundgang' : index < halls.length-1 ? 'Weiter →' : 'Zum Eingang';
     if (target) {
@@ -227,14 +227,14 @@ export function createFloorGuide({host, reveal, open, showAll}) {
       const multiple = plot.entries.length > 1;
       message.textContent = multiple ? plot.label+' hat '+plot.entries.length+' Läufe. '+
         (plot.openCount === 1 ? 'Einer ist noch offen.' : plot.openCount ? plot.openCount+' sind noch offen.' : 'Alle sind beendet.') : report(plot);
-      action.textContent = multiple ? 'Läufe ansehen' : plot.runId || plot.job ? 'Lauf öffnen' : 'Halle öffnen';
+      action.textContent = multiple ? 'Läufe ansehen' : plot.overview ? 'Produktionslinien ansehen' : plot.runId || plot.job ? 'Lauf öffnen' : 'Fabrik öffnen';
     } else {
       if (recap && halls.length) {
         const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status));
-        message.textContent = urgent.length ? 'Kontrollgang beendet. '+(urgent.length===1 ? 'Eine Halle braucht dich.' : urgent.length+' Hallen brauchen dich.')+
-          ' Fang bei '+urgent[0].plot.label+' an.' : 'Kontrollgang beendet. Momentan braucht keine Halle deine Entscheidung.';
-      } else message.textContent = noResults ? 'Keine Halle passt zum aktuellen Filter.' : greeting(halls, hasIdeas,alerts.currentId);
-      action.textContent = hasIdeas ? 'Ideen holen' : 'Neue Factory';
+        message.textContent = urgent.length ? 'Kontrollgang beendet. '+(urgent.length===1 ? 'Eine Fabrik braucht dich.' : urgent.length+' Fabriken brauchen dich.')+
+          ' Fang bei '+urgent[0].plot.label+' an.' : 'Kontrollgang beendet. Momentan braucht keine Fabrik deine Entscheidung.';
+      } else message.textContent = noResults ? 'Keine Fabrik passt zum aktuellen Filter.' : greeting(halls, hasIdeas,alerts.currentId);
+      action.textContent = hasIdeas ? 'Ideen holen' : 'Neue Fabrik';
     }
     avatar.setAttribute('aria-expanded', String(!bubble.hidden));
   }

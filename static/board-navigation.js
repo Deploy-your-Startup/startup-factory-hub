@@ -3,47 +3,59 @@
 let hooks, restoring = false, position = 0;
 
 export function factoryHref(id, mode) {
-  return '?factory=' + encodeURIComponent(id) + '&view=' + mode;
+  return '?fabrik=' + encodeURIComponent(id) + '&view=' + mode;
 }
+
+export const portfolioHref = name => '?fabrik=' + encodeURIComponent(name) + '&linie=portfolio';
 
 export function plotHref(plot) {
   if (plot.discovery) return '?view=discovery';
-  if (plot.entries?.length > 1) {
-    if (plot.portfolio && !plot.factoryId) return '?hall='+encodeURIComponent(plot.label)+'&view=runs';
+  if (plot.overview) {
+    if (plot.portfolio && !plot.factoryId) return portfolioHref(plot.label)+'&view=runs';
     return factoryHref(plot.factoryId || plot.id,'runs');
   }
   if (plot.runId || plot.nativeRun) return '?run=' + encodeURIComponent(plot.runId || plot.nativeRun);
   if (plot.job) return '?lauf=' + encodeURIComponent(plot.job);
-  if (plot.portfolio) return '?hall=' + encodeURIComponent(plot.label);
+  if (plot.portfolio) return portfolioHref(plot.label);
   return factoryHref(plot.id, 'design');
 }
 
-// Bookmarks from the paged campus used fragments that could not be reloaded.
+// Adopt old bookmarks in place, without adding an extra Back step.
 export function initialDestination() {
-  const hash = location.hash;
-  if (!location.search && hash) {
-    const [key,value] = hash.startsWith('#factory=') ? ['factory',hash.slice('#factory='.length)] :
-      hash.startsWith('#portfolio-') && !hash.startsWith('#portfolio-station-') ? ['hall',hash.slice('#portfolio-'.length)] :
-      hash === '#discovery' ? ['view','discovery'] : [];
-    if (value) {
-      const data = new URLSearchParams('id='+value).get('id');
-      const query = new URLSearchParams({[key]:data});
-      if (key === 'factory') query.set('view','design');
-      history.replaceState(null, '', '?'+query);
-    }
+  const url = new URL(location.href);
+  const params = url.searchParams;
+  if (!url.search && url.hash) {
+    const hash = url.hash;
+    if (hash.startsWith('#factory=')) {
+      params.set('factory',new URLSearchParams(hash.slice(1)).get('factory'));
+      params.set('view','design');
+    } else if (hash.startsWith('#portfolio-') && !hash.startsWith('#portfolio-station-')) {
+      params.set('hall',new URLSearchParams('id='+hash.slice('#portfolio-'.length)).get('id'));
+    } else if (hash === '#discovery') params.set('view','discovery');
+    if (url.search) url.hash = '';
   }
+  if (params.has('hall') || params.has('factory')) {
+    const old = new URLSearchParams(params);
+    url.search = '';
+    params.set('fabrik',old.get('fabrik') || old.get('hall') || old.get('factory'));
+    if (old.has('hall')) params.set('linie','portfolio');
+    else if (!old.has('view')) params.set('view','order');
+    for (const [key,value] of old) if (!['hall','factory','fabrik','linie'].includes(key)) params.append(key,value);
+  }
+  if (url.href !== location.href) history.replaceState(history.state,'',url);
   return currentDestination();
 }
 
 function currentDestination() {
   const params = new URLSearchParams(history.state?.legacyTarget || location.search);
   if (params.get('lauf')) return {report:true};
-  if (params.get('view') === 'runs' && (params.get('factory') || params.get('hall'))) {
-    return {view:'runs',factory:params.get('factory'),hall:params.get('hall')};
-  }
-  if (params.get('hall')) return {hall:params.get('hall')};
   if (params.get('run')) return {run:params.get('run'), view:'order'};
-  if (params.get('factory')) return {factory:params.get('factory'), view:params.get('view') === 'design' ? 'design' : 'order'};
+  const factory = params.get('fabrik');
+  if (factory) {
+    const view = params.get('view');
+    if (params.get('linie') === 'portfolio') return {portfolioName:factory,view:view==='runs'?'runs':'portfolio'};
+    return {factory,view:['design','order'].includes(view) ? view : 'runs'};
+  }
   if (params.get('view') === 'discovery') return {discovery:true};
   return history.state?.hubPosition != null ? {view:'home'} : null;
 }
@@ -52,9 +64,9 @@ function updateTitle(target = currentDestination()) {
   const {state} = hooks.getContext();
   const factoryId = target?.factory || (target?.run && state.runs.find(run => run.id === target.run)?.factory_id);
   const name = factoryId && state.factories.find(f => f.id === factoryId)?.name;
-  const page = target?.view === 'runs' ? [target.hall,'Läufe'].filter(Boolean).join(' · ') :
-    target?.hall || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
-    target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.factory ? 'Neuer Auftrag' : 'Fabrikgelände');
+  const page = target?.view === 'runs' ? [target.portfolioName,'Fabrik'].filter(Boolean).join(' · ') :
+    target?.portfolioName || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
+    target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.factory ? 'Neuer Auftrag' : 'Factory Hub');
   document.title = [name, page, 'Startup Factory'].filter(Boolean).join(' · ');
 }
 
@@ -78,13 +90,13 @@ function openReport(href) {
 export async function navigatePlot(plot) {
   if (!hooks.canNavigate()) return;
   const href = plotHref(plot);
-  if (plot.entries?.length > 1) {
+  if (plot.overview) {
     visit(href);
     return restoreLocation();
   }
   if (href.startsWith('?lauf=')) return openReport(href);
   // The shared run and factory selectors record their own destinations, too.
-  if (href.startsWith('?hall=')) visit(href);
+  if (plot.portfolio && !plot.runId && !plot.nativeRun) visit(href);
   await hooks.enterFactory(plot);
 }
 
@@ -107,7 +119,7 @@ export function ensureDestination(target = currentDestination()) {
   const missing = (target.factory && !state.factories.some(f => f.id === target.factory &&
     (target.view !== 'runs' || !f.registry?.imported || f.registry.active))) ||
     (target.run && !state.runs.some(run => run.id === target.run)) ||
-    (target.hall && !state.portfolio?.halls.some(hall => hall.name === target.hall)) ||
+    (target.portfolioName && !state.portfolio?.halls.some(hall => hall.name === target.portfolioName)) ||
     (target.discovery && !state.portfolio);
   if (!missing) return true;
   history.replaceState({hubPosition:position, board:history.state?.board}, '', location.pathname);
@@ -126,9 +138,9 @@ function restoreLocation(initial = false) {
     hooks.report(new URL(location.href));
     if (target?.report || !ensureDestination(target)) return;
     if (target?.view === 'runs') return hooks.showRuns(target);
-    if (target?.hall) {
-      const plot = hooks.findPlot('portfolio:' + target.hall);
-      // A pinned hall stays a hall even after a new job changes its board link.
+    if (target?.portfolioName) {
+      const plot = hooks.findPlot('portfolio:' + target.portfolioName);
+      // A pinned production line still opens after a new job changes its board link.
       if (plot) return hooks.enterFactory({...plot, runId:null, job:null});
     } else if (target?.discovery) {
       return document.getElementById('portfolio-discovery').click();
@@ -162,6 +174,7 @@ export function initBoardNavigation(options) {
     if (position === next) return;
     if (!hooks.canNavigate()) return history.go(position - next);
     position = next;
+    initialDestination();
     restoreLocation();
   }));
   document.addEventListener('click', event => {

@@ -28,7 +28,7 @@ def read(factory_id, stage=None):
             "resources": own,
             "effective": core.runner_resources(own or inherited),
             "inherited": inherited,
-            "label": selected["label"] if stage else "Gemeinsame Factory-Vorgabe",
+            "label": selected["label"] if stage else "Gemeinsame Fabrik-Vorgabe",
         }
 
 

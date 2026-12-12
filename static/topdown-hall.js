@@ -12,7 +12,7 @@ export function arrangeTopDownHall(container,scene){
  const mainRows=Math.ceil(route.length/3),branchTop=TOP+mainRows*ROW+32;
  for(const [i,s] of branches.entries())positions.set(s.id,{x:LEFT+(i%3)*STEP,y:branchTop+Math.floor(i/3)*ROW,row:mainRows+Math.floor(i/3)});
  const height=(branches.length?branchTop+(Math.ceil(branches.length/3)-1)*ROW:TOP+(mainRows-1)*ROW)+110;
- const svg=node('svg',{class:'hall-svg topdown-hall',viewBox:`0 0 ${WIDTH} ${height}`,role:'group','aria-label':'Factory in der Draufsicht'});
+ const svg=node('svg',{class:'hall-svg topdown-hall',viewBox:`0 0 ${WIDTH} ${height}`,role:'group','aria-label':'Fabrik in der Draufsicht'});
  const markerId=container.id+'-floor-arrow',gridId=container.id+'-floor-grid';
  const defs=node('defs'),marker=node('marker',{id:markerId,viewBox:'0 0 8 8',refX:6,refY:4,markerWidth:5,markerHeight:5,orient:'auto',markerUnits:'userSpaceOnUse'});
  marker.append(node('path',{d:'M1 1L7 4L1 7',fill:'none',stroke:'#9cbedc','stroke-width':1.5}));

@@ -8,7 +8,7 @@ body:has(#home-page:not([hidden])) > header {height:66px}
 main:has(#home-page:not([hidden])) {padding-block:0}
 main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 #home-page {
-  --accent:#a9c5df; --green:var(--accent); --yellow:#e3bb7b; --red:#d6a5a0; --b:#a4a9b0; --status:#a8b5c3;
+  --accent:#a9c5df; --green:#64dba0; --yellow:#f4c572; --red:#f18683; --b:#a4a9b0; --status:#a8b5c3;
   display:flex; flex-direction:column; height:calc(100dvh - 100px); min-height:560px; gap:16px
 }
 #home-page [data-state=running] {--status:var(--green)}
@@ -55,7 +55,7 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 .board-status::before, #home-filters [data-state]::before {
   content:""; display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--status)
 }
-.board-stage {flex:1; min-height:0; position:relative; background:radial-gradient(ellipse at 50% 50%,#22282f70,transparent 76%)}
+.board-stage {flex:1; min-height:0; position:relative; background:radial-gradient(ellipse at 50% 50%,#26282c,#191b1e)}
 #home-campus, #home-list {position:absolute; inset:0}
 #home-campus {
   touch-action:none; overflow:clip; overscroll-behavior:contain; user-select:none; -webkit-user-select:none;
@@ -68,12 +68,9 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
   -webkit-user-drag:none
 }
 #home-campus .campus-svg {display:block; width:153px; height:calc(132px - 33px * var(--detail)); overflow:visible; flex:none}
-#home-campus .plate {opacity:1; fill:#252a30; stroke:#47505a; stroke-width:1.5; transition:fill .14s,stroke .14s}
-#home-campus .slab-edge {fill:#0c0e0f}
-#home-campus .campus-plot:is([data-state=running],[data-state=waiting],[data-state=interrupted]) .plate {
-  fill:color-mix(in srgb,var(--status) 12%,#15191c); stroke:var(--status)
-}
-#home-campus .campus-plot[data-state=waiting] :is(.mf-window,.mf-lamp) {fill:var(--yellow); animation:none}
+/* Drawing, factory colours and active lights come from the DYS renderer.
+   Keep the selection outline separate from the building itself. */
+#home-campus .plate {opacity:0; fill:#a9c5df12; stroke:var(--accent); stroke-width:1.5; transition:opacity .14s}
 #home-campus .campus-plot:not([data-state=running]) .mf-steam {display:none}
 .campus-plot strong,.campus-plot .board-status {max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .campus-plot strong {font-size:calc(15px - 4px * var(--detail)); line-height:calc(21px - 6px * var(--detail)); font-weight:650; letter-spacing:-.025em}
@@ -98,7 +95,7 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 }
 .board-stages span:not([data-state=pending]) {color:var(--status); border-color:currentColor}
 #home-campus .campus-plot:is(:hover,:focus-visible,.moving) {color:#c8e3f9; z-index:1}
-#home-campus .campus-plot:is(:hover,:focus-visible,.moving) .plate {fill:#304257; stroke:#b6dbff; stroke-width:3}
+#home-campus .campus-plot:is(:hover,:focus-visible,.moving) .plate {opacity:1}
 #home-campus.panning .campus-plot {cursor:grab}
 #home-campus.grabbing, #home-campus.grabbing * {cursor:grabbing}
 #home-campus .moving {filter:drop-shadow(0 10px 10px #0006)}
@@ -185,9 +182,9 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 #portfolio-order .hint {margin:.3rem 0 0}
 #portfolio-line .designer-layout {grid-template-columns:minmax(0,1fr)}
 #portfolio-line .designer-toolbar {flex-direction:row;align-items:center}
-#portfolio-viewport {--hall-height:clamp(220px,min(72vw,84dvh),960px);max-height:var(--hall-height);overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+#portfolio-viewport {--hall-height:clamp(300px,min(94vw,100dvh - 244px),960px);max-height:var(--hall-height);overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
 #portfolio-hall {margin:0 auto;width:100%;height:calc(var(--hall-height) * var(--hall-zoom,1));aspect-ratio:auto}
-#portfolio-hall .hall-svg {overflow:hidden}
+#portfolio-hall .hall-svg {overflow:visible}
 #portfolio-details {margin:1rem 0;color:var(--muted);font-size:.875rem}
 #portfolio-details summary {cursor:pointer;width:fit-content}
 #portfolio-details dl div {display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.5rem 0}
@@ -235,3 +232,13 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #registry-clear-token-field{display:flex;align-items:center;gap:8px}
 #registry-clear-token-field[hidden]{display:none}
 #registry-clear-token-field input{width:auto}
+
+body:has(#portfolio-line:not([hidden])) > header {height:60px}
+main:has(#portfolio-line:not([hidden])) {padding-top:0}
+#portfolio-line .designer-heading {margin:4px 0 12px}
+#portfolio-line .designer-heading h1 {font-size:clamp(24px,3vw,34px); overflow-wrap:anywhere; letter-spacing:-.04em}
+#portfolio-line .designer-heading>div {min-width:0}
+#portfolio-line #portfolio-line-kind {margin-top:5px}
+@media(min-width:950px) {
+  #portfolio-line:has(#portfolio-order:not([hidden])) #portfolio-viewport {--hall-height:clamp(300px,100dvh - 351px,900px)}
+}

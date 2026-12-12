@@ -103,7 +103,7 @@ class Reader:
             raise ValueError("Bitte einen gültigen Lauf auswählen.")
         run = core.get("runs", run_id)
         if not run or factories.for_run(run) != self.factory["id"]:
-            raise ValueError("Der Lauf gehört nicht zu dieser Factory.")
+            raise ValueError("Der Lauf gehört nicht zu dieser Fabrik.")
         return run
 
     def snapshot(self, run_id=""):
@@ -111,7 +111,7 @@ class Reader:
             run = self.run(run_id)
             self.snapshots[run_id] = (core.get("projects", run["project_id"]), run["sha"])
         if run_id not in self.snapshots:
-            raise ValueError("Diese Factory hat noch kein verbundenes Repository.")
+            raise ValueError("Diese Fabrik hat noch kein verbundenes Repository.")
         return self.snapshots[run_id]
 
     def repository_info(self):

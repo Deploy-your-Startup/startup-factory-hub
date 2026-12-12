@@ -305,7 +305,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
             raise ValueError("Bitte ein Feature mit maximal 16.000 Zeichen beschreiben.")
         factory = factories.require(factory_id) if factory_id else factories.default_for_project(project_id)
         if project_id and factory["project_id"] != project_id:
-            raise ValueError("Repository und Factory gehören nicht zusammen.")
+            raise ValueError("Repository und Fabrik gehören nicht zusammen.")
         project_id = factory["project_id"]
         project = get("projects", project_id)
         if not project:

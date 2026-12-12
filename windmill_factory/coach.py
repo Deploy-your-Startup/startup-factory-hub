@@ -122,10 +122,10 @@ def resolve_target(run_id=None, stage=None, factory_id=None):
     if run_id and not run:
         raise ValueError("Lauf nicht gefunden.")
     if not factory_id and not run:
-        raise ValueError("Bitte eine Factory auswählen.")
+        raise ValueError("Bitte eine Fabrik auswählen.")
     factory = factories.require(factory_id or factories.for_run(run))
     if run and factories.for_run(run) != factory["id"]:
-        raise ValueError("Dieser Auftrag gehört zu einer anderen Factory.")
+        raise ValueError("Dieser Auftrag gehört zu einer anderen Fabrik.")
     config = factory_config.read(factory["id"])
     editable = factory_config.editable_flow(config, core.get("projects", factory["project_id"]))
     flow = editable if factory_id else run["flow"]
@@ -251,10 +251,10 @@ def metadata(candidate, factory):
     if candidate is None:
         return result
     if not isinstance(candidate, dict) or set(candidate) - set(result):
-        raise ValueError("Unterstützt sind Factory-Name und ein bereits verbundenes Repository.")
+        raise ValueError("Du kannst den Namen der Fabrik und ein bereits verbundenes Repository auswählen.")
     result.update(candidate)
     if not isinstance(result["name"], str) or not 1 <= len(result["name"].strip()) <= 80:
-        raise ValueError("Der Factory-Name muss 1 bis 80 Zeichen haben.")
+        raise ValueError("Der Name der Fabrik muss 1 bis 80 Zeichen haben.")
     result["name"] = result["name"].strip()
     project_id = result["project_id"]
     if project_id is not None and (not isinstance(project_id, str) or not core.get("projects", project_id)):
@@ -269,14 +269,14 @@ def changes(before, after, old_meta, new_meta):
         if old != new:
             result.append({"title": title, "before": old, "after": new})
 
-    add("Name der Factory", old_meta["name"], new_meta["name"])
+    add("Name der Fabrik", old_meta["name"], new_meta["name"])
 
     def project_name(project_id):
         project = core.get("projects", project_id) if project_id else None
         return project["name"] + " · " + project_id if project else "Noch nicht verbunden"
 
     add("Repository", project_name(old_meta["project_id"]), project_name(new_meta["project_id"]))
-    add("Name des Ablaufs", before["name"], after["name"])
+    add("Name der Produktionslinie", before["name"], after["name"])
     add("Abnahme", before.get("acceptance", "plan"), after.get("acceptance", "plan"))
 
     def describe_resources(value, inherited):
@@ -287,7 +287,7 @@ def changes(before, after, old_meta, new_meta):
         )
 
     add(
-        "Job-Ressourcen der Factory",
+        "Job-Ressourcen der Fabrik",
         describe_resources(before.get("resources"), "Instanz-Vorgabe"),
         describe_resources(after.get("resources"), "Instanz-Vorgabe"),
     )
@@ -327,8 +327,8 @@ def changes(before, after, old_meta, new_meta):
             add(station["label"] + " · " + title, show(station.get(field)), show(new.get(field)))
         add(
             station["label"] + " · Job-Ressourcen",
-            describe_resources(station.get("resources"), "Factory-Vorgabe"),
-            describe_resources(new.get("resources"), "Factory-Vorgabe"),
+            describe_resources(station.get("resources"), "Fabrik-Vorgabe"),
+            describe_resources(new.get("resources"), "Fabrik-Vorgabe"),
         )
         add(station["label"] + " · Bezeichnung", station["label"], new["label"])
         add(
@@ -480,7 +480,7 @@ def discuss(
             or (scope == "process" and (session["run_id"] != run_id or session["stage"] != stage))
         ):
             raise ValueError(
-                "Dieser Beratungsverlauf gehört zu einer anderen Factory oder einem anderen Prozess."
+                "Dieser Beratungsverlauf gehört zu einer anderen Fabrik oder einem anderen Prozess."
             )
         before = factory_config.parse(config["content"])
         original = json.dumps(session, sort_keys=True)
@@ -736,7 +736,7 @@ def apply(session_id, proposal_id):
             current = factory_config.read(factory_id)
             if stale_proposal(proposal, factory, current):
                 raise factory_config.Conflict(
-                    "Factory oder Projektstand geändert. Bitte einen aktuellen Vorschlag anfordern."
+                    "Fabrik oder Projektstand geändert. Bitte einen aktuellen Vorschlag anfordern."
                 )
             target = metadata(proposal.get("factory"), factory)
             validate_proposal(
@@ -752,7 +752,7 @@ def apply(session_id, proposal_id):
             session["messages"].append(
                 {
                     "role": "assistant",
-                    "content": "Änderungen an der Factory übernommen. Bestehende Aufträge behalten ihren gespeicherten Stand.",
+                    "content": "Änderungen an der Fabrik übernommen. Bestehende Aufträge behalten ihren gespeicherten Stand.",
                 }
             )
             session["applied_revision"] = saved["revision"]
@@ -765,7 +765,7 @@ def retry(session_id):
         session = read(session_id)
         if session.get("scope") == "factory" or not session.get("run_id"):
             raise ValueError(
-                "Diese Beratung ändert die Factory. Einen Auftrag startest du separat über Neuer Auftrag."
+                "Diese Beratung ändert die Fabrik. Einen Auftrag startest du separat über „Neuer Auftrag“."
             )
         if session.get("retry_run_id"):
             return core.public_run(core.get("runs", session["retry_run_id"]))
@@ -775,7 +775,7 @@ def retry(session_id):
             != session["applied_revision"]
         ):
             raise factory_config.Conflict(
-                "Zuerst den Vorschlag übernehmen; bei inzwischen geänderter Factory neu beraten lassen."
+                "Übernimm zuerst den Vorschlag. Hat sich die Fabrik geändert, fordere einen neuen Vorschlag an."
             )
         run = core.retry_run(session["run_id"], allow_waiting=True)
         session["retry_run_id"] = run["id"]

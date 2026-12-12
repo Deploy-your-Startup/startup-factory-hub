@@ -175,12 +175,12 @@ def start(project, key):
         order = order_for(hall) if hall else None
         if not order or order_key(order) != key:
             raise ActionError(
-                409, "Der vorbereitete Auftrag hat sich geändert. Bitte öffne die Halle erneut."
+                409, "Der vorbereitete Auftrag hat sich geändert. Bitte öffne die Fabrik erneut."
             )
         previous = latest(hall)
         if previous and previous.get("outcome") == "running":
             if previous.get("order_key", key) != key:
-                raise ActionError(409, "In dieser Halle läuft bereits ein anderer Auftrag.")
+                raise ActionError(409, "Auf dieser Produktionslinie läuft bereits ein anderer Auftrag.")
             return previous
         job = str(uuid.uuid4())
         request = {"job": job, "project": project, "order_key": key, "revision": order["inputs"]["revision"]}

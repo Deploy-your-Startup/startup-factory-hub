@@ -311,7 +311,7 @@ def station_model(factory_id: str, stage: str, value: StationModel):
         current = factory_config.read(factory_id)
         if current["revision"] != value.revision:
             raise factory_config.Conflict(
-                "Die Factory wurde inzwischen geändert. Bitte den Prozess erneut öffnen."
+                "Die Fabrik wurde inzwischen geändert. Bitte den Prozess erneut öffnen."
             )
         flow = factory_config.editable_flow(current, target_project(factory_id), stage)
         station = flow["stations"].get(stage)
@@ -484,7 +484,7 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
 def edited_yaml(value, current, project, factory_id):
     if value.line is not None:
         if not factory_id or value.stage is not None or value.content is not None:
-            raise ValueError("Linienoptionen gelten für genau eine Factory ohne gleichzeitige YAML-Änderung.")
+            raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
         if set(value.line) != set(line.DEFAULTS) or value.rework is None:
             raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
         base = line.configure(
@@ -494,7 +494,7 @@ def edited_yaml(value, current, project, factory_id):
         )
         base["limits"]["rework"] = value.rework
     elif value.content is None or value.rework is not None:
-        raise ValueError("Angabe der Factory-Konfiguration fehlt.")
+        raise ValueError("Die Konfiguration der Fabrik fehlt.")
     elif value.stage is not None:
         base = factory_config.editable_flow(current, project, value.stage)
         base["stations"][value.stage] = factory_config.parse(value.content)
@@ -508,9 +508,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
         with core.LOCK:
             current = factory_config.read(factory_id)
             if value.revision != current["revision"]:
-                raise factory_config.Conflict(
-                    "Die Factory wurde inzwischen geändert. Bitte öffne sie erneut."
-                )
+                raise factory_config.Conflict("Die Fabrik wurde inzwischen geändert. Bitte öffne sie erneut.")
             project = target_project(factory_id)
             content = edited_yaml(value, current, project, factory_id)
             proposed = factory_config.validate(content)

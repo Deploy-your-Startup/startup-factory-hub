@@ -1,5 +1,6 @@
-import {hallActivity, labelOf} from './portfolio-ui.js';
-import {navigatePlot, plotHref} from './board-navigation.js';
+import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
+import {factoryHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
+import {standardScene, linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
 const states = {
@@ -59,6 +60,8 @@ export function portfolioEntries(hall) {
 
 export function prepareEntries(plot) {
   plot.entries.sort((a,b) => group(a)-group(b) || newest(a,b));
+  // Choose a line in an empty multi-line factory. One job still opens directly.
+  plot.overview = plot.entries.length>1 || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
   plot.openCount = plot.entries.filter(entry => group(entry)<2).length;
 }
 
@@ -69,13 +72,13 @@ function node(tag, className, value) {
   return element;
 }
 
-function runLink(entry) {
+function runLink(entry, multipleLines) {
   const link = node('a','run-link');
   link.href = plotHref(entry);
   link.dataset.state = entry.status;
   const copy = node('span','run-copy');
   copy.append(node('strong','',entry.title || 'Auftrag'));
-  const details = [entry.attempt && 'Versuch '+entry.attempt,
+  const details = [multipleLines && (entry.job ? 'Portfoliolinie' : 'Standardlinie'),entry.attempt && 'Versuch '+entry.attempt,
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
@@ -89,24 +92,48 @@ function runLink(entry) {
   return link;
 }
 
+function lineLink(link, href, name, scene, entries, open) {
+  link.hidden = !href;
+  if (!href) return;
+  const live = entries.filter(entry => group(entry)<2);
+  const count = scene?.stations.size || 0;
+  link.href = href;
+  const info = node('span','line-copy');
+  info.append(node('strong','',name),node('small','',count+(count===1?' Station':' Stationen')+' · '+
+    (live.length ? live.length+' offen' : 'Keine offenen Läufe')));
+  link.replaceChildren();
+  if (scene?.entry) link.append(linePreview(scene));
+  link.append(info,node('span','run-arrow','→'));
+  link.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button) return;
+    event.preventDefault();
+    history.replaceState({...history.state,selectedRun:href},'');
+    open();
+  };
+}
+
 let last;
 export function renderRunOverview(plot, hooks, entering = false) {
   const page = $('factory-runs');
   if (page.hidden || !plot) return;
-  const signature = JSON.stringify([plot.id,plot.factoryId,plot.label,plot.entries]);
+  const id = plot.portfolio ? plot.factoryId : plot.id;
+  const factory = id && hooks.getContext().state.factories.find(f => f.id===id);
+  const flow = factory?.effective?.stations ? factory.effective : factory?.configuration;
+  const signature = JSON.stringify([plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
-    const id = plot.portfolio ? plot.factoryId : plot.id;
     $('runs-title').textContent = plot.label;
     const total = plot.entries.length;
-    $('runs-count').textContent = total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
+    const multipleLines = Boolean(plot.portfolio && id);
+    $('runs-count').textContent = (multipleLines?'2 Produktionslinien':'1 Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-home').onclick = hooks.openHome;
-    $('runs-designer').hidden = $('runs-order').hidden = !id;
-    $('runs-designer').onclick = () => hooks.openDesigner(id);
+    $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
-    $('runs-hall').hidden = !plot.portfolio;
-    $('runs-hall').onclick = () => navigatePlot({...plot, entries:[],runId:null,nativeRun:null,job:null});
+    lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
+      plot.entries.filter(e=>e.runId),()=>hooks.openDesigner(id));
+    lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
+      plot.entries.filter(e=>e.job),()=>navigatePlot({...plot,overview:false,runId:null,nativeRun:null,job:null}));
     const sections = [];
     groups.forEach((title,index) => {
       const entries = plot.entries.filter(entry => group(entry) === index);
@@ -114,10 +141,12 @@ export function renderRunOverview(plot, hooks, entering = false) {
       const section = node('section','run-group');
       const heading = node('h2','',title);
       heading.append(node('span','',String(entries.length)));
-      section.append(heading,...entries.map(runLink));
+      section.append(heading,...entries.map(entry=>runLink(entry,multipleLines)));
       sections.push(section);
     });
-    if (!total) sections.push(node('p','hint','Für diese Factory gibt es noch keine Läufe.'));
+    if (!total) sections.push(node('p','hint',multipleLines ?
+      'Auf der Standardlinie erstellst du eigene Aufträge. Die Portfoliolinie zeigt den Ablauf aus dem Projekt.' :
+      'Für diese Fabrik gibt es noch keine Läufe.'));
     $('runs-content').replaceChildren(...sections);
   }
   const href = entering ? history.state?.selectedRun : focused;
