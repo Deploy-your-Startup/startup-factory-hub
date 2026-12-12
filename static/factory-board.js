@@ -45,12 +45,19 @@ function bounds(points) {
   return {left, top, width, height, x:left+width/2, y:top+height/2};
 }
 
+// A hall has one primary lamp, but different orders can be active at once.
+function matchesStatus(plot, status) {
+  if (status === 'all' || status === plot.status) return true;
+  return (status === 'waiting' || status === 'running') &&
+    plot.entries.some(entry => !entry.previous && entry.status === status);
+}
+
 function renderPlot(plot, href) {
   const link = document.createElement('a');
   link.href = href;
   link.dataset.id = plot.id;
   link.dataset.state = plot.status;
-  const label = plot.label+' · '+plot.statusLabel;
+  const label = plot.label+' · '+plot.statusLabel+(plot.openCount > 1 ? ' · '+plot.openCount+' offen' : '');
   const multiple = plot.entries.length > 1;
   const count = multiple ? plot.entries.length + ' Läufe' : '';
   link.setAttribute('aria-label', label + (multiple ? ' · '+count+' ansehen' : plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Factory konfigurieren'));
@@ -264,7 +271,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     const term = search.value.toLowerCase().trim();
     visible = [];
     for (const [id,{link,row,point,plot}] of items) {
-      const match = (filter === 'all' || filter === plot.status) && plot.label.toLowerCase().includes(term);
+      const match = matchesStatus(plot,filter) && plot.label.toLowerCase().includes(term);
       link.hidden = row.hidden = point.hidden = !match;
       if (match) visible.push(id);
     }
@@ -272,7 +279,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
       const state = button.dataset.filter;
       button.setAttribute('aria-pressed',String(filter === state));
       if (state === 'all') continue;
-      const count = [...items.values()].filter(item => item.plot.status === state).length;
+      const count = [...items.values()].filter(item => matchesStatus(item.plot,state)).length;
       button.hidden = !count && filter !== state;
       button.querySelector('span').textContent = count;
     }

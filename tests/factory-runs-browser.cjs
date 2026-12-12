@@ -68,6 +68,15 @@ async function exercise(browser, linked) {
   else assert.equal(await plot.getAttribute('data-factory-id'),'f0');
   assert.equal(await plot.getAttribute('href'),'?factory=f0&view=runs');
   assert.equal(await single.getAttribute('href'),'?run=solo');
+  // A decision on one order must not hide another order in progress.
+  const filter = state => page.locator('#home-filters [data-filter="'+state+'"]');
+  assert.equal(await filter('running').locator('span').innerText(),'2');
+  await filter('running').click();
+  assert.ok(await plot.isVisible() && await single.isVisible());
+  await filter('waiting').click();
+  assert.ok(await plot.isVisible() && await single.isHidden());
+  assert.ok(await filter('interrupted').isHidden(), 'An old attempt is not a new interruption');
+  await filter('all').click();
   const overview = page.locator('#factory-runs');
   const entry = id => overview.locator('a[href="?run='+id+'"]');
   const zoom = () => page.locator('#home-zoom-level').innerText();
