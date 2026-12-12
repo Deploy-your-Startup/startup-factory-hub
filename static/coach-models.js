@@ -22,7 +22,7 @@ export function renderCoachModels(){
  select.disabled=loading||hooks.isBusy()||!available.length;$('coach-model-reload').disabled=loading||hooks.isBusy();
  $('coach-model-connect').hidden=!!hooks.getContext().state?.provider;$('coach-model-connect').disabled=hooks.isBusy();
  const current=available.find(v=>v.value===selected)?.provider;
- $('coach-model-status').textContent=error||(loading?'Verfügbare Modelle werden über deine Zugänge geladen …':current?.warning||(current?.provider_name?current.provider_name+' · Auswahl gilt nur für diesen Chat.':'Verbinde einen Modellanbieter, um mit dem Factory-Agenten zu chatten.'));
+ $('coach-model-status').textContent=error||(loading?'Verfügbare Modelle werden über deine Zugänge geladen …':current?.warning||(current?.provider_name?current.provider_name+' · Auswahl gilt nur für diesen Chat.':'Verbinde einen Modellanbieter, um mit dem Fabrik-Agenten zu chatten.'));
 }
 export async function updateCoachModels(force=false){
  if(!$('factory-coach').open&&!force)return;const next=providerSignature();if(!force&&next===signature){renderCoachModels();return;}

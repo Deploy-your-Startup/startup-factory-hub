@@ -14,9 +14,9 @@ export async function openResourceEditor(stage,field){
  if(hooks.pending()){hooks.toast('Bitte den offenen Änderungsvorschlag zuerst übernehmen oder im Chat weiter bearbeiten.');return;}
  const factory=hooks.getContext().factory;if(!factory)return;
  const request=++generation;target=null;$('resource-save').disabled=true;$('resource-inherit').disabled=true;$('resource-error').textContent='';
- $('resource-editor-title').textContent=stage?factory.configuration.stations[stage].label:'Gemeinsame Factory-Vorgabe';
- $('resource-inherit-label').textContent=stage?'Factory-Vorgabe übernehmen':'Instanz-Vorgabe übernehmen';
- $('resource-editor-scope').textContent=stage?'NUR DIESER PROZESS':'STANDARD FÜR DIESE FACTORY';
+ $('resource-editor-title').textContent=stage?factory.configuration.stations[stage].label:'Gemeinsame Fabrik-Vorgabe';
+ $('resource-inherit-label').textContent=stage?'Fabrik-Vorgabe übernehmen':'Instanz-Vorgabe übernehmen';
+ $('resource-editor-scope').textContent=stage?'NUR DIESER PROZESS':'STANDARD FÜR DIESE FABRIK';
  $('resource-memory').value='';$('resource-temporary').value='';refreshFields();$('resource-editor').showModal();
  try{
   const config=await hooks.api('/factories/'+encodeURIComponent(factory.id)+'/resources'+(stage?'?stage='+encodeURIComponent(stage):''));
@@ -36,7 +36,7 @@ export function initResourceEditor(value){
  $('resource-memory').oninput=$('resource-temporary').oninput=refreshFields;
  $('resource-form').onsubmit=async e=>{
   e.preventDefault();if(!target||saving)return;
-  if(hooks.pending()){$('resource-error').textContent='Es gibt einen offenen Änderungsvorschlag. Bitte zuerst im Factory-Chat klären.';return;}
+  if(hooks.pending()){$('resource-error').textContent='Es gibt einen offenen Änderungsvorschlag. Bitte zuerst im Fabrik-Chat klären.';return;}
   const selected=target;if(hooks.getContext().factory?.id!==selected.factoryId)return;
   saving=true;$('resource-save').disabled=true;$('resource-error').textContent='';$('resource-inherit').disabled=true;for(const id of ['resource-memory','resource-temporary'])$(id).disabled=true;
   try{

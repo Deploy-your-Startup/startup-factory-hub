@@ -15,12 +15,12 @@ function reason(plot) {
 }
 
 function summary(plots) {
-  if (!plots.length) return 'Hier ist Platz für deine erste Factory. Welche Idee möchtest du ausprobieren?';
+  if (!plots.length) return 'Hier ist Platz für deine erste Fabrik. Welche Idee möchtest du ausprobieren?';
   const count = status => plots.filter(p => p.status === status).length;
   const waiting = count('waiting'), stopped = count('interrupted');
   const attention = waiting + stopped;
   if (attention) {
-    const line = attention === 1 ? 'Eine Halle braucht dich.' : attention+' Hallen brauchen dich.';
+    const line = attention === 1 ? 'Eine Fabrik braucht dich.' : attention+' Fabriken brauchen dich.';
     return line + ' Ich würde mit '+plots[0].label+' anfangen.';
   }
   if (count('running')) return 'Die Arbeit läuft. Im Moment brauche ich keine Entscheidung von dir.';
@@ -28,10 +28,18 @@ function summary(plots) {
   return 'Keine dringenden Meldungen. Wir können eine neue Idee angehen.';
 }
 
-// Match the name on the board, never route to a similarly named Factory.
+// Prefer the actual name, including any prefix that might be part of it.
+// Only direct the idea to an exact and unambiguous factory.
+function exactDestination(plots, query) {
+  const exact = plots.filter(p => normalize(p.label) === query);
+  if (exact.length) return exact;
+  const name = query.replace(/^(?:die )?(?:fabrik|factory|halle) /,'');
+  return name !== query && name ? plots.filter(p => normalize(p.label) === name) : [];
+}
+
 // If several labels match, let the owner pick the destination.
 function named(plots, query) {
-  const match = plots.filter(p => normalize(p.label) === query);
+  const match = exactDestination(plots, query.replace(/^zeig mir /,''));
   return match.length ? match : plots.filter(p => {
     const label = normalize(p.label);
     return label && (' '+query+' ').includes(' '+label+' ');
@@ -76,7 +84,7 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
       <input type="text" aria-label="Frage oder Idee für Sprowi" placeholder="Was braucht mich?" maxlength="1800" autocomplete="off" autofocus>
       <button type="submit" aria-label="Senden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
     </form>
-    <small class="sd-hint">Lokale Befehle · „Zeig mir eine Halle“ oder „Idee für Halle: …“</small>`;
+    <small class="sd-hint"></small>`;
   guide.append(dialog);
   const el = selector => dialog.querySelector(selector);
   const input = el('input'), list = el('.sd-rows');
@@ -109,22 +117,22 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
     if (selected === 'summary') title = summary(all);
     else if (selected === 'named') {
       results = named(all, query);
-      title = results.length ? 'Welche Halle meinst du?' : 'Ich finde diese Halle gerade nicht.';
+      title = results.length ? 'Welche Fabrik meinst du?' : 'Ich finde diese Fabrik gerade nicht.';
     } else if (selected === 'empty') {
       results = [];
       title = 'Die Ideenwerkstatt ist leer. Du kannst mir eine eigene Idee geben.';
     } else if (selected === 'unknown') {
       results = [];
-      title = 'Das habe ich nicht verstanden. Frag mich „Was braucht mich?“ oder nenne eine Halle.';
+      title = 'Das habe ich nicht verstanden. Frag mich „Was braucht mich?“ oder nenne eine Fabrik.';
     } else {
       results = all.filter(p => selected === 'attention' ? ['waiting','interrupted'].includes(p.status) : p.status === selected);
       title = results.length ? counts[selected] : 'Dazu gibt es gerade keine Meldungen.';
     }
     const first = all[0];
-    const hint = first ? '„Zeig mir '+first.label+'“ oder „Idee für '+first.label+': …“' : '„Neue Factory“ oder „Idee: …“';
+    const hint = first ? '„Zeig mir die Fabrik '+first.label+'“ oder „Idee für '+first.label+': …“' : '„Neue Fabrik“ oder „Idee: …“';
     el('.sd-hint').textContent = 'Lokale Befehle · '+hint;
     el('h2').textContent = title;
-    el('.sd-count').textContent = results.length ? (results.length===1 ? '1 Halle' : results.length+' Hallen')+
+    el('.sd-count').textContent = results.length ? (results.length===1 ? '1 Fabrik' : results.length+' Fabriken')+
       (selected === 'summary' ? ' · nach Dringlichkeit' : '') : '';
     el('.sd-check').disabled = !all.length;
     el('.sd-catalog').hidden = !hasIdeas();
@@ -137,11 +145,11 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
     const text = input.value.trim(), value = normalize(text);
     const idea = text.match(/^(?:meine |neue )?idee(?: f[üu]r (.+?))?\s*:\s*([\s\S]+)$/iu);
     if (idea) {
-      const match = idea[1] && all.filter(p=>normalize(p.label)===normalize(idea[1]));
+      const match = idea[1] && exactDestination(all, normalize(idea[1]));
       const plot = match?.length === 1 && match[0];
       // Never discard an unknown or ambiguous destination from the draft.
       if (idea[1] && !plot) {
-        el('h2').textContent = 'Das Ziel ist nicht eindeutig. Bitte nutze den genauen Namen einer Halle.';
+        el('h2').textContent = 'Das Ziel ist nicht eindeutig. Bitte nutze den genauen Namen einer Fabrik.';
         input.focus();
         return;
       }
@@ -153,7 +161,7 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
       return document.getElementById('home-new-factory').click();
     }
     if (/^(ideen|ideen holen|zeig mir ideen|ideenwerkstatt|hast du ideen|gib mir ideen)$/.test(value)) return showCatalog();
-    if (/^(kontrollgang|rundgang|schau (mal )?in die (factory|fabrik)|check die (factory|fabrik))$/.test(value)) {
+    if (/^(kontrollgang|rundgang|(?:schau (?:mal )?in|check) die (?:factory|fabrik(?:en)?|hallen?))$/.test(value)) {
       if (all.length) return el('.sd-check').click();
       selected = 'summary';
     } else if (/^(was braucht mich|wer braucht mich|was ist offen|wo bin ich (gefragt|dran)|freigaben|offene fragen)$/.test(value)) {
@@ -161,7 +169,8 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
     } else if (/^(was läuft|was arbeitet|was läuft gerade|in arbeit)$/.test(value)) selected = 'running';
     else if (/^(was ist fertig|ergebnisse|fertig)$/.test(value)) selected = 'passed';
     else if (/^(was hängt|was ist gestoppt|gestoppt|abbrüche)$/.test(value)) selected = 'interrupted';
-    else if (/^(status|bericht|übersicht|alle|wie läuft es|was gibt es neues|was ist los)$/.test(value)) selected = 'summary';
+    else if (/^(status|bericht|übersicht|alle|wie läuft es|was gibt es neues|was ist los|factory hub)$/.test(value) ||
+      /^(?:zeig mir )?(?:alle |meine |die |eine )?(?:fabrik(?:en)?|hallen?)$/.test(value)) selected = 'summary';
     else {
       query = value;
       const matches = named(all,query);

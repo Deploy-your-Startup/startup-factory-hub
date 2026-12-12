@@ -10,7 +10,7 @@ function isCurrent(selection){
 function staleModel(){
  resetStationModel();
  $('station-model-choice').replaceChildren(new Option('Auswahl veraltet',''));
- $('station-model-message').textContent='Der Prozess wurde inzwischen geändert oder entfernt. Aktualisiere die Factory und öffne den Prozess erneut.';
+ $('station-model-message').textContent='Der Prozess wurde inzwischen geändert oder entfernt. Aktualisiere die Fabrik und öffne den Prozess erneut.';
 }
 export function syncStationModelAvailability(stage,pending){
  const factory=hooks.getContext().factory,station=(factory?.effective||factory?.configuration)?.stations[stage];

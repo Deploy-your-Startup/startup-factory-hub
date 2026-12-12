@@ -185,9 +185,9 @@ main:has(#home-page:not([hidden])) > footer {margin-top:9px; padding-bottom:6px}
 #portfolio-order .hint {margin:.3rem 0 0}
 #portfolio-line .designer-layout {grid-template-columns:minmax(0,1fr)}
 #portfolio-line .designer-toolbar {flex-direction:row;align-items:center}
-#portfolio-viewport {--hall-height:clamp(220px,min(72vw,84dvh),960px);max-height:var(--hall-height);overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
+#portfolio-viewport {--hall-height:clamp(300px,min(94vw,100dvh - 244px),960px);max-height:var(--hall-height);overflow:auto;overscroll-behavior-x:contain;scrollbar-width:thin}
 #portfolio-hall {margin:0 auto;width:100%;height:calc(var(--hall-height) * var(--hall-zoom,1));aspect-ratio:auto}
-#portfolio-hall .hall-svg {overflow:hidden}
+#portfolio-hall .hall-svg {overflow:visible}
 #portfolio-details {margin:1rem 0;color:var(--muted);font-size:.875rem}
 #portfolio-details summary {cursor:pointer;width:fit-content}
 #portfolio-details dl div {display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.5rem 0}
@@ -235,3 +235,37 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #registry-clear-token-field{display:flex;align-items:center;gap:8px}
 #registry-clear-token-field[hidden]{display:none}
 #registry-clear-token-field input{width:auto}
+
+/* The hub and its production lines share the same steel and brass details. */
+.factory-detail {pointer-events:none}
+#home-campus .campus-svg {filter:drop-shadow(0 8px 5px #06090c66)}
+#home-campus .plate {fill:#27323b; stroke:#526576}
+#home-campus .slab-edge {fill:#141d24}
+#home-campus .mf-roof {fill:#94adbf}
+#home-campus .mf-gable {fill:#6d8496}
+#home-campus .mf-wall-f {fill:#667d8c}
+#home-campus .mf-glass {fill:#314555}
+#home-campus .mf-window {fill:#98b0bf}
+#home-campus [data-state=passed] .mf-window {fill:#ffdaa0}
+#home-campus [data-state=running] .mf-window {fill:var(--accent)}
+#home-campus .campus-plot:is(:hover,:focus-visible) .mf-roof {fill:#cadbe8}
+#home-campus[data-detail=small] .factory-detail {display:none}
+#home-campus[data-detail=small] .campus-svg {filter:none}
+.board-stage {background:radial-gradient(ellipse at 48% 42%,#26323f98,transparent 75%),#12171c}
+.hall-svg:not(.topdown-hall) .wall-f {fill:#273540}
+.hall-svg:not(.topdown-hall) .wall-t {fill:#667786}
+.hall-svg:not(.topdown-hall) .slab-t {fill:#202931; stroke:#44545f; stroke-width:1}
+.hall-svg:not(.topdown-hall) .belt-t {fill:#111a21}
+.hall-svg:not(.topdown-hall) .belt-base {stroke:#5a6b75; stroke-width:5}
+.hall-svg:not(.topdown-hall) .belt-run[data-taken=true] {stroke:#aac4d7}
+.hall-svg:not(.topdown-hall) .hall-station[data-state=pending] .cell-t {fill:#526473}
+body:has(#portfolio-line:not([hidden])) > header {height:60px}
+main:has(#portfolio-line:not([hidden])) {padding-top:0}
+#portfolio-line .designer-heading {margin:4px 0 12px}
+#portfolio-line .designer-heading h1 {font-size:clamp(24px,3vw,34px); overflow-wrap:anywhere; letter-spacing:-.04em}
+#portfolio-line .designer-heading>div {min-width:0}
+#portfolio-line #portfolio-line-kind {margin-top:5px}
+#portfolio-line .designer-canvas {background:radial-gradient(ellipse at 48% 60%,#1d2831,transparent 70%)}
+@media(min-width:950px) {
+  #portfolio-line:has(#portfolio-order:not([hidden])) #portfolio-viewport {--hall-height:clamp(300px,100dvh - 351px,900px)}
+}

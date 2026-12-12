@@ -94,7 +94,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#run-notice').innerText()).includes('automatisch weiter'));
  assert.ok(await page.locator('#human-attention').isHidden());
  detail.run={...detail.run,state:'running'};
- await page.locator('#run-notice').filter({hasText:'Factory arbeitet'}).waitFor();
+ await page.locator('#run-notice').filter({hasText:'Fabrik arbeitet'}).waitFor();
  assert.ok(await page.locator('#retry-order').isHidden());
  const activeList=page.locator('#stations [data-station="specify"]');
  assert.equal(await page.locator('#factory-hall a[aria-label="Feature spezifizieren"] .lamp').evaluate(e=>getComputedStyle(e).fill),await activeList.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
@@ -153,18 +153,18 @@ const server=http.createServer((req,res)=>{
  await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),10);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
  await page.screenshot({path:path.join(root,'.local','process-coach-topdown.png'),fullPage:true});
  await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Planreview'));
- await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();
  const after=structuredClone(flow);after.stations.plan_review.instructions='Schreibpfade prüfen.';after.project_access={'abcdef123456':{write_paths:['deployment/keycloak-theme/geldspur/**']}};
  const meta={name:'GeldSpur',project_id:connected?'repo-a':null};adviser={id:'preview-fixture',messages:[],preview:{before:flow,after,factory_before:meta,factory_after:meta,stale:false},proposal:{content:'Preview',diff:'Changes',changes:[],write_paths:[],error:''}};
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=true]').waitFor();
  assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),1);
  await page.locator('#coach-hall .factory-shell').focus();await page.keyboard.press('Enter');assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('deployment/keycloak-theme/geldspur/**'));
  for(const width of [390,320]){await page.setViewportSize({width,height:955});assert.ok(await page.locator('#factory-coach').evaluate(e=>e.scrollWidth<=e.clientWidth));}
- await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();
  adviser={...adviser,preview:{...adviser.preview,stale:true}};
- await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
+ await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();
  await page.setViewportSize({width:1279,height:955});
- await page.getByRole('button',{name:'Factory-Konfiguration öffnen',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ await page.getByRole('button',{name:'Fabrik-Konfiguration öffnen',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN a configured project WHEN opening its verification station THEN see the selected action and scope.
  await page.locator('#designer-hall a[href="#configure-verify"]').click();
  await page.getByRole('tab',{name:'Projekt & YAML'}).click();
@@ -179,14 +179,14 @@ const server=http.createServer((req,res)=>{
   accept:{label:'Freigabe',uses:'factory.approval',crew:'human',on:{}}
  }};
  const portfolioHall = {name:'Beispielbetrieb',line,runs:[],receipt:null};
- portfolio = {ideas:[],discovery:line,halls:[portfolioHall,{...portfolioHall,name:'Andere Halle'}]};
+ portfolio = {ideas:[],discovery:line,halls:[portfolioHall,{...portfolioHall,name:'Andere Fabrik'}]};
  await page.locator('#designer-home').click();
  const plot = page.locator('#home-campus a.campus-plot[data-project="Beispielbetrieb"]');
  await plot.waitFor();
  assert.equal(await plot.getAttribute('data-state'),'pending');
  assert.equal(await plot.getAttribute('aria-label'),'Beispielbetrieb · Repository verbinden');
  // GIVEN one native factory and two independent portfolio halls, THEN each counts once.
- assert.equal(await page.locator('#home-count').innerText(),'3 Factories');
+ assert.equal(await page.locator('#home-count').innerText(),'3 Fabriken');
  portfolioHall.receipt={job:'test-job',title:'Ein Auftrag',station:'intake',outcome:'running',findings:[]};
  await page.locator('#home-campus [data-project="Beispielbetrieb"][data-state="running"]').waitFor();
  assert.ok(await plot.locator('.mf-steam').first().isVisible());
@@ -222,13 +222,13 @@ const server=http.createServer((req,res)=>{
  await page.locator('#portfolio-back').click();
  assert.equal(await plot.getAttribute('data-state'),'waiting');
  assert.ok(await plot.locator('.mf-steam').first().isHidden());
- assert.equal(await page.locator('#home-campus [data-project="Andere Halle"]').getAttribute('data-state'),'pending');
+ assert.equal(await page.locator('#home-campus [data-project="Andere Fabrik"]').getAttribute('data-state'),'pending');
  connected=true;
  portfolioHall.receipt=null;
  detail.run.state='running';
  await page.locator('#home-campus [data-project="Beispielbetrieb"][aria-label="Beispielbetrieb · Arbeitet"]').waitFor();
  // WHEN the native project is linked to a hall, THEN its two sources share a single plot.
- assert.equal(await page.locator('#home-count').innerText(),'2 Factories');
+ assert.equal(await page.locator('#home-count').innerText(),'2 Fabriken');
  assert.equal(await page.locator('#home-campus .campus-plot').count(),2);
  await plot.focus();await page.keyboard.press('Enter');
  await page.locator('#order-title').waitFor();

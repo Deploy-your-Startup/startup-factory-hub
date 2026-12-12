@@ -1,4 +1,5 @@
 import {arrangeTopDownHall} from './topdown-hall.js';
+import {detailProductionLine} from './factory-art.js';
 import {stationStatus,stationLabels} from './run-status.js';
 export {stationStatus} from './run-status.js';
 import { renderHallScene } from './vendor/dys/hall.mjs';
@@ -46,7 +47,7 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
  if(!flow)return;
  const project=state.projects.find(p=>p.id===(run?.project_id||state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId)?.project_id));
  const stage=selectedStation||run?.human_request?.station||run?.stage||flow.start;
- put('line-title','Ein Ablauf. '+Object.keys(flow.stations).length+' Stationen.');
+ put('line-title','Standardlinie · '+Object.keys(flow.stations).length+' Stationen.');
  put('hall-selection-label',flow.stations[stage].label+' · '+({agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
  put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
  const scene=sceneFor(flow,detail);
@@ -65,7 +66,8 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
   const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>({specify:'think',plan_review:'scan',approval:'stamp',implement:'build',frontend:'build',verify:'scan',review:'scan',second_review:'scan',rework:'inspect'}[s.id]||'none'),selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name:project?.name||'Dein nächstes Startup',sign:'Startup Factory'});
   $('factory-hall').style.setProperty('--scene-ratio',rendered.ratio);
   $('factory-hall').innerHTML=rendered.markup;
-  const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Factory-Konfiguration öffnen');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
+  detailProductionLine($('factory-hall'));
+  const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Fabrik-Konfiguration öffnen');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
   for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Mensch benötigt');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
   if(focus)[...$('factory-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focus)?.focus();
  }
@@ -73,13 +75,17 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
 
 export function renderConfigurationHall(container,flow,name,selected,onStation,topDown=false,globalChanged=false){
  const scene=sceneFor(flow,null);
- const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Factory gestalten'});
+ const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Fabrik gestalten'});
  container.style.setProperty('--scene-ratio',rendered.ratio);container.innerHTML=rendered.markup;
  container.querySelector('.pallet')?.remove();
- if(topDown)arrangeTopDownHall(container,scene);else container.querySelector('.sign')?.remove();
+ if(topDown)arrangeTopDownHall(container,scene);
+ else {
+  container.querySelector('.sign')?.remove();
+  detailProductionLine(container);
+ }
  container.dataset.globalChanged=String(globalChanged);
  if(globalChanged){
-  const shell=container.querySelector('svg > g');shell.classList.add('factory-shell');shell.removeAttribute('aria-hidden');shell.setAttribute('role','button');shell.setAttribute('tabindex','0');shell.setAttribute('aria-label','Factory-Eigenschaften · Änderungen vorgeschlagen');
+  const shell=container.querySelector('svg > g');shell.classList.add('factory-shell');shell.removeAttribute('aria-hidden');shell.setAttribute('role','button');shell.setAttribute('tabindex','0');shell.setAttribute('aria-label','Fabrik-Eigenschaften · Änderungen vorgeschlagen');
   const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent='Gemeinsame Eigenschaften geändert · Details öffnen';shell.prepend(title);
   shell.onclick=()=>onStation(null);shell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onStation(null);}};
  }

@@ -41,7 +41,7 @@ UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, uni
 def read(factory_id=None):
     factory = core.get("factories", factory_id) if factory_id else None
     if factory_id and not factory:
-        raise ValueError("Factory nicht gefunden.")
+        raise ValueError("Fabrik nicht gefunden.")
     content = (
         factory["config"]
         if factory and factory.get("config") is not None
@@ -70,7 +70,7 @@ def read(factory_id=None):
 def parse(content):
     try:
         if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(content)):
-            raise ValueError("YAML-Aliase sind in der Factory-Konfiguration nicht unterstützt.")
+            raise ValueError("Die Konfiguration der Fabrik unterstützt keine YAML-Aliase.")
         return yaml.load(content, Loader=UniqueLoader)
     except yaml.YAMLError:
         raise ValueError("Ungültiges YAML. Bitte Einrückung und Werte prüfen.") from None
@@ -260,7 +260,7 @@ def save(content, revision, factory_id=None):
         current = read(factory_id)
         if current["revision"] != revision:
             raise Conflict(
-                "Die Factory wurde inzwischen geändert. Deinen Entwurf behalten und die aktuelle Version neu laden."
+                "Die Fabrik wurde inzwischen geändert. Deinen Entwurf behalten und die aktuelle Version neu laden."
             )
         value = validate(content)
         if factory_id:

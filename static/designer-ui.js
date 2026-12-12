@@ -28,8 +28,8 @@ function comparison(){
 function globalRows(c){
  const project=id=>id?(hooks.getContext().state.projects.find(p=>p.id===id)?.name||'Repository')+' · '+id:'Nicht verbunden';
  return [
-  ['Name der Factory',c.oldMeta.name,c.newMeta.name],['Repository',project(c.oldMeta.project_id),project(c.newMeta.project_id)],
-  ['Name des Ablaufs',c.before.name,c.after.name],
+  ['Name der Fabrik',c.oldMeta.name,c.newMeta.name],['Repository',project(c.oldMeta.project_id),project(c.newMeta.project_id)],
+  ['Name der Produktionslinie',c.before.name,c.after.name],
   ...Object.entries(limitNames).map(([key,title])=>[title,c.before.limits[key],c.after.limits[key]]),
   ...resourceRows(c.before,c.after,hooks.getContext().state.runner_resources),
   ['Zusätzliche Schreibfreigaben',c.before.project_access||{},c.after.project_access||{}],
@@ -72,7 +72,7 @@ function appendScriptProperties(host,c,stage){
   else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
   else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
 
- }else section.append(node('p','Interner Runner-Schritt „'+stage+'“. Er erzeugt eine Statusrückmeldung; hier sind keine eigenen Shell-Kommandos hinterlegt. Artefakte und Git-Übergaben verarbeitet anschließend die Factory.','hint'));
+ }else section.append(node('p','Interner Runner-Schritt „'+stage+'“. Er erzeugt eine Statusrückmeldung; hier sind keine eigenen Shell-Kommandos hinterlegt. Artefakte und Git-Übergaben verarbeitet anschließend die Fabrik.','hint'));
  appendRows(parameters,[['Arbeitsverzeichnis','Eigener Git-Checkout','Eigener Git-Checkout'],['Ausführung','Windmill-Worker','Windmill-Worker']]);
  section.append(parameters);
  const button=node('button','Runner-Skript ansehen ↗','quiet');button.type='button';button.classList.add('station-script-source');
@@ -107,9 +107,9 @@ async function openContract(panel){
    appendRows(panel,rows.map(([k,v])=>[k,v,v]));
   }else status.textContent=config.contract_error||'Noch kein Repository verbunden.';
   const editor=node('textarea','');editor.rows=14;editor.style.width='100%';editor.value=config.station_content??config.content;
-  const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Hub');label.append(editor);
-  const save=node('button','Factory-Einstellungen speichern','quiet');save.type='button';
-  const notice=node('p','Speichern übernimmt die gezeigten Werte im Hub für neue Versuche. Die Git-Dateien im Startup bleiben unverändert.','hint');
+  const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Factory Hub');label.append(editor);
+  const save=node('button','Fabrik-Einstellungen speichern','quiet');save.type='button';
+  const notice=node('p','Speichern übernimmt die gezeigten Werte im Factory Hub für neue Versuche. Die Git-Dateien im Startup bleiben unverändert.','hint');
   save.disabled=comparison().pending;
   save.onclick=async()=>{
    save.disabled=true;
@@ -117,7 +117,7 @@ async function openContract(panel){
     await hooks.api(url,{revision:config.revision,content:editor.value,stage});
     await hooks.refresh();
     if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
-    hooks.toast('Factory-Einstellungen gespeichert.');
+    hooks.toast('Fabrik-Einstellungen gespeichert.');
    }catch(error){notice.textContent=error.message;save.disabled=false;}
   };
   panel.append(label,notice,save);
@@ -125,9 +125,9 @@ async function openContract(panel){
 }
 function renderProperties(){
  const c=comparison(),stage=propertiesStage,station=stage?c.after.stations[stage]:null;
- $('designer-properties-title').textContent=station?station.label:'Factory-Eigenschaften';
+ $('designer-properties-title').textContent=station?station.label:'Fabrik-Eigenschaften';
  $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
- $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Factory wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Hier siehst du die gespeicherten Eigenschaften. Beschreibe im Chat, was du verändern möchtest.';
+ $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Hier siehst du die gespeicherten Eigenschaften. Beschreibe im Chat, was du verändern möchtest.';
  syncStationModelAvailability(stage,c.pending);
  const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
  if(next===propertiesSignature)return;propertiesSignature=next;
@@ -141,18 +141,18 @@ async function selectStation(stage){
 function render(){
  const factory=hooks.getContext().factory;if(!factory||factory.id!==factoryId)return;
  const c=comparison(),changed=new Set(Object.keys(c.after.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
- syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Factory wird noch bearbeitet.':'',equal);
+ syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Fabrik wird noch bearbeitet.':'',equal);
  if(selected&&!c.after.stations[selected])selected=null;
  syncFactoryCoachTarget(factory,selected);
  if(propertiesStage&&!c.after.stations[propertiesStage]){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
  $('designer-title').textContent=factory.name;
- $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Factory';
- $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Factory-Eigenschaften'+(globals?' · '+globals+' Änderungen':'');
- $('designer-preview-status').textContent=c.stale?'Vorschlag veraltet · Bitte im Chat aktualisieren. Die Grafik zeigt den aktuellen Stand.':c.coach.proposal?.error?'Vorschlag noch ungültig · Die Grafik zeigt den aktuellen Stand.':c.pending?'Vorschau · '+changed.size+(changed.size===1?' geänderter Prozess':' geänderte Prozesse')+(globals?' · '+globals+' gemeinsame Eigenschaften':'')+' · Grün anklicken für Details · Noch nicht übernommen':c.coach.applied?'Änderungen übernommen · Die Grafik zeigt die gespeicherte Factory.':'Aktuelle Factory · kein offener Vorschlag';
+ $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Fabrik';
+ $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Fabrik-Eigenschaften'+(globals?' · '+globals+' Änderungen':'');
+ $('designer-preview-status').textContent=c.stale?'Vorschlag veraltet · Bitte im Chat aktualisieren. Die Grafik zeigt den aktuellen Stand.':c.coach.proposal?.error?'Vorschlag noch ungültig · Die Grafik zeigt den aktuellen Stand.':c.pending?'Vorschau · '+changed.size+(changed.size===1?' geänderter Prozess':' geänderte Prozesse')+(globals?' · '+globals+' gemeinsame Eigenschaften':'')+' · Grün anklicken für Details · Noch nicht übernommen':c.coach.applied?'Änderungen übernommen · Die Grafik zeigt die gespeicherte Fabrik.':'Aktuelle Fabrik · kein offener Vorschlag';
  $('designer-preview-status').dataset.pending=String(c.pending);
- $('designer-hall-hint').textContent=c.pending?(globals?'Grüne Fabrik: gemeinsame Eigenschaften geändert · Fabrik oder Factory-Eigenschaften anklicken.':'Vorgeschlagene Factory · Grüne Prozesse öffnen die genauen Änderungen.'):'Prozess anklicken für Eigenschaften und Modellauswahl.';
+ $('designer-hall-hint').textContent=c.pending?(globals?'Klicke auf die grüne Fabrik, um die Änderungen an den gemeinsamen Eigenschaften zu sehen.':'Wähle eine grüne Station, um die vorgeschlagenen Änderungen zu sehen.'):'Wähle eine Station, um ihre Eigenschaften und ihr Modell zu sehen.';
  const next=canonical([conversation,factory,c.after,c.newMeta,selected,[...changed],globals]);
  if(next!==signature){signature=next;
   const focused=$('designer-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;

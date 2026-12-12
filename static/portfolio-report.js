@@ -64,7 +64,7 @@ function traceView(run, step) {
 function render(run) {
   const review = run.assessment;
   const next = labelOf({label:run.next_label || run.next});
-  el('report-title').textContent = run.title || 'Factory-Lauf';
+  el('report-title').textContent = run.title || 'Lauf der Fabrik';
   el('report-project').textContent = run.project;
   el('report-status').textContent = run.outcome === 'running' ? (run.active_review ? 'Sprowi prüft den Plan …' : 'Windmill führt den Lauf aus …')
     : review ? (review.outcome === 'failed' ? 'Planreview gestoppt' : 'Planreview abgeschlossen · Nächste Station: ' + next)

@@ -29,7 +29,7 @@ def validate(access):
                 or (parts[0] == "deployment" and len(parts) < 3)
             ):
                 raise ValueError(
-                    "Nur konkrete relative Dateien oder Verzeichnisse mit /** freigeben; deployment benötigt einen eng begrenzten Unterpfad. Git-, CI- und Factory-Dateien bleiben gesperrt."
+                    "Nur konkrete relative Dateien oder Verzeichnisse mit /** freigeben. deployment benötigt einen eng begrenzten Unterpfad. Git-, CI- und Fabrik-Dateien bleiben gesperrt."
                 )
 
 

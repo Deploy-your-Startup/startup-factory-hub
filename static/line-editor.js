@@ -77,7 +77,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
   }
 
   function failed(edit, error) {
-    if (error.status === 409) lock(edit,'Die Factory wurde inzwischen geändert.');
+    if (error.status === 409) lock(edit,'Die Fabrik wurde inzwischen geändert.');
     else message(error.message,true);
   }
 
@@ -177,7 +177,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     if (!factory || session.id !== factory.id) return dialog.close();
     if (!session.saving && (blocked || factory.project_id !== session.project ||
       !equal(session.raw,factory.configuration) || !equal(session.effective,factory.effective))) {
-      lock(session,blocked || 'Die Factory wurde inzwischen geändert.');
+      lock(session,blocked || 'Die Fabrik wurde inzwischen geändert.');
     }
   };
 }

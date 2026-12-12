@@ -58,7 +58,7 @@ const server=http.createServer((req,res)=>{
   });
   await page.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','registry-ui-fixture'));
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
-  await page.locator('#home-count').filter({hasText:'0 Factories'}).waitFor();
+  await page.locator('#home-count').filter({hasText:'0 Fabriken'}).waitFor();
   await page.locator('#home-registry-settings').click();
   await page.locator('#registry-configure').click();
   const form=page.locator('#project-form');
@@ -83,7 +83,7 @@ const server=http.createServer((req,res)=>{
   await panda.click();
   await designer.waitFor();
   await page.locator('#designer-chat-host #coach-preview[aria-busy="true"]').waitFor({state:'attached'});
-  assert.equal(new URL(page.url()).searchParams.get('factory'),'panda');
+  assert.equal(new URL(page.url()).searchParams.get('fabrik'),'panda');
   assert.equal(new URL(page.url()).searchParams.get('view'),'design');
   await page.goBack();
   release();
@@ -110,14 +110,14 @@ const server=http.createServer((req,res)=>{
   for(const factory of state.factories){
    await page.locator('#drawer-toggle').click();
    selection=new Promise(resolve=>{release=resolve;});
-   await page.getByRole('button',{name:factory.name+' · Factory bearbeiten',exact:true}).click();
+   await page.getByRole('button',{name:factory.name+' · Fabrik bearbeiten',exact:true}).click();
    await page.locator('#factory-entry').waitFor();
    const task=page.locator('#task');
    assert.ok(await task.isHidden());
    release();
    await page.locator('#designer-new-order').click();
    await task.waitFor();
-   assert.equal(new URL(page.url()).searchParams.get('factory'),factory.id);
+   assert.equal(new URL(page.url()).searchParams.get('fabrik'),factory.id);
    assert.equal(new URL(page.url()).searchParams.get('view'),'order');
    assert.equal(await page.locator('main').getAttribute('data-factory-id'),factory.id);
    assert.ok((await page.locator('#composer-project').innerText()).startsWith('Auftrag für '+factory.name+' · '+factory.name));
@@ -132,17 +132,17 @@ const server=http.createServer((req,res)=>{
   assert.ok((await page.locator('#home-registry-status').innerText()).includes('bleibt erhalten'));
   failSync=false;
   await page.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;});
-  await page.locator('#home-count').filter({hasText:'3 Factories'}).waitFor({timeout:15000});
+  await page.locator('#home-count').filter({hasText:'3 Fabriken'}).waitFor({timeout:15000});
   assert.ok(writes.some(w=>w.path==='/api/project-registry/sync'&&w.body.force===false));
   assert.equal(await page.locator('#home-campus [data-factory-id]').count(),3);
   state.factories.find(f=>f.id==='third').registry.active=false;
-  await page.locator('#home-count').filter({hasText:'2 Factories'}).waitFor({timeout:10000});
+  await page.locator('#home-count').filter({hasText:'2 Fabriken'}).waitFor({timeout:10000});
   // GIVEN an open order, WHEN polling removes its factory, THEN return to the board
   // instead of offering an order for a different project at the old address.
   await panda.click();
   await page.locator('#designer-new-order').click();
   await page.locator('#task').waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('factory'),'panda');
+  assert.equal(new URL(page.url()).searchParams.get('fabrik'),'panda');
   assert.equal(new URL(page.url()).searchParams.get('view'),'order');
   state.factories=state.factories.filter(factory=>factory.id!=='panda');
   await page.waitForURL(boardUrl,{timeout:10000});

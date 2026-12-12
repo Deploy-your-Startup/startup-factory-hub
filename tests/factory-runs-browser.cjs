@@ -60,7 +60,7 @@ async function exercise(browser, linked) {
   });
   await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','runs-fixture'));
   await page.goto(origin);
-  const board = page.getByRole('region',{name:'Factory-Board'});
+  const board = page.getByRole('region',{name:'Factory Hub'});
   const plot = board.getByRole('link',{name:/Atelier/});
   const single = board.getByRole('link',{name:/Druckerei/});
   await plot.waitFor();
@@ -69,7 +69,7 @@ async function exercise(browser, linked) {
   assert.equal(await board.getByRole('link').count(),2);
   if (linked) assert.equal(await plot.getAttribute('data-project'),'Atelier');
   else assert.equal(await plot.getAttribute('data-factory-id'),'f0');
-  assert.equal(await plot.getAttribute('href'),'?factory=f0&view=runs');
+  assert.equal(await plot.getAttribute('href'),'?fabrik=f0&view=runs');
   assert.equal(await single.getAttribute('href'),'?run=solo');
   // A decision on one order must not hide another order in progress.
   const filter = state => page.locator('#home-filters [data-filter="'+state+'"]');
@@ -89,8 +89,12 @@ async function exercise(browser, linked) {
   else await plot.press('Enter');
   await overview.waitFor();
   const url = page.url();
-  assert.equal(new URL(url).search,'?factory=f0&view=runs');
+  assert.equal(new URL(url).search,'?fabrik=f0&view=runs');
   assert.equal(await overview.locator('a[href^="?run="]').count(),4);
+  const lines=overview.getByRole('navigation',{name:'Produktionslinien'});
+  assert.equal(await lines.getByRole('link').count(),linked?2:1);
+  assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f0&view=design');
+  assert.doesNotMatch(await overview.innerText(),/\b(Hallen?|Strecken?|Factories)\b/);
   assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
   assert.match(await entry('parallel').innerText(),/Frontend umsetzen/);
   assert.match(await entry('old').innerText(),/Versuch 1/);
@@ -112,6 +116,7 @@ async function exercise(browser, linked) {
   await entry('parallel').click();
   await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
   assert.equal(new URL(page.url()).search,'?run=parallel');
+  assert.equal(await page.locator('#order-factory-link').getAttribute('href'),'?fabrik=f0&view=runs');
   await page.goBack();
   await overview.waitFor();
   assert.equal(page.url(),url);
@@ -150,14 +155,39 @@ async function exercise(browser, linked) {
   assert.equal(await overview.locator('a[href^="?run="]').count(),2);
 
   if (linked) {
+    // GIVEN a factory with two lines but no jobs, WHEN it opens, THEN the
+    // owner can pick a line, return to that choice and reload a saved address.
+    state.runs = [];
+    await page.goto(origin);
+    await plot.tap();
+    await lines.waitFor();
+    assert.match(await overview.innerText(),/2 Produktionslinien · 0 Läufe/);
+    const portfolioLine=lines.getByRole('link',{name:/Portfoliolinie/});
+    assert.equal(await portfolioLine.getAttribute('href'),'?fabrik=Atelier&linie=portfolio');
+    await portfolioLine.tap();
+    await page.locator('#portfolio-line').waitFor();
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
+    assert.equal(await page.locator('#portfolio-hall .hall-station').count(),1);
+    await page.goBack();
+    await lines.waitFor();
+    assert.ok(await portfolioLine.evaluate(el=>el===document.activeElement));
+    await page.goto(origin+'/?hall=Atelier&view=runs');
+    await lines.waitFor();
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio&view=runs');
+    await page.reload();
+    await lines.waitFor();
+    assert.equal(await lines.getByRole('link').count(),2);
+
     // One native order and one portfolio receipt also require a choice.
     state.runs = runs.filter(r => r.id === 'parallel');
     state.portfolio.halls[0].receipt = {...archived,project:'Atelier'};
     await page.goto(origin);
     await plot.tap();
     await entry('parallel').waitFor();
-    assert.equal(new URL(page.url()).search,'?factory=f0&view=runs');
+    assert.equal(new URL(page.url()).search,'?fabrik=f0&view=runs');
     assert.ok(await overview.locator('a[href="?lauf=archive"]').isVisible());
+    assert.match(await entry('parallel').innerText(),/Standardlinie/);
+    assert.match(await overview.locator('a[href="?lauf=archive"]').innerText(),/Portfoliolinie/);
 
     // GIVEN a receipt also listed in history, WHEN Sprowi shows the hall,
     // THEN each job appears once and a report closes back to its overview.
@@ -165,19 +195,19 @@ async function exercise(browser, linked) {
     state.portfolio.halls = [{name:'Satzerei',line,receipt,runs:[archived,{...receipt,title:'Alter Titel'}]}];
     await page.goto(origin);
     const imported = board.getByRole('link',{name:/Satzerei/});
-    assert.equal(await imported.getAttribute('href'),'?hall=Satzerei&view=runs');
-    await page.getByRole('searchbox',{name:'Factory finden'}).fill('Satzerei');
+    assert.equal(await imported.getAttribute('href'),'?fabrik=Satzerei&linie=portfolio&view=runs');
+    await page.getByRole('searchbox',{name:'Fabrik finden'}).fill('Satzerei');
     await page.getByRole('button',{name:'Rundgang',exact:true}).click();
     await page.getByRole('button',{name:'Läufe ansehen',exact:true}).click();
     await overview.waitFor();
-    assert.equal(new URL(page.url()).search,'?hall=Satzerei&view=runs');
+    assert.equal(new URL(page.url()).search,'?fabrik=Satzerei&linie=portfolio&view=runs');
     assert.equal(await overview.locator('a[href^="?lauf="]').count(),2);
     assert.match(await overview.locator('a[href="?lauf=recent"]').innerText(),/Schrift prüfen/);
     await overview.locator('a[href="?lauf=archive"]').click();
     await page.locator('#portfolio-report[open] #report-title').filter({hasText:archived.title}).waitFor();
     assert.equal(new URL(page.url()).search,'?lauf=archive');
     await page.keyboard.press('Escape');
-    await page.waitForURL(origin+'/?hall=Satzerei&view=runs');
+    await page.waitForURL(origin+'/?fabrik=Satzerei&linie=portfolio&view=runs');
     await overview.waitFor();
   }
   assert.deepEqual(errors,[]);

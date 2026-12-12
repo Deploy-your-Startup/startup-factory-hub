@@ -68,10 +68,10 @@ const state = {
     });
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
     await page.goto('http://hub.test/');
-    await page.locator('#home-count').filter({hasText:'3 Factories'}).waitFor({timeout:5000});
+    await page.locator('#home-count').filter({hasText:'3 Fabriken'}).waitFor({timeout:5000});
     const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
     const button = name => page.getByRole('button',{name,exact:true});
-    const board = page.getByRole('region',{name:'Factory-Board'});
+    const board = page.getByRole('region',{name:'Factory Hub'});
     const stop = board.locator('a.campus-plot[data-sprowi]');
     const zoom = () => page.locator('#home-zoom-level').innerText();
     const arrived = () => page.locator('.sprowi-character[data-pose=wave]').waitFor();
@@ -94,6 +94,15 @@ const state = {
     await send('Was braucht mich?');
     assert.equal(await desk.locator('[data-id]').count(),1);
     assert.match(await desk.innerText(),/Atelier/);
+    assert.match(await desk.innerText(),/1 Fabrik\b/);
+    // GIVEN a request for all factories WHEN the owner uses the new name
+    // or a former command THEN Sprowi always answers in the current terms.
+    for (const command of ['Zeig mir alle Fabriken', 'Hallen', 'Factory Hub']) {
+      await send(command);
+      assert.equal(await desk.locator('[data-id]').count(),3);
+      assert.match(await desk.innerText(),/3 Fabriken/);
+      assert.doesNotMatch(await desk.innerText(),/\bHalle(n)?\b/);
+    }
     await send('Was ist das Wetter?');
     assert.match(await desk.innerText(),/nicht verstanden/);
     await send('Idee für Unbekannt: Kino');
@@ -101,14 +110,14 @@ const state = {
     await prompt.press('Escape');
     assert.ok(await bubble.isVisible());
     await button('Sprowi fragen').click();
-    await send('Wie läuft es bei Kursplan?');
+    await send('Zeig mir die Fabrik Kursplan');
     await stop.filter({hasText:'Kursplan'}).waitFor();
     await arrived();
 
     // GIVEN a filtered view WHEN the status of a hidden hall changes THEN
     // notify once, preserve the search, reveal only on request, and let the
     // user dismiss the next message without losing the current destination.
-    const search = page.getByRole('searchbox',{name:'Factory finden'});
+    const search = page.getByRole('searchbox',{name:'Fabrik finden'});
     await search.fill('Atelier');
     state.runs[1].state='needs_input';
     await notice.filter({hasText:'Kursplan hat eine Frage'}).waitFor({timeout:11500});
@@ -138,7 +147,7 @@ const state = {
     // GIVEN a requested inspection WHEN the owner stops it THEN keep the
     // selected hall. A complete inspection visits up to three then returns.
     await button('Sprowi fragen').click();
-    await send('Schau mal in die Factory');
+    await send('Schau mal in die Fabrik');
     await button('Anhalten').click();
     assert.equal(await stop.getAttribute('data-id'),'atelier');
     await button('Sprowi fragen').click();
@@ -220,6 +229,8 @@ const state = {
     await button('Rundgang').click();
     assert.equal(await stop.getAttribute('data-id'),'markthalle');
     assert.match(await bubble.innerText(),/Markthalle/);
+    assert.match(await bubble.innerText(),/Fabrik 1 \/ 1/);
+    assert.ok(await button('Fabrik öffnen').isVisible());
     await button('Zum Eingang').click();
     await search.press('Escape');
     assert.deepEqual(writes,[]);
@@ -227,11 +238,11 @@ const state = {
     // GIVEN a saved idea WHEN selecting a connected Factory THEN prepare an
     // editable order. A second handoff preserves the owner's unsent work.
     await pick('Freie Kursplätze');
-    assert.equal(await ideas.getByLabel('Ziel-Factory').inputValue(),'kursplan');
+    assert.equal(await ideas.getByLabel('Zielfabrik').inputValue(),'kursplan');
     await button('Auftrag vorbereiten').click();
     const task = page.locator('#task');
     await task.waitFor();
-    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
+    assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.match(await task.inputValue(),/Freie Kursplätze.*ideas\/001-links.md/s);
     await task.fill('Mein vorhandener Entwurf');
     await home();
@@ -248,16 +259,16 @@ const state = {
     };
     await fits();
     await pick('Werkzeug teilen');
-    assert.equal(await ideas.getByLabel('Ziel-Factory').inputValue(),'');
+    assert.equal(await ideas.getByLabel('Zielfabrik').inputValue(),'');
     assert.ok(await button('Auftrag vorbereiten').isDisabled());
-    await ideas.getByRole('button',{name:'Neue Factory',exact:true}).click();
+    await ideas.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
     await page.keyboard.press('Escape');
     assert.deepEqual(writes,[]);
 
     // WHEN the owner confirms the new Factory THEN only the Factory is
     // created. The first order is still a draft, even on a narrow screen.
     await pick('Werkzeug teilen');
-    await ideas.getByRole('button',{name:'Neue Factory',exact:true}).click();
+    await ideas.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
     await page.locator('#factory-settings-name').fill('Verleih');
     await page.locator('#factory-settings-project').selectOption('project-Atelier');
     await page.locator('#factory-settings-save').click();
@@ -271,7 +282,7 @@ const state = {
     await pick('Freie Kursplätze');
     state.portfolio.ideas[0].title = 'Anderer Inhalt';
     for (let i=0;i<3;i++) state.factories.push({id:'extra'+i,name:'Test '+i,configuration:flow});
-    await page.locator('#home-count').filter({hasText:'7 Factories'}).waitFor({state:'attached'});
+    await page.locator('#home-count').filter({hasText:'7 Fabriken'}).waitFor({state:'attached'});
     await button('An Entwurf anhängen').click();
     assert.match(await ideas.getByRole('alert').innerText(),/geändert/);
     await page.keyboard.press('Escape');
@@ -283,7 +294,7 @@ const state = {
     }
     assert.match(await bubble.innerText(),/Test 2/);
     assert.equal(await stop.getAttribute('data-id'),'extra2');
-    assert.equal(await stop.getAttribute('href'),'?factory=extra2&view=design');
+    assert.equal(await stop.getAttribute('href'),'?fabrik=extra2&view=design');
     await fits();
     await button('Zum Eingang').click();
     await fits();
@@ -299,14 +310,14 @@ const state = {
     await page.locator('#start').click();
     await page.locator('#toast').filter({hasText:'startup-interface.yaml fehlt'}).waitFor();
     assert.equal(await task.inputValue(),rejected);
-    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
+    assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.deepEqual(writes,['/api/factories','/api/runs']);
     await home();
 
     // GIVEN a slow run request WHEN the owner switches halls and prepares
     // another idea THEN receiving the old run must leave the new draft alone.
     await pick('Werkzeug teilen');
-    await ideas.getByLabel('Ziel-Factory').selectOption('fresh');
+    await ideas.getByLabel('Zielfabrik').selectOption('fresh');
     await button('An Entwurf anhängen').click();
     await task.waitFor();
     const [request] = await Promise.all([
@@ -324,7 +335,7 @@ const state = {
     await page.locator('#toast').filter({hasText:'Feature angenommen'}).waitFor();
     assert.equal(await task.inputValue(),saved);
     assert.ok(saved.startsWith('Mein vorhandener Entwurf'));
-    assert.equal(new URL(page.url()).searchParams.get('factory'),'kursplan');
+    assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.deepEqual(writes,['/api/factories','/api/runs','/api/runs']);
     assert.deepEqual(errors,[]);
     console.log('PASS Sprowi tour, zoom, Back, filtered list, drafts, contract rejection, new Factory, stale ideas, mobile and reduced motion');

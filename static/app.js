@@ -51,7 +51,7 @@ function openRepository(){
 function repositoryMode(registry){
  const form=$('project-form');form.dataset.mode=registry?'registry':'project';
  $('repo-title').textContent=registry?'Deine Projekte. Ein Verzeichnis.':'Dein Code. Dein Repository.';
- $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Die Projektliste wird beim Öffnen des Fabrikgeländes und anschließend regelmäßig aktualisiert.':'Füge deine Git-Adresse ein oder verwende ein lokales Projekt. Ergebnisse landen auf einem eigenen Branch.';
+ $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Der Factory Hub aktualisiert die Projektliste beim Öffnen und danach regelmäßig.':'Füge deine Git-Adresse ein oder verwende ein lokales Projekt. Ergebnisse landen auf einem eigenen Branch.';
  $('repo-name-field').hidden=registry;form.elements.name.disabled=registry;
  for(const details of form.querySelectorAll('details'))details.hidden=registry;
  $('registry-clear-token-field').hidden=!registry||!state?.project_registry?.has_git_token;
@@ -162,11 +162,11 @@ function loadSelection(){
  $('composer').hidden=true;
  $('start').disabled=true;
  showFactoryView('loading');
- entryStatus(viewMode==='design'?'Factory wird geladen …':'Auftrag wird geladen …');
+ entryStatus(viewMode==='design'?'Fabrik wird geladen …':'Auftrag wird geladen …');
  return refresh(true);
 }
 async function selectFactory(id,newOrder=false,mode='order'){
- if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Factory wechselst.');return;}
+ if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Fabrik wechselst.');return;}
  // A loaded designer already has this factory's empty order form and draft.
  const reuseComposer=viewMode==='design'&&mode==='order'&&newOrder&&!activeId&&!detail&&
   id===activeFactoryId&&id===renderedFactoryId&&!$('factory-designer').hidden&&
@@ -199,7 +199,7 @@ function entryStatus(message, failed=false) {
  $('entry-status').textContent=message;
  $('entry-retry').hidden=!failed;
  if(!failed) slowEntry=setTimeout(()=>{
-  $('entry-status').textContent='Die Verbindung zur Factory dauert länger.';
+  $('entry-status').textContent='Die Verbindung zum Factory Hub dauert länger.';
   $('entry-retry').hidden=false;
  },12000);
 }
@@ -223,9 +223,9 @@ async function refresh(force=false){
  sessionStorage.setItem('factory-selected',activeFactoryId);sessionStorage.setItem('factory-run',activeId);if(activeId)sessionStorage.setItem('factory-run:'+activeFactoryId,activeId);
  const project=state.projects.find(p=>p.id===factory?.project_id);
  $('repo-label').textContent=project?`01 / ${project.name} verbunden`:'01 / Repository verbinden';
- $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Verbinde das Repository für diese Factory.';
+ $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Verbinde das Repository für diese Fabrik.';
  $('repo-chip').querySelector('.dot').classList.toggle('mint',!!project);
- $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Factory.';
+ $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Fabrik.';
  $('composer-provider').hidden=!project||!!state.provider;
  if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
@@ -257,7 +257,7 @@ async function refresh(force=false){
  updateCoachModels();
  }catch(e){
   if(sequence!==refreshSequence)return;
-  if((main.hidden||!entry.hidden) && e.status!==401) entryStatus('Die Factory-Daten konnten nicht geladen werden.', true);
+  if((main.hidden||!entry.hidden) && e.status!==401) entryStatus('Der Factory Hub konnte die Daten nicht laden.', true);
   else if(force) toast(e.message);
   if(e.status===401) closeEntry();
   $('health').textContent='Verbindung unterbrochen';
@@ -316,7 +316,7 @@ $('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent
 $('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' Modelle geladen. Wähle dein Modell im Feld oben.';$('provider-form').elements.model.focus();});
 $('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
 $('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||state.factory.start);
-$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Factory-Daten werden geladen …');refresh(true).then(checkHealth);};
+$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Daten werden geladen …');refresh(true).then(checkHealth);};
 async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
@@ -350,15 +350,15 @@ showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
 initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader});
-entryStatus('Factory wird geöffnet …');
+entryStatus('Factory Hub wird geöffnet …');
 config().then(settings => {
  localAccess = settings.localAccess === true;
  if(token || localAccess) {
-  entryStatus(viewMode==='home'?'Dein Fabrikgelände wird geladen …':'Factory-Daten werden geladen …');
+  entryStatus(viewMode==='home'?'Factory Hub wird geladen …':'Daten werden geladen …');
   refresh(true).then(async () => {
     if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });
  } else {closeEntry();$('auth-wall').hidden=false;}
-}).catch(() => {entryStatus('Die Factory-Verbindung konnte nicht geladen werden.',true);});
+}).catch(() => {entryStatus('Die Verbindung zum Factory Hub konnte nicht hergestellt werden.',true);});
 setInterval(()=>{if(!main.hidden&&(token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);

@@ -46,12 +46,12 @@ async function openBoard(browser, count, viewport) {
   });
   await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','board-fixture'));
   await page.goto(origin);
-  const campus = page.locator('#home-campus');
+  const campus = page.getByRole('region', {name:'Factory Hub', exact:true});
   await campus.locator('.campus-plot').first().waitFor();
   // GIVEN more than one former page of halls, WHEN Home opens, THEN all are available at once.
   assert.equal(await campus.locator('.campus-plot[data-project]').count(), count, 'Missing halls on the board');
   assert.equal(await campus.locator('a.campus-plot').count(), count);
-  assert.equal(await page.locator('#home-count').innerText(), count + ' Factories');
+  assert.equal(await page.locator('#home-count').innerText(), count + ' Fabriken');
   assert.equal(await page.locator('#home-prev, #home-next').count(), 0);
   assert.ok(await page.locator('#portfolio-ideas').isVisible());
   assert.ok(await page.locator('#home-new-factory').isVisible());
@@ -207,24 +207,31 @@ async function desktop(browser) {
   await plot.click();
   const heading = page.getByRole('heading', {name:'Werk 06', exact:true});
   await heading.waitFor();
-  const hallUrl = page.url();
-  assert.equal(new URL(hallUrl).searchParams.get('hall'), 'Werk 06');
+  const factoryUrl = page.url();
+  assert.deepEqual(Object.fromEntries(new URL(factoryUrl).searchParams), {fabrik:'Werk 06', linie:'portfolio'});
   assert.equal(await page.title(), 'Werk 06 · Startup Factory');
   await page.goBack();
   await plot.waitFor();
   assert.equal(page.url(), initialUrl);
-  assert.equal(await page.title(), 'Fabrikgelände · Startup Factory');
+  assert.equal(await page.title(), 'Factory Hub · Startup Factory');
   assert.equal(await zoom(), savedZoom);
   await assertMoved(plot, saved, 0, 0);
   await page.goForward();
   await heading.waitFor();
-  assert.equal(page.url(), hallUrl);
+  assert.equal(page.url(), factoryUrl);
   await page.reload();
   await heading.waitFor();
-  // GIVEN an old copied link, WHEN loaded directly, THEN it opens the named hall.
-  await page.goto(origin+'/#portfolio-Werk%2003');
-  await page.getByRole('heading', {name:'Werk 03', exact:true}).waitFor();
-  assert.equal(new URL(page.url()).searchParams.get('hall'), 'Werk 03');
+  // GIVEN an old bookmark, WHEN loaded directly, THEN the same factory opens
+  // with the canonical production line URL, including after reload.
+  for (const [bookmark,name] of [['#portfolio-Werk%2003','Werk 03'],['?hall=Werk%2004','Werk 04']]) {
+    await page.goto(origin+'/'+bookmark);
+    const title = page.getByRole('heading', {name, exact:true});
+    await title.waitFor();
+    assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {fabrik:name, linie:'portfolio'});
+    assert.equal(new URL(page.url()).hash,'');
+    await page.reload();
+    await title.waitFor();
+  }
   await page.locator('#portfolio-back').click();
   await page.locator('#portfolio-discovery').click();
   assert.equal(new URL(page.url()).search, '?view=discovery');
@@ -272,7 +279,7 @@ async function mobile(browser) {
   await list.waitFor({state:'hidden'});
 
   // WHEN confirming a unique search, THEN focus moves to the result before opening it.
-  const search = page.locator('#home-search');
+  const search = page.getByRole('searchbox', {name:'Fabrik finden', exact:true});
   await search.fill('Werk 99');
   await page.locator('#home-no-results').waitFor();
   await page.locator('#home-clear').click();

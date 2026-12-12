@@ -1,5 +1,6 @@
 import {createFloorGuide} from './sprowi-guide.js';
 import {miniFactory} from './vendor/dys/hall.mjs';
+import {factoryExterior} from './factory-art.js';
 import {bindBoardGestures} from './board-gestures.js';
 
 const $ = id => document.getElementById(id);
@@ -29,7 +30,9 @@ function arrange(ids, width, height, saved) {
     for (let col=0; col<count; col++) {
       const id = ids[start+col];
       if (result.has(id)) continue;
-      const x = (col-(count-1)/2)*stepX;
+      // Stagger the rows slightly while leaving room for every hit target.
+      const offset = rows>1 && count>1 ? (row%2 ? 1 : -1)*stepX*.14 : 0;
+      const x = (col-(count-1)/2)*stepX + offset;
       let y = (row-(rows-1)/2)*stepY;
       while (saved.size && [...result.values()].some(p => Math.abs(x-p.x)<205 && Math.abs(y-p.y)<170)) y+=stepY;
       result.set(id, {x,y});
@@ -60,7 +63,7 @@ function renderPlot(plot, href) {
   const label = plot.label+' · '+plot.statusLabel+(plot.openCount > 1 ? ' · '+plot.openCount+' offen' : '');
   const multiple = plot.entries.length > 1;
   const count = multiple ? plot.entries.length + ' Läufe' : '';
-  link.setAttribute('aria-label', label + (multiple ? ' · '+count+' ansehen' : plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Factory konfigurieren'));
+  link.setAttribute('aria-label', label + (multiple ? ' · '+count+' ansehen' : plot.overview ? ' · Produktionslinien ansehen' : plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Fabrik konfigurieren'));
   link.title = [label, plot.title].filter(Boolean).join(' · ');
   link.innerHTML = '<strong></strong><span class="board-status"></span>';
   link.querySelector('strong').textContent = plot.label;
@@ -98,7 +101,7 @@ function renderPlot(plot, href) {
   link.insertAdjacentHTML('afterbegin', `<svg class="campus-svg" viewBox="-65 -126 315 272" aria-hidden="true">
     <path class="slab-edge" d="M-59 22 131 132 247 65v7l-116 67L-59 29Z"/>
     <path class="plate" d="M-59 22 57 -45 247 65 131 132Z"/>
-    <g class="mf-factory">${miniFactory(plot.stations)}</g>
+    <g class="mf-factory">${factoryExterior(plot.id,miniFactory(plot.stations))}</g>
   </svg>`);
   const point = document.createElement('b');
   point.dataset.state = plot.status;
@@ -256,7 +259,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     // Reject a drop that would bury another hall, including hidden search results.
     const blocked = [...positions].some(([id,p]) => id!==link.dataset.id && Math.abs(p.x-x)<158 && Math.abs(p.y-y)<135);
     if (cancelled || blocked || !valid(x) || !valid(y)) {
-      if (blocked && !cancelled) toast('Hier steht schon eine Factory. Wähle eine freie Fläche.');
+      if (blocked && !cancelled) toast('Hier steht schon eine Fabrik. Wähle eine freie Fläche.');
       layout();
       return;
     }
@@ -285,7 +288,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
       button.querySelector('span').textContent = count;
     }
     $('home-no-results').hidden = !items.size || visible.length > 0;
-    $('home-feedback').textContent = visible.length+' von '+items.size+' Factories';
+    $('home-feedback').textContent = visible.length+' von '+items.size+' Fabriken';
     layout();
     guide.update(visible.map(id => items.get(id)), items);
   }

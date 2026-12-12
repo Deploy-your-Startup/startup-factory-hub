@@ -1,6 +1,7 @@
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
 import {ideaRow} from './idea-handoff.js';
+import {detailProductionLine} from './factory-art.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -48,7 +49,7 @@ function orderStatus(hall) {
   element('portfolio-order').hidden = !hall.order && !receipt;
   element('portfolio-start').hidden = !hall.order;
   element('portfolio-start').disabled = starting.has(hall.name) || running;
-  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Factory-Lauf';
+  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Lauf';
   const revision = hall.order?.revision || receipt?.revision;
   element('portfolio-order-revision').textContent = revision?.slice(0,8) || '';
   element('portfolio-version').hidden = !revision;
@@ -116,6 +117,7 @@ function renderLine(title, line, receipt) {
     selected: position, workpiece: 'plan', parts: [], working: activity.status === 'running', live: activity.status === 'running', name: title, sign: 'Startup Factory'
   });
   hall.innerHTML = rendered.markup;
+  detailProductionLine(hall);
   if (activity.status !== 'running') hall.querySelector('.pallet')?.remove();
   hall.querySelector('.sign')?.remove();
   hall.style.setProperty('--scene-ratio', rendered.ratio);
@@ -149,6 +151,8 @@ function showLine(title, line, source, receipt) {
   activeStation = null;
   sceneSignature = '';
   element('portfolio-line-title').textContent = title;
+  element('portfolio-factory-link').hidden = !activeHall;
+  element('portfolio-line-kind').textContent = (activeHall ? 'Portfoliolinie' : 'Ideenlinie')+' · '+Object.keys(line.stations).length+' Stationen';
   element('portfolio-source').textContent = source;
   element('portfolio-details').open = false;
   for (const id of ['portfolio-native-run','portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer','portfolio-history','portfolio-latest-link']) element(id).hidden = true;

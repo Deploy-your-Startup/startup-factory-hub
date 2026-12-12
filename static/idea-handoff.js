@@ -76,7 +76,7 @@ function checkDestination(factory) {
   const current = factories.find(item => item.id === factory.id);
   if (!current || !active(current) || factory.project_id !== current.project_id || factory.name !== current.name ||
       (factory.project_id && !projects.some(project => project.id === factory.project_id))) {
-    throw new Error('Die Factory hat sich geändert. Bitte wähle das Ziel erneut.');
+    throw new Error('Die Fabrik hat sich geändert. Bitte wähle das Ziel erneut.');
   }
 }
 
@@ -93,7 +93,7 @@ export async function prepareIdeaOrder(factory, idea, draft = '') {
   const task = $('task');
   const value = orderText(idea, draft);
   if (!await hooks.openOrder(factory.id) || task.value !== draft) {
-    throw new Error('Der Entwurf konnte nicht übernommen werden. Bitte prüfe die Factory.');
+    throw new Error('Der Entwurf konnte nicht übernommen werden. Bitte prüfe die Fabrik.');
   }
   checkIdea(idea);
   checkDestination(factory);
@@ -128,9 +128,9 @@ function destinations({dialog, target, factoryId, readIdea}) {
   const error = node('div', '');
   error.setAttribute('role', 'alert');
   const select = node('select', '');
-  const label = node('label', 'Ziel-Factory');
+  const label = node('label', 'Zielfabrik');
   label.append(select);
-  select.add(new Option('Factory wählen …', ''));
+  select.add(new Option('Fabrik wählen …', ''));
   const suggested = [];
   for (const factory of connected) {
     const project = projectNames.get(factory.project_id);
@@ -140,7 +140,7 @@ function destinations({dialog, target, factoryId, readIdea}) {
   if (suggested.length === 1) select.value = suggested[0];
   const send = node('button', 'Auftrag vorbereiten');
   send.className = 'primary';
-  const create = node('button', 'Neue Factory');
+  const create = node('button', 'Neue Fabrik');
   let draft;
   select.onchange = () => {
     draft = hooks.orderDrafts.get(select.value) || '';
@@ -169,7 +169,7 @@ function destinations({dialog, target, factoryId, readIdea}) {
   send.onclick = () => choose(connected.find(f => f.id === select.value));
   create.onclick = () => choose(null);
   if (connected.length) panel.append(label, send);
-  else panel.append(node('small', 'Noch keine Factory mit verbundenem Repository.'));
+  else panel.append(node('small', 'Noch keine Fabrik mit verbundenem Repository.'));
   panel.append(create, error);
   return panel;
 }

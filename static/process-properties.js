@@ -14,7 +14,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  input.append(node('h3','In'),node('p','Eingänge','block-caption'));
  const project=projects.find(p=>p.id===c.newMeta.project_id);
  input.append(routeCard('Repository',project?.name||'Noch nicht verbunden',c.oldMeta.project_id!==c.newMeta.project_id));
- if(c.after.start===stage)input.append(routeCard('Neuer Auftrag','Einstieg in die Factory'));
+ if(c.after.start===stage)input.append(routeCard('Neuer Auftrag','Start der Produktionslinie'));
  const incoming=Object.entries(c.after.stations).flatMap(([id,s])=>Object.entries(s.next||{}).filter(([,target])=>target===stage).map(([outcome])=>({id,s,outcome})));
  if(incoming.length){
   const card=node('article','','block-route');card.append(node('strong','Übergaben von'));
@@ -30,7 +30,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  if(station.kind==='agent'){
   const model=rows.find(([title])=>title==='Modell')?.[2];
   body.append(node('small','MODELL','block-caption'),node('strong',model||'Workspace-Standard','block-model'),node('h4','Anweisungen'));
-  const instructions=station.instructions||'Stationsauftrag der Factory. Keine zusätzlichen Anweisungen hinterlegt.';
+  const instructions=station.instructions||'Stationsauftrag der Fabrik. Keine zusätzlichen Anweisungen hinterlegt.';
   body.append(node('pre',instructions.length>360?instructions.slice(0,360)+' …':instructions,'block-code'));
  }else if(station.kind==='script'){
   body.append(node('h4',stage==='verify'?'Prüfkommandos':'Runner-Schritt'));
@@ -41,7 +41,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  }else body.append(node('p','Hier entscheidet ein Mensch über den Plan. Freigeben, überarbeiten oder ablehnen — die Entscheidung erfolgt am jeweiligen Auftrag.','hint'));
  const details=node('button',station.kind==='agent'?'Auftrag & Modell ansehen →':station.kind==='script'?'Skript ansehen →':'Entscheidungen ansehen →','block-details');details.type='button';details.onclick=()=>document.getElementById('property-tab-execution').click();body.append(details);block.append(body);
  const bottom=node('div','','station-block-foot');bottom.append(node('span',station.kind==='human'?'Freigabe durch einen Menschen':'Dauerhafter Windmill-Worker'),node('span','Konfiguration · keine Laufdaten'));block.append(bottom);
- output.append(node('h3','Out'),node('p','Weiter im Ablauf','block-caption'));
+ output.append(node('h3','Out'),node('p','Nächste Stationen','block-caption'));
  for(const [outcome,target] of Object.entries(station.next||{}))output.append(routeCard(outcomes[outcome]||outcome,c.after.stations[target]?.label||target,old.next?.[outcome]!==target));
  if(!Object.keys(station.next||{}).length)output.append(routeCard('Ende der Linie','Keine weitere Station konfiguriert'));
  layout.append(input,block,output);host.append(layout);
@@ -71,7 +71,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  const scroll=host.scrollTop;host.replaceChildren();
  host.onscroll=()=>{for(const tip of host.querySelectorAll('.resource-origin:popover-open'))tip.hidePopover();};
  const tabs=document.getElementById('designer-property-tabs');tabs.replaceChildren();
- const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['contract','Projekt & YAML'],['rules','Factory-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['contract','Projekt & YAML'],['rules','Regeln & Zugriff']];
+ const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['contract','Projekt & YAML'],['rules','Fabrik-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['contract','Projekt & YAML'],['rules','Regeln & Zugriff']];
  const panels=new Map(),buttons=[];
  for(const [id,title] of definitions){
   const panel=node('section','','properties-tab-panel');panel.id='property-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','property-tab-'+id);panel.tabIndex=0;panels.set(id,panel);host.append(panel);
@@ -83,16 +83,16 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
   blockOverview(panels.get('overview'),c,stage,projects,rows,appendRows);
   if(c.after.stations[stage].kind==='agent'){
    execution.append(modelForm);appendRows(execution,rows.filter(([title])=>['Modell','Anweisungen'].includes(title)));
-   execution.append(node('p','Anweisungen ergänzen den eingebauten Stationsauftrag. Änderungen besprichst du im Factory-Chat.','hint'));
+   execution.append(node('p','Anweisungen ergänzen den eingebauten Stationsauftrag. Änderungen besprichst du im Fabrik-Chat.','hint'));
   }else if(c.after.stations[stage].kind==='script')appendScriptProperties(execution,c,stage);
   else{execution.append(node('p','Die Freigabe erfolgt am konkreten Auftrag. Hier siehst du die konfigurierten Entscheidungen.','hint'));appendRows(execution,rows.filter(([title])=>title==='Übergänge'));}
   if(resources)resourceGroup(resources,'Dieser Prozess',rows.filter(([title])=>['RAM-Limit pro Job','Temporärer Speicher · Teil des RAM','Ressourcen-Vorgabe'].includes(title)),stage,appendRows,editResources,c.pending);
  }else appendRows(panels.get('overview'),globals.slice(0,3));
  if(resources){
-  resourceGroup(resources,'Gemeinsame Factory-Vorgabe',globals.slice(7,10),null,appendRows,editResources,c.pending);
+  resourceGroup(resources,'Gemeinsame Fabrik-Vorgabe',globals.slice(7,10),null,appendRows,editResources,c.pending);
   resources.append(node('p','Es gibt keine separaten RAM- oder temporären Speicherlimits pro Job.','hint'));
  }
- rules.append(node('p','Diese Regeln gelten gemeinsam für die Prozesse dieser Factory.','hint'));
+ rules.append(node('p','Diese Regeln gelten gemeinsam für die Prozesse dieser Fabrik.','hint'));
  appendRows(rules,[...globals.slice(3,7),...globals.slice(10)]);
  if(stage&&c.after.stations[stage].kind!=='human')appendRows(rules,rows.filter(([title])=>title==='Übergänge'));
  function activate(id,focus=false){

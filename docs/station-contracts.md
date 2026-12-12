@@ -1,16 +1,25 @@
 # Stationen und Projektfunktionen
 
-Windmill führt die für den jeweiligen Auftrag festgehaltene Linie aus. Die Factory wählt Aktionen
-über IDs. Jedes Startup legt die dazugehörigen Programme und Argumente in
-`startup-interface.yaml` fest. Ein Projekt ohne Schnittstelle bleibt im
-Portfolio sichtbar. Der erste Auftrag wartet auf einen gültigen Vertrag.
+Diese Anleitung beschreibt die **Standardlinie** einer Fabrik. Windmill
+führt die für den jeweiligen Auftrag gespeicherte Produktionslinie aus.
+Sie wählt Aktionen über IDs. Jedes Startup legt die dazugehörigen Programme
+und Argumente in `startup-interface.yaml` fest. Ein Projekt ohne Schnittstelle
+bleibt im Factory Hub sichtbar. Der erste Auftrag erfordert einen gültigen Vertrag.
 
-## Eine Linie pro Factory
+## Die Standardlinie einer Fabrik bearbeiten
 
-Im Designer führt **Linie bearbeiten** zur Vorschau. Die Vorschau löst die
-Projektfunktionen auf, ohne einen Modellaufruf oder einen Auftrag zu starten.
-Nach der Übernahme gelten Änderungen nur für neue Aufträge und Versuche
-dieser Factory. Für ein versioniertes Beispiel ergänze die Optionen in der
+Bei mehreren Läufen führt ein Klick im Factory Hub zur Fabrikübersicht.
+Im Auftrag erreichst du sie über **Zur Fabrik**. Wähle **Standardlinie**
+und im Designer **Linie bearbeiten**. Bei einem eindeutig zugeordneten
+Portfolioimport kann die Fabrik zusätzlich eine
+[Portfoliolinie](portfolio-pilot.md) für vorbereitete Aufträge anzeigen.
+Sie verwendet das importierte Playbook.
+
+Die Vorschau löst die Projektfunktionen auf, ohne einen Modellaufruf oder
+einen Auftrag zu starten. Mit **Linie übernehmen** speicherst du Änderungen
+für neue Aufträge und Versuche auf der Standardlinie dieser Fabrik.
+
+Für ein versioniertes Beispiel ergänze die Optionen in der
 `factory.yaml` des Portfolios oder des Startups.
 
 ```yaml
@@ -42,7 +51,7 @@ workflows:
 - `review` und `second_review` wählen die Code-Reviews. Mindestens eines
   muss aktiv bleiben. Jedes erhält die erfolgreichen Prüfungen der aktuellen
   Runde. Die zweite Meinung schaut unabhängig auf den geprüften Stand.
-  Du kannst im Hub für jeden Job ein eigenes Modell wählen.
+  Du kannst im Designer für jeden Job ein eigenes Modell wählen.
 - `limits.rework: 1` erlaubt nach dem ersten Versuch eine weitere Runde.
   Bei Befunden beginnt die Umsetzung erneut. Alle Prüfungen und aktiven
   Reviews müssen am neuen Stand bestehen. Mit `0` endet der Auftrag beim
@@ -104,17 +113,17 @@ Plans. Bei `local` beurteilen die KI-Stationen den Ergebnisbranch anhand
 lokaler Nachweise. Die Auswahl erteilt keine Freigabe zur Veröffentlichung.
 Ein Prüffehler verhindert weiterhin den Ergebnisbranch.
 
-## Im Portfolio und im Hub
+## Im Portfolio und im Factory Hub
 
-Beim Onboarding übernimmt der Hub die gemeinsame `factory.yaml` mit
+Beim Onboarding übernimmt der Factory Hub die gemeinsame `factory.yaml` mit
 `extends: hub` aus dem Portfolio. Nach einer Änderung das Onboarding
 erneut ausführen. Die Datei eines Startups ergänzt diese Vorgaben am
 Git-Stand des Auftrags. Die im Designer gespeicherte Linie und ihr
-Nacharbeitslimit haben Vorrang vor den Dateien. Weitere Einstellungen im Hub
+Nacharbeitslimit haben Vorrang vor den Dateien. Weitere Einstellungen im Factory Hub
 haben Vorrang, wenn sie vom eingebauten Standard abweichen. Pro Station zeigt **Projekt & YAML**
 die verfügbaren Aktionen, Dokumente, die wirksame Konfiguration und den
 zuletzt eingelesenen Git-Stand. Speichern ändert die Einstellungen im
-Hub. Die Quelldateien bleiben im Repository. Modell und Anbieter lassen
+Factory Hub. Die Quelldateien bleiben im Repository. Modell und Anbieter lassen
 sich unter **Auftrag & Modell** auswählen.
 
 | Gilt für | Einstellungen |
@@ -124,16 +133,15 @@ sich unter **Auftrag & Modell** auswählen.
 | Freigabe | `wait_seconds` von 60 bis 2592000 für die menschliche Entscheidung |
 | Prüfen | `setup` und `checks` in Ausführungsreihenfolge |
 | Planreview, Prüfen, Review und zweite Meinung | Bei `revise`, `failed` bzw. `revise` ist alternativ zum üblichen Rückweg ein Stopp möglich |
-| Gesamter Ablauf | `limits.plan_revisions`, `limits.rework`, `limits.agent_turns`, `limits.step_seconds`, `acceptance` |
+| Gesamte Standardlinie | `limits.plan_revisions`, `limits.rework`, `limits.agent_turns`, `limits.step_seconds`, `acceptance` |
 
-Im nativen Hub-Editor heißen die Übergänge `next` und verwenden direkte
-Zielnamen. Die Projektdatei nutzt `on` mit `to`. Der Hub weist Umgehungen
-von Freigabe, Tests oder Review zurück. Die separate Vorschau für alte
-Portfolio-Briefings nutzt weiterhin ihren eigenen Ablauf.
+Im Designer der Standardlinie heißen die Übergänge `next` und verwenden direkte
+Zielnamen. Die Projektdatei nutzt `on` mit `to`. Der Factory Hub weist Umgehungen
+von Freigabe, Tests oder Review zurück.
 
 ## Nachweise und neuer Versuch
 
-Der Hub holt den gewählten Git-Ref bei jedem Start. Er prüft die Verträge,
+Der Factory Hub holt den gewählten Git-Ref bei jedem Start. Er prüft die Verträge,
 Ressourcen und Aktionsnamen vor dem ersten Modellaufruf. Alle `checks.*`
 müssen zugewiesen sein. Der Worker startet `argv` direkt im frischen
 Checkout. Ein fehlgeschlagenes Setup stoppt die Prüfung. Wer einen
@@ -148,7 +156,7 @@ direkten Folgecommit begrenzt, der ausschließlich beide YAML-Dateien
 hinzufügt. Sobald der gewählte Branch die Schnittstelle enthält, gilt diese.
 
 Bei einem abgebrochenen Versuch mit erfolgreicher Prüfung kann Windmill
-denselben Kandidaten erneut prüfen. Der Hub vergleicht unter anderem
+denselben Kandidaten erneut prüfen. Der Factory Hub vergleicht unter anderem
 Auftrag, Ausgangscommit, Freigabe, Spezifikation, Schreibrechte und
 Anwendungsdateien. Frühere Nachweise sind als solche gekennzeichnet.
 Der neue Versuch braucht eigene erfolgreiche Checks und ein neues Review.

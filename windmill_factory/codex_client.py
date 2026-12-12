@@ -69,7 +69,7 @@ class Client:
             )
         except FileNotFoundError:
             raise ValueError(
-                "Codex ist auf dem Factory-Server nicht installiert. Bitte Codex installieren."
+                "Codex fehlt auf dem Server des Factory Hubs. Bitte installiere Codex."
             ) from None
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
