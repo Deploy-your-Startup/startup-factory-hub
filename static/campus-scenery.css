@@ -17,9 +17,9 @@
     radial-gradient(2px 2px at 74% 60%,#c3dfff77,transparent) 0 0/353px 254px;
   mask-image:radial-gradient(ellipse,#000 38%,transparent 78%);
 }
-.night .yard-scene .slab-t {fill:#172131}
-.night .yard-scene .wall-f {fill:#203044}
-.night .yard-scene .wall-t {fill:#405166}
+.night .yard-scene .campus-svg .slab-t {fill:#172131}
+.night .yard-scene .campus-svg .wall-f {fill:#203044}
+.night .yard-scene .campus-svg .wall-t {fill:#405166}
 .night .yard-scene .campus-svg .win {fill:#ffd38b; filter:drop-shadow(0 0 9px #ffb551ab)}
 .night .yard-scene .ys-spill stop:first-child {stop-opacity:.32}
 .night .yard-scene .ys-studs {stroke:#bbe2ff; filter:drop-shadow(0 0 3px #8acbff)}

@@ -70,6 +70,10 @@ export function createCampus({open,changePage,onMove}) {
         link.onclick = event => { event.preventDefault(); plot.action.click(); };
       } else {
         const item = batch.find(item=>item.plot.id === plot.id);
+        // Keep the factory's distinctive roof, equipment and real station
+        // signals when switching views. Only the floor owns its transform.
+        const building = item.link.querySelector('.mf-factory').cloneNode(true);
+        link.querySelector('.mf-factory').replaceChildren(...building.childNodes);
         anchors.set(plot.id,link);
         link.dataset.id = plot.id;
         link.setAttribute('href',item.link.getAttribute('href'));

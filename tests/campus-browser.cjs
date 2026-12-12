@@ -15,7 +15,9 @@ const state = {
   projects:factories.map(f=>({id:f.project_id,name:f.name,source:'https://example.invalid/'+f.id,ref:'HEAD'})),
   runs:[
     {factory_id:'f0',id:'build',created:1,task:'Kalender bauen',stage:'implement',state:'running'},
-    {factory_id:'f1',id:'review',created:2,task:'Farben wählen',stage:'approval',state:'awaiting_approval'}
+    {factory_id:'f1',id:'review',created:2,task:'Farben wählen',stage:'approval',state:'awaiting_approval'},
+    {factory_id:'f2',id:'photos',order_id:'photos',created:3,task:'Fotos ergänzen',stage:'implement',state:'running'},
+    {factory_id:'f2',id:'menu',order_id:'menu',created:4,task:'Menü prüfen',stage:'result',state:'completed'}
   ],
   portfolio:{halls:[],discovery:{stations:{}},ideas:[{file:'001-links.md',title:'Kursplätze vergeben',target:'Kursplan'}]},
   provider:{name:'Fixture',model:'test'},model_providers:[],windmill:{configured:true}
@@ -46,14 +48,14 @@ const state = {
     });
     await page.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','campus-fixture'));
     await page.goto('http://campus.test/');
-    const board = page.locator('#home-campus');
+    const board = page.getByRole('region',{name:'Factory Hub',exact:true});
     const toggle = page.locator('#home-scene-toggle');
     const scene = page.getByRole('region',{name:'Fabrikgelände',exact:true});
     const plots = scene.locator('svg a.yard-plot[data-id]');
     const ids = () => plots.evaluateAll(links=>links.map(a=>a.dataset.id));
     const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
     const button = name => page.getByRole('button',{name,exact:true});
-    const search = page.getByRole('searchbox');
+    const search = page.getByRole('searchbox',{name:'Fabrik finden'});
     const fits = async () => {
       const bounds = await bubble.boundingBox();
       assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=page.viewportSize().width+1);
@@ -63,6 +65,8 @@ const state = {
     // GIVEN nine halls WHEN switching from the default board THEN each hall
     // occurs once across the two sections, with its own status and destination.
     await board.locator('[data-id="f8"]').waitFor();
+    const exterior = root => root.locator('[data-id="f0"] .mf-factory').innerHTML();
+    const original = await exterior(board);
     await toggle.click();
     await scene.waitFor();
     await fits();
@@ -70,6 +74,7 @@ const state = {
     await plots.first().waitFor();
     const first = await ids();
     assert.equal(first.length,6);
+    assert.equal(await exterior(scene),original);
     const night = page.locator('#yard-night');
     const isNight = () => page.locator('#home-page').evaluate(home=>home.classList.contains('night'));
     assert.equal(await night.getAttribute('aria-pressed'),'false');
@@ -95,7 +100,7 @@ const state = {
 
     // WHEN opening an idle hall from the second section THEN it opens the
     // designer and Back restores the same section instead of resetting the view.
-    const destination = await board.locator('[data-id="'+away.id+'"]').getAttribute('href');
+    const destination = '?fabrik='+away.id+'&view=design';
     assert.equal(await plot(away.id).getAttribute('href'),destination);
     await plot(away.id).click();
     await page.locator('#designer-title').waitFor();
@@ -113,6 +118,18 @@ const state = {
     assert.deepEqual(await ids(),first);
     assert.equal(await plot('f0').getAttribute('data-state'),'running');
     assert.equal(await plot('f1').getAttribute('href'),'?run=review');
+
+    // Multiple orders must open the same choice of line and runs as the board.
+    await plot('f2').press('Enter');
+    const overview = page.locator('#factory-runs');
+    await overview.waitFor();
+    assert.equal(new URL(page.url()).search,'?fabrik=f2&view=runs');
+    const lines = overview.getByRole('navigation',{name:'Produktionslinien'});
+    assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f2&view=design');
+    assert.equal(await overview.locator('a[href^="?run="]').count(),2);
+    await page.goBack();
+    await scene.waitFor();
+    assert.deepEqual(await ids(),first);
 
     // GIVEN one approval WHEN touring THEN Sprowi starts there. A request
     // for a named hall can take him to another section without opening it.
