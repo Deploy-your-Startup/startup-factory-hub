@@ -45,8 +45,9 @@ export function updateHomeUi(){
  const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
  const halls = new Map(state.portfolio?.halls.map(hall=>[hall.name,hall]));
  for (const plot of imported) {
-  plot.portfolioStations = plot.labels.length;
-  plot.entries = portfolioEntries(halls.get(plot.label));
+  const hall = halls.get(plot.label);
+  plot.portfolioLine = hall.line;
+  plot.entries = portfolioEntries(hall);
   const matches = visibleFactories.filter(factory => {
    const project = state.projects.find(item => item.id === factory.project_id);
    return project?.name.toLowerCase() === plot.label.toLowerCase();

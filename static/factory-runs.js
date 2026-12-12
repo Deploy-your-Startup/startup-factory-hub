@@ -1,6 +1,6 @@
-import {hallActivity, labelOf} from './portfolio-ui.js';
+import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
 import {factoryHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
-import {lineIllustration} from './factory-art.js';
+import {standardScene, linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
 const states = {
@@ -92,17 +92,17 @@ function runLink(entry, multipleLines) {
   return link;
 }
 
-function lineLink(link, href, name, count, entries, open) {
+function lineLink(link, href, name, scene, entries, open) {
   link.hidden = !href;
   if (!href) return;
   const live = entries.filter(entry => group(entry)<2);
-  const state = live[0]?.status || 'idle';
+  const count = scene?.stations.size || 0;
   link.href = href;
-  link.dataset.state = state;
   const info = node('span','line-copy');
   info.append(node('strong','',name),node('small','',count+(count===1?' Station':' Stationen')+' · '+
     (live.length ? live.length+' offen' : 'Keine offenen Läufe')));
-  link.innerHTML = lineIllustration(link.id === 'runs-hall');
+  link.replaceChildren();
+  if (scene?.entry) link.append(linePreview(scene));
   link.append(info,node('span','run-arrow','→'));
   link.onclick = event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button) return;
@@ -118,8 +118,8 @@ export function renderRunOverview(plot, hooks, entering = false) {
   if (page.hidden || !plot) return;
   const id = plot.portfolio ? plot.factoryId : plot.id;
   const factory = id && hooks.getContext().state.factories.find(f => f.id===id);
-  const count = Object.keys(factory?.effective?.stations || factory?.configuration?.stations || {}).length;
-  const signature = JSON.stringify([plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioStations,count]);
+  const flow = factory?.effective?.stations ? factory.effective : factory?.configuration;
+  const signature = JSON.stringify([plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
@@ -130,9 +130,9 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-home').onclick = hooks.openHome;
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
-    lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',count,
+    lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
       plot.entries.filter(e=>e.runId),()=>hooks.openDesigner(id));
-    lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioStations,
+    lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
       plot.entries.filter(e=>e.job),()=>navigatePlot({...plot,overview:false,runId:null,nativeRun:null,job:null}));
     const sections = [];
     groups.forEach((title,index) => {

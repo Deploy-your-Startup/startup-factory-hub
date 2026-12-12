@@ -1,7 +1,6 @@
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
 import {ideaRow} from './idea-handoff.js';
-import {detailProductionLine} from './factory-art.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -87,10 +86,7 @@ function orderStatus(hall) {
   element('portfolio-receipt').textContent = status;
 }
 
-function renderLine(title, line, receipt) {
-  const signature = JSON.stringify([title, line, receipt?.job, receipt?.outcome, receipt?.active_review, receipt?.next]);
-  if (signature === sceneSignature) return;
-  sceneSignature = signature;
+export function portfolioScene(line, receipt) {
   const stations = new Map(Object.entries(line.stations).map(([id, s], index) =>
     [id, {...s, id, index: index + 1, role: s.uses === 'factory.stop' ? 'stop' : s.uses === 'factory.handoff' ? 'handoff' : 'station'}]));
   const spine = line.spine.map(id => stations.get(id)), edges = new Map();
@@ -101,7 +97,15 @@ function renderLine(title, line, receipt) {
     }
   }
   const travelled = new Set(receipt ? [receipt.station + ':' + receipt.outcome] : []);
-  const scene = {stations, spine, edges, travelled, entry: stations.get(line.entry)};
+  return {stations, spine, edges, travelled, entry: stations.get(line.entry), shortOf};
+}
+
+function renderLine(title, line, receipt) {
+  const signature = JSON.stringify([title, line, receipt?.job, receipt?.outcome, receipt?.active_review, receipt?.next]);
+  if (signature === sceneSignature) return;
+  sceneSignature = signature;
+  const scene = portfolioScene(line, receipt);
+  const {stations} = scene;
   const hall = element('portfolio-hall');
   const focusSite = hall.contains(document.activeElement) ? document.activeElement?.dataset.site : null;
   const activity = hallActivity(line, receipt);
@@ -117,7 +121,6 @@ function renderLine(title, line, receipt) {
     selected: position, workpiece: 'plan', parts: [], working: activity.status === 'running', live: activity.status === 'running', name: title, sign: 'Startup Factory'
   });
   hall.innerHTML = rendered.markup;
-  detailProductionLine(hall);
   if (activity.status !== 'running') hall.querySelector('.pallet')?.remove();
   hall.querySelector('.sign')?.remove();
   hall.style.setProperty('--scene-ratio', rendered.ratio);

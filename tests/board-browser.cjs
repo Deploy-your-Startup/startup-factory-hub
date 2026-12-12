@@ -51,6 +51,21 @@ async function openBoard(browser, count, viewport) {
   // GIVEN more than one former page of halls, WHEN Home opens, THEN all are available at once.
   assert.equal(await campus.locator('.campus-plot[data-project]').count(), count, 'Missing halls on the board');
   assert.equal(await campus.locator('a.campus-plot').count(), count);
+  // GIVEN idle factories, WHEN the board opens, THEN each building uses the
+  // original DYS drawing and façade colours, independent of its layout or ID.
+  const {miniFactory} = await import('../static/vendor/dys/hall.mjs');
+  const changed = await campus.evaluate((view, markup) => {
+    const original = document.createElementNS('http://www.w3.org/2000/svg','svg');
+    original.innerHTML = markup;
+    return [...view.querySelectorAll('.campus-plot')].filter(plot => {
+      const building = plot.querySelector('.mf-factory');
+      return !building || building.innerHTML !== original.innerHTML ||
+        getComputedStyle(building.querySelector('.mf-roof')).fill !== 'rgb(183, 189, 197)' ||
+        getComputedStyle(building.querySelector('.mf-wall-f')).fill !== 'rgb(148, 154, 162)' ||
+        getComputedStyle(building.querySelector('.mf-window')).fill !== 'rgb(69, 72, 77)';
+    }).map(plot=>plot.dataset.project);
+  }, miniFactory(line.spine.map(()=>'pending')));
+  assert.deepEqual(changed, [], 'Factories no longer match the reference drawing');
   assert.equal(await page.locator('#home-count').innerText(), count + ' Fabriken');
   assert.equal(await page.locator('#home-prev, #home-next').count(), 0);
   assert.ok(await page.locator('#portfolio-ideas').isVisible());
@@ -84,6 +99,29 @@ async function assertFits(campus) {
     }).map(plot => plot.name);
   });
   assert.deepEqual(unavailable, [], 'Clipped or overlapping halls after fitting the board');
+}
+
+async function assertOriginalLine(page) {
+  const {renderHallScene} = await import('../static/vendor/dys/hall.mjs');
+  const spine = line.spine.map(id => ({...line.stations[id],id}));
+  // The drawing is shared with the website. Links, text, the sign and the
+  // route overlays belong to the Hub and can change independently.
+  const {markup} = renderHallScene({spine, stations:spine, edges:[]}, {
+    html:String, labelOf:s=>s.label, shortOf:s=>s.label, stateOf:()=>'pending', hrefOf:()=>'#'
+  });
+  const matches = await page.locator('#portfolio-hall .hall-svg').evaluate((actual, html) => {
+    const reference = document.createElement('template');
+    reference.innerHTML = html;
+    const drawing = svg => {
+      const copy = svg.cloneNode(true);
+      copy.querySelectorAll('.sign,[data-edge],text,title').forEach(node=>node.remove());
+      return [...copy.querySelectorAll('polygon,polyline,rect,circle,ellipse,path')].map(node=>node.outerHTML).join('');
+    };
+    return drawing(actual) === drawing(reference.content.querySelector('.hall-svg')) &&
+      getComputedStyle(actual.querySelector('.wall-f')).fill === 'rgb(40, 42, 45)' &&
+      getComputedStyle(actual.querySelector('.slab-t')).fill === 'rgb(33, 35, 38)';
+  },markup);
+  assert.ok(matches, 'Production line no longer matches the reference drawing');
 }
 
 async function drag(page, {x, y}, dx, dy) {
@@ -207,6 +245,7 @@ async function desktop(browser) {
   await plot.click();
   const heading = page.getByRole('heading', {name:'Werk 06', exact:true});
   await heading.waitFor();
+  await assertOriginalLine(page);
   const factoryUrl = page.url();
   assert.deepEqual(Object.fromEntries(new URL(factoryUrl).searchParams), {fabrik:'Werk 06', linie:'portfolio'});
   assert.equal(await page.title(), 'Werk 06 · Startup Factory');

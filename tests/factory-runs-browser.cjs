@@ -93,6 +93,9 @@ async function exercise(browser, linked) {
   assert.equal(await overview.locator('a[href^="?run="]').count(),4);
   const lines=overview.getByRole('navigation',{name:'Produktionslinien'});
   assert.equal(await lines.getByRole('link').count(),linked?2:1);
+  assert.equal(await lines.locator('#runs-designer .hall-svg[aria-hidden=true] .cell-t').count(),Object.keys(flow.stations).length);
+  if (linked) assert.equal(await lines.locator('#runs-hall .hall-svg[aria-hidden=true] .cell-t').count(),1);
+  assert.equal(await lines.locator('svg a').count(),0);
   assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f0&view=design');
   assert.doesNotMatch(await overview.innerText(),/\b(Hallen?|Strecken?|Factories)\b/);
   assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
