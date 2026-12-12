@@ -34,19 +34,18 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Compile the locked source and check version and notices
-        run: |
-          docker buildx create --driver docker-container --use
-          docker buildx build --load --platform linux/${{ matrix.arch }} -f Windmill.Dockerfile \
-            --target distribution --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --label "org.opencontainers.image.documentation=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
-            -t "$IMAGE:$VERSION-${{ matrix.arch }}" .
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker push "$IMAGE:$VERSION-${{ matrix.arch }}"
+      - name: Compile the locked source and check version and notices
+        run: |
+          docker buildx create --driver docker-container --use
+          docker buildx build --output type=registry,oci-mediatypes=true --provenance=false --platform linux/${{ matrix.arch }} -f Windmill.Dockerfile \
+            --target distribution --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.documentation=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
+            -t "$IMAGE:$VERSION-${{ matrix.arch }}" .
 
   publish:
     needs: build
