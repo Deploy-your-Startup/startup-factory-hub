@@ -30,6 +30,9 @@ and provider_id + model together on agent stations. Choose provider IDs only fro
 Omit both fields to inherit the workspace default. Never put credentials into configuration,
 Memory and CPU belong to persistent Windmill workers. Do not propose resources fields or per-job
 container limits. Existing resources fields are historical metadata and do not control execution.
+Configure step_seconds per station, agent_turns and inputs (resource IDs) on agents,
+acceptance (plan or local) globally or on agents. verify.setup and verify.checks contain action IDs
+from startup-interface.yaml, never commands. Inspect the interface before assigning IDs.
 Windmill flows own routing and approvals; there is no separate Factory scheduler.
 Also optional project_access: {PROJECT_ID: {write_paths: [relative/path/**]}}.
 These paths extend the project's existing paths for NEW runs and allow a specific deployment subtree.

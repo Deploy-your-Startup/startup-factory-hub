@@ -3,7 +3,7 @@
 import hashlib
 import re
 import subprocess
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 
 import yaml
 
@@ -90,7 +90,15 @@ def line_view(line):
     }
 
 
+def pilot_source(raw, fallback):
+    # Native station overlays specialize the Hub. Keep the legacy pilot's own graph intact.
+    if raw is None or mapping(yaml.load(raw, Loader=Loader), "factory.yaml").get("extends") == "hub":
+        return fallback
+    return raw
+
+
 def portfolio(hub, fallback):
+    fallback = pilot_source(fallback, Path(__file__).with_name("portfolio.yaml").read_bytes())
     default = playbook(fallback)
     names = [row["name"] for row in yaml.safe_load((hub / "projects.yaml").read_bytes())["projects"]]
     if not all(isinstance(name, str) and ID.fullmatch(name) for name in names) or len(set(names)) != len(
@@ -100,11 +108,11 @@ def portfolio(hub, fallback):
     halls = []
     for name in names:
         local = hub / "projects" / "startups" / name / "factory.yaml"
-        source = local.read_bytes() if local.is_file() else fallback
+        source = pilot_source(local.read_bytes() if local.is_file() else None, fallback)
         halls.append(
             {
                 "name": name,
-                "source": "Startup" if local.is_file() else "Portfolio",
+                "source": "Startup" if source != fallback else "Portfolio",
                 "digest": digest(source),
                 "line": line_view(playbook(source)["feature"]),
             }
@@ -129,7 +137,8 @@ def portfolio(hub, fallback):
 def inputs(repo, revision, fallback, brief):
     sha = git(repo, "rev-parse", "--verify", "--end-of-options", revision + "^{commit}").decode().strip()
     source = blob(repo, sha, "factory.yaml")
-    raw = fallback if source is None else source
+    fallback = pilot_source(fallback, Path(__file__).with_name("portfolio.yaml").read_bytes())
+    raw = pilot_source(source, fallback)
     line = playbook(raw)["feature"]
     interface = blob(repo, sha, "startup-interface.yaml")
     resources = {}

@@ -36,7 +36,7 @@ const repositoryDrafts=new Map();
 function openRepository(){
  const factory=currentFactory(),id=factory?.id||'',form=$('project-form');
  const project=state.projects.find(p=>p.id===factory?.project_id);
- if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',checks:project?.checks?.join('\n')||'',allowed_paths:project?.allowed_paths?.join('\n')||'backend/**\npreview/**\ntests/**\ne2e_tests/**\ndocs/**'};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
+ if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',allowed_paths:project?.allowed_paths?.join('\n')??form.elements.allowed_paths.defaultValue};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
  repositoryMode(false);
  form.elements.git_token.placeholder=project?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
  $('repo-error').textContent='';$('use-local-repo').hidden=!state?.suggested_project;$('repo-dialog').showModal();
@@ -245,7 +245,7 @@ $('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const form=e.
    const r=await api('/project-registry',{source:f.source,ref:f.ref,git_token:f.git_token,clear_git_token:form.elements.clear_git_token.checked});
    form.elements.git_token.value='';$('repo-dialog').close();toast(r.project_count+' Projekte aus dem Verzeichnis geladen.');return;
   }
-  delete f.clear_git_token;f.checks=f.checks.split('\n').map(s=>s.trim()).filter(Boolean);f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
+  delete f.clear_git_token;f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
   const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+' ist verbunden.');
  }catch(error){$('repo-error').textContent=error.message;$('project-result').textContent='';throw error;}finally{$('repo-submit').disabled=false;}
 });};

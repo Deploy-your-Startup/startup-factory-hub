@@ -30,7 +30,7 @@ Do not edit files. Return pass if implementable, revise with specific findings i
 or questions for a product decision requiring the human.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
-Only edit paths in context.allowed_paths. Run relevant checks if available.
+Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.
 Return pass with a truthful description of changes. Return failed if unable to implement.""",
     "review": """Review the complete candidate diff against context.base_sha and the approved plan.
 Read test evidence in context.previous. Do not edit code or planning files.

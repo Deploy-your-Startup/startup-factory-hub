@@ -1,6 +1,5 @@
 """The native Windmill flow is the only execution graph; workers never route jobs."""
 
-import copy
 import json
 
 
@@ -67,7 +66,13 @@ def gate(id, kind):
     return [prepare, consume]
 
 
-def definition():
+def definition(run=None):
+    run = run or {}
+    stations = run.get("flow", {}).get("stations", {})
+
+    def can_retry(stage, outcome):
+        return stations.get(stage, {}).get("next", {}).get(outcome) != "stop"
+
     planning_result = task("planning_outcome", "checkpoint", "status:results.after_specify.status")
     planning_result["stop_after_if"] = {
         "skip_if_stopped": False,
@@ -103,7 +108,9 @@ def definition():
                                             gate("review_question", "questions"),
                                         ),
                                         (
-                                            "results.plan_review.status === 'revise'",
+                                            "results.plan_review.status === 'revise'"
+                                            if can_retry("plan_review", "revise")
+                                            else "false",
                                             "Plan überarbeiten",
                                             [outcome("revise_plan", "revise")],
                                         ),
@@ -146,6 +153,21 @@ def definition():
             ),
         ]
 
+    build_start = [stage("implement")]
+    ready_to_verify = "results.implement.status === 'pass'"
+    if run.get("resume_verify") or run.get("resume_implementation"):
+        planning = outcome("planning", "approve")
+    if run.get("resume_verify"):
+        # The unchanged candidate goes straight to fresh checks. A later rework still builds.
+        build_start = [
+            outcome("iteration", "recheck"),
+            branch(
+                "implement",
+                [("results.iteration.rework > 0", "Nacharbeit", [stage("repair", "implement")])],
+                [outcome("resume_candidate", "recheck")],
+            ),
+        ]
+        ready_to_verify += " || results.implement.status === 'recheck'"
     build_loop = {
         "id": "implementation",
         "summary": "Umsetzung und begrenzte Nacharbeit",
@@ -153,12 +175,12 @@ def definition():
             "type": "whileloopflow",
             "skip_failures": False,
             "modules": [
-                stage("implement"),
+                *build_start,
                 branch(
                     "after_implement",
                     [
                         (
-                            "results.implement.status === 'pass'",
+                            ready_to_verify,
                             "Prüfen",
                             [
                                 stage("verify"),
@@ -179,7 +201,9 @@ def definition():
                                                             [outcome("accepted", "pass")],
                                                         ),
                                                         (
-                                                            "results.review.status === 'revise' && results.review.rework < flow_input.rework",
+                                                            "results.review.status === 'revise' && results.review.rework < flow_input.rework"
+                                                            if can_retry("review", "revise")
+                                                            else "false",
                                                             "Review-Nacharbeit",
                                                             rework("review_rework"),
                                                         ),
@@ -189,7 +213,9 @@ def definition():
                                             ],
                                         ),
                                         (
-                                            "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework",
+                                            "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework"
+                                            if can_retry("verify", "failed")
+                                            else "false",
                                             "Prüfbefunde bearbeiten",
                                             rework("verification_rework"),
                                         ),
@@ -251,9 +277,7 @@ def definition():
 
 
 def for_run(run):
-    value = copy.deepcopy(definition())
-    if run.get("resume_implementation"):
-        value["value"]["modules"][0] = outcome("planning", "approve")
+    value = definition(run)
     # Pin every referenced script for reproducible attempts, even if scripts are updated later.
     from windmill_factory import store
 
@@ -262,6 +286,20 @@ def for_run(run):
     def pin(modules):
         for module in modules:
             v = module["value"]
+            if v.get("path") in {"f/factory/execute_stage", "f/factory/prepare_gate"}:
+                key = {
+                    "repair": "implement",
+                    "review_rework": "rework",
+                    "verification_rework": "rework",
+                    "specification_question": "specify",
+                    "review_question": "plan_review",
+                }.get(module["id"], module["id"])
+                station = run["flow"]["stations"][key]
+                if "step_seconds" in station:
+                    module["timeout"] = js(str(station["step_seconds"]))
+                if key == "approval" and "wait_seconds" in station:
+                    module["suspend"]["timeout"] = station["wait_seconds"]
+                module["summary"] = station["label"]
             if v["type"] == "script" and v["path"] in hashes:
                 v["hash"] = hashes[v["path"]]
             pin(v.get("modules", []))

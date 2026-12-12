@@ -56,13 +56,13 @@ function retryTarget(){
 async function retryOrder(){
  const run=context().detail?.run;if(processBusy||!run)return;
  processBusy=true;updateProcessUi();
- try{const next=await hooks.api('/runs/'+run.id+'/retry',{});if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast('Versuch geöffnet. Auftrag und bisherige Antworten bleiben erhalten; die Planung braucht erneut deine Freigabe.');}
+ try{const next=await hooks.api('/runs/'+run.id+'/retry',{});if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast(next.resume_verify?'Freigabe übernommen. Der unveränderte Stand wird erneut geprüft.':next.resume_implementation?'Freigabe übernommen. Die Umsetzung wird fortgesetzt.':'Versuch geöffnet. Die neue Planung braucht deine Freigabe.');}
  catch(e){hooks.toast(e.message);$('process-action-error').textContent=e.message;}
  finally{processBusy=false;updateProcessUi();}
 }
 export function updateProcessUi(){
  const retry=retryTarget();for(const id of ['retry-order','process-retry']){$(id).hidden=!retry?.visible;$(id).disabled=processBusy;$(id).textContent=retry?.newer?'Aktuellen Versuch öffnen →':'↻ Erneut versuchen';}
- $('retry-hint').hidden=!retry?.visible;$('retry-hint').textContent=retry?.newer?'Ein neuerer Versuch gehört bereits zu diesem Auftrag.':'Derselbe Auftrag und deine Antworten. Neuer Start ab Planung mit aktueller Factory und erneuter Freigabe. Bisherige Ergebnisse bleiben im vorherigen Versuch.';
+ $('retry-hint').hidden=!retry?.visible;$('retry-hint').textContent=retry?.newer?'Ein neuerer Versuch gehört bereits zu diesem Auftrag.':context().detail?.run?.approved_sha?'Die Factory prüft, ob sie den freigegebenen Stand übernehmen kann. Andernfalls startet die Planung neu.':'Derselbe Auftrag und deine Antworten. Neuer Start ab Planung mit aktueller Factory und erneuter Freigabe. Bisherige Ergebnisse bleiben im vorherigen Versuch.';
 
  const status=runStatus(context().detail);$('run-notice').hidden=!status||!!pending();$('run-notice').dataset.tone=status?.tone||'';renderStatus('run-notice-copy',status);
  if($('process-menu').open){

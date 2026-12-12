@@ -74,6 +74,13 @@ def main():
     (repo / "app.py").write_text('def greeting():\n    return "Before"\n')
     (repo / "test_app.py").write_text('from app import greeting\nassert greeting() == "Hello"\n')
     (repo / ".gitignore").write_text("__pycache__/\n")
+    (repo / "startup-interface.yaml").write_text(
+        "version: 1\nactions:\n  checks.greeting: {argv: [python3, test_app.py]}\n"
+    )
+    (repo / "factory.yaml").write_text(
+        "version: 1\nextends: hub\nworkflows:\n  feature:\n    acceptance: local\n"
+        "    stations:\n      verify: {checks: [checks.greeting], step_seconds: 120}\n"
+    )
     git("add", ".")
     git("commit", "-m", "Fixture")
     call(
@@ -93,9 +100,25 @@ def main():
             "factory_id": factory["id"],
             "name": "Native smoke",
             "source": str(repo),
-            "checks": ["python3 test_app.py"],
             "allowed_paths": ["app.py", "test_app.py"],
         },
+    )
+    # GIVEN a registered project WHEN editing one station THEN invalid action IDs are refused,
+    # and accepted edits are applied without changing adjacent stations.
+    config = call("read_factory_config", factory_id=factory["id"], stage="verify")
+    assert config["harness"]["selected"] == ["checks.greeting"]
+    update = {"stage": "verify", "revision": config["revision"], "content": config["station_content"]}
+    error = call(
+        "edit_factory_config",
+        allow_error=True,
+        factory_id=factory["id"],
+        value={**update, "content": update["content"].replace("checks.greeting", "checks.unknown")},
+    )
+    assert error["error"]["status"] == 400
+    call(
+        "edit_factory_config",
+        factory_id=factory["id"],
+        value={**update, "content": update["content"].replace("step_seconds: 120", "step_seconds: 140")},
     )
     run = call("new_run", value={"project_id": project["id"], "task": "Add a greeting"})
     (ROOT / ".local/native-test/last-test-run").write_text(run["id"])
@@ -104,10 +127,29 @@ def main():
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "completed", run
+    assert run["flow"]["acceptance"] == "local"
+    assert run["harness"]["selected"] == ["checks.greeting"]
+    assert run["flow"]["stations"]["verify"]["step_seconds"] == 140
     call("publish", run_id=run["id"])
     assert git("show", run["branch"] + ":app.py").endswith('return "Hello"')
     assert git("show", "main:app.py").endswith('return "Before"')
     print("PASS native approval → implementation → verify → result → publish", flush=True)
+    # GIVEN an unchanged, verified candidate WHEN retrying after a failed review
+    # THEN native Windmill reruns verification and independent review without rewriting code.
+    pending = call("new_run", value={"factory_id": factory["id"], "task": "interrupted review"})
+    pending = until(pending["id"], {"awaiting_approval"})
+    call("decision", run_id=pending["id"], value={"action": "approve", "digest": pending["approval_digest"]})
+    pending = until(pending["id"], {"stopped"})
+    retry = call("retry_run", run_id=pending["id"])
+    retry = until(retry["id"], {"completed", "stopped", "awaiting_approval"})
+    assert retry["state"] == "completed" and retry["resume_sha"] == pending["sha"]
+    assert [s["stage"] for s in call("run", run_id=retry["id"])["steps"]] == [
+        "verify",
+        "review",
+        "result",
+        "feedback",
+    ]
+    print("PASS contract retry verifies unchanged code and reviews local evidence", flush=True)
     server.interrupt_build = True
     broken = call("new_run", value={"factory_id": factory["id"], "task": "interrupted implementation"})
     broken = until(broken["id"], {"awaiting_approval"})
@@ -129,9 +171,22 @@ def main():
     call("decision", run_id=partial["id"], value={"action": "approve", "digest": partial["approval_digest"]})
     partial = until(partial["id"], {"stopped"})
     built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
+    from windmill_factory import factory_config
+    import yaml
+
+    store.invalidate()
+    settings = factory_config.read(factory["id"])
+    adjusted = yaml.safe_load(settings["content"])
+    adjusted["limits"].update(agent_turns=100, step_seconds=3600)
+    call(
+        "edit_factory_config",
+        factory_id=factory["id"],
+        value={"content": yaml.safe_dump(adjusted), "revision": settings["revision"]},
+    )
     resumed = call("retry_run", run_id=partial["id"])
     resumed = until(resumed["id"], {"completed", "stopped", "awaiting_approval"})
     assert resumed["state"] == "completed" and resumed["resume_sha"] == built["output_sha"]
+    assert resumed["flow"]["limits"]["agent_turns"] == 100
     steps = call("run", run_id=resumed["id"])["steps"]
     assert steps[0]["input_sha"] == built["output_sha"] != partial["approved_sha"]
     print("PASS retry after turn limit retains the verified write scope and partial Git changes", flush=True)
@@ -173,8 +228,6 @@ def main():
     assert [s["result"]["status"] for s in steps if s["stage"] == "verify"] == ["failed", "pass"]
     print("PASS question → answer → stale approval rejected → revision → rework", flush=True)
     # Enforce zero rework budget with a failing project check.
-    from windmill_factory import factory_config
-    import yaml
 
     store.invalidate()
     current = factory_config.read(factory["id"])

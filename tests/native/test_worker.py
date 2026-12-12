@@ -45,7 +45,10 @@ def test_missing_command_is_environment_failure_not_code_finding(tmp_path):
             "workdir": str(tmp_path),
             "command_timeout": 5,
             "stage": "verify",
-            "checks": ["factory_command_that_does_not_exist"],
+            "harness": {
+                "actions": {"checks.test": {"argv": ["factory_command_that_does_not_exist"]}},
+                "selected": ["checks.test"],
+            },
         },
         None,
     )

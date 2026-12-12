@@ -34,7 +34,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   body.append(node('pre',instructions.length>360?instructions.slice(0,360)+' …':instructions,'block-code'));
  }else if(station.kind==='script'){
   body.append(node('h4',stage==='verify'?'Prüfkommandos':'Runner-Schritt'));
-  const checks=project?.checks||[];
+  const checks=project?.commands||[];
   const code=stage==='verify'?(checks.length?checks.slice(0,3).join('\n'):'Keine Prüfkommandos konfiguriert.'):'Interner Schritt: '+stage;
   body.append(node('pre',code,'block-code'));
   body.append(node('p',stage==='verify'?(checks.length>3?(checks.length-3)+' weitere Kommandos im Reiter Skript.':'Nacheinander im eigenen Repository-Checkout.'):'Statusrückmeldung, Artefakte und Git-Übergaben als Windmill-Job.','hint'));
@@ -71,7 +71,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  const scroll=host.scrollTop;host.replaceChildren();
  host.onscroll=()=>{for(const tip of host.querySelectorAll('.resource-origin:popover-open'))tip.hidePopover();};
  const tabs=document.getElementById('designer-property-tabs');tabs.replaceChildren();
- const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['rules','Factory-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['rules','Regeln & Zugriff']];
+ const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['contract','Projekt & YAML'],['rules','Factory-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['contract','Projekt & YAML'],['rules','Regeln & Zugriff']];
  const panels=new Map(),buttons=[];
  for(const [id,title] of definitions){
   const panel=node('section','','properties-tab-panel');panel.id='property-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','property-tab-'+id);panel.tabIndex=0;panels.set(id,panel);host.append(panel);
@@ -98,6 +98,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  function activate(id,focus=false){
   active=id;
   for(const b of buttons){const selected=b.dataset.tab===id;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;panels.get(b.dataset.tab).hidden=!selected;if(selected&&focus)b.focus();}
+  if(id==='contract')host.dispatchEvent(new CustomEvent('contract-open',{detail:panels.get(id)}));
   host.scrollTop=0;
  }
  for(const button of buttons){

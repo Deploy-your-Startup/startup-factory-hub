@@ -14,6 +14,13 @@ Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzep
 
 Die Halle soll für jeden Besuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt. Die Portfolioübersicht führt in die Halle des jeweiligen Startups.
 
+## Ein Startup verbinden
+
+[Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die
+beiden YAML-Dateien. Neue Aufträge benötigen eine versionierte
+`startup-interface.yaml`. Die gemeinsame `factory.yaml` und die optionale
+Projektdatei bestimmen, welche Aktionen und Nachweise der Hub verwendet.
+
 ## Frische Installation aus GitHub
 
 Voraussetzungen: Git, Python 3 und Docker mit BuildKit und Compose ab 2.17 (gemeinsame Build-Kontexte).

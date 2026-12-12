@@ -59,18 +59,62 @@ function appendScriptProperties(host,c,stage){
  const section=node('section','','station-script');section.setAttribute('aria-label','Skriptausführung');section.append(node('h3',stage==='verify'?'Ausgeführte Prüfkommandos':'Ausgeführtes Skript'));
  const parameters=node('div','','script-parameters');
  if(stage==='verify'){
-  section.append(node('p','Aus der Repository-Konfiguration. Jeder Eintrag läuft nacheinander in einer eigenen Shell in /repo. Auch nach einem Fehler werden die übrigen Kommandos geprüft.','hint'));
-  const before=old?.checks||[],after=next?.checks||[];
-  if(!before.length&&!after.length)section.append(node('p',next?'Keine Prüfkommandos konfiguriert. Dieser Schritt prüft derzeit keine Tests.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
+  section.append(node('p','Die ausgewählten Aktionen laufen im eigenen Checkout. Schlägt die Einrichtung fehl, stoppen die Prüfungen.','hint'));
+  const before=old?.commands||[],after=next?.commands||[];
+  if(!before.length&&!after.length)section.append(node('p',next?'Öffne „Projekt & YAML“, um die Schnittstelle zu prüfen.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
   else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
   else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
-  appendRows(parameters,[['Zeitlimit je Kommando (Sekunden)',Math.min(600,c.before.limits.step_seconds),Math.min(600,c.after.limits.step_seconds)]]);
+
  }else section.append(node('p','Interner Runner-Schritt „'+stage+'“. Er erzeugt eine Statusrückmeldung; hier sind keine eigenen Shell-Kommandos hinterlegt. Artefakte und Git-Übergaben verarbeitet anschließend die Factory.','hint'));
  appendRows(parameters,[['Arbeitsverzeichnis','Eigener Git-Checkout','Eigener Git-Checkout'],['Ausführung','Windmill-Worker','Windmill-Worker']]);
  section.append(parameters);
  const button=node('button','Runner-Skript ansehen ↗','quiet');button.type='button';button.classList.add('station-script-source');
  button.onclick=async()=>{button.disabled=true;const owner=factoryId;try{const source=await hooks.api('/factory/runner-script',undefined,true);if(factoryId===owner&&propertiesStage===stage&&$('designer-properties').open)await hooks.showReader('Aktuelles Windmill-Worker-Skript',source);}catch(error){hooks.toast(error.message);}finally{button.disabled=false;}};
- section.append(button,node('p','Aktuell eingebunden unter /opt/factory/step.py · Nur ansehen. Die Kommandos oben stammen aus dem ausgewählten Repository, nicht aus factory.yaml.','hint'));host.append(section);
+ section.append(button,node('p','Die Befehle stammen aus startup-interface.yaml. Die Auswahl steht in factory.yaml.','hint'));host.append(section);
+}
+async function openContract(panel){
+ if(panel.childElementCount)return;
+ const owner=factoryId,stage=propertiesStage,url='/factory/config?factory_id='+encodeURIComponent(owner);
+ const status=node('p','Lade Projektvertrag …','hint');panel.append(status);
+ try{
+  const config=await hooks.api(url+(stage?'&stage='+encodeURIComponent(stage):''));
+  if(!panel.isConnected||owner!==factoryId)return;
+  const {harness,effective}=config;
+  if(harness){
+   status.textContent='startup-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
+   const station=effective.stations[stage];
+   const rows=[['Abnahme',(station?.acceptance||effective.acceptance)==='local'?'Lokal für den Ergebnisbranch':'Gemäß freigegebenem Plan']];
+   if(station){
+    rows.push(['Zeitlimit (Sekunden)',station.step_seconds??effective.limits.step_seconds]);
+    if(station.kind==='human')rows.push(['Freigabefrist (Sekunden)',station.wait_seconds??2592000]);
+    if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
+   }
+   for(const [id,action] of Object.entries(harness.actions)){
+    const used=harness.selected.includes(id);
+    rows.push([id+(used?' · '+effective.stations.verify.label:' · ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
+   }
+   for(const [id,resource] of Object.entries(harness.resources)){
+    const users=Object.values(effective.stations).filter(s=>s.inputs?.includes(id)).map(s=>s.label);
+    rows.push([id+' · '+(users.join(', ')||'ungenutzt'),resource.path]);
+   }
+   appendRows(panel,rows.map(([k,v])=>[k,v,v]));
+  }else status.textContent=config.contract_error||'Noch kein Repository verbunden.';
+  const editor=node('textarea','');editor.rows=14;editor.style.width='100%';editor.value=config.station_content??config.content;
+  const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Hub');label.append(editor);
+  const save=node('button','Factory-Einstellungen speichern','quiet');save.type='button';
+  const notice=node('p','Speichern übernimmt die gezeigten Werte im Hub für neue Versuche. Die Git-Dateien im Startup bleiben unverändert.','hint');
+  save.disabled=comparison().pending;
+  save.onclick=async()=>{
+   save.disabled=true;
+   try{
+    await hooks.api(url,{revision:config.revision,content:editor.value,stage});
+    await hooks.refresh();
+    if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
+    hooks.toast('Factory-Einstellungen gespeichert.');
+   }catch(error){notice.textContent=error.message;save.disabled=false;}
+  };
+  panel.append(label,notice,save);
+ }catch(error){status.textContent=error.message;}
 }
 function renderProperties(){
  const c=comparison(),stage=propertiesStage,station=stage?c.after.stations[stage]:null;
@@ -125,6 +169,7 @@ function setConversation(value){
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
  hooks=value;initStationModelUi(value);initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ $('designer-properties-values').addEventListener('contract-open',event=>openContract(event.detail));
  $('designer-rules').onclick=()=>selectStation(null);
  $('designer-properties-chat').onclick=()=>{$('designer-properties').close();setConversation(true);focusChat();};
  document.addEventListener('factory-coach-resumed',e=>{if(e.detail.factoryId===factoryId)setConversation(true);});

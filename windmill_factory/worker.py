@@ -3,6 +3,9 @@
 import json
 import re
 import subprocess
+import shlex
+from pathlib import Path
+import xml.etree.ElementTree as ET
 import sys
 import os
 import signal
@@ -25,12 +28,16 @@ def clean_children():
 def shell(command, timeout=None):
     # Never pass the worker's Windmill job token or injected secrets to project commands.
     env = {
-        k: v for k, v in os.environ.items() if not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_"))
+        k: v
+        for k, v in os.environ.items()
+        if k
+        not in {"DATABASE_URL", "E2E_DATABASE_URL", "PRODUCTION", "PGPASSWORD", "GITHUB_TOKEN", "GH_TOKEN"}
+        and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_"))
     }
     env.update(MISE_TRUSTED_CONFIG_PATHS=str(WORKDIR), GIT_TERMINAL_PROMPT="0")
     process = subprocess.Popen(
         command,
-        shell=True,
+        shell=isinstance(command, str),
         cwd=WORKDIR,
         env=env,
         encoding="utf-8",
@@ -55,6 +62,49 @@ def shell(command, timeout=None):
         CHILDREN.discard(process.pid)
 
 
+def report_file(relative):
+    root = Path(WORKDIR).resolve()
+    path = root / relative
+    if path.resolve() != path or not path.resolve().is_relative_to(root):
+        raise ValueError("Unsicherer Pfad zum Testbericht.")
+    return path
+
+
+def junit(path):
+    if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
+        raise ValueError("JUnit-Bericht fehlt oder ist größer als 8 MiB.")
+    root = ET.parse(path).getroot()
+    cases = list(root.iter("testcase"))
+    skipped = sum(case.find("skipped") is not None for case in cases)
+    if (
+        root.tag not in ("testsuite", "testsuites")
+        or len(cases) == skipped
+        or any(
+            elem.tag in ("failure", "error") or int(elem.get("failures", 0)) or int(elem.get("errors", 0))
+            for elem in root.iter()
+        )
+    ):
+        raise ValueError("JUnit meldet Fehler oder keine ausgeführten Tests.")
+    return {"tests": len(cases), "skipped": skipped}
+
+
+def run_action(key, action):
+    command = action["argv"]
+    report = action.get("report")
+    record = {"action": key, "command": shlex.join(command)}
+    try:
+        if report and report_file(report).exists():
+            raise ValueError("Der Testbericht muss im aktuellen Schritt erzeugt werden.")
+        result = shell(command)
+        if report and result["exit_code"] == 0:
+            result["report"] = junit(report_file(report))
+    except OSError as error:
+        result = {"exit_code": 127, "output": str(error)}
+    except (ValueError, ET.ParseError) as error:
+        result = {"exit_code": 1, "output": str(error)}
+    return {**record, **result}
+
+
 def main(config, model_request):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
@@ -62,16 +112,23 @@ def main(config, model_request):
     stage = config["stage"]
     if stage == "verify":
         results = []
-        for command in config["checks"]:
-            result = shell(command, config["command_timeout"])
-            results.append({"command": command, **result})
+        harness = config["harness"]
+        for key in harness["selected"]:
+            results.append(run_action(key, harness["actions"][key]))
+            if key.startswith("setup.") and results[-1]["exit_code"] != 0:
+                break
+        failures = [r["action"] for r in results if r["exit_code"]]
+        passed = any(r["action"].startswith("checks.") for r in results) and not failures
         return {
-            "status": "pass" if all(x["exit_code"] == 0 for x in results) else "failed",
-            "summary": "Projektchecks abgeschlossen.",
+            "status": "pass" if passed else "failed",
+            "summary": "Projektchecks bestanden."
+            if passed
+            else "Prüfung fehlgeschlagen: " + ", ".join(failures),
             "checks": results,
             "error_kind": "environment"
             if any(
-                x["exit_code"] in {126, 127}
+                (x["action"].startswith("setup.") and x["exit_code"] != 0)
+                or x["exit_code"] in {124, 126, 127}
                 or re.search(
                     r"Permission denied \(os error 13\)|mounted.*noexec|mise.*not found", x["output"], re.I
                 )
