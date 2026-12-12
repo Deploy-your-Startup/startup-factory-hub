@@ -1,0 +1,41 @@
+name: Check public Windmill runtime
+on:
+  pull_request:
+    paths:
+      - compose.yaml
+      - Windmill.Dockerfile
+      - .github/workflows/windmill-runtime.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  runtime:
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    env:
+      FACTORY_DATA_DIR: ${{ github.workspace }}/factory-test
+      POSTGRES_PASSWORD: unused-build-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build on a fresh machine without a registry login
+        run: |
+          image=$(docker compose config --format json | jq -er '.services.windmill.build.args.WINDMILL_DIST')
+          [[ "$image" =~ ^ghcr\.io/deploy-your-startup/windmill-oss:[0-9.]+-[a-f0-9]{40}@sha256:[a-f0-9]{64}$ ]]
+          docker compose build windmill
+      - name: Check executable and redistribution notices
+        run: |
+          docker compose run --rm --no-deps windmill sh -ec '
+            windmill --version | grep -Fx "Windmill v1.600.0"
+            cd /usr/share/doc/windmill
+            for file in LICENSE LICENSE-AGPL LICENSE-APACHE NOTICE WINDMILL-SOURCE.md; do
+              test -s "$file"
+            done
+            test -n "$(ls -A dependencies)"
+          '
