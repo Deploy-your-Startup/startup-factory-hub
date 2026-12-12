@@ -27,6 +27,8 @@ services:
     build:
       context: .
       dockerfile: Windmill.Dockerfile
+      args:
+        WINDMILL_DIST: ghcr.io/deploy-your-startup/windmill-oss:1.600.0-7096c6213321fa203c17c57cad8992006c4d6ed8@sha256:88211d01f7300df39639255b8b6f92bef6336970c1e6f32be29551a30ff7f11b
     environment:
       MODE: server
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/windmill
