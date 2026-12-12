@@ -115,6 +115,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
 
   const guide = createFloorGuide({
     host,
+    showAll:fit,
     open(plot) { focus = plot.id; navigatePlot(plot); },
     reveal({plot, link, row}) {
       if (!list.hidden) {
@@ -279,7 +280,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     $('home-no-results').hidden = !items.size || visible.length > 0;
     $('home-feedback').textContent = visible.length+' von '+items.size+' Factories';
     layout();
-    guide.update(visible.map(id => items.get(id)), items.size);
+    guide.update(visible.map(id => items.get(id)), items);
   }
 
   function fit() {

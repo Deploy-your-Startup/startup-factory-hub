@@ -22,6 +22,7 @@ commands = [
     ["node", "tests/native/browser.cjs"],
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],
+    ["node", "tests/sprowi-personal-browser.cjs"],
     ["node", "tests/registry-browser.cjs"],
     ["node", "tests/board-browser.cjs"],
     ["node", "tests/factory-runs-browser.cjs"],

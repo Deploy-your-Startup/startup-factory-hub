@@ -82,6 +82,76 @@ const state = {
       await ideas.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'Idee übernehmen'}).click();
     };
 
+    // GIVEN the real board WHEN asking for priorities, a named hall and an
+    // unknown command THEN use the current data and don't send a single job.
+    const desk = page.locator('#sprowi-desk');
+    const prompt = desk.getByRole('textbox');
+    const send = async text => { await prompt.fill(text); await prompt.press('Enter'); };
+    const notice = page.locator('.sa-visit');
+    await arrived();
+    assert.ok(!await notice.isVisible());
+    await page.keyboard.press('/');
+    await send('Was braucht mich?');
+    assert.equal(await desk.locator('[data-id]').count(),1);
+    assert.match(await desk.innerText(),/Atelier/);
+    await send('Was ist das Wetter?');
+    assert.match(await desk.innerText(),/nicht verstanden/);
+    await send('Idee für Unbekannt: Kino');
+    assert.match(await desk.innerText(),/Ziel ist nicht eindeutig/);
+    await prompt.press('Escape');
+    assert.ok(await bubble.isVisible());
+    await button('Sprowi fragen').click();
+    await send('Wie läuft es bei Kursplan?');
+    await stop.filter({hasText:'Kursplan'}).waitFor();
+    await arrived();
+
+    // GIVEN a filtered view WHEN the status of a hidden hall changes THEN
+    // notify once, preserve the search, reveal only on request, and let the
+    // user dismiss the next message without losing the current destination.
+    const search = page.getByRole('searchbox',{name:'Factory finden'});
+    await search.fill('Atelier');
+    state.runs[1].state='needs_input';
+    await notice.filter({hasText:'Kursplan hat eine Frage'}).waitFor({timeout:11500});
+    assert.equal(await search.inputValue(),'Atelier');
+    await notice.click();
+    assert.equal(await search.inputValue(),'');
+    assert.equal(await stop.getAttribute('data-id'),'kursplan');
+    assert.ok(!await notice.isVisible());
+    // A selected stop may be hidden behind the desk. A status refresh is
+    // not an acknowledgement, and must leave the owner's text untouched.
+    await button('Sprowi fragen').click();
+    await prompt.fill('Idee für Kursplan: ');
+    state.runs[1].state='completed';
+    await page.locator('.sprowi-alert:not([hidden])').filter({hasText:'Kursplan ist fertig'}).waitFor({state:'attached',timeout:15000});
+    assert.equal(await prompt.inputValue(),'Idee für Kursplan: ');
+    await prompt.press('Escape');
+    await button('Meldung verwerfen').click();
+    state.runs[1].state='running';
+    state.runs[0].state='stopped';
+    await notice.filter({hasText:'Atelier hat angehalten'}).waitFor({timeout:11500});
+    await button('Meldung verwerfen').click();
+    await search.fill('Kursplan');
+    await search.fill('');
+    assert.ok(!await notice.isVisible());
+    assert.deepEqual(writes,[]);
+
+    // GIVEN a requested inspection WHEN the owner stops it THEN keep the
+    // selected hall. A complete inspection visits up to three then returns.
+    await button('Sprowi fragen').click();
+    await send('Schau mal in die Factory');
+    await button('Anhalten').click();
+    assert.equal(await stop.getAttribute('data-id'),'atelier');
+    await button('Sprowi fragen').click();
+    await button('Kontrollgang').click();
+    await bubble.filter({hasText:'Kontrollgang 2 / 3'}).waitFor();
+    assert.equal(await stop.getAttribute('data-id'),'kursplan');
+    await bubble.filter({hasText:'Kontrollgang beendet'}).waitFor({timeout:15000});
+    assert.equal(await stop.count(),0);
+    assert.deepEqual(writes,[]);
+    state.runs[0].state='awaiting_approval';
+    state.runs[1].state='running';
+    await page.reload();
+
     // GIVEN a working hall and a waiting one WHEN touring THEN visit the
     // waiting hall first, walk to it and open its actual run without a write.
     await arrived();
@@ -139,7 +209,6 @@ const state = {
 
     // GIVEN a filtered board WHEN changing views THEN only matching halls
     // are toured and a hidden hall cannot remain the current destination.
-    const search = page.getByRole('searchbox',{name:'Factory finden'});
     await search.fill('Atelier');
     await button('Rundgang').click();
     assert.equal(await stop.getAttribute('data-id'),'atelier');
