@@ -6,7 +6,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config
+from windmill_factory import core, factory_config, line as layout
 
 INTERFACE = "startup-interface.yaml"
 PLAYBOOK = "factory.yaml"
@@ -80,7 +80,7 @@ def interface(raw):
 
 
 def overlay(raw, base):
-    """The project can specialize stations, never replace the Hub's graph or grant access."""
+    """Allow named line choices and station settings, never arbitrary job types or grants."""
     flow = copy.deepcopy(base)
     if raw is not None:
         value = document(raw, PLAYBOOK, {"extends", "workflows"})
@@ -88,8 +88,12 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or set(lines) != {"feature"}:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "limits"}:
+        if set(line) - {"acceptance", "stations", "limits", "line"}:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
+        if "line" in line:
+            template = factory_config.parse(core.CONFIG_PATH.read_text())
+            options = flow.get("line", {}) | mapping(line["line"], "line")
+            flow = layout.configure(flow, options, template)
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         flow["limits"].update(mapping(line.get("limits", {}), "limits"))
@@ -119,17 +123,28 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
     flow = overlay(portfolio, defaults)
     flow = overlay(read_blob(repo, ref, PLAYBOOK, optional=True), flow)
-    # Explicit Hub edits take precedence over the shared defaults and project settings.
+    # Compare against the same graph so generated edges never overwrite a project route.
+    if "line" in base:
+        flow = layout.configure(flow, base["line"], defaults)
+    flow.pop("inactive_stations", None)
+    canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
     for field in ("name", "acceptance", "project_access", "resources"):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
-        if limit != defaults["limits"][key]:
+        if limit != defaults["limits"][key] or (key == "rework" and "line" in base):
             flow["limits"][key] = limit
     for stage, station in base["stations"].items():
+        if stage not in flow["stations"]:
+            continue
         for key, val in station.items():
-            if val != defaults["stations"][stage].get(key):
-                flow["stations"][stage][key] = val
+            if val != canonical[stage].get(key):
+                if key == "next":
+                    for outcome, target in val.items():
+                        if target != canonical[stage][key][outcome]:
+                            flow["stations"][stage][key][outcome] = target
+                else:
+                    flow["stations"][stage][key] = val
     factory_config.validate_flow(flow)
     for resource in harness["resources"].values():
         if not read_blob(repo, sha, resource["path"]).strip():
@@ -159,6 +174,16 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
 def snapshot(project, sha, base):
     portfolio = core.get("settings", "portfolio_workflow") or {}
     return resolve(core.mirror(project), sha, base, project.get("contract_preview"), portfolio.get("content"))
+
+
+def validate_target(project, base):
+    """Allow configuring unconnected projects, but validate any available contract before saving."""
+    if project and (
+        project.get("contract_preview")
+        or core.git(core.mirror(project), "ls-tree", project["sha"], "--", INTERFACE)
+    ):
+        return snapshot(project, project["sha"], base)
+    return base, None
 
 
 def describe(project, base):

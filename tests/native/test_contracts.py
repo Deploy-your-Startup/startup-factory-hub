@@ -127,3 +127,88 @@ def test_failed_report_blocks_exit_zero(repo):
     path.write_text(path.read_text().replace('name="example"/>', 'name="example"><failure/></testcase>'))
     _, harness = contracts.resolve(repo, commit(repo), core.FLOW)
     assert verify(repo, harness)["status"] == "failed"
+
+
+def test_feature_line_uses_pinned_project_and_hub_choices(repo):
+    # GIVEN a split line in Git WHEN a hall selects one reviewer THEN the exact path is executable.
+    from windmill_factory import factory_config, line
+
+    (repo / "factory.yaml").write_text(
+        WORKFLOW.replace(
+            "    stations:",
+            "    line: {plan_review: false, split_build: true, second_review: true}\n"
+            "    stations:\n      frontend: {label: Oberfläche, agent_turns: 9}",
+        )
+    )
+    sha = commit(repo)
+    flow, _ = contracts.resolve(repo, sha, core.FLOW)
+    assert list(flow["stations"]) == [
+        "specify",
+        "approval",
+        "implement",
+        "frontend",
+        "verify",
+        "review",
+        "second_review",
+        "result",
+        "rework",
+        "stop",
+        "feedback",
+    ]
+    assert flow["stations"]["specify"]["next"]["pass"] == "approval"
+    assert flow["stations"]["frontend"]["label"] == "Oberfläche"
+    assert flow["stations"]["review"]["next"]["pass"] == "second_review"
+    assert flow["stations"]["second_review"]["next"]["pass"] == "result"
+    assert flow["stations"]["verify"]["next"]["failed"] == "stop"
+    base = line.configure(core.FLOW, {**flow["line"], "review": False}, core.FLOW)
+    resolved, _ = contracts.resolve(repo, sha, base)
+    assert "review" not in resolved["stations"]
+    assert resolved["stations"]["verify"]["next"]["pass"] == "second_review"
+    assert resolved["stations"]["frontend"]["agent_turns"] == 9
+    assert "frontend" not in core.FLOW["stations"]
+    # WHEN attempting to wire a shortcut THEN even an otherwise valid split line is rejected.
+    resolved["stations"]["implement"]["next"]["pass"] = "result"
+    with pytest.raises(ValueError):
+        factory_config.validate_flow(resolved)
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        "review: false, second_review: false",
+        "approval: false",
+        "split_build: 1",
+        "unknown: true",
+    ],
+)
+def test_bad_line_is_rejected_before_jobs(repo, options):
+    # GIVEN an invalid line in the pinned project WHEN resolving it THEN no command is started.
+    (repo / "factory.yaml").write_text(
+        WORKFLOW.replace("    stations:", "    line: {" + options + "}\n    stations:")
+    )
+    with pytest.raises(ValueError):
+        contracts.resolve(repo, commit(repo), core.FLOW)
+    assert not (repo / "ready").exists()
+
+
+def test_reactivating_stations_keeps_edits_but_rebuilds_the_edges():
+    # GIVEN edited optional jobs WHEN disabled and restored THEN labels and stop routes survive.
+    from windmill_factory import factory_config, line
+
+    full = dict.fromkeys(line.DEFAULTS, True)
+    modified = line.configure(core.FLOW, full, core.FLOW)
+    for name in line.OPTIONAL:
+        modified["stations"][name]["instructions"] = "Keep " + name
+    modified["stations"]["second_review"]["next"]["revise"] = "stop"
+    minimal = line.configure(modified, {"plan_review": False}, core.FLOW)
+    factory_config.validate_flow(minimal)
+    assert set(minimal["inactive_stations"]) == {"plan_review", "frontend", "second_review"}
+    assert minimal["stations"]["review"]["next"]["pass"] == "result"
+    single = line.configure(minimal, full | {"review": False}, core.FLOW)
+    factory_config.validate_flow(single)
+    assert single["stations"]["verify"]["next"]["pass"] == "second_review"
+    restored = line.configure(single, full, core.FLOW)
+    assert factory_config.validate_flow(restored) == modified
+    minimal["inactive_stations"]["frontend"]["agent_turns"] = 0
+    with pytest.raises(ValueError, match="agent_turns"):
+        factory_config.validate_flow(minimal)

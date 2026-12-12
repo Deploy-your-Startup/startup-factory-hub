@@ -1,0 +1,241 @@
+// Exercise the shipped Designer and Windmill adapter. Only the job responses
+// are local. Use the same graph builder as the worker for each preview.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {execFileSync} = require('node:child_process');
+const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
+const root = path.resolve(__dirname, '..');
+const fixture = require('./native/fixture.cjs');
+
+function graph(line = {}, rework = 3) {
+  return JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c',`
+import json, sys, yaml
+from windmill_factory.line import configure
+template = yaml.safe_load(open('factory.yaml'))
+flow = configure(template, json.load(sys.stdin), template)
+flow["limits"]["rework"] = int(sys.argv[1])
+print(json.dumps(flow))
+`,String(rework)],{input:JSON.stringify(line),cwd:root}));
+}
+
+(async () => {
+  const raw = graph();
+  const factory = {
+    id:'studio', name:'Studio', project_id:'atlas', configuration:raw,
+    effective:graph({split_build:true}), commands:['npm run check'], contract_error:null
+  };
+  const blank = {id:'new',name:'Werkstatt',project_id:null,configuration:raw,effective:raw};
+  const state = {
+    factories:[factory,blank],factory:raw,stations:raw.stations,runs:[],chats:[],
+    projects:[{id:'atlas',name:'Atlas',commands:['old action'],contract_error:'Old default'}],
+    provider:{model:'standard'},model_providers:[{id:'demo',name:'Demo'}],
+    windmill:{configured:true},project_registry:{connected:false}
+  };
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined});
+  try {
+    const page = await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
+    page.setDefaultTimeout(12000);
+    const errors = [], saves = [], previews = [], messages = [], models = [];
+    let conflict = false, release, concurrent;
+    const slow = new Promise(resolve => { release = resolve; });
+    page.on('pageerror',error => errors.push(error.message));
+    await page.route('http://line.test/**', route => {
+      const url = new URL(route.request().url());
+      const file = url.pathname === '/' ? 'static/index.html' : url.pathname.slice(1);
+      return file.startsWith('static/') ? route.fulfill({path:path.join(root,file)}) : route.abort();
+    });
+    await fixture.install(page, async route => {
+      const request = route.request(), url = new URL(request.url());
+      const send = json => route.fulfill({json});
+      if (url.pathname === '/api/factory/config') {
+        const owner = state.factories.find(f => f.id === url.searchParams.get('factory_id'));
+        if (concurrent && request.method() === 'GET') return send({revision:'newer',effective:concurrent});
+        let effective = owner.effective;
+        if (request.method() === 'POST') {
+          const value = request.postDataJSON();
+          assert.equal(value.revision,'rev-'+owner.id);
+          effective = graph(value.line,value.rework);
+          if (value.preview === true) {
+            previews.push(value);
+            if (previews.length === 1) await slow;
+          } else {
+            assert.equal(value.preview,false);
+            if (conflict) return route.fulfill({status:409,json:{detail:'Revision geändert'}});
+            saves.push({id:owner.id,...value});
+            owner.configuration = owner.effective = effective;
+          }
+        }
+        return send({revision:'rev-'+owner.id,line:effective.line,effective,harness:{commands:owner.commands}});
+      }
+      if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
+        messages.push(request.postDataJSON());
+        return send({id:'consultation',messages:[{role:'assistant',content:'Antwort '+messages.length}]});
+      }
+      if (url.pathname === '/api/factories/studio/stations/frontend/model') {
+        const value = request.postDataJSON();
+        models.push(value);
+        Object.assign(factory.effective.stations.frontend,{model:value.model,provider_id:value.provider_id});
+        return send({revision:'rev-studio'});
+      }
+      if (request.method() !== 'GET') {
+        errors.push('Unexpected write '+url.pathname);
+        return route.abort();
+      }
+      if (url.pathname === '/api/state') return send(state);
+      if (url.pathname === '/api/health') return send({windmill:'connected'});
+      if (['/api/factory/coach-models','/api/model-providers/demo/models'].includes(url.pathname)) return send({provider_id:'demo',provider_name:'Demo',models:['review-model']});
+      return send(null);
+    });
+    await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
+    const designer = id => page.goto('http://line.test/?factory='+id+'&view=design');
+    const button = name => page.getByRole('button',{name,exact:true});
+    const toggle = name => page.getByRole('switch',{name,exact:true});
+    const dialog = page.getByRole('dialog',{name:'Linie bearbeiten'});
+    const scene = page.locator('#line-scene');
+    const hall = page.locator('#designer-hall');
+    const save = button('Linie übernehmen');
+    const edit = async () => {
+      await button('Linie bearbeiten').click();
+      await dialog.waitFor();
+      await page.locator('#line-options:enabled').waitFor();
+    };
+    // GIVEN a project-defined split, WHEN inspecting its stations THEN the
+    // resolved graph, model selector and factory-specific commands are shown.
+    await designer('studio');
+    await page.locator('#designer-line:enabled').waitFor();
+    const frontend = async () => {
+      await hall.getByRole('link',{name:'Frontend umsetzen bearbeiten'}).click();
+      await page.getByRole('tab',{name:'Auftrag & Modell'}).click();
+    };
+    // A newer revision cannot be paired with an old station from /state.
+    const changed = structuredClone(factory.effective);
+    Object.assign(changed.stations.frontend,{provider_id:'demo',model:'other'});
+    for (const newer of [changed,raw]) {
+      concurrent = newer;
+      await frontend();
+      await page.locator('#station-model-message').getByText(/öffne den Prozess erneut/).waitFor();
+      assert.ok(await page.locator('#station-model-choice').isDisabled());
+      assert.ok(await page.locator('#station-model-save').isDisabled());
+      await page.keyboard.press('Escape');
+    }
+    assert.deepEqual(models,[]);
+    concurrent = null;
+    await frontend();
+    await page.locator('#station-model-choice:enabled').waitFor();
+    assert.match(await page.locator('#station-model-choice').textContent(),/review-model/);
+    await page.keyboard.press('Escape');
+    await hall.locator('a[href="#configure-verify"]').click();
+    await page.getByRole('tab',{name:'Skript',exact:true}).click();
+    await page.locator('#property-panel-execution').getByText('npm run check',{exact:true}).waitFor();
+    await page.keyboard.press('Escape');
+
+    // WHEN a slow preview arrives late THEN only the last selection can be
+    // applied. Disabling both reviews must not even request a preview.
+    await edit();
+    assert.ok(await toggle('Build teilen').isChecked());
+    assert.ok(await save.isDisabled());
+    const waiting = page.waitForRequest(request => request.postData()?.includes('second_review'));
+    await toggle('Zweite Meinung').click();
+    await waiting;
+    await toggle('Planreview').click();
+    await scene.locator('a[href="#configure-second_review"]').waitFor();
+    const late = page.waitForResponse(async response => {
+      if (!response.url().includes('/jobs_u/get/')) return false;
+      const line = (await response.json()).result?.data?.line;
+      return line?.plan_review && line.second_review;
+    });
+    release();
+    await (await late).finished();
+    assert.equal(await scene.locator('a[href="#configure-plan_review"]').count(),0);
+    await toggle('Zweite Meinung').click();
+    await toggle('Code-Review').click();
+    assert.ok(await save.isDisabled());
+    await dialog.getByText(/Lass mindestens ein Review/).waitFor();
+    await button('Abbrechen').click();
+    assert.equal(saves.length,0);
+    assert.ok(previews.every(p => p.line.review || p.line.second_review));
+    assert.equal(await hall.locator('a[href="#configure-second_review"]').count(),0);
+
+    // WHEN accepting a validated graph THEN all links, including both
+    // reviews and the split build, belong to this Factory alone.
+    await edit();
+    await toggle('Zweite Meinung').click();
+    await button('Eine Runde weniger').click();
+    await page.locator('#line-save:enabled').waitFor();
+    assert.equal(await scene.locator('a').count(),12);
+    await scene.locator('a[href="#configure-frontend"]').click();
+    assert.match(await page.locator('#line-detail').innerText(),/Frontend/);
+    assert.deepEqual(saves,[]);
+    await save.click();
+    await dialog.waitFor({state:'hidden'});
+    await hall.locator('a[href="#configure-second_review"]').waitFor();
+    assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false}]);
+    assert.equal(await hall.locator('a').count(),12);
+    assert.match(await page.locator('#line-rounds').textContent(),/2 Runden/);
+    await frontend();
+    await page.locator('#station-model-choice:enabled').selectOption({label:'review-model'});
+    await page.locator('#station-model-save').click();
+    await page.locator('#station-model-message').getByText(/Modell gespeichert/).waitFor();
+    assert.deepEqual(models,[{provider_id:'demo',model:'review-model',revision:'rev-studio'}]);
+    await page.keyboard.press('Escape');
+    await button('Einen neuen Auftrag starten').click();
+    await page.locator('#task').waitFor();
+    assert.ok(await page.locator('#start').isEnabled());
+    assert.equal(await page.locator('#stations [data-station]').count(),12);
+    assert.ok(await page.locator('#factory-hall').getByRole('link',{name:'Zweite Meinung'}).isVisible());
+
+    // Removing the selected station must also update the embedded chat,
+    // both for the existing conversation and a new one.
+    await designer('studio');
+    await page.locator('#designer-line:enabled').waitFor();
+    await frontend();
+    await page.locator('#station-model-choice:enabled').waitFor();
+    assert.match(await page.locator('#coach-title').textContent(),/Frontend/);
+    await page.keyboard.press('Escape');
+    await edit();
+    await toggle('Build teilen').click();
+    await page.locator('#line-save:enabled').click();
+    await dialog.waitFor({state:'hidden'});
+    await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
+    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Factory');
+    assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
+    assert.doesNotMatch(await page.locator('#coach-context').textContent(),/Frontend/);
+    await page.locator('#designer-open-conversation').click();
+    for (const n of [1,2]) {
+      if (n === 2) {
+        await page.locator('.coach-tools summary').click();
+        await page.locator('#coach-new').click();
+      }
+      await page.locator('#coach-input').fill('Analyse '+n);
+      await page.locator('#coach-send').click();
+      await page.locator('#coach-messages').getByText('Antwort '+n).waitFor();
+      assert.equal(messages[n-1].factory_id,'studio');
+      assert.equal(messages[n-1].stage,null);
+    }
+
+    // GIVEN another Factory without a repository WHEN a concurrent editor
+    // changes it THEN the stale editor cannot write, even on a narrow phone.
+    await page.setViewportSize({width:360,height:800});
+    await designer('new');
+    await edit();
+    assert.ok(!await toggle('Build teilen').isChecked());
+    assert.equal(await scene.locator('a').count(),10);
+    assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
+    const rounds = page.getByRole('spinbutton',{name:'Nacharbeit'});
+    await rounds.fill('11');
+    await dialog.getByText('Wähle eine ganze Zahl von 0 bis 10.').waitFor();
+    assert.ok(await save.isDisabled());
+    await rounds.fill('3');
+    await toggle('Build teilen').click();
+    await page.locator('#line-save:enabled').waitFor();
+    conflict = true;
+    await save.click();
+    await dialog.getByText(/inzwischen geändert/).waitFor();
+    assert.ok(await save.isDisabled());
+    assert.ok(await toggle('Build teilen').isDisabled());
+    await page.keyboard.press('Escape');
+    assert.equal(saves.length,2);
+    assert.deepEqual(errors,[]);
+    console.log('PASS line editor: effective graph, stale models, chat selection, preview, approval, validation, cancel, save, conflict and mobile');
+  } finally { await browser.close(); }
+})().catch(error => { console.error(error); process.exitCode = 1; });

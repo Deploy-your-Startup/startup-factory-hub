@@ -5,6 +5,46 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 
+def split_greeting(context, messages, model, authorization):
+    """Use actual worker commands, checks and review feedback to determine each round."""
+    stage = context["station"]
+    alternate = stage in {"frontend", "second_review"}
+    assert model == ("fixture-alternative" if alternate else "fixture")
+    assert authorization == ("Bearer line-alternate" if alternate else "Bearer line-fixture")
+    assert "PROOF_" + stage in messages[0]["content"]
+    if messages[-1]["role"] == "tool":
+        assert json.loads(messages[-1]["content"])["exit_code"] == 0
+    result = {"status": "pass", "summary": stage + " geprüft."}
+    cmd = None
+    if stage == "specify":
+        result["documents"] = {
+            "proposal.md": "Show the backend greeting in an h1, with an exclamation mark.",
+            "tasks.md": "Implement the greeting and page, then run python3 check.py.",
+            "specs/feature/spec.md": "GIVEN the backend greeting WHEN opening the page THEN show Hello!",
+        }
+    elif stage == "implement":
+        text = "Hello!" if context["previous"].get("summary") == "Ausrufezeichen ergänzen." else "Hello"
+        cmd = f"printf '{text}\\n' > greeting.txt"
+    elif stage == "frontend":
+        if "rework" in context:
+            assert context["rework"]["summary"] == "Ausrufezeichen ergänzen."
+        cmd = """printf '<h1>%s</h1>\\n' "$(cat greeting.txt)" > index.html"""
+    elif stage in {"review", "second_review"}:
+        assert context["previous"]["status"] == "pass"
+        (proof,) = context["previous"]["checks"]
+        assert proof["exit_code"] == 0 and proof["action"] == "checks.test"
+        assert proof["report"] == {"tests": 1, "skipped": 0}
+        assert proof["output"].strip() in {"verified Hello", "verified Hello!"}
+        if stage == "second_review" and proof["output"].strip() == "verified Hello":
+            result.update(status="revise", findings=["Ausrufezeichen fehlt."])
+    elif stage == "rework":
+        assert context["previous"]["findings"] == ["Ausrufezeichen fehlt."]
+        result["summary"] = "Ausrufezeichen ergänzen."
+    else:
+        raise AssertionError("Unexpected model station: " + stage)
+    return result, cmd
+
+
 class Model(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
@@ -216,7 +256,11 @@ class Model(BaseHTTPRequestHandler):
                 assert "CONFIGURED_INSTRUCTION_PROOF" in messages[0]["content"]
             result = {"status": "pass", "summary": stage + " geprüft."}
             cmd = None
-            if stage == "specify":
+            if task == "split greeting proof":
+                result, cmd = split_greeting(
+                    context, messages, payload["model"], self.headers.get("Authorization")
+                )
+            elif stage == "specify":
                 spec = context["spec_path"]
                 if "question" in task and not context["feedback"]:
                     result = {

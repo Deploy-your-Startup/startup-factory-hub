@@ -219,7 +219,7 @@ async function refresh(force=false){
  if(activeId&&!state.runs.some(r=>r.id===activeId))activeId='';
  const selected=state.runs.find(r=>r.id===activeId);if(selected)activeFactoryId=selected.factory_id;
  if(!state.factories.some(f=>f.id===activeFactoryId))activeFactoryId=state.factories[0]?.id||'';
- const factory=currentFactory();if(factory){state.factory=factory.configuration;state.stations=factory.configuration.stations;}
+ const factory=currentFactory();if(factory){state.factory=factory.effective||factory.configuration;state.stations=state.factory.stations;}
  sessionStorage.setItem('factory-selected',activeFactoryId);sessionStorage.setItem('factory-run',activeId);if(activeId)sessionStorage.setItem('factory-run:'+activeFactoryId,activeId);
  const project=state.projects.find(p=>p.id===factory?.project_id);
  $('repo-label').textContent=project?`01 / ${project.name} verbunden`:'01 / Repository verbinden';
@@ -228,7 +228,9 @@ async function refresh(force=false){
  $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Factory.';
  $('composer-provider').hidden=!project||!!state.provider;
  if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
- $('start').disabled=!project||!state.provider||!state.windmill.configured;
+ const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
+ if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
+ $('start').disabled=!project||!!contractError||!state.provider||!state.windmill.configured;
  const requestedId=activeId;
  if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
  else detail=null;
@@ -264,6 +266,7 @@ async function refresh(force=false){
 function renderStations(){
  if(!state)return;
  const flow=detail?.run.configuration?.flow||state.factory;
+ if(selectedStation&&!flow.stations[selectedStation])selectedStation='';
  const priorFocus=$('stations').contains(document.activeElement)?document.activeElement?.dataset.station:null;
  $('stations').replaceChildren();
  Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).forEach(([key,s])=>{

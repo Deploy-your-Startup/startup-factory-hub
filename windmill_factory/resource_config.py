@@ -1,8 +1,6 @@
 """Scoped resource edits with revision checks; existing run snapshots stay unchanged."""
 
-import yaml
-
-from windmill_factory import core, factory_config
+from windmill_factory import contracts, core, factory_config
 
 
 def target(flow, stage):
@@ -17,7 +15,11 @@ def target(flow, stage):
 def read(factory_id, stage=None):
     with core.LOCK:
         current = factory_config.read(factory_id)
-        flow = yaml.safe_load(current["content"])
+        flow = factory_config.parse(current["content"])
+        factory = core.get("factories", factory_id) or {}
+        project = core.get("projects", factory.get("project_id"))
+        if project and stage:
+            flow = contracts.describe(project, flow).get("effective", flow)
         selected = target(flow, stage)
         inherited = core.runner_resources(flow.get("resources") if stage else None)
         own = selected.get("resources")

@@ -1,11 +1,14 @@
 // Shared semantics for the hall, station list and process dialogs.
-export const stationLabels={pending:'Noch nicht besucht',queued:'In Warteschlange',running:'Arbeitet',waiting:'Mensch benötigt',passed:'Erledigt',findings:'Befund · Nacharbeit nötig',failed:'Fehlgeschlagen',stopped:'Lauf gestoppt'};
+export const stationLabels={pending:'Noch nicht besucht',previous:'Nur in der vorigen Runde besucht',queued:'In Warteschlange',running:'Arbeitet',waiting:'Mensch benötigt',passed:'Erledigt',findings:'Befund · Nacharbeit nötig',failed:'Fehlgeschlagen',stopped:'Lauf gestoppt'};
 export function stationStatus(key,detail){
  const run=detail?.run,latest=detail?.steps.filter(s=>s.stage===key).at(-1);
  if(run?.human_request?.station===key)return 'waiting';
  if(key==='stop'&&run?.state==='stopped')return 'stopped';
  if(run?.stage===key&&['queued','running'].includes(run.state))return run.state;
  if(key==='approval'&&run?.approved_sha)return 'passed';
+ // Only current-round evidence can light up the workpiece after a repair.
+ if(latest&&['implement','frontend','verify','review','second_review'].includes(key)&&
+    detail.steps.lastIndexOf(latest)<detail.steps.findLastIndex(step=>step.stage==='rework'))return 'previous';
  if(latest?.state==='failed'||latest?.result?.status==='failed')return 'failed';
  if(latest?.result?.status==='revise')return 'findings';
  if(latest?.state==='completed')return 'passed';
@@ -43,6 +46,7 @@ export function processStatus(stage,detail,stepId=null){
   return {...base,message:'Für diesen Versuch wurde noch keine Planfreigabe angefordert.'};
  }
  if(!visit){if(run.stage===stage&&['queued','running'].includes(run.state))return {...base,tone:'running',title:label+' · '+(run.state==='queued'?'In Warteschlange':'Arbeitet'),message:run.state==='queued'?'Dieser Prozess wartet auf seinen nächsten Job.':'Dieser Prozess wird ausgeführt.'};return base;}
+ if(!stepId&&stationStatus(stage,detail)==='previous')return {...base,title:label+' · Vorige Runde',message:'Für die neue Runde liegt noch kein Ergebnis vor. Die bisherigen Besuche findest du im Verlauf.'};
  const prefix=label+' · Besuch '+(visits.indexOf(visit)+1)+' · ';
  if(visit.state==='cancelled')return {...base,tone:'stopped',title:prefix+'Abgebrochen',message:visit.result?.summary||'Dieser Besuch wurde abgebrochen.'};
  if(['queued','running'].includes(visit.state))return {...base,tone:'running',title:prefix+(visit.state==='queued'?'In Warteschlange':'Arbeitet'),message:visit.state==='queued'?'Dieser Besuch wartet auf die Ausführung.':'Der Prozess arbeitet. Neue Ausgaben erscheinen im Verlauf.'};

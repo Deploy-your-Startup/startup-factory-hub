@@ -16,6 +16,7 @@ commands = [
         ".local/native-test",
     ],
     [sys.executable, "tests/native/smoke.py"],
+    [sys.executable, "tests/native/line.py"],
     [sys.executable, "tests/native/login.py"],
     [sys.executable, "tests/native/registry.py"],
     ["node", "tests/native/browser.cjs"],
@@ -24,6 +25,7 @@ commands = [
     ["node", "tests/registry-browser.cjs"],
     ["node", "tests/board-browser.cjs"],
     ["node", "tests/sprowi-browser.cjs"],
+    ["node", "tests/line-browser.cjs"],
 ]
 for command in commands:
     subprocess.run(command, cwd=root, env=os.environ, check=True)

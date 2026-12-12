@@ -79,7 +79,7 @@ def request(step, run, payload):
         payload,
         {**provider, "timeout": seconds},
         write_workspace=core.DATA / "jobs" / step["id"] / "repo"
-        if step["stage"] in {"specify", "implement"}
+        if step["stage"] in {"specify", "implement", "frontend"}
         else None,
     )
     record(step, run, messages + [response["choices"][0]["message"]])

@@ -66,6 +66,12 @@ def summarize(runs, steps, labels):
         lead_times.append(elapsed(run.get("created"), end))
         interventions.append(human_count(run, visits))
         waits.append(run.get("human_wait_seconds") if run.get("metrics_version") == 1 else None)
+    # A project's pinned stations can differ from today's line. Extend only this
+    # selection so the portfolio summary cannot add rows to an unrelated hall.
+    labels = labels.copy()
+    for run in runs:
+        for key, station in (run.get("flow") or {}).get("stations", {}).items():
+            labels.setdefault(key, station.get("label") or key)
     stages = []
     for stage, label in labels.items():
         visits = [s for group in groups.values() for s in group if s["stage"] == stage]

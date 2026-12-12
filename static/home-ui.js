@@ -19,7 +19,7 @@ function workshop(factory,runs){
  // Show a waiting decision before running work; old attempts never mask their successors.
  const run=latest.find(r=>['needs_input','awaiting_approval'].includes(r.state))||latest.find(r=>['running','queued'].includes(r.state))||latest[0];
  const [status,statusLabel]=states[run?.state]||['pending',factory.project_id?'Bereit':'Repository verbinden'];
- const stages=Object.entries(factory.configuration?.stations||{}).sort(([,a],[,b])=>a.number-b.number);
+ const stages=Object.entries(run?.configuration?.flow?.stations||factory.effective?.stations||factory.configuration?.stations||{}).sort(([,a],[,b])=>a.number-b.number);
  const stations=stages.map(([id])=>id===run?.stage?status:'pending');
  const labels=stages.map(([id,stage])=>stage.label||id);
  return {label:factory.name,status,statusLabel,stations,labels,id:factory.id,runId:run?.id||null,active:!!run && ['queued','running','needs_input','awaiting_approval'].includes(run.state),orders:orders.size};

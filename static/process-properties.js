@@ -8,7 +8,7 @@ function routeCard(title,description,changed=false){
  card.append(node('strong',title),node('span',description));return card;
 }
 function blockOverview(host,c,stage,projects,rows,appendRows){
- const station=c.after.stations[stage],old=c.before.stations[stage];
+ const station=c.after.stations[stage],old=c.before.stations[stage]||{};
  const layout=node('div','','process-blueprint');layout.setAttribute('aria-label','Eingang, Prozess und Ausgang');
  const input=node('section','','block-input'),output=node('section','','block-output');
  input.append(node('h3','In'),node('p','Eingänge','block-caption'));
@@ -34,7 +34,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   body.append(node('pre',instructions.length>360?instructions.slice(0,360)+' …':instructions,'block-code'));
  }else if(station.kind==='script'){
   body.append(node('h4',stage==='verify'?'Prüfkommandos':'Runner-Schritt'));
-  const checks=project?.commands||[];
+  const checks=c.commands??project?.commands??[];
   const code=stage==='verify'?(checks.length?checks.slice(0,3).join('\n'):'Keine Prüfkommandos konfiguriert.'):'Interner Schritt: '+stage;
   body.append(node('pre',code,'block-code'));
   body.append(node('p',stage==='verify'?(checks.length>3?(checks.length-3)+' weitere Kommandos im Reiter Skript.':'Nacheinander im eigenen Repository-Checkout.'):'Statusrückmeldung, Artefakte und Git-Übergaben als Windmill-Job.','hint'));

@@ -1,22 +1,29 @@
+import {initLineEditor} from './line-editor.js';
 import {initResourceEditor,openResourceEditor,closeResourceEditor} from './resource-editor.js';
 import {renderProcessProperties} from './process-properties.js';
 import {resourceRows} from './resource-properties.js';
 import {initStationModelUi,openStationModel,resetStationModel,syncStationModelAvailability} from './station-model-ui.js';
 import {renderConfigurationHall,bindHallZoom} from './factory-view.js';
-import {mountFactoryCoach,isCoachBusy,factoryCoachPreview} from './coach-ui.js';
+import {mountFactoryCoach,isCoachBusy,factoryCoachPreview,syncFactoryCoachTarget} from './coach-ui.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,factoryId='',selected=null,signature='',propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const equal=(a,b)=>canonical(a)===canonical(b);
 const limitNames={plan_revisions:'Planüberarbeitungen',rework:'Nacharbeitsschleifen',agent_turns:'Agentenschritte pro Job',step_seconds:'Zeitlimit pro Job (Sekunden)'};
-let setZoom;
+let setZoom,syncLineEditor;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
  const stale=!!preview&&(preview.stale||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
  const pending=!!preview&&!stale&&!coach.applied&&!coach.proposal?.error;
- return {factory,coach,stale,pending,before:pending?preview.before:factory.configuration,after:pending?preview.after:factory.configuration,oldMeta:meta,newMeta:pending?preview.factory_after:meta};
+ const active=factory.effective||factory.configuration;
+ return {factory,coach,stale,pending,
+  before:pending?preview.effective_before||preview.before:active,
+  after:pending?preview.effective_after||preview.after:active,
+  oldCommands:pending?preview.commands_before:factory.commands,
+  commands:pending?preview.commands_after:factory.commands,
+  oldMeta:meta,newMeta:pending?preview.factory_after:meta};
 }
 function globalRows(c){
  const project=id=>id?(hooks.getContext().state.projects.find(p=>p.id===id)?.name||'Repository')+' · '+id:'Nicht verbunden';
@@ -29,7 +36,7 @@ function globalRows(c){
  ];
 }
 function stationRows(c,stage){
- const old=c.before.stations[stage],next=c.after.stations[stage];
+ const old=c.before.stations[stage]||{},next=c.after.stations[stage];
  const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
  const model=s=>s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard';
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
@@ -60,7 +67,7 @@ function appendScriptProperties(host,c,stage){
  const parameters=node('div','','script-parameters');
  if(stage==='verify'){
   section.append(node('p','Die ausgewählten Aktionen laufen im eigenen Checkout. Schlägt die Einrichtung fehl, stoppen die Prüfungen.','hint'));
-  const before=old?.commands||[],after=next?.commands||[];
+  const before=c.oldCommands??old?.commands??[],after=c.commands??next?.commands??[];
   if(!before.length&&!after.length)section.append(node('p',next?'Öffne „Projekt & YAML“, um die Schnittstelle zu prüfen.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
   else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
   else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
@@ -89,11 +96,11 @@ async function openContract(panel){
     if(station.kind==='human')rows.push(['Freigabefrist (Sekunden)',station.wait_seconds??2592000]);
     if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
    }
-   for(const [id,action] of Object.entries(harness.actions)){
-    const used=harness.selected.includes(id);
+   for(const [id,action] of Object.entries(harness.actions||{})){
+    const used=harness.selected?.includes(id);
     rows.push([id+(used?' · '+effective.stations.verify.label:' · ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
    }
-   for(const [id,resource] of Object.entries(harness.resources)){
+   for(const [id,resource] of Object.entries(harness.resources||{})){
     const users=Object.values(effective.stations).filter(s=>s.inputs?.includes(id)).map(s=>s.label);
     rows.push([id+' · '+(users.join(', ')||'ungenutzt'),resource.path]);
    }
@@ -122,7 +129,7 @@ function renderProperties(){
  $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
  $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Factory wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Hier siehst du die gespeicherten Eigenschaften. Beschreibe im Chat, was du verändern möchtest.';
  syncStationModelAvailability(stage,c.pending);
- const next=canonical([factoryId,stage,c.before,c.after,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
+ const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
  if(next===propertiesSignature)return;propertiesSignature=next;
  renderProcessProperties({host:$('designer-properties-values'),c,stage,projects:hooks.getContext().state.projects,stationRows,globalRows,appendRows,appendScriptProperties,editResources:openResourceEditor});
 }
@@ -133,7 +140,13 @@ async function selectStation(stage){
 }
 function render(){
  const factory=hooks.getContext().factory;if(!factory||factory.id!==factoryId)return;
- const c=comparison(),changed=new Set(Object.keys(c.before.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
+ const c=comparison(),changed=new Set(Object.keys(c.after.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
+ syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Factory wird noch bearbeitet.':'',equal);
+ if(selected&&!c.after.stations[selected])selected=null;
+ syncFactoryCoachTarget(factory,selected);
+ if(propertiesStage&&!c.after.stations[propertiesStage]){
+  propertiesStage=null;resetStationModel();$('designer-properties').close();
+ }
  $('designer-title').textContent=factory.name;
  $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Factory';
  $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Factory-Eigenschaften'+(globals?' · '+globals+' Änderungen':'');
@@ -151,7 +164,7 @@ function render(){
  if($('designer-properties').open)renderProperties();
 }
 export async function updateDesignerUi(active){
- if(!active){closeResourceEditor();resetStationModel();mountFactoryCoach(null);factoryId='';if($('designer-properties').open)$('designer-properties').close();return;}
+ if(!active){syncLineEditor(null);closeResourceEditor();resetStationModel();mountFactoryCoach(null);factoryId='';if($('designer-properties').open)$('designer-properties').close();return;}
  const factory=hooks.getContext().factory;if(!factory)return;
  mountFactoryCoach($('designer-chat-host'));const changed=factoryId!==factory.id;
  if(changed){layoutTransition?.skipTransition();factoryId=factory.id;selected=null;signature='';conversation=sessionStorage.getItem('factory-conversation:'+factoryId)==='true';syncLayout();setZoom(100);}
@@ -168,7 +181,7 @@ function setConversation(value){
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
- hooks=value;initStationModelUi(value);initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
  $('designer-properties-values').addEventListener('contract-open',event=>openContract(event.detail));
  $('designer-rules').onclick=()=>selectStation(null);
  $('designer-properties-chat').onclick=()=>{$('designer-properties').close();setConversation(true);focusChat();};

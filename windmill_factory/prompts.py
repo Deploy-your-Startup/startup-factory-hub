@@ -39,3 +39,27 @@ Return pass only when requirements and tests are satisfied, otherwise revise wit
 Do not edit code or the approved plan. Return pass with a concrete repair plan in findings.
 The implementation station will perform the repair. Do not discard existing valid work.""",
 }
+
+
+def station_prompt(stage, stations):
+    if stage == "implement" and "frontend" in stations:
+        return (
+            STAGES["implement"]
+            + """
+This is the backend part of a split build. Implement the API, backend logic and their tests.
+Leave frontend work for the next station. Include the API contract in your summary."""
+        )
+    if stage == "frontend":
+        return (
+            STAGES["implement"]
+            + """
+This is the frontend part of a split build. Implement the UI and its tests on top of the backend
+changes already in your checkout. Read any context.rework findings for this round."""
+        )
+    if stage == "second_review":
+        return (
+            STAGES["review"]
+            + """
+Form an independent assessment of the candidate. Verify the evidence yourself."""
+        )
+    return STAGES.get(stage, "")

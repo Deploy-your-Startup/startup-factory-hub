@@ -38,6 +38,21 @@ const server=http.createServer((req,res)=>{
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
+ // During a repair, the prior round's checks remain inspectable but cannot complete the new build.
+ const rounds=await page.evaluate(async () => {
+  const {stationStatus,processStatus}=await import('/static/run-status.js');
+  const stages=['implement','frontend','verify','review','second_review','rework'];
+  const sample={run:{stage:'implement',state:'running'},steps:stages.map(stage=>({id:stage,stage,state:'completed',result:{status:stage==='second_review'?'revise':'pass'}}))};
+  const retry=stages.map(stage=>stationStatus(stage,sample));
+  const history=processStatus('verify',sample,'verify').tone,now=processStatus('verify',sample).title;
+  sample.steps.push({stage:'implement',state:'completed',result:{status:'pass'}});
+  sample.run.stage='frontend';
+  return {retry,history,now,next:stages.map(stage=>stationStatus(stage,sample))};
+ });
+ assert.deepEqual(rounds.retry,['running','previous','previous','previous','previous','passed']);
+ assert.equal(rounds.history,'passed');
+ assert.match(rounds.now,/Vorige Runde/);
+ assert.deepEqual(rounds.next,['passed','running','previous','previous','previous','passed']);
  assert.equal(await page.locator('#startup-interface, #observability').count(),0);
  assert.ok((await page.locator('#run-notice').innerText()).includes('keine Chatantwort'));
  assert.ok((await page.locator('#run-notice').innerText()).includes('Limit für Planüberarbeitungen'));

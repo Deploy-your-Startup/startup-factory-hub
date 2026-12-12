@@ -6,7 +6,7 @@ Die bisherige Factory-Oberfläche läuft direkt auf Windmill. Es gibt keinen sep
 
 ## Ziel für die selbst gehostete Factory
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Der aktuelle Prototyp hat zehn feste Stationen. Diese drei Eigenschaften sollen sich an einem echten Feature-Lauf prüfen lassen:
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat zehn Stationen. Eine Factory kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Factory das vor dem ersten Modellaufruf.
@@ -85,8 +85,7 @@ Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben ge
 
 Auf der Startseite öffnet ein Klick auf Sprowi seine Sprechblase. **Rundgang**
 führt zuerst zu offenen Fragen und Freigaben. Über **Weiter** besucht er
-die nächste Halle. **Lauf öffnen** zeigt den zugehörigen Auftrag. Ein Klick
-auf Sprowi oder die Schließen-Schaltfläche beendet den Rundgang. Bei
+die nächste Halle. **Lauf öffnen** zeigt den zugehörigen Auftrag. Mit der Schließen-Schaltfläche beendest du den Rundgang. Bei
 reduzierter Bewegung wechselt er direkt zur nächsten Halle.
 
 Mit importierten Ideen öffnet **Ideen holen** die Ideenwerkstatt. Wähle
@@ -111,7 +110,19 @@ ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Wind
 
 Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Die abschließende Übertragung des Ergebnisbranches bleibt eine ausdrückliche Bedienaktion; der Ausgangsbranch wird nicht überschrieben.
 
-Die zehn angezeigten Prozesse und ihre Ablaufmetadaten bleiben als kompatible Darstellung erhalten. Die ausführbare Steuerung liegt ausschließlich im nativen Flow. Zusätzliche Anweisungen, Modelle, Schleifen-/Zeitlimits und Schreibpfade können weiterhin über die Factory-Oberfläche bearbeitet werden.
+### Produktionslinie bearbeiten
+
+Öffne im Designer **Linie bearbeiten**. Die Vorschau zeigt die Stationen und Übergänge
+deiner Factory. Teile den Build in Backend und Frontend auf oder fordere eine zweite
+Meinung an. Lege fest, wie oft eine Änderung zur Nacharbeit zurückgehen darf. Die
+menschliche Freigabe, die Projektprüfungen und mindestens ein Code-Review bleiben
+Pflicht. Erst nach der Übernahme gilt die Linie für neue Aufträge und neue Versuche.
+Laufende Aufträge behalten ihre bisherige Linie.
+
+In der Halle wählst du pro KI-Station unter **Auftrag & Modell** einen Modellzugang.
+Unter **Projekt & YAML** findest du Anweisungen, Nachweise und Limits. Die
+[Konfigurationsanleitung](docs/station-contracts.md) erklärt, wie du die Linie
+im Portfolio oder im Startup versionierst und wie die Einstellungen zusammenwirken.
 
 ## Dauerhafte Worker mit Docker Compose
 
