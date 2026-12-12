@@ -1,12 +1,10 @@
 """Factory domain operations executed by Windmill scripts. No server or scheduler."""
 
 import hashlib
-import json
 import os
 import re
 import subprocess
 import time
-import tomllib
 import uuid
 from urllib.parse import urlparse
 from pathlib import Path
@@ -144,8 +142,7 @@ def save_project(value):
         validate_url(source)
     elif not Path(source).is_absolute() or not (Path(source) / ".git").exists():
         raise ValueError("Eine HTTPS-Git-Adresse oder einen absoluten Repository-Pfad angeben.")
-    if value["checks"] and not all(isinstance(x, str) and x.strip() for x in value["checks"]):
-        raise ValueError("Ungültiges Prüfkommando.")
+    value.pop("checks", None)
     value["id"] = uuid.uuid4().hex[:12]
     target = mirror(value)
     target.parent.mkdir(exist_ok=True)
@@ -154,13 +151,12 @@ def save_project(value):
     if ref.startswith("-"):
         raise ValueError("Ungültiger Git-Ref.")
     sha = git(target, "rev-parse", "--verify", ref + "^{commit}")
-    if not value["checks"]:
-        value["checks"] = discover_checks(target, sha)
-    if not value["checks"]:
-        raise ValueError(
-            "Keine Prüfkommandos erkannt. Bitte im erweiterten Bereich mindestens ein Projektkommando hinterlegen."
-        )
     value.update(ref=ref, sha=sha, source=source)
+    from windmill_factory import contracts
+
+    preview = contracts.describe(value, FLOW)
+    value["contract_error"] = preview.get("contract_error")
+    value["commands"] = preview.get("harness", {}).get("commands", [])
     put("projects", value["id"], value)
     if factory_id:
         factory = factories.require(factory_id)
@@ -170,36 +166,8 @@ def save_project(value):
     return public_project(value) | {"factory_id": factory_id}
 
 
-def discover_checks(target, sha):
-    paths = git(target, "ls-tree", "-r", "--name-only", sha).splitlines()
-    if "mise.toml" in paths:
-        config = tomllib.loads(git(target, "show", sha + ":mise.toml"))
-        tasks = [
-            key
-            for key in config.get("tasks", {})
-            if key.endswith((":lint", ":test")) and not key.startswith("deployment:")
-        ]
-        if tasks:
-            return ["mise run " + task for task in tasks]
-        generic = [name for name in ("lint", "test") if name in config.get("tasks", {})]
-        if generic:
-            return ["mise run " + name for name in generic]
-        if "build" in config.get("tasks", {}):
-            return ["mise run build"]
-    if "package.json" in paths:
-        scripts = json.loads(git(target, "show", sha + ":package.json")).get("scripts", {})
-        return ["npm run " + key for key in ("lint", "test", "test:e2e") if key in scripts]
-    if "pyproject.toml" in paths:
-        config = tomllib.loads(git(target, "show", sha + ":pyproject.toml"))
-        if "pytest" in config.get("tool", {}):
-            return ["uv run pytest"]
-    if "tests/test_testing_policy_integration.py" in paths:
-        return ["python3 tests/test_testing_policy_integration.py"]
-    return []
-
-
 def public_project(value):
-    return {k: v for k, v in value.items() if k != "git_token"} | {
+    return {k: v for k, v in value.items() if k not in {"git_token", "checks"}} | {
         "has_git_token": bool(value.get("git_token"))
     }
 
@@ -208,6 +176,10 @@ def approval_configuration(flow):
     # Agent call and wall-clock budgets change execution time, not approved work.
     return {
         **flow,
+        "stations": {
+            name: {k: v for k, v in station.items() if k not in {"agent_turns", "step_seconds"}}
+            for name, station in flow["stations"].items()
+        },
         "limits": {k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds"}},
     }
 
@@ -270,6 +242,63 @@ def recover_approved_plan(run, source):
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
+def recover_verified_candidate(run, source):
+    """Retry validation after interrupted rework, retaining evidence only for identical source trees."""
+    if (
+        source["state"] != "stopped"
+        or not source.get("approved_sha")
+        or source.get("error") == "Vom Menschen gestoppt."
+        or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
+        or run["flow"].get("project_access", {}) != source["flow"].get("project_access", {})
+        or (source.get("harness") and source["harness"] != run["harness"])
+    ):
+        return
+    approval = next(
+        (
+            msg
+            for msg in reversed(source["messages"])
+            if msg.get("station") == "approval" and msg.get("digest")
+        ),
+        None,
+    )
+    if not approval or approval["text"] != "Plan freigegeben.":
+        return
+    digest = source.get("approval_digest")
+    if approval["digest"] != digest or plan_digest({**source, "sha": source["approved_sha"]}) != digest:
+        return
+    for step_id in reversed(source["history"]):
+        step = get("steps", step_id)
+        if step["stage"] == "verify":
+            break
+    else:
+        return
+    result = step.get("result") or {}
+    if (
+        result.get("status") != "pass"
+        or not result.get("checks")
+        or any(check.get("exit_code") != 0 for check in result["checks"])
+    ):
+        return
+    repo = mirror(get("projects", run["project_id"]))
+    candidate = source["sha"]
+    if plan_digest(source) != digest or git(
+        repo, "diff", "--name-only", step["input_sha"], candidate, "--", ".", ":(exclude).factory/**"
+    ):
+        return
+    git(repo, "merge-base", "--is-ancestor", source["approved_sha"], candidate)
+    git(repo, "merge-base", "--is-ancestor", step["input_sha"], candidate)
+    run.update(
+        sha=candidate,
+        resume_sha=candidate,
+        resume_verify=True,
+        approved_sha=source["approved_sha"],
+        approval_digest=digest,
+        spec_path=source["spec_path"],
+        prior_verification={"run_id": source["id"], "step_id": step_id, "sha": step["input_sha"]},
+    )
+    run["messages"].append({**approval, "inherited_from": source["id"]})
+
+
 def start_run(project_id, task, factory_id=None, *, retry_source=None):
     with LOCK:
         if not task.strip() or len(task) > 16000:
@@ -293,9 +322,12 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
         sha = git(mirror(project), "rev-parse", "FETCH_HEAD^{commit}")
         run_id = uuid.uuid4().hex[:12]
         provider = get("settings", "provider")
-        from windmill_factory import factory_config, model_registry
+        from windmill_factory import contracts, factory_config, model_registry
 
-        flow = yaml.safe_load(factory_config.read(factory["id"])["content"])
+        base = factory_config.validate(factory_config.read(factory["id"])["content"])
+        flow, harness = contracts.snapshot(project, sha, base)
+        project.update(sha=sha, commands=harness["commands"], contract_error=None)
+        put("projects", project_id, project)
         run = dict(
             id=run_id,
             project_id=project_id,
@@ -317,6 +349,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
             station_providers=model_registry.snapshot(flow, provider),
             station_resources={},
             flow=flow,
+            harness=harness,
             factory_id=factory["id"],
             order_id=run_id,
             metrics_version=1,
@@ -358,7 +391,9 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
                     for answer in answers
                 ],
             )
-            recover_approved_plan(run, retry_source)
+            recover_verified_candidate(run, retry_source)
+            if not run.get("resume_verify"):
+                recover_approved_plan(run, retry_source)
         put("runs", run_id, run)
         from windmill_factory import execution
 

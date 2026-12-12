@@ -46,7 +46,6 @@ def main():
                 "name": "Existing GeldSpur",
                 "source": str(source),
                 "ref": "main",
-                "checks": ["git status --porcelain"],
             },
         )
         before = call("state")
@@ -80,7 +79,9 @@ def main():
         commit([first])
         call("sync_project_registry", value={"force": True})
         assert not next(f for f in call("state")["factories"] if f["id"] == panda["id"])["registry"]["active"]
-        commit([first, second, {"name": "New project", "repo": f"https://example.invalid/{source.name}/new.git"}])
+        commit(
+            [first, second, {"name": "New project", "repo": f"https://example.invalid/{source.name}/new.git"}]
+        )
         call("sync_project_registry", value={"force": True})
         state = call("state")
         assert next(f for f in state["factories"] if f["id"] == panda["id"])["registry"]["active"]

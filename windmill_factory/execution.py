@@ -21,7 +21,11 @@ def start_flow(run):
         windmill_job_id=job_id,
         windmill_flow_path=path,
         execution="windmill",
-        stage="implement" if run.get("resume_implementation") else "specify",
+        stage="verify"
+        if run.get("resume_verify")
+        else "implement"
+        if run.get("resume_implementation")
+        else "specify",
     )
     core.put("runs", run["id"], run)
     try:
@@ -189,7 +193,7 @@ def execute_stage(run_id, stage):
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
             raise ValueError("Auftrag gestoppt oder Prozess unbekannt.")
-        if stage == "implement" and (
+        if stage in {"implement", "verify", "review", "result"} and (
             not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
         ):
             raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
@@ -219,31 +223,58 @@ def execute_stage(run_id, stage):
         core.git(work, "checkout", "--detach", step["input_sha"])
         core.git(work, "config", "user.name", "Startup Factory")
         core.git(work, "config", "user.email", "factory@localhost")
+        station = run["flow"]["stations"][stage]
+        seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
+        harness = run["harness"]
+        acceptance = station.get("acceptance", run["flow"].get("acceptance", "plan"))
+        scope = (
+            "\nAcceptance scope for this result branch: LOCAL. Check the approved functionality and "
+            "local evidence. Real deployment, production content and launch checks are separate operator "
+            "tasks. Do not request production access or send a correct implementation back for those tasks."
+            if acceptance == "local"
+            else ""
+        )
         config = {
             "stage": stage,
             "workdir": str(work),
-            "checks": project["checks"],
-            "max_turns": run["flow"]["limits"]["agent_turns"],
-            "command_timeout": min(600, run["flow"]["limits"]["step_seconds"]),
+            "harness": harness,
+            "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),
+            "command_timeout": seconds,
             "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
             "prompt": BASE
             + write_policy.prompt(run)
             + STAGES.get(stage, "")
             + "\n"
-            + run["flow"]["stations"][stage].get("instructions", ""),
+            + station.get("instructions", "")
+            + scope,
             "context": {
                 "station": stage,
                 "task": run["task"],
                 "spec_path": run["spec_path"],
                 "base_sha": run["base_sha"],
                 "candidate_sha": step["input_sha"],
-                "checks": project["checks"],
+                "checks": harness["commands"],
+                "acceptance": acceptance,
+                "inputs": {name: harness["resources"][name]["path"] for name in station.get("inputs", [])},
                 "allowed_paths": write_policy.allowed_paths(run, project),
                 "previous": run["previous"],
                 "feedback": run["feedback"],
                 "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
             },
         }
+        if station.get("inputs"):
+            config["prompt"] += "\nRead the project documents identified by context.inputs."
+        if stage == "review" and run.get("prior_verification") and not run["rework"]:
+            ref = run["prior_verification"]
+            previous = core.get("steps", ref["step_id"])["result"]
+            config["context"]["prior_verification"] = {
+                **ref,
+                "note": "Additional historical local evidence on identical application files.",
+                "checks": [
+                    {"command": item["command"], "output": item["output"][-4000:]}
+                    for item in previous["checks"]
+                ],
+            }
         result = worker.main(config, lambda payload: sessions.request(step, run, payload))
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
@@ -270,7 +301,7 @@ def execute_stage(run_id, stage):
             raise ValueError("Ungültiges Artefaktverzeichnis.")
         artifact.mkdir(parents=True, exist_ok=True)
         if stage == "result":
-            result.update(branch="factory/" + run_id, candidate_sha=step["input_sha"])
+            result.update(branch="factory/" + run_id, candidate_sha=step["input_sha"], acceptance=acceptance)
             patch = core.git(
                 work,
                 "diff",

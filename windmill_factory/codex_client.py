@@ -234,7 +234,7 @@ def completion(provider, payload, *, write_workspace=None):
                 "input": [{"type": "text", "text": json.dumps(history, ensure_ascii=False)}],
             },
         )["turn"]["id"]
-        deadline, content = time.monotonic() + 180, []
+        deadline, content = time.monotonic() + provider.get("timeout", 180), []
         while True:
             event = client.event(deadline - time.monotonic())
             params = event.get("params", {})

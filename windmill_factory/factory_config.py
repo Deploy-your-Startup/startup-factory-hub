@@ -1,6 +1,7 @@
 """Validated edits of the supported Factory configuration; existing runs retain their snapshot."""
 
 import hashlib
+import re
 
 import yaml
 
@@ -13,6 +14,14 @@ class Conflict(ValueError):
 
 class UniqueLoader(yaml.SafeLoader):
     pass
+
+
+# YAML 1.2 boolean spelling keeps "on" and "off" as literal strings.
+UniqueLoader.yaml_implicit_resolvers = {
+    key: [rule for rule in rules if rule[0] != "tag:yaml.org,2002:bool"]
+    for key, rules in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+UniqueLoader.add_implicit_resolver("tag:yaml.org,2002:bool", re.compile(r"^(true|false)$"), list("tf"))
 
 
 def unique_mapping(loader, node, deep=False):
@@ -42,17 +51,38 @@ def read(factory_id=None):
     return {"content": content, "revision": hashlib.sha256(content.encode()).hexdigest()}
 
 
-def validate(content):
+def parse(content):
     try:
         if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(content)):
             raise ValueError("YAML-Aliase sind in der Factory-Konfiguration nicht unterstützt.")
-        value = yaml.load(content, Loader=UniqueLoader)
+        return yaml.load(content, Loader=UniqueLoader)
     except yaml.YAMLError:
         raise ValueError("Ungültiges YAML. Bitte Einrückung und Werte prüfen.") from None
-    baseline = core.FLOW
+
+
+OPTIONS = {
+    "wait_seconds",
+    "label",
+    "instructions",
+    "agent_turns",
+    "step_seconds",
+    "inputs",
+    "checks",
+    "setup",
+    "acceptance",
+}
+
+
+def validate(content):
+    return validate_flow(parse(content))
+
+
+def validate_flow(value):
+    baseline = parse(core.CONFIG_PATH.read_text())
     if (
         not isinstance(value, dict)
-        or set(value) - {"version", "name", "start", "limits", "stations", "project_access", "resources"}
+        or set(value)
+        - {"version", "name", "start", "limits", "stations", "project_access", "resources", "acceptance"}
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
         raise ValueError("version, name, start, limits und stations müssen erhalten bleiben.")
@@ -68,6 +98,8 @@ def validate(content):
     for project_id in value.get("project_access", {}):
         if not core.get("projects", project_id):
             raise ValueError("Unbekanntes Projekt in project_access: " + project_id)
+    if value.get("acceptance", "plan") not in ("plan", "local"):
+        raise ValueError("acceptance muss plan oder local sein.")
     limits = value["limits"]
     ranges = {
         "plan_revisions": (1, 10),
@@ -87,7 +119,7 @@ def validate(content):
         )
     for key, station in stations.items():
         old = baseline["stations"][key]
-        if not isinstance(station, dict) or set(station) - {
+        if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "kind",
             "next",
@@ -100,15 +132,52 @@ def validate(content):
             raise ValueError(
                 f"{key}: Unterstützt sind label, instructions, resources und Modellwahl sowie die vorhandenen Ablaufangaben."
             )
-        if any(
+        allowed_routes = [old["next"]]
+        outcome = {"plan_review": "revise", "review": "revise", "verify": "failed"}.get(key)
+        if outcome:
+            allowed_routes.append({**old["next"], outcome: "stop"})
+        if station.get("next") not in allowed_routes or any(
             type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
-            for field in ("number", "kind", "next")
+            for field in ("number", "kind")
         ):
             raise ValueError(
                 f"{key}: Nummer, Jobtyp und Übergänge sind im PoC fest. Freigabe und Reviews dürfen nicht umgangen werden."
             )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
+        if "wait_seconds" in station and (
+            key != "approval"
+            or type(station["wait_seconds"]) is not int
+            or not 60 <= station["wait_seconds"] <= 2592000
+        ):
+            raise ValueError(f"{key}: wait_seconds ist nur für die Freigabe von 60 bis 2592000 erlaubt.")
+        for field in ("step_seconds", "agent_turns"):
+            if field in station:
+                low, high = ranges[field]
+                if (field == "agent_turns" and station["kind"] != "agent") or (
+                    type(station[field]) is not int or not low <= station[field] <= high
+                ):
+                    raise ValueError(f"{key}: Ungültiges Limit {field}.")
+        if "acceptance" in station and (
+            station["kind"] != "agent" or station["acceptance"] not in ("plan", "local")
+        ):
+            raise ValueError(f"{key}: Ungültige Abnahmeregel.")
+        for field in ("setup", "checks", "inputs"):
+            if field not in station:
+                continue
+            ids = station[field]
+            if (
+                (field != "inputs" and key != "verify")
+                or (field == "inputs" and station["kind"] != "agent")
+                or not isinstance(ids, list)
+                or (field == "checks" and not ids)
+                or not all(
+                    isinstance(item, str) and item and (field == "inputs" or item.startswith(field + "."))
+                    for item in ids
+                )
+                or len(set(ids)) != len(ids)
+            ):
+                raise ValueError(f"{key}: Ungültige Zuordnung für {field}.")
         if "provider_id" in station or "model" in station:
             from windmill_factory import model_registry
 

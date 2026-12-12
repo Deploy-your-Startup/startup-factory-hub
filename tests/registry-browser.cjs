@@ -38,7 +38,7 @@ const server=http.createServer((req,res)=>{
    }
    if(url.pathname==='/api/projects'){
     assert.equal(body.factory_id,'panda');assert.equal(body.source,'https://example.invalid/panda-puff.git');assert.equal(body.git_token,'project-token');
-    assert.deepEqual(body.checks,['npm test']);assert.ok(!('clear_git_token' in body));
+    assert.ok(!('checks' in body));assert.ok(!('clear_git_token' in body));
     const project={...body,id:'panda-project',sha:'a'.repeat(40)};delete project.git_token;
     state.projects=[project];state.factories[0].project_id=project.id;
     return route.fulfill({json:{...project,factory_id:'panda'}});
@@ -78,7 +78,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await form.locator('[name=source]').inputValue(),'https://example.invalid/panda-puff.git');
   assert.equal(await form.locator('[name=name]').inputValue(),'panda-puff');
   await form.locator('[name=git_token]').fill('project-token');
-  await form.locator('details').first().locator('summary').click();await form.locator('[name=checks]').fill('npm test');
+  await form.locator('details').first().locator('summary').click();await form.getByText(/Lege die Befehle in startup-interface.yaml/).waitFor();
   await page.locator('#repo-submit').click();await page.locator('#project-result').filter({hasText:'Verbunden'}).waitFor();
   assert.equal(await form.locator('[name=git_token]').inputValue(),'');
   await page.getByRole('button',{name:'Repository schließen',exact:true}).click();

@@ -273,6 +273,10 @@ class Model(BaseHTTPRequestHandler):
                     cmd += "; mkdir -p .github; echo nope > .github/forbidden"
                 if "slow" in task:
                     cmd = "sleep 30; " + cmd
+            elif stage == "review" and task == "interrupted review":
+                assert context["acceptance"] == "local"
+                if "prior_verification" not in context:
+                    result.update(status="failed", summary="Interrupted before review completed")
             elif stage == "rework":
                 result["summary"] = "Reparatur: greeting muss Hello zurückgeben."
             if cmd and messages[-1]["role"] != "tool":

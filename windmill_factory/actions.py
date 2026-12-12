@@ -52,7 +52,6 @@ class Project(BaseModel):
     source: str
     ref: str = "HEAD"
     git_token: str = ""
-    checks: list[str] = Field(default=[])
     allowed_paths: list[str] = Field(
         default=["backend/**", "preview/**", "tests/**", "e2e_tests/**", "docs/**"]
     )
@@ -430,17 +429,53 @@ def step_session(step_id: str):
 
 
 class FactoryEdit(BaseModel):
+    stage: str | None = None
     content: str = Field(max_length=60000)
     revision: str
 
 
-def read_factory_config(factory_id: str | None = None):
-    return factory_config.read(factory_id)
+def read_factory_config(factory_id: str | None = None, stage: str | None = None):
+    from windmill_factory import contracts
+
+    document = factory_config.read(factory_id)
+    factory = core.get("factories", factory_id) if factory_id else None
+    if factory and factory.get("project_id"):
+        project = core.get("projects", factory["project_id"])
+        if project:
+            document.update(contracts.describe(project, factory_config.parse(document["content"])))
+    if stage is not None:
+        base = factory_config.parse(document["content"])
+        if stage not in base["stations"]:
+            raise ValueError("Unbekannte Station.")
+        effective = document.get("effective", base)
+        document["station_content"] = yaml.safe_dump(
+            effective["stations"][stage], sort_keys=False, allow_unicode=True
+        )
+    return document
 
 
 def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
     try:
-        return factory_config.save(value.content, value.revision, factory_id)
+        content = value.content
+        if value.stage is not None:
+            current = factory_config.read(factory_id)
+            base = factory_config.parse(current["content"])
+            if value.stage not in base["stations"]:
+                raise ValueError("Unbekannte Station.")
+            base["stations"][value.stage] = factory_config.parse(content)
+            content = yaml.safe_dump(base, sort_keys=False, allow_unicode=True)
+        proposed = factory_config.validate(content)
+        if factory_id:
+            from windmill_factory import contracts
+
+            factory = factories.require(factory_id)
+            project = core.get("projects", factory["project_id"]) if factory.get("project_id") else None
+            if project and (
+                project.get("contract_preview")
+                or core.git(core.mirror(project), "ls-tree", project["sha"], "--", contracts.INTERFACE)
+            ):
+                contracts.snapshot(project, project["sha"], proposed)
+        return factory_config.save(content, value.revision, factory_id)
     except factory_config.Conflict as error:
         raise HTTPException(409, str(error)) from None
 

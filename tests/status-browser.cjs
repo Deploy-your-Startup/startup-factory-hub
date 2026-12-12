@@ -24,6 +24,7 @@ const server=http.createServer((req,res)=>{
   const url=new URL(route.request().url());let data={};
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
   if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,windmill:{configured:true}};
+  else if(url.pathname==='/api/factory/config')data={content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
   else if(url.pathname==='/api/health')data={windmill:'connected'};
   else if(url.pathname===`/api/runs/${runId}`)data=detail;
   else if(url.pathname.startsWith('/api/factory/coach')&&!url.pathname.endsWith('-models'))data=adviser;
@@ -145,6 +146,14 @@ const server=http.createServer((req,res)=>{
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Factory-Agent schließen'}).click();
  await page.setViewportSize({width:1279,height:955});
  await page.getByRole('button',{name:'Factory-Konfiguration öffnen',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ // GIVEN a configured project WHEN opening its verification station THEN see the selected action and scope.
+ await page.locator('#designer-hall a[href="#configure-verify"]').click();
+ await page.getByRole('tab',{name:'Projekt & YAML'}).click();
+ const contract=page.locator('#property-panel-contract');
+ await contract.getByText('Lokal für den Ergebnisbranch').waitFor();
+ await contract.getByText(/checks.test · Patch/).waitFor();
+ assert.match(await contract.innerText(),/scripts\/check/);
+ await page.keyboard.press('Escape');
  const line = {entry:'intake',spine:['intake','inspect','accept'],stations:{
   intake:{label:'Auftrag lesen',uses:'feature.prepare',crew:'machine',on:{ready:{to:'inspect'}}},
   inspect:{label:'Entwurf prüfen',uses:'sprowi.plan-review',crew:'ai',on:{findings:{to:'accept'}}},

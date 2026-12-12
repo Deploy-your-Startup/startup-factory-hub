@@ -67,7 +67,7 @@ def chat_completion(provider, payload, *, write_workspace=None):
             headers["Authorization"] = "Bearer " + provider["api_key"]
         body = {"model": provider["model"], **payload}
         endpoint = "/chat/completions"
-    with httpx.Client(timeout=180) as client:
+    with httpx.Client(timeout=provider.get("timeout", 180)) as client:
         response = client.post(provider["base_url"].rstrip("/") + endpoint, headers=headers, json=body)
     if response.status_code >= 400:
         raise RuntimeError(
@@ -131,7 +131,7 @@ def responses_completion(provider, payload):
     if payload.get("tools"):
         body["tools"] = [{"type": "function", **tool["function"]} for tool in payload["tools"]]
     headers = {"Authorization": "Bearer " + provider["api_key"]}
-    with httpx.Client(timeout=180) as client:
+    with httpx.Client(timeout=provider.get("timeout", 180)) as client:
         response = client.post(provider["base_url"].rstrip("/") + "/responses", headers=headers, json=body)
     if response.status_code >= 400:
         raise RuntimeError(
