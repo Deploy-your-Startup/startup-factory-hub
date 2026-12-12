@@ -2,7 +2,7 @@ import {initPortfolioReport} from './portfolio-report.js';
 import {initIdeaHandoff} from './idea-handoff.js';
 import {nativeApi,config} from './windmill-api.js';
 import {showReader,initReaderUi} from './reader-ui.js';
-import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,enterFactory} from './home-ui.js';
+import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory} from './home-ui.js';
 import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome} from './board-navigation.js';
 import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
 import {initRepositoryUi} from './repository-ui.js';
@@ -242,7 +242,7 @@ async function refresh(force=false){
   main.hidden=false;
   document.querySelector('header').inert=false;
   updateHomeUi();
-  initBoardNavigation({getContext,canNavigate,afterDesignerLoad,showHome,selectFactory,selectRun,toast,boardSnapshot,restoreBoard,findPlot,enterFactory,report:initPortfolioReport(api)});
+  initBoardNavigation({getContext,canNavigate,afterDesignerLoad,showHome,selectFactory,selectRun,toast,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory,report:initPortfolioReport(api)});
   sessionStorage.removeItem('factory-view');
  }else if(!entry.hidden){
   closeEntry();
@@ -327,6 +327,12 @@ async function openOrder(factoryId) {
 }
 initIdeaHandoff({getContext,canNavigate,openNewFactory,orderDrafts,openOrder,toast});
 initHomeUi({getContext,canNavigate,toast,openHome,
+ openOverview:factoryId=>{
+  closeEntry();
+  viewMode='runs';activeFactoryId=factoryId || '';activeId='';detail=null;
+  main.dataset.runId='';main.dataset.factoryId=activeFactoryId;
+  showFactoryView(viewMode);updateWorkspace();window.scrollTo({top:0,behavior:'instant'});
+ },
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
  startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});

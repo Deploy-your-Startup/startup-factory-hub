@@ -8,9 +8,9 @@ const states={queued:'Wartet',running:'Arbeitet',needs_input:'Antwort nötig',aw
 const wide=()=>matchMedia('(min-width:1400px)').matches;
 function drawer(open){const d=$('workspace-drawer');if(open&&!d.open){wide()?d.show():d.showModal();document.body.classList.add('drawer-open');}else if(!open){if(d.open)d.close();document.body.classList.remove('drawer-open');}$('drawer-toggle').setAttribute('aria-expanded',String(d.open));}
 function closeMobile(){if(!wide())drawer(false);}
-function factoryView(mode='order'){$('portfolio-line').hidden=mode!=='portfolio';for(const id of ['configuration-back','monitor-back'])$(id).textContent=mode==='home'?'← Home':'Zur Factory →';$('home-page').hidden=mode!=='home';$('drawer-home').setAttribute('aria-current',mode==='home'?'page':'false');if(mode==='home')drawer(false);$('configuration-page').hidden=true;monitoring=false;$('drawer-monitoring').removeAttribute('aria-current');reportGeneration++;$('monitoring-page').hidden=true;$('factory-page').hidden=mode!=='order';$('factory-designer').hidden=mode!=='design';}
+function factoryView(mode='order'){$('factory-runs').hidden=mode!=='runs';$('portfolio-line').hidden=mode!=='portfolio';for(const id of ['configuration-back','monitor-back'])$(id).textContent=mode==='home'?'← Home':'Zur Factory →';$('home-page').hidden=mode!=='home';$('drawer-home').setAttribute('aria-current',mode==='home'?'page':'false');if(mode==='home')drawer(false);$('configuration-page').hidden=true;monitoring=false;$('drawer-monitoring').removeAttribute('aria-current');reportGeneration++;$('monitoring-page').hidden=true;$('factory-page').hidden=mode!=='order';$('factory-designer').hidden=mode!=='design';}
 export function showFactoryView(mode){factoryView(mode);}
-export function showConfigurationView(){$('portfolio-line').hidden=true;$('home-page').hidden=true;$('drawer-home').removeAttribute('aria-current');monitoring=false;reportGeneration++;$('drawer-monitoring').removeAttribute('aria-current');$('monitoring-page').hidden=true;$('factory-page').hidden=true;$('factory-designer').hidden=true;$('configuration-page').hidden=false;drawer(false);}
+export function showConfigurationView(){$('portfolio-line').hidden=true;$('home-page').hidden=true;$('factory-runs').hidden=true;$('drawer-home').removeAttribute('aria-current');monitoring=false;reportGeneration++;$('drawer-monitoring').removeAttribute('aria-current');$('monitoring-page').hidden=true;$('factory-page').hidden=true;$('factory-designer').hidden=true;$('configuration-page').hidden=false;drawer(false);}
 function rememberDisclosure(details,key,initial=false){details.dataset.collapseKey=key;details.open=sessionStorage.getItem('factory-drawer:'+key)===null?initial:sessionStorage.getItem('factory-drawer:'+key)==='true';details.addEventListener('click',event=>{if(event.target.closest('summary')?.parentElement!==details)return;event.preventDefault();details.open=!details.open;sessionStorage.setItem('factory-drawer:'+key,String(details.open));});details.ontoggle=()=>{if(details.isConnected)sessionStorage.setItem('factory-drawer:'+key,String(details.open));};}
 function actionButton(label,fn,cls){const b=node('button',label,cls);b.type='button';b.onclick=fn;return b;}
 export function updateWorkspace(){
@@ -27,10 +27,11 @@ export function updateWorkspace(){
    const edit=async()=>{drawer(false);await hooks.openDesigner(f.id);};
    const row=node('div','','drawer-factory-links');
    const button=target?.href?node('a',f.name,'factory-link'):actionButton(f.name,target?async()=>{drawer(false);await hooks.selectRun(target.run);}:edit,'factory-link');
-   if(target?.href){button.href=target.href;button.onclick=()=>drawer(false);}
-   button.setAttribute('aria-label',f.name+(target?' · Aktuellen Lauf öffnen':' · Factory bearbeiten'));
+   if(target?.href){button.href=target.href;button.onclick=()=>drawer(false);if(target.overview)button.dataset.runsLink='';}
+   button.setAttribute('aria-label',f.name+(target?.overview?' · Läufe ansehen':target?' · Aktuellen Lauf öffnen':' · Factory bearbeiten'));
    button.dataset.factoryId=f.id;
-   button.setAttribute('aria-current',f.id===activeFactoryId&&(target?.run===activeId||hooks.getContext().viewMode==='design')?'page':'false');
+   const current=target?.run===activeId || hooks.getContext().viewMode==='design' || (target?.overview && hooks.getContext().viewMode==='runs');
+   button.setAttribute('aria-current',f.id===activeFactoryId&&current?'page':'false');
    row.append(button);
    if(target){const gear=actionButton('⚙',edit,'drawer-edit-factory');gear.setAttribute('aria-label',f.name+' · Factory bearbeiten');row.append(gear);}
    else button.append(node('span','⚙','factory-gear'));
@@ -107,7 +108,7 @@ export function initWorkspaceUi(value){
  $('drawer-home').onclick=hooks.openHome;$('drawer-toggle').onclick=()=>drawer(!$('workspace-drawer').open);$('drawer-close').onclick=()=>drawer(false);$('workspace-drawer').addEventListener('cancel',e=>{e.preventDefault();drawer(false);});$('workspace-drawer').addEventListener('close',()=>{if($('workspace-drawer').open)return;document.body.classList.remove('drawer-open');$('drawer-toggle').setAttribute('aria-expanded','false');});
  let wasWide=wide();addEventListener('resize',()=>{if(wide()!==wasWide){wasWide=wide();if($('workspace-drawer').open){const otherModal=[...document.querySelectorAll('dialog[open]')].some(d=>d.id!=='workspace-drawer');$('workspace-drawer').close();if(!otherModal)drawer(true);}}});
  $('new-factory').onclick=()=>openFactorySettings(true);
- $('drawer-monitoring').onclick=()=>{$('portfolio-line').hidden=true;$('home-page').hidden=true;$('drawer-home').removeAttribute('aria-current');$('configuration-page').hidden=true;monitoring=true;$('drawer-monitoring').setAttribute('aria-current','page');$('factory-page').hidden=true;$('factory-designer').hidden=true;$('monitoring-page').hidden=false;closeMobile();loadMonitoring();};
+ $('drawer-monitoring').onclick=()=>{$('portfolio-line').hidden=true;$('home-page').hidden=true;$('factory-runs').hidden=true;$('drawer-home').removeAttribute('aria-current');$('configuration-page').hidden=true;monitoring=true;$('drawer-monitoring').setAttribute('aria-current','page');$('factory-page').hidden=true;$('factory-designer').hidden=true;$('monitoring-page').hidden=false;closeMobile();loadMonitoring();};
  $('monitor-scope').onchange=loadMonitoring;$('monitor-refresh').onclick=loadMonitoring;$('monitor-back').onclick=hooks.showSelectedView;
  $('factory-yaml-edit').onclick=()=>{$('factory-settings').close();hooks.openEditor();};
 }

@@ -47,6 +47,14 @@ const root = path.resolve(__dirname, '../..');
       const plot = page.locator('#home-campus a.campus-plot[data-project=' + JSON.stringify(name) + ']');
       const target = await plot.getAttribute('href');
       await plot.click();
+      if (target.endsWith('&view=runs')) {
+        const overview = page.locator('#factory-runs');
+        await overview.waitFor();
+        assert.equal(await overview.locator('#runs-title').innerText(), name);
+        assert.ok(await overview.locator('.run-link').count() > 1);
+        await overview.locator('#runs-hall').click();
+        return new URL(page.url()).search;
+      }
       return target;
     }
     for (const hall of catalog.halls) {

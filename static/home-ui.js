@@ -1,3 +1,4 @@
+import {nativeEntries, portfolioEntries, prepareEntries, renderRunOverview} from './factory-runs.js';
 import {createBoard} from './factory-board.js';
 import {plotHref, navigatePlot, saveBoard} from './board-navigation.js';
 import {openPortfolioHall, portfolioPlots} from './portfolio-ui.js';
@@ -10,26 +11,40 @@ export const findPlot = id => board.find(id);
 export const boardSnapshot = () => board.snapshot();
 export const restoreBoard = snapshot => board.restore(snapshot);
 
-const states={running:['running','Arbeitet'],queued:['pending','In Warteschlange'],needs_input:['waiting','Antwort nötig'],awaiting_approval:['waiting','Freigabe nötig'],completed:['passed','Ergebnis bereit'],stopped:['interrupted','Gestoppt']};
+const factories = new Map();
+let selectedOverview;
+export function showRuns(target) {
+ selectedOverview = target.factory || 'portfolio:'+target.hall;
+ const plot = factories.get(selectedOverview);
+ if (!plot) {
+  hooks.toast('Diese Factory ist nicht mehr verfügbar.');
+  queueMicrotask(hooks.openHome);
+  return;
+ }
+ hooks.openOverview(plot.portfolio ? plot.factoryId : plot.id);
+ renderRunOverview(plot,hooks,true);
+}
 
 function workshop(factory,runs){
- const orders=new Map();
- for(const run of [...runs].sort((a,b)=>a.created-b.created))orders.set(run.order_id||run.id,run);
- const latest=[...orders.values()].sort((a,b)=>b.created-a.created);
- // Show a waiting decision before running work; old attempts never mask their successors.
- const run=latest.find(r=>['needs_input','awaiting_approval'].includes(r.state))||latest.find(r=>['running','queued'].includes(r.state))||latest[0];
- const [status,statusLabel]=states[run?.state]||['pending',factory.project_id?'Bereit':'Repository verbinden'];
+ const entries = nativeEntries(factory,runs);
+ const latest = entries.filter(entry => !entry.previous);
+ const run = latest.find(r => r.status === 'waiting') || latest.find(r => ['running','queued'].includes(r.status)) || latest[0];
+ const status = run?.status === 'queued' ? 'pending' : run?.status || 'pending';
+ const statusLabel = run?.statusLabel || (factory.project_id?'Bereit':'Repository verbinden');
  const stages=Object.entries(factory.configuration?.stations||{}).sort(([,a],[,b])=>a.number-b.number);
- const stations=stages.map(([id])=>id===run?.stage?status:'pending');
+ const stations=stages.map(([id])=>id===run?.stageId?status:'pending');
  const labels=stages.map(([id,stage])=>stage.label||id);
- return {label:factory.name,status,statusLabel,stations,labels,id:factory.id,runId:run?.id||null,active:!!run && ['queued','running','needs_input','awaiting_approval'].includes(run.state),orders:orders.size};
+ return {label:factory.name,status,statusLabel,stations,labels,id:factory.id,runId:run?.runId,
+  active:!!run && ['queued','running','waiting'].includes(run.status),entries};
 }
 
 export function updateHomeUi(){
  const {state}=hooks.getContext();if(!state)return;
  const visibleFactories = state.factories.filter(f => !f.registry?.imported || f.registry.active);
  const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
+ const halls = new Map(state.portfolio?.halls.map(hall=>[hall.name,hall]));
  for (const plot of imported) {
+  plot.entries = portfolioEntries(halls.get(plot.label));
   const matches = visibleFactories.filter(factory => {
    const project = state.projects.find(item => item.id === factory.project_id);
    return project?.name.toLowerCase() === plot.label.toLowerCase();
@@ -37,6 +52,7 @@ export function updateHomeUi(){
   if (matches.length === 1) {
    plot.factoryId = matches[0].id;
    const native = workshop(matches[0], state.runs.filter(run => run.factory_id === plot.factoryId));
+   plot.entries.push(...native.entries);
    if (native.runId && (plot.status === 'pending' || (native.active && plot.status !== 'running' && (native.status !== 'pending' || plot.status !== 'waiting')))) {
     plot.nativeRun = native.runId;
     plot.runId = native.runId;
@@ -54,7 +70,15 @@ export function updateHomeUi(){
  const works = [...imported, ...visibleFactories.filter(f => !linked.has(f.id))
   .map(f => workshop(f, state.runs.filter(r => r.factory_id === f.id)))];
  activeDestinations.clear();
+ factories.clear();
  for (const plot of works) {
+  prepareEntries(plot);
+  factories.set(plot.id,plot);
+  if (plot.factoryId) factories.set(plot.factoryId,plot);
+  if (plot.entries.length>1) {
+   activeDestinations.set(plot.factoryId||plot.id,{href:plotHref(plot),overview:true});
+   continue;
+  }
   if (plot.factoryId && plot.job && !plot.nativeRun) activeDestinations.set(plot.factoryId, {href:plotHref(plot)});
   else if (plot.runId && plot.active) activeDestinations.set(plot.factoryId||plot.id, {run:plot.runId});
  }
@@ -66,6 +90,7 @@ export function updateHomeUi(){
  $('home-count').textContent = works.length + (works.length === 1 ? ' Factory' : ' Factories');
  $('home-empty').hidden = works.length > 0;
  board.setPlots(works);
+ if (selectedOverview) renderRunOverview(factories.get(selectedOverview),hooks);
 }
 
 export async function enterFactory(plot){
