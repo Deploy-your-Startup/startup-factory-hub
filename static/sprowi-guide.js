@@ -35,7 +35,7 @@ function report({label, status, statusLabel}) {
 
 // The controls stay outside the camera, so the tour never intercepts board
 // gestures. Only the figure moves, using the current on-screen plot position.
-export function createFloorGuide({host, reveal, open, showAll}) {
+export function createFloorGuide({host, reveal, open, showAll, campus}) {
   const guide = document.createElement('div');
   guide.className = 'sprowi-guide';
   guide.innerHTML = `
@@ -139,6 +139,7 @@ export function createFloorGuide({host, reveal, open, showAll}) {
   });
 
   function stop() {
+    if (campus.active) return campus.stop(link, dock);
     if (!target || host.hidden) return home;
     const plate = link.querySelector('.plate').getBoundingClientRect();
     const board = host.getBoundingClientRect(), origin = dock.getBoundingClientRect();
@@ -155,6 +156,7 @@ export function createFloorGuide({host, reveal, open, showAll}) {
   function place(point) {
     position = point;
     avatar.style.transform = 'translate('+point.x+'px,'+point.y+'px) scale('+point.scale+')';
+    if (campus.active) campus.place(point,guide);
   }
 
   function arrive() {
@@ -168,14 +170,20 @@ export function createFloorGuide({host, reveal, open, showAll}) {
   function walk(next) {
     cancelAnimationFrame(frame);
     const start = performance.now(), from = position;
-    const duration = clamp(distance(from,next)*2.1, 360, 1500);
+    const path = from.turn && next.turn && distance(from.turn,next.turn)>28 ?
+      [from,from.turn,next.turn,next] : [from,next];
+    const lengths = path.slice(1).map((end,i)=>distance(path[i],end));
+    const length = lengths.reduce((a,b)=>a+b);
+    const duration = clamp(length*2.1, 360, path.length>2 ? 1850 : 1500);
     guide.classList.add('walking');
     figure.dataset.pose = 'walking';
-    figure.dataset.facing = next.x < from.x ? 'left' : 'right';
     function tick(now) {
       if (reduced.matches || !dock.clientWidth || now >= start+duration) return arrive();
-      const t = Math.max(0, (now-start)/duration);
-      const mix = key => from[key] + (next[key]-from[key])*t;
+      let travelled = length*Math.max(0, (now-start)/duration), i = 0;
+      while (i<lengths.length-1 && travelled>=lengths[i]) travelled -= lengths[i++];
+      const a = path[i], b = path[i+1], t = travelled/(lengths[i] || 1);
+      figure.dataset.facing = b.x < a.x ? 'left' : 'right';
+      const mix = key => a[key] + (b[key]-a[key])*t;
       place({x:mix('x'), y:mix('y'), scale:mix('scale')});
       frame = requestAnimationFrame(tick);
     }
@@ -183,14 +191,14 @@ export function createFloorGuide({host, reveal, open, showAll}) {
   }
 
   function layout(animate = false) {
-    const next = target && (host.hidden ? target.row : target.link);
+    const next = target && (campus.active ? campus.find(target.plot.id) : host.hidden ? target.row : target.link);
     if (link !== next) {
-      guide.classList.toggle('visiting', !!target && !host.hidden);
+      guide.classList.toggle('visiting', !!next && (!host.hidden || campus.active));
       link?.removeAttribute('data-sprowi');
       link = next;
       link?.setAttribute('data-sprowi','');
     }
-    if (!dock.clientWidth) return;
+    if (!dock.clientWidth || (campus.active && !campus.ready())) return;
     const point = stop();
     callout.hidden = !target || host.hidden;
     if (!callout.hidden) {
@@ -208,7 +216,7 @@ export function createFloorGuide({host, reveal, open, showAll}) {
     }
     if (!destination) {
       animate = true;
-      position = {x:88, y:-40, scale:1};
+      position = {x:point.x+88, y:point.y-40, scale:point.scale};
     } else if (distance(point,destination) < .1 && point.scale === destination.scale) return;
     destination = point;
     if (animate && !reduced.matches && distance(position,point) > 1) walk(point);
@@ -280,9 +288,12 @@ export function createFloorGuide({host, reveal, open, showAll}) {
     }
     else document.getElementById(hasIdeas ? 'portfolio-ideas' : 'home-new-factory').click();
   };
-  new ResizeObserver(() => layout()).observe(dock);
+  const resize = new ResizeObserver(() => layout());
+  resize.observe(dock);
+  resize.observe(guide);
   return {
     layout,
+    resetStop() { cancelInspection(); select(null); },
     setIdeas(value) {
       if (hasIdeas === value) return;
       hasIdeas = value;
@@ -296,7 +307,8 @@ export function createFloorGuide({host, reveal, open, showAll}) {
       // Keep the order while touring, even when a run changes status. New
       // halls join at the end. At the entrance reprioritize the visible set.
       const previous = new Map(halls.map((item,i) => [item.plot.id,i]));
-      halls = visible;
+      // The guide orders its itinerary by urgency, independently of plot order.
+      halls = [...visible];
       noResults = items.size > 0 && !halls.length;
       const selected = target && halls.find(item => item.plot.id === target.plot.id);
       if (!selected && route) cancelInspection();

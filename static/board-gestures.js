@@ -41,7 +41,7 @@ export function bindBoardGestures(host, {pan, zoom, fit, move, finish}) {
     }
     host.classList.remove('grabbing');
     drag.link?.classList.remove('moving');
-    if (drag.moving) finish(drag.link, event.type === 'pointercancel');
+    if (drag.moving && drag.link) finish(drag.link, event.type === 'pointercancel');
     drag = null;
   }
 
@@ -52,7 +52,8 @@ export function bindBoardGestures(host, {pan, zoom, fit, move, finish}) {
     if (pointers.size === 1) {
       suppressClick = space;
       const panning = space || event.button === 1;
-      drag = {...point, link:panning ? null : event.target.closest('.campus-plot')};
+      // On the isometric floor every drag moves the entire view.
+      drag = {...point, link:panning || !move ? null : event.target.closest('.campus-plot')};
       if (panning) event.preventDefault();
     } else {
       // A second finger changes the gesture to camera movement only.
@@ -123,7 +124,7 @@ export function bindBoardGestures(host, {pan, zoom, fit, move, finish}) {
     const link = event.target.closest('.campus-plot');
     if (event.key === '0') fit();
     else if (['+', '=','-'].includes(event.key)) zoom(event.key === '-' ? .8 : 1.25);
-    else if (delta && event.shiftKey && link) {
+    else if (delta && event.shiftKey && link && move) {
       move(link, delta[0]*16, delta[1]*16);
       finish(link);
     } else if (delta) pan(-delta[0]*60, -delta[1]*60);

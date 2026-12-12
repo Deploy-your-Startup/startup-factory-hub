@@ -1,0 +1,49 @@
+.yard-scene .ys-steel { --top:#536170; --front:#38434f; --side:#2d343e }
+.yard-scene .ys-kraft { --top:#d5be97; --front:#a08b69; --side:#685a46 }
+.yard-scene .ys-ice { --top:#b6cadd; --front:#8298ac; --side:#576b80 }
+.yard-scene .campus-svg:not(:has([data-state="running"])) .ys-cargo { display:none }
+.yard-scene .campus-svg .belt-base { stroke:#393e45; stroke-width:1 }
+.yard-scene .campus-svg .mf-factory { filter:drop-shadow(3px 4px 2px #090a0d70) }
+
+/* Midnight lighting stays on the floor, leaving the controls at full contrast. */
+.on-campus.night .board-stage {
+  background:radial-gradient(ellipse at 53% 54%,#263d5a 0%,#152232 42%,transparent 72%);
+}
+.on-campus.night .board-stage::before {
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:
+    radial-gradient(1.6px 1.6px at 20% 46%,#c9e6ff80,transparent) 0 0/251px 197px,
+    radial-gradient(1.2px 1.2px at 60% 19%,#abccee88,transparent) 0 0/137px 131px,
+    radial-gradient(2px 2px at 74% 60%,#c3dfff77,transparent) 0 0/353px 254px;
+  mask-image:radial-gradient(ellipse,#000 38%,transparent 78%);
+}
+.night .yard-scene .campus-svg .slab-t {fill:#172131}
+.night .yard-scene .campus-svg .wall-f {fill:#203044}
+.night .yard-scene .campus-svg .wall-t {fill:#405166}
+.night .yard-scene .campus-svg .win {fill:#ffd38b; filter:drop-shadow(0 0 9px #ffb551ab)}
+.night .yard-scene .ys-spill stop:first-child {stop-opacity:.32}
+.night .yard-scene .ys-studs {stroke:#bbe2ff; filter:drop-shadow(0 0 3px #8acbff)}
+.night .yard-scene .mf-roof {fill:#859dbc}
+.night .yard-scene .mf-wall-f,.night .yard-scene .mf-gable {fill:#556a82}
+.night .yard-scene .mf-wall-r {fill:#38495e}
+.night .yard-scene .yard-plot:is(:hover,:focus-visible,[data-sprowi]) .mf-roof {fill:#c0dbf7}
+.night .yard-scene .yard-plot:is([data-state=running],[data-state=waiting]) .mf-window {
+  fill:#ffdc95; filter:drop-shadow(0 0 7px #ffb649);
+}
+.night .yard-scene .mf-lamp {filter:drop-shadow(0 0 5px currentColor)}
+.night .yard-scene .sign {filter:drop-shadow(0 0 10px #bedfff38)}
+.on-campus.night .sprowi-avatar::before {
+  content:""; position:absolute; inset:auto -28% -5%; height:24%;
+  background:radial-gradient(ellipse,#b0dbff49,transparent 70%);
+}
+@media(prefers-reduced-motion:no-preference) {
+  .yard-scene .campus-svg :is(.slab-t,.wall-t,.wall-f,.win,.mf-roof,.mf-wall-f,.mf-wall-r,.mf-gable) {
+    transition:fill .55s;
+  }
+  .yard-scene .ys-cargo { animation:ys-ship var(--duration) linear var(--delay) infinite }
+  @keyframes ys-ship {
+    0% { transform:translate(0,0); opacity:0 }
+    3%,97% { opacity:1 }
+    100% { transform:translate(var(--dx),var(--dy)); opacity:0 }
+  }
+}

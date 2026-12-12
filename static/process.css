@@ -5,6 +5,12 @@
 .process-status-action{display:block;width:100%;text-align:left;white-space:normal}.process-status-action>span{display:block;font-size:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}.process-status-action:hover{background:#29251d;border-color:#c9a35e}.process-status-action .status-next{color:#f4c572}
 
 :root{--status-working:#64dba0;--status-waiting:#f4c572;--status-problem:#f18683;--status-done:#aeb8b3}
+#process-status{margin-bottom:20px;overflow-wrap:anywhere}
+#process-status strong{font-size:13px;font-weight:600}
+#process-status[data-tone=running] strong{color:var(--status-working)}
+#process-status[data-tone=passed] strong{color:var(--status-done)}
+#process-status:is([data-tone=stopped],[data-tone=findings]) strong{color:var(--status-problem)}
+#process-status p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.55;white-space:pre-wrap}
 /* Match the live application's status semantics without changing the shared hall renderer. */
 #factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .lamp{fill:var(--r);animation:none}
 #factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .glow{fill:var(--r);opacity:.2;animation:none}

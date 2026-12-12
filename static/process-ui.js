@@ -1,5 +1,5 @@
 import {openCoach} from './coach-ui.js';
-import {runStatus,processStatus,stationStatus,stationLabels} from './run-status.js';
+import {runStatus,processStatus} from './run-status.js';
 import {reviewDraftKey,readReviewDraft,reviewEntries,reviewFeedback,clearReviewDraft} from './review-drafts.js';
 const $=id=>document.getElementById(id);
 const node=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
@@ -38,10 +38,9 @@ function showRevisionComment(){
 function renderStatus(id,status,stage){
  const box=$(id);box.hidden=!status;if(!status){box.replaceChildren();delete box.dataset.signature;return;}
  const textTag=box.tagName==='BUTTON'?'span':'p';
- const selected=stage?stationLabels[stationStatus(stage,context().detail)]:'';
- const signature=JSON.stringify([status,selected]);if(box.dataset.signature===signature)return;box.dataset.signature=signature;box.dataset.tone=status.tone;
- box.replaceChildren(node('strong',status.title),node(textTag,status.message));
- if(stage)box.append(node(textTag,'Station aktuell: '+selected,'hint'));
+ const title=stage?label(stage)+' · '+status.title:status.title;
+ const signature=JSON.stringify([status,title]);if(box.dataset.signature===signature)return;box.dataset.signature=signature;box.dataset.tone=status.tone;
+ box.replaceChildren(node('strong',title),node(textTag,status.message));
  if(status.reason)box.append(node(textTag,'Stoppgrund: '+status.reason));
  if(status.finding)box.append(node(textTag,'Letzter Befund: '+status.finding));
  if(status.next)box.append(node(textTag,status.next,'status-next'));
@@ -68,7 +67,7 @@ export function updateProcessUi(){
  if($('process-menu').open){
   const run=context().detail?.run,request=pending(),needs=request?.station===menuStage,status=processStatus(menuStage,context().detail);
   renderStatus('process-status',needs?null:status);
-  renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Plan prüfen →':'Frage beantworten →'}:null);
+  renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Plan prüfen →':'Frage beantworten →'}:null,menuStage);
   $('process-coach').hidden=false;
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&menuStage==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
@@ -99,7 +98,7 @@ function renderVisit(){
  if(select.dataset.signature!==signature){select.dataset.signature=signature;select.replaceChildren(...visits.map((s,i)=>new Option('Besuch '+(i+1)+' · '+(outcomes[s.result?.status]||outcomes[s.state]||s.state),s.id)));}
  select.value=chat.stepId||'';$('chat-visits').hidden=chat.human||visits.length<2;
  const visit=selectedVisit(),status=processStatus(chat.stage,detail,visit?.id);
- renderStatus('chat-status',chat.human&&status.tone==='waiting'?{...status,next:''}:status);$('chat-evidence').hidden=!visit;
+ renderStatus('chat-status',chat.human&&status.tone==='waiting'?{...status,next:''}:status,chat.stage);$('chat-evidence').hidden=!visit;
  $('chat-events').hidden=!visit;
  $('chat-log').hidden=!visit;$('chat-result').hidden=!visit?.result;$('chat-coach').hidden=!detail;$('chat-files').hidden=!detail;$('chat-diff').hidden=!detail;
  if(!visit)return;

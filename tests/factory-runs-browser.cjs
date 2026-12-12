@@ -46,13 +46,16 @@ async function exercise(browser, linked) {
     windmill:{configured:true},project_registry:{connected:false},
     portfolio:linked ? {ideas:[],discovery:line,halls:[{name:'Atelier',line,runs:[],receipt:null}]} : null
   };
-  await fixture.install(page, route => {
+  let releaseRun;
+  const pendingRun = new Promise(resolve => { releaseRun = resolve; });
+  await fixture.install(page, async route => {
     const request = route.request(), url = new URL(request.url());
     if (request.method() !== 'GET') {
       errors.push('Unexpected write: '+url.pathname);
       return route.abort();
     }
     const run = runs.find(r => url.pathname === '/api/runs/'+r.id);
+    if (run?.id === 'parallel') await pendingRun;
     if (run) return route.fulfill({json:{run:{...run,messages:[],previous:{},base_sha:'a'.repeat(40),
       sha:'b'.repeat(40),configuration:{flow:run.configuration?.flow || flow,provider:{model:'fixture'}}},steps:[]}});
     const data = {'/api/state':state,'/api/health':{windmill:'connected'},'/api/runs/portfolio-archive':archived};
@@ -64,6 +67,8 @@ async function exercise(browser, linked) {
   const plot = board.getByRole('link',{name:/Atelier/});
   const single = board.getByRole('link',{name:/Druckerei/});
   await plot.waitFor();
+  const footer = page.locator('main > footer');
+  const boardFooter = await footer.boundingBox();
   // GIVEN two active orders, one finished order and a prior attempt,
   // WHEN entering the factory, THEN the user chooses the run.
   assert.equal(await board.getByRole('link').count(),2);
@@ -114,10 +119,21 @@ async function exercise(browser, linked) {
   }
   assert.ok(await overview.evaluate(el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth));
 
+  // GIVEN a slow run request, WHEN its loading screen appears, THEN the
+  // footer stays at the bottom instead of jumping up below the spinner.
+  await entry('parallel').click();
+  await page.getByText('Auftrag wird geladen …', {exact:true}).waitFor();
+  const loadingFooter = await footer.boundingBox();
+  assert.ok(Math.abs(loadingFooter.y + loadingFooter.height - page.viewportSize().height) <= 1,
+    'Footer must reach the bottom of the loading screen');
+  if (!linked) assert.ok(Math.abs(loadingFooter.y - boardFooter.y) <= 1);
+  releaseRun();
+  await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
+  const order = await page.locator('#factory-page').boundingBox();
+  assert.ok((await footer.boundingBox()).y >= order.y + order.height, 'Footer must not cover the order');
+
   // WHEN selecting a different run than the one awaiting approval, THEN Back
   // and Forward keep both destinations, including the original board camera.
-  await entry('parallel').click();
-  await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
   assert.equal(new URL(page.url()).search,'?run=parallel');
   assert.equal(await page.locator('#order-factory-link').getAttribute('href'),'?fabrik=f0&view=runs');
   await page.goBack();
