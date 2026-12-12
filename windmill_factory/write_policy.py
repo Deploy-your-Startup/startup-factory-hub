@@ -42,7 +42,7 @@ def allowed_paths(run, project):
 
 
 def protected(path, run):
-    if path.split("/", 1)[0] in (".git", ".github", ".factory"):
+    if path.split("/", 1)[0] in (".git", ".github", ".factory", "startup-interface.yaml", "factory.yaml"):
         return True
     return path.split("/", 1)[0] == "deployment" and not any(
         fnmatch.fnmatch(path, pat) for pat in grants(run)
@@ -51,7 +51,7 @@ def protected(path, run):
 
 def prompt(run):
     return (
-        "\nWrite policy: .github/, .git/ and .factory/ are forbidden. deployment/ is forbidden except for "
+        "\nWrite policy: .github/, .git/ and .factory/ plus startup-interface.yaml and factory.yaml are forbidden. deployment/ is forbidden except for "
         "these explicit project-scoped grants: " + repr(grants(run)) + ". "
         "These are file-edit permissions, never permission to deploy, publish or access credentials. "
         "Repository-specific rules still apply. Only implementation may change application files; "

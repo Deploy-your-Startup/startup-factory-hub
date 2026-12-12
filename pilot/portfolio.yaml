@@ -1,0 +1,33 @@
+# Legacy discovery hall and brief preview. Feature orders run on the native Hub line.
+version: 1
+workflows:
+  discovery:
+    entry: research
+    stations:
+      research:
+        uses: discovery.research
+        label: Research
+        crew: machine
+        on: {ready: {to: proposals}, failed: {to: stop}}
+      proposals:
+        uses: sprowi.discovery
+        label: Build and review ideas
+        crew: ai
+        on: {ready: {to: selection}, failed: {to: stop}}
+      selection: {uses: factory.await-selection, label: Choose an idea, crew: human}
+      stop: {uses: factory.stop, label: Stop, crew: machine}
+  feature:
+    entry: prepare
+    stations:
+      prepare:
+        uses: feature.prepare
+        label: Check the brief and startup interface
+        crew: machine
+        on: {ready: {to: plan-review}, failed: {to: stop}}
+      plan-review:
+        uses: sprowi.plan-review
+        label: Review the plan
+        crew: ai
+        on: {passed: {to: approve}, findings: {to: approve}, failed: {to: stop}}
+      approve: {uses: factory.approval, label: Approve the brief, crew: human}
+      stop: {uses: factory.stop, label: Stop, crew: machine}

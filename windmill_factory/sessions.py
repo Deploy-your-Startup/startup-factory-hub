@@ -72,9 +72,12 @@ def record(step, run, messages):
 def request(step, run, payload):
     messages = payload.get("messages", [])
     record(step, run, messages)
+    station = run["flow"]["stations"][step["stage"]]
+    seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
+    provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
     response = core.model_request(
         payload,
-        run.get("station_providers", {}).get(step["stage"], run["provider"]),
+        {**provider, "timeout": seconds},
         write_workspace=core.DATA / "jobs" / step["id"] / "repo"
         if step["stage"] in {"specify", "implement"}
         else None,

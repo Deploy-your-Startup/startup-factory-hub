@@ -5,7 +5,10 @@ FROM ghcr.io/astral-sh/uv:0.9.26 AS uv_tools
 FROM windmill-base
 COPY --from=uv_tools /uv /usr/local/bin/uv
 USER root
-RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl ca-certificates build-essential python3 python3-venv && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl ca-certificates build-essential python3 python3-venv \
+    postgresql libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
+    libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
+    libpango-1.0-0 libcairo2 fonts-liberation && rm -rf /var/lib/apt/lists/*
 COPY --from=node_tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_tools /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && ln -sf /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex

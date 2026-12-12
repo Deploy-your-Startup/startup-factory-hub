@@ -1,6 +1,7 @@
 version: 1
 name: Startup Factory
 start: specify
+acceptance: plan
 limits:
   plan_revisions: 3
   rework: 10
@@ -28,6 +29,7 @@ stations:
     kind: agent
     next: {pass: verify, failed: stop}
   verify:
+    checks: [checks.test]
     number: 5
     label: Patch & Tests prüfen
     kind: script

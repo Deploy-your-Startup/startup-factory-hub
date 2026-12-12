@@ -67,3 +67,22 @@ def test_import_and_pin(tmp_path):
     with pytest.raises(subprocess.CalledProcessError):
         subprocess.run(cli, check=True, capture_output=True)
     assert json.loads((data / "portfolio.json").read_text()) == catalog
+
+
+def test_native_portfolio_keeps_discovery(tmp_path):
+    # GIVEN native overlays WHEN importing a portfolio THEN discovery and brief preview remain available.
+    project = tmp_path / "projects/startups/example"
+    project.mkdir(parents=True)
+    (tmp_path / "projects.yaml").write_text("projects: [{name: example}]")
+    for folder in (tmp_path, project):
+        (folder / "factory.yaml").write_text(
+            "version: 1\nextends: hub\nworkflows: {feature: {stations: {verify: {checks: [checks.test]}}}}"
+        )
+    data = tmp_path / "data"
+    subprocess.run(
+        [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", tmp_path, "--data", data, "import"],
+        check=True,
+    )
+    catalog = json.loads((data / "portfolio.json").read_text())
+    assert catalog["halls"][0]["name"] == "example"
+    assert catalog["discovery"]["entry"] == "research"
