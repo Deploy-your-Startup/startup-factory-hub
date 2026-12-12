@@ -38,6 +38,7 @@ const server=http.createServer((req,res)=>{
    }
    if(url.pathname==='/api/projects'){
     assert.equal(body.factory_id,'panda');assert.equal(body.source,'https://example.invalid/panda-puff.git');assert.equal(body.git_token,'project-token');
+    for (const dir of ['frontend/**','shared/**','assets/**'])assert.ok(body.allowed_paths.includes(dir));
     assert.ok(!('checks' in body));assert.ok(!('clear_git_token' in body));
     const project={...body,id:'panda-project',sha:'a'.repeat(40)};delete project.git_token;
     state.projects=[project];state.factories[0].project_id=project.id;

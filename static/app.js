@@ -36,7 +36,7 @@ const repositoryDrafts=new Map();
 function openRepository(){
  const factory=currentFactory(),id=factory?.id||'',form=$('project-form');
  const project=state.projects.find(p=>p.id===factory?.project_id);
- if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',allowed_paths:project?.allowed_paths?.join('\n')||'backend/**\npreview/**\ntests/**\ne2e_tests/**\ndocs/**'};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
+ if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',allowed_paths:project?.allowed_paths?.join('\n')??form.elements.allowed_paths.defaultValue};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
  repositoryMode(false);
  form.elements.git_token.placeholder=project?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
  $('repo-error').textContent='';$('use-local-repo').hidden=!state?.suggested_project;$('repo-dialog').showModal();

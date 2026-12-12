@@ -48,7 +48,11 @@ def main():
                 "ref": "main",
             },
         )
+        # GIVEN a fresh template WHEN registered THEN its application code is editable.
         before = call("state")
+        project = next(p for p in before["projects"] if p["source"] == str(source))
+        assert {"frontend/**", "shared/**", "assets/**"} <= set(project["allowed_paths"])
+        assert "deployment/**" not in project["allowed_paths"]
         connected = call(
             "save_project_registry",
             value={"source": str(source), "ref": "main", "git_token": "registry-test-secret"},

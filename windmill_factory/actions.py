@@ -53,7 +53,16 @@ class Project(BaseModel):
     ref: str = "HEAD"
     git_token: str = ""
     allowed_paths: list[str] = Field(
-        default=["backend/**", "preview/**", "tests/**", "e2e_tests/**", "docs/**"]
+        default=[
+            "backend/**",
+            "frontend/**",
+            "shared/**",
+            "assets/**",
+            "preview/**",
+            "tests/**",
+            "e2e_tests/**",
+            "docs/**",
+        ]
     )
     image: str = "startup-factory-runner:0.1"
 
