@@ -59,5 +59,6 @@ jobs:
       - name: Publish both architectures together
         run: |
           docker buildx imagetools create -t "$IMAGE:$VERSION" \
+            --annotation "index:org.opencontainers.image.description=Windmill OSS v1.600.0. Source and build scripts at $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/WINDMILL-SOURCE.md" \
             "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
           docker buildx imagetools inspect "$IMAGE:$VERSION"
