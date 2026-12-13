@@ -15,6 +15,13 @@ IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 MAX_BYTES = 262144
 
 
+class MissingInheritedChecks(ValueError):
+    def __init__(self, checks):
+        self.checks = checks
+        names = ", ".join(checks)
+        super().__init__(f"{names}: Die referenzierte Prüfung fehlt im Projektvertrag.")
+
+
 def mapping(value, name):
     if not isinstance(value, dict):
         raise ValueError(f"{name} muss eine Zuordnung sein.")
@@ -241,14 +248,19 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     base_checks = layout.feature_checks(base_stations, canonical)
     effective_defaults = layout.topology(defaults, layout.choices(flow.get("line", {})))
     project_checks = layout.feature_checks(flow["stations"], effective_defaults)
+    missing = [key for key, station in base_checks.items() if station.get("inherit_checks") and key not in project_checks]
+    if missing:
+        raise MissingInheritedChecks(missing)
     checks = {}
     for key, station in base_checks.items():
         inherited = project_checks.get(key)
         if station.get("inherit_checks"):
-            if not inherited:
-                raise ValueError(f"{key}: Die referenzierte Prüfung fehlt im Projektvertrag.")
-            station = {field: value for field, value in station.items() if field != "inherit_checks"}
+            inherit_position = station.get("inherit_position")
+            station = {field: value for field, value in station.items() if field not in {"inherit_checks", "inherit_position"}}
             station.update({field: inherited[field] for field in ("setup", "checks") if field in inherited})
+            if inherit_position:
+                project_checks[key] = station
+                continue
         elif inherited and any(
             station.get(field, []) != inherited.get(field, []) for field in ("setup", "checks")
         ):
@@ -371,5 +383,7 @@ def describe(project, base):
     try:
         flow, harness = snapshot(project, project["sha"], base)
         return {"effective": flow, "harness": harness}
+    except MissingInheritedChecks as error:
+        return {"contract_error": str(error), "stale_inherited_checks": error.checks}
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
         return {"contract_error": str(error)}

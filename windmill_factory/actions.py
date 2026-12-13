@@ -577,6 +577,11 @@ def target_project(factory_id):
 def config_view(document, project):
     base = factory_config.parse(document["content"])
     details = contracts.describe(project, base) if project else {}
+    if stale := details.get("stale_inherited_checks"):
+        repair = factory_config.remove_missing_inherited_checks(base, stale)
+        preview = contracts.describe(project, repair)
+        if "effective" in preview:
+            details = {**preview, **details}
     effective = details.get("effective")
     if effective is None:
         effective = feature_layout.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
@@ -584,7 +589,8 @@ def config_view(document, project):
 
 
 def read_factory_config(factory_id: str | None = None, stage: str | None = None):
-    document = config_view(factory_config.read(factory_id), target_project(factory_id))
+    project = target_project(factory_id)
+    document = config_view(factory_config.read(factory_id), project)
     if stage is not None:
         station = document["effective"]["stations"].get(stage)
         if not station:
@@ -594,10 +600,15 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
 
             document["local_skills"] = local_skills.catalog(core.DATA)
         inherited = (document.get("harness") or {}).get("inherited_checks", [])
-        document["station_content"] = yaml.safe_dump(
-            factory_config.editable_station(station, stage, document["effective"], inherited=stage in inherited),
-            sort_keys=False, allow_unicode=True,
-        )
+        editable = factory_config.editable_flow(document, project, stage)["stations"]
+        fragment = factory_config.editable_station(station, stage, document["effective"], inherited=stage in inherited)
+        fragment["number"] = editable[stage]["number"]
+        if editable[stage].get("inherit_position"):
+            fragment["inherit_position"] = True
+        for outcome, target in fragment["next"].items():
+            if target not in editable and target in inherited:
+                fragment["next"][outcome] = editable[stage]["next"][outcome]
+        document["station_content"] = yaml.safe_dump(fragment, sort_keys=False, allow_unicode=True)
     return document
 
 

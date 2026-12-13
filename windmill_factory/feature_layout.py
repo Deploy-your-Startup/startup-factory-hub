@@ -143,7 +143,7 @@ def install_checks(stations, checks):
     for key, target in pairwise([*additions, primary]):
         additions[key]["next"]["pass"] = target
     ordered = {}
-    for key, station in normal.items():
+    for key, station in sorted(normal.items(), key=lambda item: item[1]["number"]):
         if key == primary:
             ordered.update(additions)
         if key not in old_checks:

@@ -127,15 +127,15 @@ def editable_flow(document, project, stage=None):
     if stage is not None:
         template = parse(core.CONFIG_PATH.read_text())
         expected = layout.topology(template, layout.choices(base.get("line", {})))
-        previous = layout.canonical(base["stations"])
-        resolved = layout.canonical(effective["stations"])
-        inherited = set((details.get("harness") or {}).get("inherited_checks", []))
-        ordered = {
-            key: editable_station(station, inherited=key in inherited)
-            for key, station in sorted(resolved.items(), key=lambda item: item[1]["number"])
-            if station.get("role") == "check"
-        }
-        layout.install_checks(base["stations"], layout.feature_checks(previous, expected) | ordered)
+        checks = layout.feature_checks(layout.canonical(base["stations"]), expected)
+        resolved = effective["stations"][stage]
+        if resolved.get("role") == "check" and stage not in checks:
+            inherited = (details.get("harness") or {}).get("inherited_checks", [])
+            canonical = layout.canonical(effective["stations"])[stage]
+            checks[stage] = editable_station(canonical, inherited=stage in inherited)
+            if stage in inherited:
+                checks[stage]["inherit_position"] = True
+            layout.install_checks(base["stations"], checks)
         base_names = layout.aliases(base["stations"])
         aliases = layout.aliases(effective["stations"])
         if handoff := effective.get("inactive_handoff"):
@@ -148,13 +148,31 @@ def editable_flow(document, project, stage=None):
 
 
 
+def remove_missing_inherited_checks(base, missing):
+    """Prepare an explicit repair without changing the saved configuration."""
+    result = deepcopy(base)
+    stations = result["stations"]
+    expected = layout.topology(parse(core.CONFIG_PATH.read_text()), layout.choices(result.get("line", {})))
+    checks = layout.feature_checks(layout.canonical(stations), expected)
+    for key in missing:
+        if checks[key].get("inherit_checks") is not True:
+            raise ValueError(f"{key}: Keine geerbte Prüfstation.")
+        del checks[key]
+    layout.install_checks(stations, checks)
+    return result
+
+
 def edit_checks(base, project, edits):
     """Update the check chain from ordered station IDs and project-declared actions."""
     from windmill_factory import contracts
 
     if not isinstance(edits, list) or len(edits) > 64:
         raise ValueError("Die zusätzlichen Prüfungen müssen als geordnete Liste vorliegen.")
-    effective, harness = contracts.validate_target(project, base)
+    try:
+        effective, harness = contracts.validate_target(project, base)
+    except contracts.MissingInheritedChecks as error:
+        base = remove_missing_inherited_checks(base, error.checks)
+        effective, harness = contracts.validate_target(project, base)
     if harness is None:
         raise ValueError("Verbinde ein Repository mit freigegebenen Prüfaktionen.")
     existing = {
@@ -193,6 +211,18 @@ def edit_checks(base, project, edits):
             stations[key] = editable_station(stations[key], inherited=True)
     if inherited - stations.keys():
         raise ValueError("Prüfstationen aus dem Projektvertrag bleiben erforderlich.")
+    # Keep only the overrides and the ordered prefix needed to reproduce the editor's route.
+    # The rest still belongs to the project, even when it appeared in the submitted list.
+    project_order = {key: position for position, key in enumerate(harness["inherited_checks"])}
+    suffix_position = len(project_order)
+    for key in reversed(list(stations)):
+        if (
+            key not in inherited or key in base["stations"] or stations[key]["label"] != existing[key]["label"]
+            or project_order[key] >= suffix_position
+        ):
+            break
+        suffix_position = project_order[key]
+        del stations[key]
     layout.install_checks(base["stations"], stations)
     return validate_flow(base)
 
@@ -330,6 +360,7 @@ def validate_flow(value):
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "inherit_checks",
+            "inherit_position",
             "role",
             "kind",
             "next",
@@ -347,6 +378,8 @@ def validate_flow(value):
             key not in extra or station["inherit_checks"] is not True or {"checks", "setup"} & station.keys()
         ):
             raise ValueError(f"{key}: Eine geerbte Prüfung übernimmt die Aktionen aus dem Projektvertrag.")
+        if "inherit_position" in station and (station["inherit_position"] is not True or not station.get("inherit_checks")):
+            raise ValueError(f"{key}: Nur eine geerbte Prüfung kann ihre Position aus dem Projektvertrag übernehmen.")
         allowed_routes = [old["next"]]
         allowed_routes.extend(
             {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
