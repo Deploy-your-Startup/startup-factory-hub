@@ -26,11 +26,14 @@ def sync(data, roots):
         if root.is_symlink() or not root.is_dir():
             continue
         for entry in sorted(root.iterdir()):
-            source = entry / "SKILL.md"
-            if (entry.is_symlink() or not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", entry.name)
-                    or source.is_symlink() or not source.is_file() or source.stat().st_size > LIMIT * 4):
+            if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", entry.name):
                 continue
+            # Codex installations may link a skill directory into the user catalog.
+            # Only open its fixed, regular SKILL.md, never a linked file or sibling.
             try:
+                source = entry / "SKILL.md"
+                if source.is_symlink() or not source.is_file() or source.stat().st_size > LIMIT * 4:
+                    continue
                 body = source.read_text(encoding="utf-8")
             except (OSError, UnicodeError):
                 continue
