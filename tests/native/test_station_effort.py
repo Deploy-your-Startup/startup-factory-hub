@@ -10,7 +10,9 @@ from windmill_factory import core
 
 
 @pytest.mark.parametrize("protocol", ["responses", "anthropic", "openai"])
-def test_effort_and_provider_default(protocol):
+def test_effort_and_provider_default(protocol, tmp_path):
+    from windmill_factory import usage
+
     # GIVEN a local provider that records the actual request body
     requests = []
 
@@ -24,6 +26,28 @@ def test_effort_and_provider_default(protocol):
                 },
                 "/chat/completions": {"choices": [{"message": {"content": "OK"}}]},
             }[self.path]
+            if len(requests) == 1:
+                response["model"] = "claude-sonnet-5-5" if protocol == "anthropic" else "gpt-5.4"
+                response["usage"] = {
+                    "anthropic": dict(
+                        input_tokens=20,
+                        cache_read_input_tokens=60,
+                        cache_creation_input_tokens=8,
+                        output_tokens=12,
+                    ),
+                    "responses": dict(
+                        input_tokens=88,
+                        input_tokens_details=dict(cached_tokens=60),
+                        output_tokens=12,
+                        output_tokens_details=dict(reasoning_tokens=4),
+                    ),
+                    "openai": dict(
+                        prompt_tokens=88,
+                        prompt_tokens_details=dict(cached_tokens=60),
+                        completion_tokens=12,
+                        cost=0.01,
+                    ),
+                }[protocol]
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
@@ -42,7 +66,12 @@ def test_effort_and_provider_default(protocol):
                     "api_key": "test-key",
                     "effort": effort,
                 }
-                result = core.model_request({"messages": [{"role": "user", "content": "OK?"}]}, provider)
+                result = usage.measure(
+                    tmp_path / "jobs/a/usage",
+                    provider,
+                    usage.CATALOG,
+                    lambda: core.model_request({"messages": [{"role": "user", "content": "OK?"}]}, provider),
+                )
                 assert result["choices"][0]["message"]["content"] == "OK"
         finally:
             server.shutdown()
@@ -57,3 +86,12 @@ def test_effort_and_provider_default(protocol):
     }[protocol]
     assert not default.keys() & expected.keys()
     assert configured == default | expected
+
+    # THEN missing measurements stay visible and the two requests persist separately.
+    report = usage.report(tmp_path, {"pricing": usage.CATALOG}, [{"id": "a", "stage": "specify"}])
+    totals = report["summary"]
+    assert totals["calls"] == 2 and totals["total"] == 100 and totals["total_missing"] == 1
+    assert totals["api_usd"] == (0.000186 if protocol == "anthropic" else 0.000265)
+    assert totals["api_eur"] == pytest.approx(totals["api_usd"] / 1.082)
+    assert totals["reported_usd"] == (0.01 if protocol == "openai" else None)
+    assert "test-key" not in json.dumps(report)

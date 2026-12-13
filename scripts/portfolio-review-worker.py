@@ -64,6 +64,32 @@ def measured_usage(directory, engine):
     return dict(input=inputs, output=outputs, cached=cached, cache_write=written, total=inputs + outputs)
 
 
+def review_usage(directory, report):
+    path = directory / "sandbox-output/usage.json"
+    raw = read(path) if path.resolve() == path else None
+    account(report, raw, measured_usage(directory, report["engine"]))
+
+
+def account(report, raw, counts=None):
+    from windmill_factory.usage import CATALOG, price, summary, tokens
+
+    engine = report["engine"]
+    if raw and raw.get("engine") == engine and raw.get("steps"):
+        report["model"] = raw["model"]
+        counts = counts or tokens(raw, engine)
+        reported = raw.get("costUsd")
+        if engine == "copilot" and raw.get("credits") is not None:
+            report["credits"] = raw["credits"]
+            reported = None
+    else:
+        reported = None
+    # Sprowi initializes absent prices to zero.
+    prices = price(CATALOG, report.get("model"), counts, reported or None)
+    report["usage"] = counts or None
+    report["costs"] = summary([{**(counts or {}), **prices}], CATALOG)
+    report["pricing"] = {k: v for k, v in CATALOG.items() if k != "rates"}
+
+
 def execute(command, args, directory, heartbeat):
     with (directory / "worker.log").open("w") as log:
         with subprocess.Popen(command, cwd=args.hub, stdout=log, stderr=log) as process:
@@ -88,7 +114,13 @@ def discover(args, request, directory, heartbeat):
     execute(["node", str(ROOT / "sprowi/station.mjs"), str(claimed)], args, directory, heartbeat)
     catalog = read(args.data / "portfolio.json") or {}
     names = [hall["name"] for hall in catalog.get("halls", [])]
-    return {"outcome": "passed", "ideas": portfolio_ideas(args.hub, names)}
+    result = {"outcome": "passed", "ideas": portfolio_ideas(args.hub, names)}
+    raw = read(directory / "admission.json.usage.json")
+    if raw:
+        measurement = {"engine": raw["engine"]}
+        account(measurement, raw)
+        result["measurement"] = measurement
+    return result
 
 
 def handle(args, request, directory, heartbeat):
@@ -124,7 +156,7 @@ def handle(args, request, directory, heartbeat):
     report = read(directory / "assessment.json")
     if not report:
         raise ValueError("Sprowi konnte die Review-Sandbox oder das Modell nicht starten.")
-    report["usage"] = measured_usage(directory, report["engine"])
+    review_usage(directory, report)
     return report
 
 

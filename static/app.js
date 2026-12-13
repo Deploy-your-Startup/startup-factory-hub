@@ -1,3 +1,4 @@
+import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
 import {runModel,modelLabel} from './run-model.js';
 import {initPortfolioReport} from './portfolio-report.js';
@@ -241,6 +242,7 @@ async function refresh(force=false){
  $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(activeId);
+ showUsage(detail);
  if(main.hidden){
   closeEntry();
   $('designer-new-order').disabled=true;

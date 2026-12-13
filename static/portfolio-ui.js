@@ -1,3 +1,4 @@
+import {money} from './run-usage.js';
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
 import {ideaRow} from './idea-handoff.js';
@@ -184,6 +185,11 @@ export function portfolioPlots(portfolio, openView) {
     const list = element('portfolio-idea-list');
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
     element('portfolio-idea-count').textContent = count + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
+    const last = portfolio.last_discovery_usage;
+    if (last?.usage) {
+      element('portfolio-idea-count').textContent += ' · Letzte Recherche · ' +
+        last.usage.total.toLocaleString('de-DE') + ' Tokens · API-Gegenwert ' + money(last.costs.api_eur);
+    }
     list.replaceChildren(...portfolio.ideas.map(ideaRow));
     element('portfolio-ideas-dialog').showModal();
     list.scrollTop = 0;

@@ -333,3 +333,33 @@ Dieser Browsertest verwendet lokale Antworten an der Windmill-Schnittstelle.
 Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
 
 Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/Status-Browsertests verwenden kontrollierte Fachdaten über die echte native API-Anbindung der Oberfläche.
+
+## Verbrauch eines Laufs
+
+Bei neuen Läufen der Standardlinie zeigt die Kopfzeile Tokens und API-Gegenwert.
+Öffne die Anzeige für Summen je Station und die Station für Modell, Dauer und
+einzelne Aufrufe. Die Ansicht aktualisiert sich mit dem Lauf alle fünf Sekunden.
+Ein weiterer Besuch derselben Station zählt mit. Ein neuer Versuch hat eigene
+Summen. Der Designer und Verbindungstests laufen außerhalb des Auftrags.
+
+Die Factory speichert pro Aufruf einen lokalen Datensatz unter
+`jobs/<step>/usage/` ohne Prompt, Antwort oder Zugangsdaten. Die Eingabe enthält
+Cache-Lese- und Schreibvorgänge, die Ausgabe enthält Reasoning, soweit gemeldet.
+Fehlende Details können in den Gesamtsummen enthalten sein. Fehlende Summen oder
+Tarife erscheinen als unbekannt oder anteilig. Bei Abbruch können noch Antworten
+ausstehen. Bei Sprowi erscheinen die verfügbaren Summen nach dem Planreview
+im Bericht und nach neuer Recherche in der Ideenwerkstatt.
+
+Der [Preiskatalog](windmill_factory/usage.py) enthält ausgewählte Standardtarife für Text
+in USD pro Million Tokens, mit fünf Minuten Cache-Schreibdauer bei Claude.
+Quellen sind die [OpenAI-Modellseiten](https://developers.openai.com/api/docs/models/gpt-5.6-luna),
+[Claude-Preise](https://platform.claude.com/docs/en/about-claude/pricing) und der
+[EZB-Referenzkurs vom 11.12.2026](https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/12/20261211.pdf).
+Tarife und Wechselkurs werden im Katalog manuell versioniert. Die Standardlinie
+speichert den Stand beim Start. Der API-Gegenwert ist eine Schätzung ohne
+Sondertarife, Zuschläge für langen Kontext, Tools oder Steuern. Gemeldete
+USD-Beträge und Credits erscheinen separat. Es gibt keine neuen Budgetstopps.
+
+Tests für diese Abläufe stehen in `tests/native/smoke.py`, `tests/native/login.py`,
+`tests/native/test_station_effort.py`, `tests/native/test_portfolio_review.py`
+und `tests/status-browser.cjs`. Reale Abrechnungen sind nicht Teil der Tests.

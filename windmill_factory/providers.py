@@ -94,7 +94,10 @@ def chat_completion(provider, payload, *, write_workspace=None):
         message = {"role": "assistant", "content": text or None}
         if calls:
             message["tool_calls"] = calls
-        return {"choices": [{"message": message}]}
+        return {
+            **{k: result[k] for k in ("usage", "model", "total_cost_usd") if k in result},
+            "choices": [{"message": message}],
+        }
     if not result.get("choices"):
         raise ValueError("Der Anbieter liefert keine Chat-Completions-Antwort.")
     return result
@@ -178,4 +181,7 @@ def responses_completion(provider, payload):
     message = {"role": "assistant", "content": "\n".join(content) or None}
     if calls:
         message["tool_calls"] = calls
-    return {"choices": [{"message": message}]}
+    return {
+        **{k: result[k] for k in ("usage", "model", "total_cost_usd") if k in result},
+        "choices": [{"message": message}],
+    }

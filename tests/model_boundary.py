@@ -419,7 +419,14 @@ class Model(BaseHTTPRequestHandler):
                 "stop_reason": "tool_use" if answer.get("tool_calls") else "end_turn",
             }
         else:
-            value = {"choices": [{"message": answer}]}
+            value = {
+                "choices": [{"message": answer}],
+                "usage": {
+                    "prompt_tokens": 88,
+                    "completion_tokens": 12,
+                    "prompt_tokens_details": {"cached_tokens": 60},
+                },
+            }
         if responses:
             output = []
             if answer.get("content"):

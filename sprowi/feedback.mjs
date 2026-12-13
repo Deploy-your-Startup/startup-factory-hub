@@ -92,6 +92,9 @@ export function sumUsage(engine, usages) {
     calls: usages.length,
     limitReached: usages.some((usage) => usage.limitReached),
   };
+  if (usages.length && usages.every(u => Number.isFinite(u.credits))) {
+    total.credits = usages.reduce((sum, u) => sum + u.credits, 0);
+  }
   for (const usage of usages) {
     for (const key of [
       "inputTokens",

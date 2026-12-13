@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-from windmill_factory import core
+from windmill_factory import core, usage
 
 
 def record(step, run, messages):
@@ -75,12 +75,17 @@ def request(step, run, payload):
     station = run["flow"]["stations"][step["stage"]]
     seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
-    response = core.model_request(
-        payload,
-        {**provider, "timeout": seconds},
-        write_workspace=core.DATA / "jobs" / step["id"] / "repo"
-        if step["stage"] in {"specify", "implement", "frontend"}
-        else None,
+    response = usage.measure(
+        core.DATA / "jobs" / step["id"] / "usage",
+        provider,
+        run.get("pricing", usage.CATALOG),
+        lambda: core.model_request(
+            payload,
+            {**provider, "timeout": seconds},
+            write_workspace=core.DATA / "jobs" / step["id"] / "repo"
+            if step["stage"] in {"specify", "implement", "frontend"}
+            else None,
+        ),
     )
     record(step, run, messages + [response["choices"][0]["message"]])
     return response
