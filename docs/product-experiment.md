@@ -14,7 +14,8 @@ ist auswertbar. Der Lauf hält die Entscheidung und jeden Besuch fest.
 Mit der Python-Umgebung aus dem [Hub-README](../README.md#prüfen), Node und
 lokalen Windmill-, Worker- und Postgres-Images starten. Die vorhandenen Hub-Images
 können verwendet werden. Die Variablen `EXPERIMENT_WINDMILL_IMAGE` und
-`EXPERIMENT_WORKER_IMAGE` wählen andere lokal vorhandene kompatible Images.
+`EXPERIMENT_WORKER_IMAGE` wählen andere lokal vorhandene kompatible Images. Bei einer Überschneidung
+im lokalen Docker-Netz kann `EXPERIMENT_DEMO_SUBNET` ein freies Subnetz wählen.
 
 ```sh
 .venv/bin/python scripts/start-experiment-demo.py

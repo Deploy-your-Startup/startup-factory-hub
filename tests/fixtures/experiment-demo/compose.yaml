@@ -44,3 +44,8 @@ services:
       NUM_WORKERS: '4'
 volumes:
   pgdata:
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${EXPERIMENT_DEMO_SUBNET:-10.231.97.112/28}
