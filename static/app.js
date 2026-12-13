@@ -274,7 +274,7 @@ function renderStations(){
  $('stations').replaceChildren();
  Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).forEach(([key,s])=>{
   const status=stationStatus(key,detail),active=detail?.run.stage===key;
-  const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+({agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
+  const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+(s.crew==='pair'?'DU + KI':{agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
   const model=runModel(detail?.run,key);
   if(model){
    const last=detail.steps.filter(step=>step.stage===key).at(-1)?.model_settings;

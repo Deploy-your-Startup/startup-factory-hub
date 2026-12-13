@@ -11,13 +11,30 @@ Nacharbeit und Abschluss.
 
 ## Ziel für den selbst gehosteten Factory Hub
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat zehn Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat neun Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
 - **Ein nachvollziehbarer Lauf.** Der Owner gibt Brief und Szenarien vor dem Build frei. Die Prüfung läuft isoliert auf einer frischen Kopie. Zu jedem Szenario gehört ein bestandener Test. Befunde gehen mit ihrem Nachweis in eine begrenzte Nacharbeit. Ein unabhängiges Review geht der Übergabe des geprüften Patches voraus. Der Owner entscheidet über PR und Merge.
 
 Die Fabrik soll für jeden Stationsbesuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt.
+
+## Vom Wunsch zum Auftrag
+
+Eine grobe Idee genügt. Die Standardlinie beginnt mit einem gemeinsamen Brief.
+Die KI liest das Projekt und fragt bei offenen Entscheidungen einzeln nach.
+Ergänze die Zusammenfassung im Gespräch oder wähle **Spezifikation erstellen**.
+Erst nach dem Entwurf und dem optionalen Planreview entscheidest du über den Build.
+
+In `workflows.feature.stations.specify` der Projektdatei `factory.yaml` legt
+`crew: pair` die Zusammenarbeit fest. `refinement` beschreibt die Gesprächsführung,
+`draft_action` benennt den Schritt zum Entwurf. Ein leerer Text überspringt diese
+Bestätigung. Mit `crew: ai` startet die Spezifikation direkt. Ergänze fachliche
+Vorgaben unter `instructions` und verweise mit `inputs` auf Projektressourcen.
+
+Nacharbeit übergibt Checkausgaben und Reviewbefunde automatisch an die Umsetzung.
+`limits.rework` begrenzt die Wiederholungen. Übergabe und Stopp schließen den Lauf
+direkt ab. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
 
 ## Ein Startup verbinden
 

@@ -17,6 +17,7 @@ commands = [
     ],
     [sys.executable, "tests/native/smoke.py"],
     [sys.executable, "tests/native/line.py"],
+    [sys.executable, "tests/native/refinement.py"],
     [sys.executable, "tests/native/login.py"],
     [sys.executable, "tests/native/registry.py"],
     ["node", "tests/native/browser.cjs"],

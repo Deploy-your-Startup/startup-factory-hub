@@ -46,7 +46,7 @@ export function arrangeTopDownHall(container,scene){
   a.append(node('rect',{class:'plate',x:-5,y:-5,width:W+10,height:H+10,rx:9}),node('rect',{class:'topdown-station',width:W,height:H,rx:7}));
   a.append(node('rect',{class:'cell-t',x:12,y:12,width:42,height:40,rx:5}));
   const icon=node('g',{transform:'translate(21 20)'});icon.append(glyph);a.append(icon);
-  a.append(node('text',{class:'topdown-number',x:66,y:29},String(station.number).padStart(2,'0')),node('text',{class:'topdown-kind',x:66,y:46},{ai:'KI-AGENT',human:'FREIGABE',machine:'AUTOMATISCH'}[station.crew]||'PROZESS'),node('circle',{class:'lamp',cx:W-15,cy:21,r:3.5}));
+  a.append(node('text',{class:'topdown-number',x:66,y:29},String(station.number).padStart(2,'0')),node('text',{class:'topdown-kind',x:66,y:46},{pair:'MENSCH + KI',ai:'KI-AGENT',human:'FREIGABE',machine:'AUTOMATISCH'}[station.crew]||'PROZESS'),node('circle',{class:'lamp',cx:W-15,cy:21,r:3.5}));
   // Straight labels with two lines; no perspective distortion or rotated text.
   const label=node('text',{class:'topdown-label',x:13,y:77}),words=station.label.split(/\s+/),lines=[''];
   for(const word of words){if((lines.at(-1)+' '+word).trim().length>22&&lines.at(-1))lines.push(word);else lines[lines.length-1]=(lines.at(-1)+' '+word).trim();}

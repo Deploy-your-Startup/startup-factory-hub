@@ -58,6 +58,18 @@ def require_flow(run_id):
 
 
 def checkpoint(run_id, status):
+    if status == "completed":
+        with core.LOCK:
+            run = require_flow(run_id)
+            if (
+                run["state"] != "running"
+                or "result" in run["flow"]["stations"]
+                or run["stage"] not in {"review", "second_review"}
+                or run["previous"]["status"] != "pass"
+            ):
+                raise ValueError("Abschluss ohne erfolgreiche Prüfung nicht möglich.")
+            run.update(state="completed", step=None, finished=time.time())
+            core.put("runs", run_id, run)
     run = require_flow(run_id)
     return {"run_id": run_id, "status": status, "revision": run["revision"], "rework": run["rework"]}
 
@@ -133,12 +145,17 @@ def consume_gate(run_id, decision, gate_job_id):
         action, feedback = decision["action"], decision.get("feedback", "")
         if action == "reply":
             request = core.human_request(run)
+            if run["previous"].get("draft_offer") and request["station"] == "specify":
+                action_label = run["flow"]["stations"]["specify"]["draft_action"]
+                if feedback.strip() == action_label:
+                    run["draft_requested"] = True
             run["messages"].append(
                 {
                     "station": request["station"],
                     "role": "user",
                     "text": feedback,
                     "question_id": request["step_id"],
+                    "questions": request["questions"],
                     "time": time.time(),
                 }
             )
@@ -272,6 +289,8 @@ def execute_stage(run_id, stage):
             if acceptance == "local"
             else ""
         )
+        draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
+        exploring = bool(draft_action and not run.get("draft_requested"))
         config = {
             "stage": stage,
             "workdir": str(work),
@@ -281,7 +300,7 @@ def execute_stage(run_id, stage):
             "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
             "prompt": BASE
             + write_policy.prompt(run)
-            + station_prompt(stage, run["flow"]["stations"])
+            + ("" if exploring else station_prompt(stage, run["flow"]["stations"]))
             + "\n"
             + station.get("instructions", "")
             + scope,
@@ -303,6 +322,15 @@ def execute_stage(run_id, stage):
         for key in station.get("skills", []):
             config["prompt"] += "\nStation skill " + key + ":\n" + harness["skills"][key]
         config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
+        if station.get("crew") == "pair":
+            config["context"]["phase"] = "explore" if exploring else "specify"
+            config["prompt"] += "\n" + station["refinement"]
+        if stage in {"specify", "plan_review"}:
+            config["context"]["discussion"] = [
+                {"questions": m.get("questions", []), "answer": m["text"]}
+                for m in run["messages"]
+                if m.get("role") == "user"
+            ]
         if station.get("inputs"):
             config["prompt"] += "\nRead the project documents identified by context.inputs."
         if stage == "frontend" and run.get("rework_step"):
@@ -339,11 +367,34 @@ def execute_stage(run_id, stage):
             result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
+        # Only the worker can issue a draft offer. Its reply never authorizes a build.
+        result.pop("draft_offer", None)
+        if exploring and result["status"] == "pass":
+            scope_summary = result.get("summary")
+            if not isinstance(scope_summary, str) or not scope_summary.strip():
+                raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
+            result = {
+                "status": "questions",
+                "draft_offer": True,
+                "summary": scope_summary,
+                "questions": [
+                    {
+                        "question": "Passt dieser Arbeitsauftrag? Du kannst ihn noch ändern.",
+                        "context": scope_summary,
+                        "options": [draft_action],
+                    }
+                ],
+            }
+        if station.get("crew") == "pair" and result["status"] == "questions":
+            result["questions"] = result["questions"][:1]
+            result.pop("documents", None)
         if stage == "specify" and result["status"] == "pass" and "documents" in result:
             save_plan_documents(work, run["spec_path"], result.pop("documents"))
         core.git(work, "add", "--all")
         for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
-            allowed = (stage == "specify" and path.startswith(run["spec_path"] + "/")) or (
+            allowed = (
+                stage == "specify" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
+            ) or (
                 stage in {"implement", "frontend"}
                 and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
             )
@@ -406,14 +457,14 @@ def execute_stage(run_id, stage):
                     "refs/heads/" + latest["branch"],
                     result["candidate_sha"],
                 )
-            if stage == "feedback":
+            if stage in {"stop", "result"}:
                 latest.update(
                     state="stopped" if latest["stopped"] else "completed", step=None, finished=time.time()
                 )
             core.put("steps", job_id, step)
             core.put("runs", run_id, latest)
         if (
-            stage == "feedback"
+            stage == "result"
             and latest["state"] == "completed"
             and latest.get("branch")
             and latest["flow"]["publish"]["automatic"]

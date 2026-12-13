@@ -219,7 +219,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         del flow["stations"]["result"]
         for station in flow["stations"].values():
             if station["next"].get("pass") == "result":
-                station["next"]["pass"] = "feedback"
+                del station["next"]["pass"]
     verify = flow["stations"]["verify"]
     verify.setdefault("checks", ["checks.test"])
     ids = verify.get("setup", []) + verify["checks"]

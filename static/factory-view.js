@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const style = document.createElement('style');style.textContent=rocketStyle;document.head.append(style);
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const crew = {agent:'ai',human:'human',script:'machine'};
-const looks = {specify:['draft','Brief'],plan_review:['scan','Planreview'],approval:['stamp','Freigabe'],implement:['build','Bauen'],frontend:['build','Frontend'],verify:['flask','Prüfen'],review:['lens','Review'],second_review:['shield','2. Meinung'],result:['launch','Ergebnis'],rework:['wrench','Nacharbeit'],stop:['stop','Stopp'],feedback:['package','Rückmeldung']};
+const looks = {specify:['draft','Brief'],plan_review:['scan','Planreview'],approval:['stamp','Freigabe'],implement:['build','Bauen'],frontend:['build','Frontend'],verify:['flask','Prüfen'],review:['lens','Review'],second_review:['shield','2. Meinung'],result:['launch','Übergabe'],rework:['wrench','Nacharbeit'],stop:['stop','Stopp'],feedback:['package','Rückmeldung']};
 let lastHall='';
 const put = (id,value)=>{$(id).textContent=value;};
 export function bindHallZoom(prefix, resize) {
@@ -27,7 +27,7 @@ export function bindHallZoom(prefix, resize) {
 }
 
 export function standardScene(flow,detail){
- const stations=new Map(Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).map(([id,s])=>[id,{...s,id,index:s.number,crew:crew[s.kind],role:id==='result'?'handoff':id==='stop'?'stop':'station',look:{icon:looks[id]?.[0]},on:Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,{to}]))}]));
+ const stations=new Map(Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).map(([id,s])=>[id,{...s,id,index:s.number,crew:s.crew||crew[s.kind],role:id==='result'?'handoff':id==='stop'?'stop':'station',look:{icon:looks[id]?.[0]},on:Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,{to}]))}]));
  const spine=[],seen=new Set();let id=flow.start;
  while(stations.has(id)&&!seen.has(id)){seen.add(id);const s=stations.get(id);spine.push(s);id=s.next?.pass||s.next?.approve;}
  const edges=new Map();for(const s of stations.values())for(const [outcome,to] of Object.entries(s.next||{}))if(stations.has(to)){const key=s.id+':'+outcome;edges.set(key,{key,source:s,target:stations.get(to)});}
@@ -62,10 +62,10 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
  const project=state.projects.find(p=>p.id===(run?.project_id||state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId)?.project_id));
  const stage=selectedStation||run?.human_request?.station||run?.stage||flow.start;
  put('line-title','Standardlinie · '+Object.keys(flow.stations).length+' Stationen.');
- put('hall-selection-label',flow.stations[stage].label+' · '+({agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
+ put('hall-selection-label',flow.stations[stage].label+' · '+(flow.stations[stage].crew==='pair'?'Mensch + KI':{agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
  put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
  const scene=standardScene(flow,detail);
- const liveStage=run?.state==='completed'?(flow.stations.result?'result':'feedback'):run?.human_request?.station||run?.stage||flow.start;
+ const liveStage=run?.state==='completed'?(flow.stations.result?'result':run.stage):run?.human_request?.station||run?.stage||flow.start;
  const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,liveStage,stage,project?.name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
