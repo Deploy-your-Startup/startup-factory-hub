@@ -24,7 +24,7 @@ def project(repo):
     (repo / "repair.md").write_text("Preserve the greeting.")
     (repo / "factory.yaml").write_text(
         "version: 1\nextends: hub\nworkflows:\n  feature:\n    stations:\n"
-        "      feedback: {}\n      rework: {inputs: [repair.rules]}\n"
+        "      feedback: {}\n      stop: {}\n      rework: {inputs: [repair.rules]}\n"
     )
     (repo / "startup-interface.yaml").write_text(
         "version: 1\nresources: {repair.rules: {path: repair.md}}\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"

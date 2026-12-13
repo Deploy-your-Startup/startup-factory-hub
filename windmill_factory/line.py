@@ -45,7 +45,6 @@ def topology(template, options):
         "second_review",
         "result",
         "rework",
-        "stop",
     )
     ordered = {}
     for key in order:

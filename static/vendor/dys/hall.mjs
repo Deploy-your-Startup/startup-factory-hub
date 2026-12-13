@@ -45,6 +45,10 @@ const crewMarks = {
   machine: (x, y) => `<path class="mark" fill-rule="evenodd" transform="translate(${n(x - 7)} ${n(y - 19)}) scale(.9)" d="M8 1.5l1.3 1.8 2.2-.4.4 2.2 1.8 1.3-1 2 1 2-1.8 1.3-.4 2.2-2.2-.4L8 15.3l-1.3-1.8-2.2.4-.4-2.2-1.8-1.3 1-2-1-2 1.8-1.3.4-2.2 2.2.4z M8 5.6a2.4 2.4 0 1 0 0 4.8 2.4 2.4 0 0 0 0-4.8z"/>`,
 };
 crewMarks.pair = (x, y) => crewMarks.human(x - 4, y) + crewMarks.ai(x + 11, y - 14);
+export function crewIcon(crew) {
+  return `<svg aria-hidden="true" width="24" height="24" viewBox="-16 -36 38 38" fill="currentColor">${crewMarks[crew](0, 0)}</svg>`;
+}
+
 
 function block(station, X, Y, small, { html, label, short, state, work, working, selected, href, position }) {
   const pad = station.role === 'handoff';

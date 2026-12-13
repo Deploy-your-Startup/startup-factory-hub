@@ -152,7 +152,6 @@ def test_feature_line_uses_pinned_project_and_hub_choices(repo):
         "second_review",
         "result",
         "rework",
-        "stop",
     ]
     assert flow["stations"]["specify"]["next"]["pass"] == "approval"
     assert flow["stations"]["frontend"]["label"] == "Oberfläche"
@@ -292,11 +291,11 @@ def test_brief_and_repair_contract(repo):
     )
     flow, _ = contracts.resolve(repo, commit(repo), core.FLOW)
     stations = flow["stations"]
-    assert len(stations) == 9 and "feedback" not in stations
+    assert len(stations) == 8 and "feedback" not in stations
     assert stations["specify"]["draft_action"] == "Ticket entwerfen"
     assert stations["specify"]["refinement"] == "Ask about scope first."
     assert stations["rework"]["kind"] == "script"
-    assert stations["stop"]["next"] == {}
+    assert "stop" not in stations
     path.write_text(WORKFLOW.replace("      approval:", "      implement: {crew: pair}\n      approval:"))
     with pytest.raises(ValueError, match="crew"):
         contracts.resolve(repo, commit(repo), core.FLOW)
@@ -316,7 +315,7 @@ def test_upgrade_saved_line_keeps_owner_choices():
     stations["plan_review"]["next"]["questions"] = "feedback"
     stations["plan_review"]["next"]["revise"] = "stop"
     stations["result"]["next"]["pass"] = "feedback"
-    stations["stop"]["next"]["pass"] = "feedback"
+    stations["stop"] = {"number": 9, "kind": "script", "label": "Stopp", "next": {"pass": "feedback"}}
     stations["rework"].update(kind="agent", agent_turns=21)
     stations["feedback"] = {"number": 10, "kind": "script", "label": "Rückmeldung", "next": {}}
     prior["limits"]["rework"] = 2
@@ -327,5 +326,5 @@ def test_upgrade_saved_line_keeps_owner_choices():
     assert current["stations"]["plan_review"]["next"]["revise"] == "stop"
     assert current["limits"]["rework"] == 2
     assert current["stations"]["rework"]["kind"] == "script"
-    assert len(current["stations"]) == 9 and len(stations) == 10
+    assert len(current["stations"]) == 8 and len(stations) == 10
     assert factory_config.upgrade_document(content) == content

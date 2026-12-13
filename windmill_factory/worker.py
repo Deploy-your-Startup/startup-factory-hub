@@ -162,7 +162,7 @@ def execute(config, model_request):
             "checks": previous.get("checks", []),
             "source_status": previous["status"],
         }
-    if stage in ("result", "stop"):
+    if stage == "result":
         return {"status": "pass", "summary": config["message"]}
     tools = [
         {

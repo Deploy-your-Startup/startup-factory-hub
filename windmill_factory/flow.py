@@ -295,7 +295,7 @@ def definition(run=None):
                             [stage("result")] if deliver else [outcome("finish", "completed")],
                         )
                     ],
-                    [stage("stop")],
+                    [outcome("finish_stopped", "stopped")],
                 ),
             ],
             "failure_module": task("failure", "fail_run", "error:error"),

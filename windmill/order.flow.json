@@ -760,15 +760,15 @@
           ],
           "default": [
             {
-              "id": "stop",
-              "summary": "stop",
+              "id": "finish_stopped",
+              "summary": "finish_stopped",
               "value": {
                 "type": "script",
-                "path": "f/factory/execute_stage",
+                "path": "f/factory/checkpoint",
                 "input_transforms": {
                   "payload": {
                     "type": "javascript",
-                    "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"stop\"})"
+                    "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"stopped\"})"
                   }
                 }
               },

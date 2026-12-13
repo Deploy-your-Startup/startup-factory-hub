@@ -11,7 +11,7 @@ Nacharbeit und Abschluss.
 
 ## Ziel für den selbst gehosteten Factory Hub
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat neun Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat acht Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
@@ -34,8 +34,8 @@ Vorgaben unter `instructions` und verweise mit `inputs` auf Projektressourcen.
 
 Nacharbeit übergibt Checkausgaben und Reviewbefunde automatisch an die Umsetzung.
 Unter `rework.inputs` benannte Unterlagen erhalten die Builder ab der ersten Reparatur.
-`limits.rework` begrenzt die Wiederholungen. Übergabe und Stopp schließen den Lauf
-direkt ab. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
+`limits.rework` begrenzt die Wiederholungen. Das Übergangsziel `stop` beendet den Lauf an der aktuellen Station.
+Die Rakete bleibt dort stehen und der Lauf zeigt den Grund. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
 
 ## Ein Startup verbinden
 

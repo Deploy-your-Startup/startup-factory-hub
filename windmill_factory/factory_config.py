@@ -69,13 +69,15 @@ def read(factory_id=None):
 
 
 def upgrade_document(content):
-    """Upgrade ten-station editor documents for future attempts only."""
+    """Upgrade older editor documents for future attempts only."""
     document = parse(content)
     stations = document.get("stations", {})
+    if stations.pop("stop", None) is not None:
+        content = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
     if "feedback" in stations:
         template = parse(core.CONFIG_PATH.read_text())
         stations.pop("feedback")
-        for key in ("specify", "plan_review", "stop", "result", "rework"):
+        for key in ("specify", "plan_review", "result", "rework"):
             for group in (stations, document.get("inactive_stations", {})):
                 if key not in group:
                     continue

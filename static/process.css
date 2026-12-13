@@ -41,3 +41,8 @@
 #run-model select,#station-model-form select{min-width:0;width:100%;max-width:100%}
 #run-model .hint{margin:8px 0 0}
 #run-model-message:empty{display:none}
+
+.crew-key{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;list-style:none;padding:0;margin:8px auto 12px;color:var(--muted);font:500 12px/1.3 system-ui,sans-serif}
+.crew-key li{display:flex;align-items:center;gap:4px;white-space:nowrap}
+.crew-key svg{color:var(--text);width:22px;height:22px}
+@media(max-width:540px){.crew-key{display:grid;grid-template-columns:repeat(2,max-content)}}

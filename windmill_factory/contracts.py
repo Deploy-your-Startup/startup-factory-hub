@@ -133,7 +133,7 @@ def overlay(raw, base):
         flow["limits"].update(mapping(line.get("limits", {}), "limits"))
         for stage, patch in mapping(line.get("stations", {}), "stations").items():
             # Ten-station portfolios listed this notification even when it had no settings.
-            if stage == "feedback" and patch == {}:
+            if stage in {"feedback", "stop"} and patch == {}:
                 continue
             if stage not in flow["stations"] or set(mapping(patch, stage)) - factory_config.OPTIONS - {"on"}:
                 raise ValueError(f"{stage} ist unbekannt oder enthält unzulässige Einstellungen.")

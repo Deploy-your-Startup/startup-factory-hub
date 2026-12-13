@@ -294,6 +294,7 @@ def main():
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "stopped" and run["rework"] == 0
+    assert run["stage"] == "verify" and "Nacharbeit" in run["error"]
     print("PASS zero rework budget stops after failed check", flush=True)
     # Stop while a project command is running; no late commit may be accepted.
     run = call("new_run", value={"factory_id": factory["id"], "task": "slow greeting"})
@@ -311,7 +312,7 @@ def main():
     time.sleep(2)
     store.invalidate()
     run = store.get("runs", run["id"])
-    assert run["state"] == "stopped" and run["sha"] == before
+    assert run["state"] == "stopped" and run["sha"] == before and run["stage"] == "implement"
     print("PASS cancellation during implementation", flush=True)
     run = call("new_run", value={"factory_id": factory["id"], "task": "protected greeting"})
     run = until(run["id"], {"awaiting_approval", "stopped"})
