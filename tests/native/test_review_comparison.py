@@ -97,9 +97,21 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
         # A report is read only for a completed run with its original approval.
         # v1 examples lacked a candidate. Keep them readable without permitting new unbound writes.
         legacy = first | {"id": "historic", "rule": {"id": "requirement-evidence", "version": 1}}
-        del legacy["candidate_revision"]
+        del legacy["candidate_revision"], legacy["score_metric"]
         (folder / "legacy.json").write_text(json.dumps(legacy))
         assert legacy in review_comparison.reports_for_run(RUN)
+        # A conflicting start must not be hidden by a correct top-level revision or a v1 fallback.
+        for index, variant in enumerate((legacy, first)):
+            foreign = json.loads(json.dumps(variant))
+            task = next(item for item in foreign["tasks"] if item["id"] == "behavior")
+            task["pairs"][0]["arms"]["B"]["start_revision"] = "f" * 40
+            assert not review_comparison.same_revisions(run, foreign, reading=True)
+            task["start_revision"] = "f" * 40
+            for pair in task["pairs"]:
+                for arm in pair["arms"].values():
+                    arm["start_revision"] = "f" * 40
+            (folder / f"foreign-{index}.json").write_text(json.dumps(foreign))
+            assert foreign not in review_comparison.reports_for_run(RUN)
         with pytest.raises(ValueError, match="Kandidat"):
             review_comparison.save(RUN, legacy)
         core.put("runs", RUN, {**run, "approved_sha": None})

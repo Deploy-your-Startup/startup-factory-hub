@@ -87,7 +87,8 @@ function armResult(arm, total, markerScore) {
     const probe = element('span', behavior === null ? 'unbekannt' : behavior ? 'bestanden' : 'fehlgeschlagen');
     probe.dataset.result = String(behavior);
     const item = element('li', scenario + ' · ');
-    item.append(probe, ' · ' + verdicts[arm.judgments[scenario].verdict]);
+    const verdict = arm.judgments[scenario].verdict;
+    item.append(probe, ' · ' + (markerScore && verdict === 'supported' ? 'JUnit-Markierung vorhanden' : verdicts[verdict]));
     outcomes.append(item);
   }
   node.append(metrics, element('p', 'Zurückgehaltener Verhaltenstest'), outcomes);
@@ -113,7 +114,8 @@ function armResult(arm, total, markerScore) {
 }
 
 function render(report) {
-  const markerScore = report.score_metric === 'passed-junit-scenario-ids';
+  const historical = report.rule.id === 'requirement-evidence' && report.rule.version === 1;
+  const markerScore = historical || report.score_metric === 'passed-junit-scenario-ids';
   content.replaceChildren(
     element('p', 'Reproduzierbare Demo mit synthetischen Suchaufgaben und lokaler Modellgegenstelle. ' +
       'Für echte Modelle liefert dieser Versuch keine empirische Aussage.'),
@@ -121,7 +123,7 @@ function render(report) {
     element('p', 'Über die Übernahme einer Anweisung entscheidest du.'),
   );
   if (!report.candidate_revision) content.append(element('p',
-    'Historischer Vergleich. Der damalige Lieferstand wurde nicht gespeichert. Nur Git-Basis und Plan sind zugeordnet.'));
+    'Historischer Vergleich. Der Lieferstand wurde über die Startstände der regulären Versuche geprüft.'));
   if (markerScore) content.append(element('p',
     'Der Score zählt Szenario-IDs in bestandenen JUnit-Tests. Der separate Verhaltenstest prüft die Anforderungen.'));
   content.append(settings(report));

@@ -5,6 +5,13 @@ den Vergleich direkt im abgeschlossenen Suchlauf. Der Versuchsrunner verwendet
 dessen freigegebenen Plan und lokalen Lieferstand. Windmill bedient beide
 Berichte über den gleichen Hub wie Designer, Nacharbeit und Produktexperiment.
 
+Bei älteren Berichten ohne eigenen Lieferstand gleicht der Hub den
+Startcommit der regulären Aufgaben und beider Varianten mit dem
+ausgelieferten Commit ab. Die Kontrolle für Fehlalarme beginnt absichtlich
+mit einer reparierten Variante. Auch dort müssen beide Seiten vom selben
+Stand starten. Ein alter positiver Score zählt JUnit-Markierungen.
+Das Ergebnis des unabhängigen Verhaltenstests steht daneben.
+
 Die eigenständige Demo braucht Python 3.12, Git, Node und die
 Entwicklungsabhängigkeiten.
 
