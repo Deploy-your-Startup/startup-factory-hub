@@ -400,8 +400,8 @@ if (process.env.LINE_TEST_DATA) test("GIVEN a connected portfolio WHEN ordering 
     await start();
     await page.locator("#portfolio-receipt").filter({hasText:"Planreview abgeschlossen"}).waitFor();
     await open("view=discovery");
-    await page.getByLabel("Projektfokus").selectOption("board-club");
-    await page.getByLabel(/Recherchewunsch/).fill("Find scheduling problems");
+    await page.locator("#line-dialog").getByLabel("Projektfokus").selectOption("board-club");
+    await page.locator("#line-dialog").getByLabel(/Recherchewunsch/).fill("Find scheduling problems");
     await start();
     await page.getByRole("button",{name:"Ideen ansehen",exact:true}).click({timeout:60000});
     assert.equal(await page.locator("#portfolio-idea-list li").count(),3);
@@ -424,6 +424,81 @@ if (process.env.LINE_TEST_DATA) test("GIVEN a connected portfolio WHEN ordering 
     assert.match(prompts,/Find scheduling problems/);
     assert.match(prompts,/Focus: ideas for the existing startup board-club/);
     assert.match(f.git("log","-1","--format=%s"),/Add startup discovery ideas/);
+    // GIVEN a project idea line WHEN a weekly order fires with the browser closed
+    // THEN the same research worker delivers three new cards with the chosen model.
+    writeFileSync(join(f.root,"title-prefix"),"Scheduled customer problem");
+    await page.goto("http://127.0.0.1:8894/?fabrik=board-club&linie=ideen");
+    await page.locator("#portfolio-timers").click();
+    const timers = page.locator("#timers");
+    await timers.getByText("＋ Zeitplan erstellen").click();
+    await timers.getByLabel("Name des Zeitplans").fill("Club research");
+    assert.equal(await timers.getByLabel("Projektfokus").inputValue(),"board-club");
+    assert.ok(await timers.getByLabel("Projektfokus").isDisabled());
+    await timers.getByLabel("Anbieter").selectOption("claude");
+    await timers.getByLabel("Modell",{exact:true}).fill("claude-sonnet-5-5");
+    await timers.getByLabel("Tokens").fill("10000");
+    await timers.getByLabel(/API-Gegenwert/).fill("1");
+    await timers.getByLabel(/Recherchewunsch/).fill("Research member invitations");
+    const folder=join(data,"discovery-runs");
+    const existing=new Set(readdirSync(folder));
+    const slot = new Date(Date.now()+96000);
+    await timers.getByLabel("Zeitzone").fill("UTC");
+    await timers.getByLabel("Uhrzeit").fill(slot.toISOString().slice(11,16));
+    const weekday=(slot.getUTCDay()+6)%7;
+    for(let i=0;i<7;i++) if(i!==weekday)await timers.locator("#timer-days label").nth(i).click();
+    assert.ok(await timers.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await timers.getByText("Zeitplan speichern").click();
+    await timers.getByText("Pausiert",{exact:true}).waitFor();
+    await timers.getByText("Aktivieren",{exact:true}).click();
+    await timers.getByText("Aktiv",{exact:true}).waitFor();
+    await page.goto("http://127.0.0.1:8894/?fabrik=board-club&linie=portfolio");
+    await page.locator("#portfolio-timers").click();
+    await timers.getByText("＋ Zeitplan erstellen").click();
+    await timers.getByLabel("Name des Zeitplans").fill("Calendar check");
+    await timers.locator("[name=title]").fill("Timed calendar review");
+    await timers.locator("[name=brief]").fill("Review monthly calendar events");
+    await timers.getByLabel("Anbieter").selectOption("claude");
+    await timers.getByLabel("Modell",{exact:true}).fill("claude-opus-5-5");
+    await timers.getByLabel("Tokens").fill("5000");
+    await timers.getByLabel("Zeitzone").fill("UTC");
+    await timers.getByLabel("Uhrzeit").fill(slot.toISOString().slice(11,16));
+    await timers.getByLabel("Automatisch starten").check();
+    await timers.getByText("Zeitplan speichern").click();
+    await timers.getByText("Aktiv",{exact:true}).waitFor();
+    await page.close();
+    let delivery;
+    for(let i=0;i<125;i++){
+      const name=readdirSync(folder).find(file=>file.endsWith(".json") && !existing.has(file));
+      if(name)delivery=JSON.parse(readFileSync(join(folder,name)));
+      if(delivery && delivery.outcome!=="running")break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    assert.equal(delivery?.outcome,"passed",JSON.stringify(delivery));
+    assert.equal(delivery.project,"board-club");
+    assert.equal(delivery.measurement.model,"claude-sonnet-5-5");
+    assert.equal(delivery.outputs.length,3);
+    assert.match(readFileSync(join(f.root,"prompts.log"),"utf8"),/Research member invitations/);
+    // The host completes the review before the UI reconciles the native job.
+    const latest=()=>JSON.parse(readFileSync(join(data,"portfolio-latest/board-club.json")));
+    for(let i=0;i<45;i++){
+      const row=latest();
+      if(row.title==="Timed calendar review" &&
+         existsSync(join(data,"portfolio-review/results",row.job+".json")))break;
+      await new Promise(resolve=>setTimeout(resolve,1000));
+    }
+    assert.equal(latest().title,"Timed calendar review");
+    const after=await browser.newPage({viewport:{width:390,height:844}});
+    await after.addInitScript(t=>sessionStorage.setItem("factory-windmill-token",t),token);
+    await after.goto("http://127.0.0.1:8894/?fabrik=board-club&linie=portfolio");
+    await after.locator("#portfolio-receipt").filter({hasText:"Planreview abgeschlossen"}).waitFor();
+    assert.equal(latest().outcome,"passed");
+    assert.equal(latest().assessment.model,"claude-opus-5-5");
+    await after.goto("http://127.0.0.1:8894/?fabrik=board-club&linie=ideen");
+    await after.locator("#portfolio-timers").click();
+    await after.getByRole("button",{name:"Pausieren",exact:true}).click();
+    await after.getByRole("button",{name:"Bearbeiten",exact:true}).click();
+    assert.equal(await after.locator("#timer-form [name=brief]").inputValue(),"Research member invitations");
+    assert.equal(await after.locator("#timer-form [name=cost]").inputValue(),"1");
   } finally {
     await browser.close(); worker.kill(); ui.kill(); source.close(); f.close();
   }

@@ -131,7 +131,7 @@ export async function enterFactory(plot){
    parent.textContent = 'Zur Fabrik · '+plot.label;
    openPortfolioHall(plot.label, hooks.startPortfolioOrder,
      plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null,
-     plot.factoryId ? () => hooks.openDesigner(plot.factoryId) : null);
+     plot.factoryId ? () => hooks.openDesigner(plot.factoryId) : null, plot.ideas);
    updatePortfolioShortcut();
   } else await hooks.openDesigner(plot.id);
   const title=$(plot.runId?'order-title':plot.portfolio?'portfolio-line-title':'designer-title');

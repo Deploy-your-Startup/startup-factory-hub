@@ -1,3 +1,4 @@
+import {openProjectIdeas} from './board-navigation.js';
 import {ideaRow} from './idea-handoff.js';
 import {celebrate} from './idea-journey.js';
 import {money} from './run-usage.js';
@@ -30,22 +31,23 @@ export function openIdeas(portfolio, run) {
   $('portfolio-ideas-dialog').showModal();
 }
 
-export function startResearch(project) {
-  $('portfolio-discovery').click();
+export async function startResearch(project) {
+  if (project) {
+    if (!await openProjectIdeas(project)) return;
+  } else $('portfolio-discovery').click();
   if ($('line-new').disabled) return;
   $('line-new').click();
-  if (project) $('line-focus').value = project;
-  $('line-focus').dispatchEvent(new Event('change'));
 }
 
-export function showResearch(portfolio) {
-  const runs = portfolio.discovery_runs || [];
-  const key = JSON.stringify([runs,portfolio.ideas.map(i=>[i.file,i.digest])]);
+export function showResearch(portfolio,project='') {
+  const runs = (portfolio.discovery_runs || []).filter(r=>!project || r.project===project);
+  const key = JSON.stringify([project,runs,portfolio.ideas.map(i=>[i.file,i.digest])]);
   if (key === lastHistory) return;
   lastHistory = key;
   const latest = runs.find(r=>r.outcome==='passed' && portfolio.ideas.some(i=>contains(r,i)));
-  if (latest && localStorage.getItem('last-research') !== latest.job) {
-    localStorage.setItem('last-research',latest.job);
+  const lastKey = project ? 'last-research:'+project : 'last-research';
+  if (latest && localStorage.getItem(lastKey) !== latest.job) {
+    localStorage.setItem(lastKey,latest.job);
     celebrate('found',latest.outputs.length+' Vorschläge · '+(latest.project || 'Neue Startups'));
   }
   $('research-summary').textContent = runs.length ? 'Rechercheläufe · '+runs.length : 'Noch keine Rechercheläufe';

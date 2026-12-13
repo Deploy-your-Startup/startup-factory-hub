@@ -75,7 +75,7 @@ if not store.request("GET", store.api("/resources/type/exists/factory_record")):
 actions = json.loads((ROOT / "windmill/actions.json").read_text())
 operations = sorted(
     {item["action"] for item in actions}
-    | {"execute_stage", "checkpoint", "prepare_gate", "consume_gate", "fail_run", "device_login_wait"}
+    | {"scheduled_start", "execute_stage", "checkpoint", "prepare_gate", "consume_gate", "fail_run", "device_login_wait"}
 )
 hashes = {}
 args.data.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -137,6 +137,7 @@ for operation in operations:
         "tag": "factory-work"
         if operation
         in {
+            "scheduled_start",
             "line_order",
             "discovery",
             "execute_stage",
@@ -151,7 +152,7 @@ for operation in operations:
             "sync_project_registry",
         }
         else "factory-control",
-        "timeout": 3600 if operation in {"line_order", "discovery", "execute_stage", "device_login_wait", "coach_message"} else 300,
+        "timeout": 3600 if operation in {"scheduled_start", "line_order", "discovery", "execute_stage", "device_login_wait", "coach_message"} else 300,
     }
     if old:
         body["parent_hash"] = old["hash"]

@@ -113,10 +113,19 @@ workflows:
 Der Katalog kennt zurzeit den Typ `idea` für nummerierte Markdown-Karten
 unter `ideas/`. Ein Startup kann den Fokus ändern oder seinen Einstieg mit
 `enabled: false` ausschalten. Die Einstellung gilt für Hub-Aufträge.
-Für einen eigenen täglichen Zeitplan gibt es eine CLI-Vorschau mit
+
+Unter **Zeitpläne** erstellst du [wiederkehrende Aufträge](../README.md#produktionslinien-planen).
+Die zentrale Ideenwerkstatt verwaltet die Recherchepläne aller Projekte und
+den Fokus **Neue Startups**. In der Fabrik öffnet **Ideenentwicklung**
+dieselbe Linie mit festem Projektfokus und eigener Laufhistorie. Die
+Recherche legt neue Karten lokal unter `ideas/` an. Du wählst aus,
+welche Karte als Auftrag in die Standardlinie geht. Beim Start einer neuen
+Fabrik bleibt die Einrichtung bei der Startup CLI.
+
+Für einen separaten täglichen Zeitplan gibt es eine CLI-Vorschau mit
 `scripts/sprowi.sh discover schedule --for <projekt> --at 08:00`.
 Vor der Installation die privaten Veröffentlichungseinstellungen prüfen.
-Geplante CLI-Läufe können anders als Browserläufe direkt pushen.
+Geplante CLI-Läufe können direkt pushen. Vermeide doppelte Zeitpläne im Hub und in der CLI.
 
 **Rechercheläufe** zeigt die letzten 50 Versuche mit Dauer, Status, Commit
 und verfügbaren Verbrauchsdaten. Die Zuordnung vergleicht Pfad und Inhalt.

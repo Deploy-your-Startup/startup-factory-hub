@@ -6,8 +6,9 @@ import {openIdeas, showResearch, startResearch} from './idea-catalog.js';
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
 let current;
-let activeHall = null;
-export const visiblePortfolioHall = () => element('portfolio-line').hidden ? null : activeHall;
+let activeHall = null, researchProject = '';
+export const scheduleLine = () => activeHall ? {line:'portfolio',target:activeHall} : {line:'discovery',target:researchProject};
+export const visiblePortfolioHall = () => element('portfolio-line').hidden ? null : (activeHall || researchProject);
 const starting = new Set();
 
 const labels = new Map([
@@ -153,6 +154,7 @@ function renderLine(title, line, receipt) {
 }
 
 const messages = new Map();
+const lineKey = () => activeHall ?? 'discovery:'+researchProject;
 let submitOrder;
 
 function lineStatus() {
@@ -165,13 +167,16 @@ function lineStatus() {
   element('line-new').disabled = (discovery && current.research?.enabled===false && !current.halls.some(h=>h.research?.enabled!==false)) || pending || hall?.receipt?.outcome === 'running';
   const status = element('order-feedback');
   status.textContent = pending ? (discovery ? 'Sprowi recherchiert und prüft Ideen …' : 'Auftrag wird vorbereitet …')
-    : messages.get(activeHall) || (discovery ? 'Sprowi recherchiert neue Ideen für dein Portfolio oder ein einzelnes Projekt. Du entscheidest, welche du weiterverfolgst.' : '');
+    : messages.get(lineKey()) || (discovery ? 'Sprowi recherchiert neue Ideen für dein Portfolio oder ein einzelnes Projekt. Du entscheidest, welche du weiterverfolgst.' : '');
   status.hidden = !status.textContent;
-  element('line-results').hidden = !discovery || !current.ideas.length;
+  element('line-results').hidden = !discovery || !current.ideas.some(i=>!researchProject || i.target===researchProject);
+  if (researchProject && !pending && !messages.has(lineKey())) {
+    status.textContent = 'Sprowi entwickelt Feature-Ideen für '+researchProject+'. Wähle anschließend eine Idee für die Standardlinie aus.';
+  }
 }
 
 function composeOrder() {
-  const project = activeHall, discovery = project === null;
+  const project = activeHall, discovery = project === null, key = lineKey();
   const dialog = element('line-dialog'), form = element('line-form');
   const title = element('brief-title'), brief = element('line-brief'), focus = element('line-focus');
   const error = element('line-error');
@@ -191,6 +196,8 @@ function composeOrder() {
     if (!brief.value || brief.value===previous) brief.value=defaults;
     previous=defaults;
   };
+  focus.disabled = !!researchProject;
+  if (researchProject) focus.value=researchProject;
   if (discovery) focus.onchange();
   element('brief-title-label').hidden = discovery;
   title.required = brief.required = !discovery;
@@ -207,19 +214,19 @@ function composeOrder() {
       : {line:'portfolio',project,title:title.value.trim(),brief:brief.value.trim()};
     starting.add(project);
     element('portfolio-start').disabled = true;
-    messages.delete(project);
+    messages.delete(key);
     dialog.close();
     lineStatus();
     try {
       const result = await submitOrder(value);
       if (discovery) {
         const run = current?.discovery_runs?.find(r=>r.job===result.job);
-        messages.set(project, 'Recherche abgeschlossen · '+(run ? run.outputs.length+' neue Ideen' : result.ideas+' Ideen in der Ideenwerkstatt'));
+        messages.set(key, 'Recherche abgeschlossen · '+(run ? run.outputs.length+' neue Ideen' : result.ideas+' Ideen in der Ideenwerkstatt'));
         element('research-history').open = true;
       }
     } catch (e) {
-      messages.set(project, e.message);
-      if (activeHall === project && !element('portfolio-line').hidden && !dialog.open) {
+      messages.set(key, e.message);
+      if (lineKey() === key && !element('portfolio-line').hidden && !dialog.open) {
         error.textContent = e.message;
         dialog.showModal();
       }
@@ -238,7 +245,13 @@ function composeOrder() {
 
 function showLine(title, line, source, receipt) {
   element('line-new').onclick = composeOrder;
-  element('line-results').onclick = () => element('portfolio-ideas').click();
+  element('line-results').onclick = () => {
+    element('portfolio-ideas').click();
+    if (researchProject) {
+      element('idea-filter').value=researchProject;
+      element('idea-filter').onchange();
+    }
+  };
   lineStatus();
   activeStation = null;
   sceneSignature = '';
@@ -268,7 +281,7 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
   if (viewed && !element('portfolio-line').hidden) {orderStatus(viewed); renderLine(viewed.name, viewed.line, viewed.receipt);}
   element('portfolio-workshop').hidden = !portfolio;
   if (!portfolio) return [];
-  showResearch(portfolio);
+  showResearch(portfolio,researchProject);
   const count = portfolio.ideas.length === 1 ? '1 Idee' : portfolio.ideas.length + ' Ideen';
   element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + count;
   element('portfolio-ideas').onclick = () => {
@@ -284,6 +297,8 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
   };
   element('portfolio-discovery').onclick = () => {
     activeHall = null;
+    researchProject = '';
+    showResearch(current);
     openView({discovery:true});
     showLine('Ideenwerkstatt', portfolio.discovery, 'Portfolio · discovery');
   };
@@ -300,7 +315,15 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
   });
 }
 
-export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
+export function openPortfolioHall(name, startOrder, openOrder, openDesigner, ideas=false) {
+  researchProject = ideas ? name : '';
+  if (ideas) {
+    activeHall = null;
+    showLine('Ideenentwicklung · '+name, current.discovery, 'Projekt · discovery');
+    element('portfolio-factory-link').hidden=false;
+    showResearch(current,name);
+    return;
+  }
   activeHall = name;
   const hall = current.halls.find(item => item.name === name);
   showLine(name, hall.line, hall.source + ' · factory.yaml · feature', hall.receipt);

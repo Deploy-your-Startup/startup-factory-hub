@@ -8,7 +8,10 @@ export function factoryHref(id, mode) {
 
 export const portfolioHref = name => '?fabrik=' + encodeURIComponent(name) + '&linie=portfolio';
 
+export const ideasHref = name => '?fabrik=' + encodeURIComponent(name) + '&linie=ideen';
+
 export function plotHref(plot) {
+  if (plot.ideas) return ideasHref(plot.label);
   if (plot.discovery) return '?view=discovery';
   if (plot.overview) {
     if (plot.portfolio && !plot.factoryId) return portfolioHref(plot.label)+'&view=runs';
@@ -53,6 +56,7 @@ function currentDestination() {
   const factory = params.get('fabrik');
   if (factory) {
     const view = params.get('view');
+    if (params.get('linie') === 'ideen') return {portfolioName:factory,ideas:true};
     if (params.get('linie') === 'portfolio') return {portfolioName:factory,view:view==='runs'?'runs':'portfolio'};
     return {factory,view:['design','order'].includes(view) ? view : 'runs'};
   }
@@ -87,6 +91,13 @@ function openReport(href) {
   hooks.report(new URL(location.href));
 }
 
+export async function openProjectIdeas(name) {
+  const plot = hooks.findPlot('portfolio:' + name);
+  if (!plot || !hooks.canNavigate()) return false;
+  await navigatePlot({...plot,ideas:true,overview:false,runId:null,nativeRun:null,job:null});
+  return true;
+}
+
 export async function navigatePlot(plot) {
   if (!hooks.canNavigate()) return;
   const href = plotHref(plot);
@@ -119,7 +130,7 @@ export function ensureDestination(target = currentDestination()) {
   const missing = (target.factory && !state.factories.some(f => f.id === target.factory &&
     (target.view !== 'runs' || !f.registry?.imported || f.registry.active))) ||
     (target.run && !state.runs.some(run => run.id === target.run)) ||
-    (target.portfolioName && !state.portfolio?.halls.some(hall => hall.name === target.portfolioName)) ||
+    (target.portfolioName && !state.portfolio?.halls.some(hall => hall.name === target.portfolioName && (!target.ideas || hall.research?.enabled!==false))) ||
     (target.discovery && !state.portfolio);
   if (!missing) return true;
   history.replaceState({hubPosition:position, board:history.state?.board}, '', location.pathname);
@@ -141,7 +152,7 @@ function restoreLocation(initial = false) {
     if (target?.portfolioName) {
       const plot = hooks.findPlot('portfolio:' + target.portfolioName);
       // A pinned production line still opens after a new job changes its board link.
-      if (plot) return hooks.enterFactory({...plot, runId:null, job:null});
+      if (plot) return hooks.enterFactory({...plot, ideas:target.ideas, runId:null, job:null});
     } else if (target?.discovery) {
       return document.getElementById('portfolio-discovery').click();
     } else if (target?.factory) {

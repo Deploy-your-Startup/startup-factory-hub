@@ -1,3 +1,4 @@
+import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
@@ -336,6 +337,7 @@ $('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.h
 $('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Daten werden geladen …');refresh(true).then(checkHealth);};
 async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
+initSchedules(api,getContext);
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
 async function openOrder(factoryId) {
  if(!canNavigate()) return;

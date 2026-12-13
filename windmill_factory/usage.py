@@ -161,3 +161,32 @@ def report(data, run, steps):
         stations={k: summary(v, catalog) for k, v in stations.items()},
         pricing={k: v for k, v in catalog.items() if k != "rates"},
     )
+
+
+def within_ceiling(ceiling, usages, model, engine):
+    """Stop between Sprowi calls if a configured ceiling cannot be measured."""
+    total = 0
+    dollars = Decimal(0)
+    for raw in usages:
+        counts = tokens(raw, engine)
+        if "max_tokens" in ceiling:
+            if not counts or not counts["total"]:
+                return False
+            total += counts["total"]
+            if total >= ceiling["max_tokens"]:
+                return False
+        if "max_cost" in ceiling:
+            prices = price(CATALOG, model, counts, raw.get("costUsd") or None)
+            cost = prices.get("api_usd", prices.get("reported_usd"))
+            if not cost:
+                return False
+            dollars += Decimal(str(cost))
+            if dollars >= Decimal(str(ceiling["max_cost"])) * Decimal(str(CATALOG["usd_per_eur"])):
+                return False
+    return bool(usages)
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(0 if within_ceiling(**json.load(sys.stdin)) else 1)

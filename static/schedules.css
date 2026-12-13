@@ -1,0 +1,29 @@
+#timers {width:min(94vw,42rem);max-height:92dvh;background:#191b1e;color:inherit;padding:clamp(16px,3vw,26px);border:1px solid #44494d;border-radius:16px;overflow:auto;overscroll-behavior:contain}
+#timers::backdrop {background:#060809b8}
+#timers [hidden]{display:none!important}
+#timers h2{margin:.25rem 0;font-size:1.55rem}
+#timers .dialog-head{align-items:center;margin-bottom:1rem}
+#timer-form,#timer-overview,#timer-items,#timers fieldset{display:grid;gap:14px;min-width:0}
+#timers fieldset,#timer-items article{border:1px solid var(--border);padding:14px;border-radius:10px;margin:0}
+#timers legend{font-weight:600;padding:0 6px;font-size:.88rem}
+#timers label{display:grid;gap:5px;font-size:.86rem;min-width:0;margin:0}
+#timers :is(input:not([type=checkbox]),textarea,select){width:100%;margin:0;min-width:0;box-sizing:border-box;color-scheme:dark;font-size:.94rem}
+#timers .hint,#timer-message{margin:0;line-height:1.5;font-size:.84rem;overflow-wrap:anywhere}
+#timers #timer-message:not(:empty){margin-top:12px;color:#ffbe87}
+.timer-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#timer-days{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+#timer-days label{position:relative;cursor:pointer}
+#timer-days input{position:absolute;opacity:0;width:100%;height:100%;cursor:pointer;margin:0}
+#timer-days span{text-align:center;border-radius:6px;border:1px solid var(--border);padding:9px 0}
+#timer-days input:checked+span{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);border-color:var(--accent)}
+#timer-days input:focus-visible+span{outline:2px solid white;outline-offset:2px}
+#timers label.timer-enable,.timer-buttons,#timer-items header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#timers .timer-enable input{width:18px;height:18px;accent-color:var(--accent)}
+.timer-buttons,#timer-items header{justify-content:space-between}
+#timer-items article{display:grid;gap:.55rem;overflow-wrap:anywhere}
+#timer-items header{position:static;height:auto;padding:0;border:0;background:none}
+#timer-items article button{padding:.45rem .7rem;font-size:.83rem}
+#timer-items b{color:var(--accent);font-size:.83rem}
+#timer-items article>div:last-child{display:flex;flex-wrap:wrap;gap:6px}
+#timer-items article>div:last-child button:last-child{margin-left:auto}
+@media(max-width:500px){.timer-pair{grid-template-columns:minmax(0,1fr)}#timers fieldset{padding:10px}#timer-days{gap:3px}#timer-days span{font-size:.76rem}#timers button{min-height:38px}}
