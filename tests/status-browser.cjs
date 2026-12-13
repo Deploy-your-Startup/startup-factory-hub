@@ -6,7 +6,7 @@ const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const runId='status-fixture';
-let savedModel=null;
+let savedModel=null,draftReply=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
@@ -34,6 +34,9 @@ const server=http.createServer((req,res)=>{
    return route.fulfill({json:{revision:1}});
   }
   if(url.pathname==='/api/model-providers/p/models')return route.fulfill({json:{provider_id:'p',provider_name:'Test',models:['first','second'],efforts:{second:['low','high']}}});
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.draft_offer){
+   draftReply=route.request().postDataJSON();return route.fulfill({json:{}});
+  }
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
   if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,model_providers:[{id:'p'}],windmill:{configured:true}};
   else if(url.pathname==='/api/factory/config')data={revision:'before',content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
@@ -186,6 +189,13 @@ const server=http.createServer((req,res)=>{
  assert.ok(await page.locator('#factory-hall .tool-inspect').isVisible());
  assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ // GIVEN a rough idea WHEN the owner requests a draft THEN only the pinned question is answered.
+ detail.run={...detail.run,state:'needs_input',stage:'specify',human_request:{kind:'questions',station:'specify',step_id:'1',draft_offer:true,questions:[{question:'Passt der Auftrag?',context:'Nur die mobile Ansicht ändern.',options:['Ticket entwerfen']}]}};
+ await page.locator('#human-attention').filter({hasText:'Passt der Auftrag?'}).waitFor();
+ await page.locator('#attention-open').click();
+ await page.getByRole('button',{name:'Ticket entwerfen',exact:true}).click();
+ await page.locator('#process-chat').waitFor({state:'hidden'});
+ assert.deepEqual(draftReply,{action:'reply',feedback:'Ticket entwerfen',question_id:'1'});
  // Only an actual persisted question enables human interaction, and it remains amber.
  detail.run={...detail.run,state:'needs_input',stage:'plan_review',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Welcher Ablauf?',context:'Bitte den Einstieg wählen.',options:['Anmeldung','Registrierung']}]}};
  await page.locator('#human-attention').filter({hasText:'Welcher Ablauf?'}).waitFor();

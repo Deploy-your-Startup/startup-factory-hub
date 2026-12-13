@@ -27,7 +27,7 @@ return questions and ask one focused question; do not invent a decision. Otherwi
     "plan_review": """Read the plan in context.spec_path and trace it against the repository.
 Check scope, concrete testable acceptance criteria, project rules and executable checks.
 Do not edit files. Return pass if implementable, revise with specific findings if not,
-or questions for a product decision requiring the human.""",
+or questions to return an unresolved product decision to the brief for clarification.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.

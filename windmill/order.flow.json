@@ -151,60 +151,18 @@
                           "branches": [
                             {
                               "expr": "results.plan_review.status === 'questions'",
-                              "summary": "Review-Rückfrage",
+                              "summary": "Offene Produktfrage zurück zum Brief",
                               "modules": [
                                 {
-                                  "id": "review_question",
-                                  "summary": "review_question",
+                                  "id": "clarify_brief",
+                                  "summary": "clarify_brief",
                                   "value": {
                                     "type": "script",
-                                    "path": "f/factory/prepare_gate",
+                                    "path": "f/factory/checkpoint",
                                     "input_transforms": {
                                       "payload": {
                                         "type": "javascript",
-                                        "expr": "JSON.stringify({run_id:flow_input.run_id,kind:\"questions\"})"
-                                      }
-                                    }
-                                  },
-                                  "timeout": {
-                                    "type": "javascript",
-                                    "expr": "flow_input.step_seconds || 900"
-                                  },
-                                  "suspend": {
-                                    "required_events": 1,
-                                    "timeout": 2592000,
-                                    "user_auth_required": true,
-                                    "resume_form": {
-                                      "schema": {
-                                        "type": "object",
-                                        "properties": {
-                                          "action": {
-                                            "type": "string"
-                                          },
-                                          "digest": {
-                                            "type": "string"
-                                          },
-                                          "feedback": {
-                                            "type": "string"
-                                          },
-                                          "question_id": {
-                                            "type": "string"
-                                          }
-                                        }
-                                      }
-                                    }
-                                  }
-                                },
-                                {
-                                  "id": "review_question_decision",
-                                  "summary": "review_question_decision",
-                                  "value": {
-                                    "type": "script",
-                                    "path": "f/factory/consume_gate",
-                                    "input_transforms": {
-                                      "payload": {
-                                        "type": "javascript",
-                                        "expr": "JSON.stringify({run_id:flow_input.run_id,decision:resume,gate_job_id:results.review_question.gate_job_id})"
+                                        "expr": "JSON.stringify({run_id:flow_input.run_id,status:\"revise\"})"
                                       }
                                     }
                                   },

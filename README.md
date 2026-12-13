@@ -19,6 +19,23 @@ Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzep
 
 Die Fabrik soll für jeden Stationsbesuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt.
 
+## Vom Wunsch zum Auftrag
+
+Eine grobe Idee genügt. Die Standardlinie beginnt mit einem gemeinsamen Brief.
+Die KI liest das Projekt und fragt bei offenen Entscheidungen einzeln nach.
+Ergänze die Zusammenfassung im Gespräch oder wähle **Spezifikation erstellen**.
+Erst nach dem Entwurf und dem optionalen Planreview entscheidest du über den Build.
+
+In `workflows.feature.stations.specify` der Projektdatei `factory.yaml` legt
+`crew: pair` die Zusammenarbeit fest. `refinement` beschreibt die Gesprächsführung,
+`draft_action` benennt den Schritt zum Entwurf. Ein leerer Text überspringt diese
+Bestätigung. Mit `crew: ai` startet die Spezifikation direkt. Ergänze fachliche
+Vorgaben unter `instructions` und verweise mit `inputs` auf Projektressourcen.
+
+Nacharbeit übergibt Checkausgaben und Reviewbefunde automatisch an die Umsetzung.
+`limits.rework` begrenzt die Wiederholungen. Übergabe und Stopp schließen den Lauf
+direkt ab. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
+
 ## Ein Startup verbinden
 
 [Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die

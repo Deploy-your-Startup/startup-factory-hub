@@ -145,6 +145,10 @@ def consume_gate(run_id, decision, gate_job_id):
         action, feedback = decision["action"], decision.get("feedback", "")
         if action == "reply":
             request = core.human_request(run)
+            if run["previous"].get("draft_offer") and request["station"] == "specify":
+                action_label = run["flow"]["stations"]["specify"]["draft_action"]
+                if feedback.strip() == action_label:
+                    run["draft_requested"] = True
             run["messages"].append(
                 {
                     "station": request["station"],
@@ -285,6 +289,8 @@ def execute_stage(run_id, stage):
             if acceptance == "local"
             else ""
         )
+        draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
+        exploring = bool(draft_action and not run.get("draft_requested"))
         config = {
             "stage": stage,
             "workdir": str(work),
@@ -294,7 +300,7 @@ def execute_stage(run_id, stage):
             "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
             "prompt": BASE
             + write_policy.prompt(run)
-            + station_prompt(stage, run["flow"]["stations"])
+            + ("" if exploring else station_prompt(stage, run["flow"]["stations"]))
             + "\n"
             + station.get("instructions", "")
             + scope,
@@ -314,6 +320,7 @@ def execute_stage(run_id, stage):
             },
         }
         if station.get("crew") == "pair":
+            config["context"]["phase"] = "explore" if exploring else "specify"
             config["prompt"] += "\n" + station["refinement"]
         if stage in {"specify", "plan_review"}:
             config["context"]["discussion"] = [
@@ -357,15 +364,26 @@ def execute_stage(run_id, stage):
             result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
+        # Only the worker can issue a draft offer. Its reply never authorizes a build.
+        result.pop("draft_offer", None)
+        if exploring and result["status"] == "pass":
+            scope_summary = result.get("summary")
+            if not isinstance(scope_summary, str) or not scope_summary.strip():
+                raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
+            result = {
+                "status": "questions",
+                "draft_offer": True,
+                "summary": scope_summary,
+                "questions": [
+                    {
+                        "question": "Passt dieser Arbeitsauftrag? Du kannst ihn noch ändern.",
+                        "context": scope_summary,
+                        "options": [draft_action],
+                    }
+                ],
+            }
         if station.get("crew") == "pair" and result["status"] == "questions":
-            questions = result.get("questions")
-            if not isinstance(questions, list) or not questions:
-                raise ValueError("Für das Refinement fehlt eine konkrete Rückfrage.")
-            first = questions[0]
-            question = first.get("question") if isinstance(first, dict) else first
-            if not isinstance(question, str) or not question.strip():
-                raise ValueError("Für das Refinement fehlt eine konkrete Rückfrage.")
-            result["questions"] = [first]
+            result["questions"] = result["questions"][:1]
             result.pop("documents", None)
         if stage == "specify" and result["status"] == "pass" and "documents" in result:
             save_plan_documents(work, run["spec_path"], result.pop("documents"))

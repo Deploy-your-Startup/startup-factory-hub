@@ -49,10 +49,30 @@ def read(factory_id=None):
             "content", core.CONFIG_PATH.read_text()
         )
     )
-    # Upgrade saved ten-station editor documents for future attempts only.
+    content = upgrade_document(content)
+    # The same editor draft must never follow a reconnect to a different project or commit.
+    scope = [content]
+    if factory:
+        project = core.get("projects", factory.get("project_id")) or {}
+        portfolio = core.get("settings", "portfolio_workflow") or {}
+        scope.extend(
+            [
+                factory_id,
+                factory.get("project_id"),
+                project.get("sha"),
+                project.get("contract_preview"),
+                portfolio.get("content"),
+            ]
+        )
+    revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
+    return {"content": content, "revision": revision}
+
+
+def upgrade_document(content):
+    """Upgrade ten-station editor documents for future attempts only."""
     document = parse(content)
     stations = document.get("stations", {})
-    if "feedback" in stations and "feedback" not in parse(core.CONFIG_PATH.read_text())["stations"]:
+    if "feedback" in stations:
         template = parse(core.CONFIG_PATH.read_text())
         stations.pop("feedback")
         for key in ("specify", "plan_review", "stop", "result", "rework"):
@@ -70,27 +90,12 @@ def read(factory_id=None):
                         if event in default["next"]:
                             old["next"][event] = default["next"][event]
                 if key == "specify":
-                    for field in ("crew", "refinement"):
+                    for field in ("crew", "refinement", "draft_action"):
                         old.setdefault(field, default[field])
                 if old["label"] in ("Ergebnisbranch", "Stopp im Thread"):
                     old["label"] = default["label"]
         content = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
-    # The same editor draft must never follow a reconnect to a different project or commit.
-    scope = [content]
-    if factory:
-        project = core.get("projects", factory.get("project_id")) or {}
-        portfolio = core.get("settings", "portfolio_workflow") or {}
-        scope.extend(
-            [
-                factory_id,
-                factory.get("project_id"),
-                project.get("sha"),
-                project.get("contract_preview"),
-                portfolio.get("content"),
-            ]
-        )
-    revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
-    return {"content": content, "revision": revision}
+    return content
 
 
 def parse(content):
@@ -120,6 +125,7 @@ def editable_flow(document, project, stage=None):
 OPTIONS = {
     "crew",
     "refinement",
+    "draft_action",
     "wait_seconds",
     "label",
     "instructions",
@@ -280,6 +286,15 @@ def validate_flow(value):
             if station["kind"] == "human" or station["resources"] is None:
                 raise ValueError(f"{key}: Ressourcen sind nur für KI- und Skript-Jobs erlaubt.")
             core.runner_resources(station["resources"])
+        if "draft_action" in station:
+            action = station["draft_action"]
+            if (
+                key != "specify"
+                or not isinstance(action, str)
+                or len(action) > 80
+                or action != action.strip()
+            ):
+                raise ValueError("draft_action ist ein kurzer Text für den Brief.")
         if "crew" in station or "refinement" in station:
             refinement = station.get("refinement")
             if (

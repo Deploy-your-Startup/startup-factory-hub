@@ -92,8 +92,8 @@ def definition(run=None):
                 [
                     (
                         "results.plan_review.status === 'questions'",
-                        "Review-Rückfrage",
-                        gate("review_question", "questions"),
+                        "Offene Produktfrage zurück zum Brief",
+                        [outcome("clarify_brief", "revise")],
                     ),
                     (
                         "results.plan_review.status === 'revise'"
@@ -320,7 +320,6 @@ def for_run(run):
                     "second_review_rework": "rework",
                     "verification_rework": "rework",
                     "specification_question": "specify",
-                    "review_question": "plan_review",
                 }.get(module["id"], module["id"])
                 station = run["flow"]["stations"][key]
                 if "step_seconds" in station:

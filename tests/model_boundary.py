@@ -17,6 +17,10 @@ def split_greeting(context, messages, model, authorization):
     result = {"status": "pass", "summary": stage + " geprüft."}
     cmd = None
     if stage == "specify":
+        if context["phase"] == "explore":
+            assert "Create/update proposal.md" not in messages[0]["content"]
+            return {"status": "pass", "summary": "Begrüßung als Überschrift anzeigen."}, None
+        assert context["discussion"][-1]["answer"] == "Ticket entwerfen"
         result["documents"] = {
             "proposal.md": "Show the backend greeting in an h1, with an exclamation mark.",
             "tasks.md": "Implement the greeting and page, then run python3 check.py.",

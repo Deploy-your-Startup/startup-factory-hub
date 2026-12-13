@@ -88,7 +88,7 @@ def main():
     )
     (repo / "factory.yaml").write_text(
         "version: 1\nextends: hub\nworkflows:\n  feature:\n    acceptance: local\n"
-        "    stations:\n      verify: {checks: [checks.greeting], step_seconds: 120}\n"
+        "    stations:\n      specify: {draft_action: ''}\n      verify: {checks: [checks.greeting], step_seconds: 120}\n"
     )
     git("add", ".")
     git("commit", "-m", "Fixture")

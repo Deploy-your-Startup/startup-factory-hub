@@ -100,7 +100,7 @@ async function openContract(panel){
    }
    if(station){
     rows.push(['Zeitlimit (Sekunden)',station.step_seconds??effective.limits.step_seconds]);
-    if(station.crew==='pair')rows.push(['Zusammenarbeit','Mensch + KI'],['Refinement',station.refinement]);
+    if(station.crew==='pair')rows.push(['Zusammenarbeit','Mensch + KI'],['Refinement',station.refinement],['Entwurf',station.draft_action||'Automatisch']);
     if(station.kind==='human')rows.push(['Freigabefrist (Sekunden)',station.wait_seconds??2592000]);
     if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
    }

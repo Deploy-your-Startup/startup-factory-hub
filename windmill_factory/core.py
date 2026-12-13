@@ -28,7 +28,7 @@ def init():
     if saved:
         from windmill_factory import factory_config
 
-        FLOW = factory_config.parse(factory_config.read()["content"])
+        FLOW = factory_config.parse(factory_config.upgrade_document(saved["content"]))
     identity = DATA / "identity-key"
     if identity.exists():
         UI_TOKEN = identity.read_text()
@@ -366,34 +366,38 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
             published=False,
         )
         if retry_source:
-            answers = list(
-                dict.fromkeys(
-                    [
-                        m["text"]
-                        for m in retry_source["messages"]
-                        if m.get("role") == "user"
-                        or (
-                            m.get("station") == "approval"
-                            and m.get("digest")
-                            and m.get("text", "").startswith("Plan zur Überarbeitung zurückgegeben:")
-                        )
-                    ]
-                    + ([retry_source["feedback"]] if retry_source.get("feedback") else [])
+            # Preserve the question behind each reply, including identical answers to different questions.
+            inherited = [
+                {
+                    "role": "user",
+                    "station": "specify",
+                    "text": m["text"],
+                    "questions": m.get("questions", []),
+                    "inherited_from": retry_source["id"],
+                }
+                for m in retry_source["messages"]
+                if m.get("role") == "user"
+                or (
+                    m.get("station") == "approval"
+                    and m.get("digest")
+                    and m.get("text", "").startswith("Plan zur Überarbeitung zurückgegeben:")
                 )
-            )
-            run.update(
-                parent_run_id=retry_source["id"],
-                order_id=factories.order_id(retry_source),
-                feedback=retry_source.get("feedback") or (answers[-1] if answers else ""),
-                messages=[
+            ]
+            feedback = retry_source.get("feedback")
+            if feedback and not any(m["text"].endswith(feedback) for m in inherited):
+                inherited.append(
                     {
                         "role": "user",
                         "station": "specify",
-                        "text": answer,
+                        "text": feedback,
                         "inherited_from": retry_source["id"],
                     }
-                    for answer in answers
-                ],
+                )
+            run.update(
+                parent_run_id=retry_source["id"],
+                order_id=factories.order_id(retry_source),
+                feedback=feedback or (inherited[-1]["text"] if inherited else ""),
+                messages=inherited,
             )
             recover_verified_candidate(run, retry_source)
             if not run.get("resume_verify"):
@@ -498,6 +502,7 @@ def human_request(run):
         "step_id": source["id"],
         "kind": "questions",
         "questions": questions,
+        "draft_offer": result.get("draft_offer", False),
         "summary": result.get("summary", ""),
         "findings": result.get("findings", []),
         "plan_context": question_context(

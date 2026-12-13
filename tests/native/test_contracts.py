@@ -275,3 +275,57 @@ def test_clean_delivery_history(repo, planning, tmp_path_factory):
     (candidate / "app.py").write_text("changed by checks")
     with pytest.raises(ValueError, match="verändert"):
         delivery.record(work, candidate, result, "check")
+
+
+def test_brief_and_repair_contract(repo):
+    # GIVEN a project-defined conversation WHEN resolving its Git snapshot THEN only the brief pairs.
+    path = repo / "factory.yaml"
+    path.write_text(
+        WORKFLOW.replace(
+            "      approval:",
+            """      specify:
+        crew: pair
+        draft_action: Ticket entwerfen
+        refinement: Ask about scope first.
+      approval:""",
+        )
+    )
+    flow, _ = contracts.resolve(repo, commit(repo), core.FLOW)
+    stations = flow["stations"]
+    assert len(stations) == 9 and "feedback" not in stations
+    assert stations["specify"]["draft_action"] == "Ticket entwerfen"
+    assert stations["specify"]["refinement"] == "Ask about scope first."
+    assert stations["rework"]["kind"] == "script"
+    assert stations["stop"]["next"] == {}
+    path.write_text(WORKFLOW.replace("      approval:", "      implement: {crew: pair}\n      approval:"))
+    with pytest.raises(ValueError, match="crew"):
+        contracts.resolve(repo, commit(repo), core.FLOW)
+
+
+def test_upgrade_saved_line_keeps_owner_choices():
+    # GIVEN an existing ten-station editor document WHEN opening it THEN retain choices without mutating history.
+    import yaml
+    from windmill_factory import factory_config
+
+    prior = yaml.safe_load(core.CONFIG_PATH.read_text())
+    stations = prior["stations"]
+    for field in ("crew", "refinement", "draft_action"):
+        del stations["specify"][field]
+    stations["specify"]["instructions"] = "Read the team rules."
+    stations["specify"]["next"]["questions"] = "feedback"
+    stations["plan_review"]["next"]["questions"] = "feedback"
+    stations["plan_review"]["next"]["revise"] = "stop"
+    stations["result"]["next"]["pass"] = "feedback"
+    stations["stop"]["next"]["pass"] = "feedback"
+    stations["rework"].update(kind="agent", agent_turns=21)
+    stations["feedback"] = {"number": 10, "kind": "script", "label": "Rückmeldung", "next": {}}
+    prior["limits"]["rework"] = 2
+    content = factory_config.upgrade_document(yaml.safe_dump(prior))
+    current = factory_config.validate(content)
+    assert current["stations"]["specify"]["crew"] == "pair"
+    assert current["stations"]["specify"]["instructions"] == "Read the team rules."
+    assert current["stations"]["plan_review"]["next"]["revise"] == "stop"
+    assert current["limits"]["rework"] == 2
+    assert current["stations"]["rework"]["kind"] == "script"
+    assert len(current["stations"]) == 9 and len(stations) == 10
+    assert factory_config.upgrade_document(content) == content

@@ -94,7 +94,14 @@ export async function openProcessMenu(stage){
 function renderQuestions(request,editable){
  const box=$('chat-request');box.replaceChildren();box.hidden=!request;if(!request)return;
  if(request.kind!=='approval')box.append(node('strong','HUMAN benötigt · Deine Entscheidung'));
- for(const q of request.questions||[]){box.append(node('h3',q.question));if(q.context)box.append(node('p',q.context));if(editable&&q.options?.length){const options=node('div','','answer-options');for(const option of q.options){const b=node('button',option);b.type='button';b.onclick=()=>{$('chat-answer').value=request.questions.length===1?option:($('chat-answer').value+'\n'+q.question+' '+option).trim();$('chat-answer').focus();};options.append(b);}box.append(options);}}
+ for(const q of request.questions||[]){box.append(node('h3',q.question));if(q.context)box.append(node('p',q.context));if(editable&&q.options?.length){const options=node('div','','answer-options');for(const option of q.options){const b=node('button',option);b.type='button';b.onclick=()=>{
+  if(request.draft_offer){
+   if($('chat-reply').disabled)return;
+   $('chat-answer').value=option;
+   $('chat-answer-form').requestSubmit();
+   return;
+  }
+  $('chat-answer').value=request.questions.length===1?option:($('chat-answer').value+'\n'+q.question+' '+option).trim();$('chat-answer').focus();};options.append(b);}box.append(options);}}
  if(request.plan_context){const details=node('details','','plan-context');details.open=true;details.append(node('summary','Kontext aus dem Plan'),node('p',request.plan_context));box.append(details);}
  if(request.findings?.length){const details=node('details','');details.append(node('summary','Wichtiger Kontext'));const list=node('ul','');for(const finding of request.findings)if(typeof finding==='string')list.append(node('li',finding));details.append(list);box.append(details);}
  box.hidden=!box.children.length;
@@ -183,7 +190,7 @@ export async function openProcessChat(stage,human=false){
  for(const m of detail?.run.messages.filter(m=>m.station===stage||m.role==='user')||[]){const e=node('article','','chat-message');e.append(node('b',m.role==='user'?'Du':label(m.station)),node('p',m.text));history.append(e);}
  if(detail?.run.feedback&&!detail.run.messages.some(m=>m.role==='user'&&m.text===detail.run.feedback)){const e=node('article','','chat-message user');e.append(node('b','Letzte gespeicherte Rückmeldung'),node('p',detail.run.feedback));history.append(e);}
  $('chat-earlier').hidden=!history.children.length;
- const links=$('chat-plan-links');links.replaceChildren();if(detail)for(const [file,title] of [['proposal.md','Plan öffnen'],['tasks.md','Aufgaben öffnen'],['specs/feature/spec.md','Szenarien öffnen']]){const b=node('button',title,'quiet');b.type='button';b.dataset.path=detail.run.spec_path+'/'+file;b.onclick=async()=>{try{await openReviewFile(chat,b.dataset.path,title);}catch(e){$('chat-error').textContent=e.message;}};links.append(b);}
+ const links=$('chat-plan-links');links.replaceChildren();if(detail&&(!request?.draft_offer))for(const [file,title] of [['proposal.md','Plan öffnen'],['tasks.md','Aufgaben öffnen'],['specs/feature/spec.md','Szenarien öffnen']]){const b=node('button',title,'quiet');b.type='button';b.dataset.path=detail.run.spec_path+'/'+file;b.onclick=async()=>{try{await openReviewFile(chat,b.dataset.path,title);}catch(e){$('chat-error').textContent=e.message;}};links.append(b);}
  $('chat-events').replaceChildren(node('p','Verlauf wird geladen …','hint'));$('process-chat').showModal();updateProcessUi();await loadSession();
 }
 async function loadConfig(){

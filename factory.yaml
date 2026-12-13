@@ -34,6 +34,7 @@ stations:
     label: Feature spezifizieren
     kind: agent
     crew: pair
+    draft_action: Spezifikation erstellen
     refinement: >-
       Start with a rough idea. Explore the real repository and named inputs before asking.
       Reuse context.discussion and its confirmed answers. Separate evidence (cite paths),
@@ -41,7 +42,10 @@ stations:
       smallest useful scope. If a product choice changes the outcome, ask exactly one
       focused question in German, with a recommended option and room for a free reply.
       Keep the reply under 80 words. Never interpret a clarification as agreement.
-      While exploring, return questions without writing a draft. When intent is clear,
+      In context.phase explore, do not edit files or generate documents. Return questions
+      if needed. Otherwise return pass and summarize the proposed scope, exclusions and
+      observable outcome in German so the owner can request the draft or refine further.
+      In context.phase specify, when intent is clear,
       summarize the agreed goal and produce a ticket with actor, benefit, scope, exclusions,
       decisions and traceable requirements. Keep stable scenario IDs through revisions.
       Include observable GIVEN/WHEN/THEN examples, relevant boundaries, and a verification
