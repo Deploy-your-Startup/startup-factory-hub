@@ -3,7 +3,14 @@ set -euo pipefail
 umask 077
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
-local_dir=.local/engine-search
+instance="${ENGINE_SEARCH_INSTANCE:-}"
+if [[ -n "$instance" && ! "$instance" =~ ^[a-z][a-z0-9-]*$ ]]; then
+  printf 'ENGINE_SEARCH_INSTANCE benötigt Kleinbuchstaben, Ziffern oder Bindestriche.\n' >&2
+  exit 2
+fi
+project="factory-engine-search${instance:+-$instance}"
+local_dir=".local/engine-search${instance:+-$instance}"
+export ENGINE_SEARCH_LOCAL_DIR="$PWD/$local_dir"
 export FACTORY_DATA_DIR="$PWD/$local_dir/data"
 export ENGINE_SEARCH_UID="$(id -u)" ENGINE_SEARCH_GID="$(id -g)"
 export PYTHONDONTWRITEBYTECODE=1
@@ -23,7 +30,7 @@ except FileExistsError:
     pass
 PY
 
-compose=(docker compose --project-name factory-engine-search --env-file "$local_dir/compose.env"
+compose=(docker compose --project-name "$project" --env-file "$local_dir/compose.env"
   -f compose.yaml -f demos/engine-search/compose.yaml)
 workspace=factory-engine-search
 build=(--build)

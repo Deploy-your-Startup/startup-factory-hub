@@ -20,7 +20,7 @@ Compose-Projekt `factory-engine-search` und installiert den gleichnamigen
 Windmill-Workspace. Beide Worker und PostgreSQL verwenden ein internes Netz.
 Die Oberfläche ist auf [127.0.0.1:18863](http://127.0.0.1:18863/) erreichbar.
 Der Hub liest den eingeschränkten UI-Schlüssel serverseitig. Die ausgegebenen
-Links enthalten öffentliche Lauf- und Fabrik-IDs aus der lokalen Demo.
+Links enthalten lokale Lauf- und Fabrik-IDs der Demo.
 
 `seed` erzeugt pro Aufruf zwei neue Läufe und gibt nach ihrem Abschluss Links zu
 diesem Durchgang aus. Die Auswahl älterer Läufe bleibt in der Oberfläche
@@ -28,6 +28,13 @@ verfügbar. Der Modellendpunkt läuft im Projektworker, bis beide Läufe fertig
 sind. Die Git-Repositories haben keine Remote-Verbindung und verwenden lokale
 Übergabe. Der separate Test-Workspace und das Kundenportfolio liegen außerhalb
 des Demo-Projekts.
+
+Für die Abnahme eines Release-Tags kann im Checkout dieses Tags
+`ENGINE_SEARCH_INSTANCE=release` gesetzt werden. Das erzeugt ein eigenes
+Compose-Projekt und schreibt nach `.local/engine-search-release/`. Dieselben
+Einstellungen bei `seed`, `links`, `browser` und `stop` verwenden. Wenn die
+Branch-Demo parallel läuft, für den Tag einen eigenen Loopback-Port und zwei
+freie Subnetze setzen.
 
 `ENGINE_SEARCH_PORT` ändert den Loopback-Port. Bei einem Konflikt mit bereits
 vergebenen Docker-Subnetzen können `ENGINE_SEARCH_WORKER_SUBNET` und
@@ -47,7 +54,8 @@ verfügbare Images kann `ENGINE_SEARCH_PREBUILT=1` mit
    **Prozess anschauen** wählen. Über **Stationsbesuch auswählen** lassen
    sich die erste fehlgeschlagene Prüfung und die bestandene Wiederholung
    öffnen. **Prüfnachweise** zeigt für `checks.empty_state` die Exit-Codes
-   1 und 0 sowie den jeweils geprüften Git-Stand.
+   1 und 0 sowie den jeweils geprüften Git-Stand. Bei älteren Hub-Ständen
+   öffnet **Stationsausgabe öffnen** denselben kompakten Beleg im Reader.
 3. **Anforderungsnachweise** öffnet den Lauf der zweiten Beispielfabrik.
    Im Lauf auf **Anforderungsnachweise** klicken. **SEARCH-MATCH** ist mit
    dem bestandenen JUnit-Test belegt, **SEARCH-EMPTY** bleibt offen.

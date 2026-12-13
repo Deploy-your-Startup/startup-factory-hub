@@ -9,6 +9,7 @@ services:
       - ./windmill:/opt/factory/windmill:ro
       - ./windmill_factory:/opt/factory/windmill_factory:ro
       - ./tests:/opt/factory/tests:ro
+      - ./sprowi:/opt/factory/sprowi:ro
       - ./demos/engine-search:/opt/factory/demos/engine-search:ro
   control:
     image: ${ENGINE_SEARCH_CONTROL_IMAGE:-factory-engine-search-control:local}
@@ -27,7 +28,7 @@ services:
       - ./static:/opt/factory/static:ro
       - ./scripts:/opt/factory/scripts:ro
       - ./windmill:/opt/factory/windmill:ro
-      - ./.local/engine-search/data/native-ui-token:/run/factory-preview-token:ro
+      - ${FACTORY_DATA_DIR}/native-ui-token:/run/factory-preview-token:ro
 networks:
   default:
     internal: true
