@@ -95,9 +95,7 @@ def test_unverifiable_model_judgment(factory, tmp_path, model, reason):
 def test_green_worker_without_retained_inventory(factory, tmp_path):
     # GIVEN a green run with JUnit counts but no verbose per-case output
     _, endpoint = factory
-    seed(
-        tmp_path, endpoint, argv=[sys.executable, "-m", "pytest", "-q", "--junitxml=results.xml"], legacy=True
-    )
+    seed(tmp_path, endpoint, verbose=False, legacy=True)
     # WHEN the run is evaluated THEN neither scenario can be traced to an execution record.
     report = read(run_cli())
     assert report["facts"]["checks"] == [{"action": "checks.test", "exit_code": 0}]
@@ -157,7 +155,7 @@ def test_structured_junit_receipt_and_mismatched_revision(factory, tmp_path):
     _, endpoint = factory
     run = seed(tmp_path, endpoint)
     step = core.get("steps", "fixture-verify")
-    current = step["result"]["checks"][0]
+    (check,) = step["result"]["checks"]
     revision = run["delivery"]["sha"]
     report_path = "results.xml"
     xml = ET.parse(tmp_path / "jobs" / step["id"] / "candidate" / report_path)
@@ -167,23 +165,9 @@ def test_structured_junit_receipt_and_mismatched_revision(factory, tmp_path):
     )
     assert ids == ["SEARCH-MATCH"]
 
-    # Transport the same JUnit facts in the portable receipt format, with no raw output.
-    # This fixture also exercises the payload verbatim when the worker already supports it.
-    check = (
-        current
-        if "outcome" in current
-        else {
-            "action": current["action"],
-            "exit_code": current["exit_code"],
-            "revision": revision,
-            "outcome": "passed",
-            "report_status": "passed",
-            "report_path": report_path,
-            "report": current["report"],
-            "scenario_ids": ids,
-        }
-    )
-    core.put("steps", step["id"], {**step, "result": {**step["result"], "checks": [check]}})
+    assert "output" not in check
+    assert check["scenario_ids"] == ids
+    assert (check["revision"], check["report_status"]) == (revision, "passed")
     # WHEN evaluating, THEN one ID is traced to the action and the other remains open.
     report = read(run_cli(endpoint, "fixture-evaluator"))
     match, empty = report["scenarios"]
@@ -213,7 +197,7 @@ def test_observed_failure_at_recorded_revision(factory, tmp_path, monkeypatch):
     test = "import os\n" + TEST.replace(
         "    assert search(", '    assert not os.getenv("SEARCH_DEMO_FAIL")\n    assert search('
     )
-    run = seed(tmp_path, endpoint, test=test, legacy=True)
+    run = seed(tmp_path, endpoint, test=test)
     step = core.get("steps", "fixture-verify")
     monkeypatch.setenv("SEARCH_DEMO_FAIL", "1")
     argv = [sys.executable, "-m", "pytest", "-v"]
@@ -225,6 +209,7 @@ def test_observed_failure_at_recorded_revision(factory, tmp_path, monkeypatch):
             "workdir": str(candidate),
             "command_timeout": 20,
             "harness": harness,
+            "verification_sha": run["delivery"]["sha"],
         },
         None,
     )

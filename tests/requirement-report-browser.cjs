@@ -6,9 +6,11 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 
 const root = path.resolve(__dirname, '..');
+const python = process.env.FACTORY_TEST_PYTHON ||
+  path.join(process.env.VIRTUAL_ENV || path.join(root,'.venv'),'bin','python');
 
 async function demo() {
-  const child = spawn(path.join(root,'.venv/bin/python'), ['tests/native/requirement_demo.py'], {
+  const child = spawn(python, ['tests/native/requirement_demo.py'], {
     cwd:root, env:{...process.env,PYTHONPATH:root}, stdio:['ignore','pipe','inherit'], detached:true,
   });
   const reader = readline.createInterface({input:child.stdout});
@@ -25,7 +27,7 @@ async function demo() {
   throw new Error('Demo process did not produce a URL.');
 }
 
-async function exercise(browser, url, evidence, width, structured) {
+async function exercise(browser, url, evidence, width) {
   const page = await browser.newPage({viewport:{width,height:width < 500 ? 844 : 1000}, reducedMotion:'reduce'});
   page.setDefaultTimeout(15000);
   const errors = [];
@@ -47,15 +49,11 @@ async function exercise(browser, url, evidence, width, structured) {
     const match = dialog.getByRole('article').filter({hasText:'SEARCH-MATCH'});
     const empty = dialog.getByRole('article').filter({hasText:'SEARCH-EMPTY'});
     assert.equal(await match.getByText('Bewertungsregel · Belegt', {exact:true}).count(), 1);
-    if (structured) {
-      assert.equal(await match.getByText('fixture-verify / checks.test', {exact:true}).count(), 1);
-    } else {
-      assert.equal(await match.getByText('test_search.py:4', {exact:true}).count(), 2);
-    }
+    assert.equal(await match.getByText('fixture-verify / checks.test', {exact:true}).count(), 1);
+    assert.match(await match.innerText(), /results\.xml · SEARCH-MATCH · PASSED/);
     assert.equal(await empty.getByText('Bewertungsregel · Offen', {exact:true}).count(), 1);
     assert.match(await empty.innerText(), /spec\.md:10/);
-    const modelVerdict = match.getByText(
-      structured ? 'Modellurteil · Unbekannt' : 'Modellurteil · Belegt', {exact:true});
+    const modelVerdict = match.getByText('Modellurteil · Unbekannt', {exact:true});
     assert.equal(await modelVerdict.count(), 1);
     assert.equal(await empty.getByText('Modellurteil · Offen', {exact:true}).count(), 1);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -91,9 +89,9 @@ async function exercise(browser, url, evidence, width, structured) {
     await fs.copyFile(file, path.join(evidence,'example-result.json'));
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
     const report = JSON.parse(await fs.readFile(file,'utf8'));
-    const structured = report.facts.inventory_source === 'junit-scenario-ids';
-    await exercise(browser, url, evidence, 1440, structured);
-    await exercise(browser, url, evidence, 390, structured);
+    assert.equal(report.facts.inventory_source, 'junit-scenario-ids');
+    await exercise(browser, url, evidence, 1440);
+    await exercise(browser, url, evidence, 390);
     console.log('PASS report entry, real saved judgments and provenance, history, focus, desktop and mobile');
   } finally {
     await browser?.close();

@@ -2,14 +2,15 @@
 
 import argparse
 from contextlib import contextmanager
+from datetime import datetime
 import json
 import os
 from pathlib import Path
+import shlex
 import socket
 import subprocess
 import sys
 import threading
-import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import uuid
@@ -19,10 +20,11 @@ from windmill_factory import contracts, core, entry, execution, store
 TOKEN = "fixture-only"
 RUN = "demo-search"
 PROJECT = "synthetic-search"
+FIXTURE_DATE = "2026-01-02T03:04:05Z"
 INTERFACE = """version: 1
 actions:
   checks.test:
-    argv: [PYTHON, -m, pytest, -v, --junitxml=results.xml]
+    argv: [python3, -m, pytest, -v, --junitxml=results.xml]
     report: results.xml
 """
 WORKFLOW = """version: 1
@@ -57,15 +59,49 @@ def test_scenario_search_match(record_property):
 """
 
 
-def reply(model, payload):
+def line_reply(server, context, messages):
+    stage = context["station"]
+    answer = {"status": "pass", "summary": "Lokale Modellgegenstelle meldet keinen Befund."}
+    if stage == "specify" and context["phase"] == "specify":
+        answer["documents"] = {
+            "proposal.md": "# Suche\n\nTreffer und leeren Zustand anzeigen.\n",
+            "tasks.md": "- [ ] Suche prüfen\n",
+            "specs/feature/spec.md": server.spec,
+        }
+    elif stage == "implement":
+        if messages[-1]["role"] != "tool":
+            command = (
+                f"printf %s {shlex.quote(APP)} > search.py && "
+                f"printf %s {shlex.quote(server.test)} > test_search.py"
+            )
+            return {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "implement-search",
+                        "type": "function",
+                        "function": {"name": "shell", "arguments": json.dumps({"command": command})},
+                    }
+                ],
+            }
+        assert json.loads(messages[-1]["content"])["exit_code"] == 0
+    elif stage == "review":
+        (check,) = context["previous"]["checks"]
+        assert check["revision"] == context["candidate_sha"]
+        assert check["exit_code"] == 0 and check["report_status"] == "passed"
+        assert "output" not in check
+    else:
+        assert stage in {"specify", "plan_review"}
+    return {"role": "assistant", "content": json.dumps(answer)}
+
+
+def reply(server, model, payload):
     if model == "fixture-error":
         return None
     data = json.loads(payload["messages"][1]["content"])
-    if model == "fixture-review":
-        assert data["station"] == "review"
-        assert data["previous"]["checks"][0]["exit_code"] == 0
-        answer = {"status": "pass", "summary": "Lokale Modellgegenstelle meldet keinen Befund."}
-    elif model == "fixture-invented":
+    if model == "fixture-line":
+        return {"choices": [{"message": line_reply(server, data, payload["messages"])}]}
+    if model == "fixture-invented":
         answer = {"verdict": "supported", "reason": "Erfundener Beleg.", "evidence": [99]}
     elif model == "fixture-missing":
         answer = {"verdict": "supported", "reason": "Beleg wurde weggelassen.", "evidence": []}
@@ -125,13 +161,22 @@ class Boundary(BaseHTTPRequestHandler):
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/v1/chat/completions":
-            result = reply(payload["model"], payload)
+            result = reply(self.server, payload["model"], payload)
             self.send_json(result or {}, 200 if result else 503)
             return
         if not (route := self.route()):
             return
-        path, _ = route
-        if path == "/resources/create":
+        path, query = route
+        if path == "/demo/search":
+            self.server.test, self.server.spec = payload["test"], payload["spec"]
+            self.send_json(True)
+        elif path == "/flows/create":
+            self.server.flow_path = payload["path"]
+            self.send_json(payload["path"])
+        elif path.startswith("/jobs/run/f/"):
+            assert path.removeprefix("/jobs/run/f/") == self.server.flow_path
+            self.send_json(query["job_id"][0])
+        elif path == "/resources/create":
             self.server.records[payload["path"]] = payload["value"]
             self.send_json({})
         elif path.startswith("/resources/update_value/"):
@@ -168,45 +213,79 @@ def environment(data, endpoint):
         "WM_BASE_URL": endpoint,
         "WM_WORKSPACE": "requirement-demo",
         "WM_TOKEN": TOKEN,
-        "WM_ROOT_FLOW_JOB_ID": "fixture-search-flow",
-        "GIT_AUTHOR_DATE": "2026-01-02T03:04:05Z",
-        "GIT_COMMITTER_DATE": "2026-01-02T03:04:05Z",
+        "PATH": os.pathsep.join((str(Path(sys.executable).parent), os.environ.get("PATH", ""))),
+        "GIT_AUTHOR_DATE": FIXTURE_DATE,
+        "GIT_COMMITTER_DATE": FIXTURE_DATE,
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
     }
 
 
-def seed(data, endpoint, *, test=TEST, argv=None, spec=SPEC, legacy=False):
-    """Seed the plan and project changes, then use the real gate and execution code."""
+def native(operation, job, **payload):
+    """Use the same job entry points as the generated Windmill flow."""
+    previous = os.environ.get("WM_JOB_ID")
+    os.environ["WM_JOB_ID"] = job
+    try:
+        return entry.call(operation, {"run_id": RUN, **payload})
+    finally:
+        if previous is None:
+            del os.environ["WM_JOB_ID"]
+        else:
+            os.environ["WM_JOB_ID"] = previous
+
+
+def station(stage, visit=None, status="pass"):
+    key = visit or stage
+    result = native("execute_stage", f"fixture-{key}", stage=stage)
+    assert result["status"] == status, result
+    if status != "questions":
+        native("checkpoint", f"fixture-{key}-advance", status="advance", stage=stage)
+    return result
+
+
+def decide(stage, kind, decision):
+    gate = native("prepare_gate", f"fixture-{stage}-gate", kind=kind, station=stage)
+    if gate["digest"]:
+        decision = {**decision, "digest": gate["digest"]}
+    native("consume_gate", f"fixture-{stage}-decision", decision=decision, gate_job_id=gate["gate_job_id"])
+    native("checkpoint", f"fixture-{stage}-gate-advance", status="advance", stage=stage)
+
+
+def archive_legacy_output(data, harness):
+    """Project a completed receipt into the old format only for compatibility scenarios."""
+    visit = core.get("steps", "fixture-verify")
+    (check,) = visit["result"]["checks"]
+    output = subprocess.check_output(
+        harness["actions"]["checks.test"]["argv"],
+        cwd=data / "jobs" / visit["id"] / "candidate",
+        text=True,
+        stderr=subprocess.STDOUT,
+    )
+    visit["result"]["checks"] = [
+        {
+            "action": check["action"],
+            "exit_code": check["exit_code"],
+            "report": check["report"],
+            "output": output,
+        }
+    ]
+    core.put("steps", visit["id"], visit)
+
+
+def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False):
+    """Run the resolved feature graph against a real Git project and a loopback model."""
     source = data / "source"
     source.mkdir()
     core.git(source, "init", "-b", "main")
     core.git(source, "config", "user.name", "Factory Fixture")
     core.git(source, "config", "user.email", "fixture@example.invalid")
-    # Keep the host-specific test executable out of Git for a reproducible candidate.
-    (source / "startup-interface.yaml").write_text(INTERFACE.replace("PYTHON", "python3"))
+    (source / "startup-interface.yaml").write_text(INTERFACE if verbose else INTERFACE.replace("-v,", "-q,"))
     (source / "factory.yaml").write_text(WORKFLOW)
     (source / "pytest.ini").write_text("[pytest]\n")
     (source / ".gitignore").write_text("results.xml\n__pycache__/\n.pytest_cache/\n")
     core.git(source, "add", ".")
     core.git(source, "commit", "-m", "Establish search project")
     base = core.git(source, "rev-parse", "HEAD")
-
-    spec_path = "openspec/changes/factory-" + RUN
-    folder = source / spec_path
-    (folder / "specs/feature").mkdir(parents=True)
-    (folder / "specs/feature/spec.md").write_text(spec)
-    (folder / "proposal.md").write_text("# Suche\n\nTreffer und leeren Zustand anzeigen.\n")
-    (folder / "tasks.md").write_text("- [ ] Suche prüfen\n")
-    core.git(source, "add", ".")
-    core.git(source, "commit", "-m", "Plan search behavior")
-    plan = core.git(source, "rev-parse", "HEAD")
-
-    (source / "search.py").write_text(APP)
-    (source / "test_search.py").write_text(test)
-    core.git(source, "add", ".")
-    core.git(source, "commit", "-m", "Implement search and test the match")
-    candidate = core.git(source, "rev-parse", "HEAD")
     project = {
         "id": PROJECT,
         "name": "Beispielfabrik Suche",
@@ -221,70 +300,63 @@ def seed(data, endpoint, *, test=TEST, argv=None, spec=SPEC, legacy=False):
     core.put("projects", PROJECT, project)
     core.put("factories", PROJECT, {"id": PROJECT, "name": project["name"], "project_id": PROJECT})
     flow, harness = contracts.snapshot(project, base, core.FLOW)
-    harness["actions"]["checks.test"]["argv"] = argv or [
-        sys.executable,
-        "-m",
-        "pytest",
-        "-v",
-        "--junitxml=results.xml",
-    ]
+    store.request("POST", store.api("/demo/search"), {"test": test, "spec": spec})
     run = {
         "example": True,
         "id": RUN,
         "project_id": PROJECT,
         "factory_id": PROJECT,
         "base_sha": base,
-        "sha": plan,
-        "state": "running",
-        "stage": "specify",
+        "sha": base,
+        "state": "queued",
         "task": "Suche mit Treffern und verständlichem Leerzustand",
         "flow": flow,
         "harness": harness,
-        "spec_path": spec_path,
+        "spec_path": "openspec/changes/factory-" + RUN,
         "rework": 0,
-        "revision": 1,
-        "created": time.time(),
-        "previous": {"status": "pass", "summary": "Suchplan erstellt."},
+        "revision": 0,
+        # The resolved graph derives the delivery commit time from the run.
+        "created": datetime.fromisoformat(FIXTURE_DATE).timestamp(),
+        "previous": {},
         "feedback": "",
+        "step": None,
         "messages": [],
         "history": [],
-        "execution": "windmill",
-        "windmill_job_id": "fixture-search-flow",
-        "provider": {"base_url": endpoint + "/v1", "protocol": "openai", "model": "fixture-review"},
+        "provider": {"base_url": endpoint + "/v1", "protocol": "openai", "model": "fixture-line"},
         "published": False,
     }
-    core.put("runs", RUN, run)
-    os.environ["WM_JOB_ID"] = "fixture-approval"
-    gate = execution.prepare_gate(RUN, "approval")
-    execution.consume_gate(RUN, {"action": "approve", "digest": gate["digest"]}, gate["gate_job_id"])
-    run = core.get("runs", RUN) | {"sha": candidate}
-    core.git(mirror, "update-ref", "refs/heads/runs/" + RUN, candidate)
-    core.put("runs", RUN, run)
-    verification = execution._execute_stage(RUN, "verify", "fixture-verify")
-    if verification["status"] == "pass":
-        execution._execute_stage(RUN, "review", "fixture-review")
-        execution._execute_stage(RUN, "result", "fixture-result")
-        if legacy:
-            visit = core.get("steps", "fixture-verify")
-            check = visit["result"]["checks"][0]
-            if "output" not in check:
-                # Replay the real test on its exact Git checkout to exercise old recorded output
-                # even when the current worker stores only the compact JUnit receipt.
-                output = subprocess.check_output(
-                    harness["actions"]["checks.test"]["argv"],
-                    cwd=data / "jobs" / visit["id"] / "candidate",
-                    text=True,
-                    stderr=subprocess.STDOUT,
-                )
-                visit["result"]["checks"] = [
-                    {
-                        "action": check["action"],
-                        "exit_code": check["exit_code"],
-                        "report": check["report"],
-                        "output": output,
-                    }
-                ]
-                core.put("steps", visit["id"], visit)
+    execution.start_flow(run)
+    previous = os.environ.get("WM_ROOT_FLOW_JOB_ID")
+    os.environ["WM_ROOT_FLOW_JOB_ID"] = run["windmill_job_id"]
+    try:
+        draft = station("specify", visit="explore", status="questions")
+        decide(
+            "specify",
+            "questions",
+            {
+                "action": "reply",
+                "feedback": draft["questions"][0]["options"][0],
+                "question_id": "fixture-explore",
+            },
+        )
+        station("specify")
+        station("plan_review")
+        decide("approval", "station", {"action": "approve"})
+        station("implement")
+        station("verify")
+        station("review")
+        station("result")
+        assert native("checkpoint", "fixture-complete", status="cursor") == {
+            "stage": "complete",
+            "finished": True,
+        }
+    finally:
+        if previous is None:
+            del os.environ["WM_ROOT_FLOW_JOB_ID"]
+        else:
+            os.environ["WM_ROOT_FLOW_JOB_ID"] = previous
+    if legacy:
+        archive_legacy_output(data, harness)
     return core.get("runs", RUN)
 
 
