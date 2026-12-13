@@ -15,7 +15,7 @@ store, call, ROOT = smoke.store, smoke.call, smoke.ROOT
 
 
 def main():
-    data = ROOT / ".local/native-test"
+    data = (ROOT / ".local/native-test").resolve()
     control = data / "codex-fixture.json"
 
     def control_state(value):

@@ -18,7 +18,7 @@ Model = importlib.import_module("model_boundary").Model
 os.environ.update(
     WM_WORKSPACE="factory-native-test",
     WM_TOKEN=(ROOT / ".local/native-test/native-admin-token").read_text(),
-    FACTORY_DATA=str(ROOT / ".local/native-test"),
+    FACTORY_DATA=str((ROOT / ".local/native-test").resolve()),
 )
 store = importlib.import_module("windmill_factory.store")
 

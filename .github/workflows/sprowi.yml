@@ -15,10 +15,11 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
       - name: Check host stations and native contracts
         run: |
-          python3 -m venv .venv
-          .venv/bin/pip install -r requirements-dev.txt
+          uv venv --python 3.12
+          uv pip install -r requirements-dev.txt
           .venv/bin/ruff check windmill_factory tests/native
           .venv/bin/python -m pytest -q tests/native/test_portfolio*.py
           node --test sprowi/*.test.mjs
