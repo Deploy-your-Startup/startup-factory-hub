@@ -300,13 +300,53 @@ def edit_resources(factory_id: str, value: ResourceEdit):
         raise HTTPException(409, str(error)) from None
 
 
+class RunStationModel(BaseModel):
+    run_id: str = Field(min_length=1, max_length=100)
+    model_config = {"extra": "forbid"}
+    provider_id: str = Field(min_length=1, max_length=200)
+    model: str = Field(min_length=1, max_length=200)
+    effort: str | None
+    revision: StrictInt
+
+
+def run_station_model(factory_id: str, stage: str, value: RunStationModel):
+    # The worker takes its own copy under the same lock when a visit starts.
+    with core.LOCK:
+        run_id = value.run_id
+        run = execution.require_run(run_id)
+        if factories.for_run(run) != factory_id:
+            raise HTTPException(404)
+        if run.get("stopped") or run["state"] in ("completed", "stopped", "failed", "cancelled"):
+            raise HTTPException(409, "Dieser Lauf ist beendet.")
+        if run.get("model_revision") != value.revision:
+            raise HTTPException(409, "Bitte die aktuellen Einstellungen des Laufs neu öffnen.")
+        current = run.get("station_providers", {}).get(stage)
+        if not current or run["flow"]["stations"][stage]["kind"] != "agent":
+            raise ValueError("Modell und Thinking gibt es nur für KI-Stationen.")
+        model_registry.validate_effort(value.effort)
+        model = value.model.strip()
+        if not model or model.startswith("$var:"):
+            raise ValueError("Bitte ein Modell auswählen.")
+        provider = (
+            current if value.provider_id == current.get("id") else model_registry.require(value.provider_id)
+        )
+        run["station_providers"][stage] = {**provider, "model": model, "effort": value.effort}
+        run["model_revision"] += 1
+        core.put("runs", run_id, run)
+        return {"revision": run["model_revision"]}
+
+
 class StationModel(BaseModel):
+    model_config = {"extra": "forbid"}
+    effort: str | None = None
     provider_id: str | None = None
     model: str | None = Field(default=None, max_length=200)
     revision: str
 
 
-def station_model(factory_id: str, stage: str, value: StationModel):
+def station_model(factory_id: str, stage: str, value: StationModel | RunStationModel):
+    if isinstance(value, RunStationModel):
+        return run_station_model(factory_id, stage, value)
     with core.LOCK:
         current = factory_config.read(factory_id)
         if current["revision"] != value.revision:
@@ -317,6 +357,8 @@ def station_model(factory_id: str, stage: str, value: StationModel):
         station = flow["stations"].get(stage)
         if not station or station["kind"] != "agent":
             raise ValueError("Eine Modellauswahl gibt es nur für KI-Stationen.")
+        if "effort" in value.model_fields_set:
+            station["effort"] = value.effort
         if value.provider_id is None and value.model is None:
             station.pop("provider_id", None)
             station.pop("model", None)

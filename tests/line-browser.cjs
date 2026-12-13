@@ -74,7 +74,7 @@ print(json.dumps(flow))
       if (url.pathname === '/api/factories/studio/stations/frontend/model') {
         const value = request.postDataJSON();
         models.push(value);
-        Object.assign(factory.effective.stations.frontend,{model:value.model,provider_id:value.provider_id});
+        Object.assign(factory.effective.stations.frontend,{model:value.model,provider_id:value.provider_id,effort:value.effort});
         return send({revision:'rev-studio'});
       }
       if (request.method() !== 'GET') {
@@ -175,9 +175,11 @@ print(json.dumps(flow))
     assert.match(await page.locator('#line-rounds').textContent(),/2 Runden/);
     await frontend();
     await page.locator('#station-model-choice:enabled').selectOption({label:'review-model'});
+    assert.equal(await page.getByRole('combobox',{name:'Thinking',exact:true}).inputValue(),'medium');
+    await page.getByRole('combobox',{name:'Thinking',exact:true}).selectOption('high');
     await page.locator('#station-model-save').click();
     await page.locator('#station-model-message').getByText(/Modell gespeichert/).waitFor();
-    assert.deepEqual(models,[{provider_id:'demo',model:'review-model',revision:'rev-studio'}]);
+    assert.deepEqual(models,[{provider_id:'demo',model:'review-model',effort:'high',revision:'rev-studio'}]);
     await page.keyboard.press('Escape');
     await button('Einen neuen Auftrag starten').click();
     await page.locator('#task').waitFor();

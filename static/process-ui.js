@@ -1,3 +1,4 @@
+import {renderRunModel,resetRunModel,runModel} from './run-model.js';
 import {openCoach} from './coach-ui.js';
 import {runStatus,processStatus} from './run-status.js';
 import {reviewDraftKey,readReviewDraft,reviewEntries,reviewFeedback,clearReviewDraft} from './review-drafts.js';
@@ -68,6 +69,7 @@ export function updateProcessUi(){
   const run=context().detail?.run,request=pending(),needs=request?.station===menuStage,status=processStatus(menuStage,context().detail);
   renderStatus('process-status',needs?null:status);
   renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Plan prüfen →':'Frage beantworten →'}:null,menuStage);
+  renderRunModel(hooks,menuStage);
   $('process-coach').hidden=false;
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&menuStage==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
@@ -80,7 +82,7 @@ export function updateProcessUi(){
  if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!(same&&chat.human&&request?.kind==='approval'&&chat.stage==='approval');for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
 }
 export async function openProcessMenu(stage){
- menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
+ resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
 }
 function renderQuestions(request,editable){
  const box=$('chat-request');box.replaceChildren();box.hidden=!request;if(!request)return;
@@ -105,7 +107,8 @@ function renderVisit(){
  $('chat-result-title').textContent=outcomes[visit.result?.status]||outcomes[visit.state]||visit.state;
  $('chat-result-summary').textContent=visit.result?.summary||'Das Ergebnis steht noch aus.';
  const duration=visit.started?Math.max(0,(visit.finished||Date.now()/1000)-visit.started):null;
- const facts=[['Besuch',(visits.indexOf(visit)+1)+' von '+visits.length],['Eingangscommit',visit.input_sha?.slice(0,12)||'—'],['Ausgangscommit',visit.output_sha?.slice(0,12)||'Noch nicht erzeugt'],['Dauer',duration===null?'Nicht erfasst':Math.round(duration)+' s'],['Modell',detail.run.configuration.flow.stations[chat.stage].kind==='agent'?(detail.run.configuration.station_models?.[chat.stage]||detail.run.configuration.provider).model:'Kein Modellaufruf'],['Tokens / Kosten','Nicht erfasst']];
+ const model=visit.model_settings||runModel(detail.run,chat.stage);
+ const facts=[['Besuch',(visits.indexOf(visit)+1)+' von '+visits.length],['Eingangscommit',visit.input_sha?.slice(0,12)||'—'],['Ausgangscommit',visit.output_sha?.slice(0,12)||'Noch nicht erzeugt'],['Dauer',duration===null?'Nicht erfasst':Math.round(duration)+' s'],['Modell',model?.model||'Kein Modellaufruf'],...(model?[['Thinking',model.effort||'Modellstandard']]:[]),['Tokens / Kosten','Nicht erfasst']];
  const resources=visit.resources||detail.run.configuration.station_resources?.[chat.stage];if(resources&&detail.run.execution!=='windmill')facts.push(['Historisches RAM-Limit',resources.memory_mb+' MiB'],['Temporärer Speicher (Teil des RAM)',resources.tmp_mb+' MiB']);
  const box=$('chat-visit-facts');box.replaceChildren();for(const [key,value] of facts){const row=node('div','');row.append(node('dt',key),node('dd',value));box.append(row);}
 }

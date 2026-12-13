@@ -125,6 +125,8 @@ for line in sys.stdin:
         result = {"thread": {"id": "fixture-thread"}}
     elif method == "turn/start":
         assert params["threadId"] == "fixture-thread" and params["environments"] == []
+        if mode().get("station_probe"):
+            assert params["effort"] == "high"
         history = json.loads(params["input"][0]["text"])
         assert isinstance(history, list)
         # An unrelated notification must not complete the request or the model turn.

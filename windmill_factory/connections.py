@@ -150,14 +150,14 @@ def codex_client_version():
     return "0.159.0"
 
 
-def models(provider):
+def models(provider, *, efforts=None):
     from windmill_factory.browser_login import authorized
 
     provider = authorized(provider)
     if provider.get("protocol") == "codex":
         from windmill_factory.codex_client import models as codex_models
 
-        return codex_models(provider)
+        return codex_models(provider, efforts=efforts)
     headers = {}
     if provider.get("protocol") == "anthropic":
         headers = {"x-api-key": provider.get("api_key", ""), "anthropic-version": "2023-06-01"}

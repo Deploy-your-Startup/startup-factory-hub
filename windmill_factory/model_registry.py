@@ -66,19 +66,33 @@ def select_default(provider_id):
 
 def catalog(provider_id):
     value = require(provider_id)
+    efforts = {}
     try:
-        models, warning = connections.models(value), ""
+        models, warning = connections.models(value, efforts=efforts), ""
     except ValueError:
         models, warning = [], "Modellliste gerade nicht erreichbar. Das Standardmodell bleibt verfügbar."
     if value["model"] not in models:
         models.insert(0, value["model"])
     return {
         "models": models,
+        "efforts": efforts,
         "model": value["model"],
         "provider_id": provider_id,
         "provider_name": value["name"],
         "warning": warning,
     }
+
+
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
+
+
+def validate_effort(effort):
+    if effort is not None and effort not in EFFORTS:
+        raise ValueError("Ungültige Thinking-Stufe.")
+
+
+def public_model(provider):
+    return {k: provider.get(k) for k in ("id", "name", "model", "protocol", "effort")}
 
 
 def snapshot(flow, default):
@@ -87,5 +101,9 @@ def snapshot(flow, default):
         if station["kind"] != "agent":
             continue
         provider = require(station["provider_id"]) if station.get("provider_id") else default
-        result[key] = {**provider, "model": station.get("model") or provider["model"]}
+        result[key] = {
+            **provider,
+            "model": station.get("model") or provider["model"],
+            "effort": station.get("effort", "medium"),
+        }
     return result

@@ -123,8 +123,11 @@ Nacharbeitslimit haben Vorrang vor den Dateien. Weitere Einstellungen im Factory
 haben Vorrang, wenn sie vom eingebauten Standard abweichen. Pro Station zeigt **Projekt & YAML**
 die verfügbaren Aktionen, Dokumente, die wirksame Konfiguration und den
 zuletzt eingelesenen Git-Stand. Speichern ändert die Einstellungen im
-Factory Hub. Die Quelldateien bleiben im Repository. Modell und Anbieter lassen
-sich unter **Auftrag & Modell** auswählen.
+Factory Hub. Die Quelldateien bleiben im Repository. Unter **Auftrag & Modell**
+wählst du Anbieter, Modell und Thinking. In der Hub-Konfiguration steht dafür
+`effort` an der KI-Station. Fehlt das Feld, gilt `medium`. Bei `null` sendet der
+Worker keine Stufe. Die Auswahl der Stufen hängt vom Modell ab. Codex liefert
+unterstützte Stufen mit seiner Modellliste, soweit verfügbar.
 
 | Gilt für | Einstellungen |
 | --- | --- |
@@ -150,8 +153,11 @@ Bericht oder ausschließlich übersprungene Tests blockieren die Übergabe.
 Nur vertrauenswürdige Projekte verbinden. Befehle laufen auf dem
 gemeinsamen Worker, der für jedes Projekt die benötigten Werkzeuge braucht.
 
-Der Lauf hält Konfiguration, Aktionsargumente, Ressourcenpfade, Modellwahl
-und Git-Stand fest. Eine lokal hinterlegte Vertragsvorschau ist auf einen
+Der Lauf hält Konfiguration, Aktionsargumente, Ressourcenpfade und Git-Stand
+fest. Eine Änderung von Modell und Thinking im laufenden Auftrag gilt nur für
+weitere Besuche der gewählten Station in diesem Versuch. Der Worker übernimmt
+beide Werte beim Start eines Besuchs und behält sie für alle Modellaufrufe
+dieses Besuchs. Eine lokal hinterlegte Vertragsvorschau ist auf einen
 direkten Folgecommit begrenzt, der ausschließlich beide YAML-Dateien
 hinzufügt. Sobald der gewählte Branch die Schnittstelle enthält, gilt diese.
 

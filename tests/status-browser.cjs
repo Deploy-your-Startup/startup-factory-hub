@@ -1,4 +1,4 @@
-// Presentation tests: real application and renderer, controlled API states, no jobs or writes.
+// Presentation tests: real application and renderer, controlled API states, no live jobs or writes.
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE||'playwright');
 const assert=require('node:assert/strict');
 const fs=require('fs');const path=require('path');const http=require('http');
@@ -6,6 +6,7 @@ const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const runId='status-fixture';
+let savedModel=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
@@ -22,9 +23,20 @@ const server=http.createServer((req,res)=>{
  const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[];const writes=[];page.on('pageerror',e=>{errors.push(String(e));console.error('Browser error:',String(e));});
  await require('./native/fixture.cjs').install(page,route=>{
   const url=new URL(route.request().url());let data={};
+  if(url.pathname==='/api/factories/factory-a/stations/plan_review/model'){
+   savedModel=route.request().postDataJSON();
+   return route.fulfill({json:{revision:'after'}});
+  }
+  if(url.pathname==='/api/factories/factory-a/stations/specify/model'){
+   savedModel=route.request().postDataJSON();
+   detail.run.model_revision++;
+   detail.run.configuration.station_models.specify={id:'p',model:savedModel.model,effort:savedModel.effort};
+   return route.fulfill({json:{revision:1}});
+  }
+  if(url.pathname==='/api/model-providers/p/models')return route.fulfill({json:{provider_id:'p',provider_name:'Test',models:['first','second'],efforts:{second:['low','high']}}});
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
-  if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,windmill:{configured:true}};
-  else if(url.pathname==='/api/factory/config')data={content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
+  if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,model_providers:[{id:'p'}],windmill:{configured:true}};
+  else if(url.pathname==='/api/factory/config')data={revision:'before',content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
   else if(url.pathname==='/api/health')data={windmill:'connected'};
   else if(url.pathname==='/api/runs/portfolio-test-job')data={
    ...portfolio.halls[0].receipt,project:'Beispielbetrieb',revision:'a'.repeat(40),
@@ -69,6 +81,17 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Befunde'));
  assert.ok(!(await page.locator('#process-status').innerText()).includes('Limit für Planüberarbeitungen'));
  assert.ok(await page.locator('#process-human').isHidden());
+ // GIVEN a legacy run WHEN editing the factory default THEN the historical visit stays unchanged.
+ const legacyMenu=page.locator('#process-menu');
+ await legacyMenu.getByRole('button',{name:'Vorgabe ändern'}).click();
+ const legacyThinking=legacyMenu.getByLabel('Thinking');
+ await legacyThinking.waitFor();
+ assert.equal(await legacyThinking.inputValue(),'medium');
+ await legacyThinking.selectOption('low');
+ await legacyMenu.getByRole('button',{name:'Als Vorgabe speichern'}).click();
+ await legacyThinking.waitFor({state:'hidden'});
+ assert.deepEqual(savedModel,{provider_id:null,model:null,effort:'low',revision:'before'});
+ assert.match(await legacyMenu.locator('#run-model-current').innerText(),/fixture · Thinking Modellstandard/);
  await page.locator('#process-view').click();
  assert.ok((await page.locator('#chat-status').innerText()).includes('deployment/'));
  assert.ok(!(await page.locator('#chat-status').innerText()).includes('Lauf gestoppt'));
@@ -96,7 +119,9 @@ const server=http.createServer((req,res)=>{
  // GIVEN a running visit WHEN its menu opens THEN only the actions look clickable.
  const reviewSteps=detail.steps;
  detail.steps=[{id:'1',stage:'specify',state:'running',created:1}];
- detail.run={...detail.run,state:'running'};
+ const settings={id:'p',model:'first',effort:'low'};
+ detail.steps[0].model_settings=settings;
+ detail.run={...detail.run,state:'running',model_revision:0,configuration:{...detail.run.configuration,station_models:{specify:settings}}};
  await page.locator('#run-notice').filter({hasText:'Fabrik arbeitet'}).waitFor();
  assert.ok(await page.locator('#retry-order').isHidden());
  const activeList=page.locator('#stations [data-station="specify"]');
@@ -111,6 +136,16 @@ const server=http.createServer((req,res)=>{
   return style.borderWidth==='0px' && style.backgroundColor==='rgba(0, 0, 0, 0)' && el.tabIndex<0;
  }));
  for(const name of [/Prozess anschauen/,/Mit Agent nachsteuern/])assert.ok(await menu.getByRole('button',{name}).isVisible());
+ // GIVEN a running visit WHEN editing its next visit THEN the active settings remain visible.
+ assert.match(await activeList.innerText(),/first · Thinking low/);
+ await menu.getByRole('button',{name:'Ändern',exact:true}).click();
+ await menu.getByLabel('Modell',{exact:true}).selectOption({label:'second'});
+ assert.equal(await menu.getByLabel('Thinking').locator('option').count(),3);
+ await menu.getByLabel('Thinking').selectOption('high');
+ await menu.getByRole('button',{name:'Für diesen Lauf speichern'}).click();
+ await menu.getByText('Nächster Besuch · second · Thinking high').waitFor();
+ assert.deepEqual(savedModel,{run_id:runId,provider_id:'p',model:'second',effort:'high',revision:0});
+ assert.equal(await menu.locator('#run-model-current').innerText(),'first · Thinking low');
  await menu.getByRole('button',{name:'Prozessmenü schließen'}).click();
  detail.steps=reviewSteps;
  detail.run={...detail.run,stage:'rework'};await page.locator('#factory-hall .pallet[data-work=inspect][data-working=true]').waitFor();
@@ -251,6 +286,6 @@ const server=http.createServer((req,res)=>{
  assert.equal(new URL(page.url()).searchParams.get('run'),runId);
  assert.ok(await page.locator('#portfolio-line').isHidden());
  assert.deepEqual(errors,[]);assert.deepEqual(writes,[]);
- console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; no API writes.');
+ console.log('Status browser tests passed: direct status action for questions/approval, Enter/Space activation, no duplicate approval summary, distinct context retained, polling restores static status, other stations unchanged; stopped/rework/question semantics, hall/list colors, mobile, run switching; scoped model edit and no unintended writes.');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>server.close());

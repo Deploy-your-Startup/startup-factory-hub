@@ -175,13 +175,20 @@ def require_account(client):
     return account
 
 
-def models(provider):
+def models(provider, *, efforts=None):
     with Client(provider["oauth_id"]) as client:
         require_account(client)
         result, cursor, seen = [], None, set()
         while True:
             page = client.request("model/list", {"cursor": cursor, "limit": 100, "includeHidden": False})
-            result.extend(m["model"] for m in page["data"] if not m.get("hidden") and m.get("model"))
+            for model in page["data"]:
+                if model.get("hidden") or not model.get("model"):
+                    continue
+                result.append(model["model"])
+                if efforts is not None and "supportedReasoningEfforts" in model:
+                    efforts[model["model"]] = [
+                        option["reasoningEffort"] for option in model["supportedReasoningEfforts"]
+                    ]
             cursor = page.get("nextCursor")
             if not cursor:
                 break
@@ -230,6 +237,7 @@ def completion(provider, payload, *, write_workspace=None):
             "turn/start",
             {
                 "threadId": thread,
+                **({"effort": provider["effort"]} if provider.get("effort") else {}),
                 "environments": [],
                 "input": [{"type": "text", "text": json.dumps(history, ensure_ascii=False)}],
             },

@@ -346,6 +346,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
             feedback="",
             branch=None,
             provider=provider,
+            model_revision=0,
             station_providers=model_registry.snapshot(flow, provider),
             station_resources={},
             flow=flow,
@@ -428,6 +429,8 @@ def retry_run(run_id, *, allow_waiting=False):
 
 
 def public_run(run):
+    from windmill_factory import model_registry
+
     return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers")} | {
         "factory_id": factories.for_run(run),
         "order_id": factories.order_id(run),
@@ -437,7 +440,7 @@ def public_run(run):
             "station_resources": run.get("station_resources", {}),
             "provider": {k: run["provider"].get(k, "") for k in ("name", "model", "protocol")},
             "station_models": {
-                stage: {k: provider.get(k, "") for k in ("name", "model", "protocol")}
+                stage: model_registry.public_model(provider)
                 for stage, provider in run.get("station_providers", {}).items()
             },
         },
