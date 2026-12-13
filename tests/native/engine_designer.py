@@ -147,13 +147,16 @@ def verify(run_id, factory_id):
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["model"]:
+    arguments = sys.argv[1:]
+    if arguments == ["model"]:
         with ThreadingHTTPServer(("127.0.0.1", MODEL_PORT), DesignerModel) as server:
             server.calls = []
             server.serve_forever()
-    else:
+    elif arguments == ["seed"]:
         configure()
-        if sys.argv[1:] == ["seed"]:
-            seed()
-        else:
-            verify(*sys.argv[1:])
+        seed()
+    elif len(arguments) == 3 and arguments[0] == "verify":
+        configure()
+        verify(*arguments[1:])
+    else:
+        sys.exit("Usage: engine_designer.py model | seed | verify RUN_ID FACTORY_ID")
