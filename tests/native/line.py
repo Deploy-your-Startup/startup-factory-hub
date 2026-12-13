@@ -87,6 +87,18 @@ def configure(factory_id, other_id, endpoint):
             "api_key": "line-alternate",
         },
     )
+    # A local text skill selected for one builder must never reach another station.
+    from windmill_factory import local_skills
+
+    skill = Path(tempfile.mkdtemp(dir=ROOT / ".local/native-test")) / "ui-guide"
+    skill.mkdir()
+    (skill / "SKILL.md").write_text("PRIVATE_UI_GUIDE")
+    local_skills.sync(ROOT / ".local/native-test", [skill.parent])
+    view = call("read_factory_config", factory_id=factory_id, stage="frontend")
+    key = view["local_skills"][0]["id"]
+    saved = call("edit_factory_config", factory_id=factory_id,
+                 value={"revision": saved["revision"], "stage": "frontend", "selection": {"skills": [key]}})
+    assert "PRIVATE_UI_GUIDE" not in str(call("read_factory_config", factory_id=factory_id))
     config = yaml.safe_load(saved["content"])
     config["stations"]["specify"]["draft_action"] = "Ticket entwerfen"
     for name, station in config["stations"].items():

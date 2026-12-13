@@ -30,6 +30,7 @@ if options.sprowi_hub:
     )
 elif options.review_engine or options.review_model:
     parser.error("Modelloptionen benötigen --sprowi-hub.")
+subprocess.run([sys.executable, str(root / "windmill_factory/local_skills.py"), "--data", str(data)], check=True)
 envfile = root / ".local/compose.env"
 if not envfile.exists():
     envfile.write_text(

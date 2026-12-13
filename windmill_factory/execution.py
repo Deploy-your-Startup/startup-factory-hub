@@ -7,7 +7,7 @@ import tempfile
 import time
 import uuid
 
-from windmill_factory import core, delivery, flow, sessions, store, worker, write_policy
+from windmill_factory import core, delivery, flow, local_skills, sessions, store, worker, write_policy
 from windmill_factory.errors import ActionError
 from windmill_factory.prompts import BASE, station_prompt
 
@@ -345,7 +345,9 @@ def execute_stage(run_id, stage):
             },
         }
         for key in station.get("skills", []):
-            config["prompt"] += "\nStation skill " + key + ":\n" + harness["skills"][key]
+            body = (local_skills.read(core.DATA, key) if key.startswith(local_skills.PREFIX)
+                    else harness["skills"][key])
+            config["prompt"] += "\nStation skill " + key + ":\n" + body
         config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
         if station.get("crew") == "pair":
             config["context"]["phase"] = "explore" if exploring else "specify"
