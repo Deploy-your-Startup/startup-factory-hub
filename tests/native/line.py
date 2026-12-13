@@ -83,6 +83,7 @@ def configure(factory_id, other_id, endpoint):
         },
     )
     config = yaml.safe_load(saved["content"])
+    config["stations"]["specify"]["draft_action"] = "Ticket entwerfen"
     for name, station in config["stations"].items():
         if station["kind"] == "agent":
             provider = alternate if name in {"frontend", "second_review"} else default
@@ -97,9 +98,14 @@ def configure(factory_id, other_id, endpoint):
 def exercise(factory_id, revision):
     # GIVEN an order waiting for a human WHEN the owner changes the line THEN the order stays pinned.
     run_id = call("new_run", value={"factory_id": factory_id, "task": "split greeting proof"})["id"]
+    # A configured draft action authorizes a specification only, never implementation.
+    offer = until(run_id, {"needs_input", "stopped"})
+    assert offer["previous"]["draft_offer"] and not offer.get("approved_sha")
+    assert offer["previous"]["questions"][0]["options"] == ["Ticket entwerfen"]
+    call("decision", run_id=run_id, value={"action": "reply", "feedback": "Ticket entwerfen"})
     pending = until(run_id, {"awaiting_approval", "stopped"})
     assert pending["state"] == "awaiting_approval"
-    assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify"]
+    assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify"]
     changed = call(
         "edit_factory_config",
         factory_id=factory_id,
@@ -113,12 +119,12 @@ def exercise(factory_id, revision):
     assert final["flow"]["line"] == SPLIT and final["flow"]["limits"]["rework"] == 1
     steps = call("run", run_id=run_id)["steps"]
     cycle = ["implement", "frontend", "verify", "review", "second_review"]
-    assert [s["stage"] for s in steps] == ["specify", *cycle, "rework", *cycle, "result", "feedback"]
+    assert [s["stage"] for s in steps] == ["specify", "specify", *cycle, "rework", *cycle, "result"]
     assert [s["result"]["status"] for s in steps if s["stage"] == "second_review"] == ["revise", "pass"]
     proofs = [s["result"]["checks"][0] for s in steps if s["stage"] == "verify"]
     assert [proof["output"].strip() for proof in proofs] == ["verified Hello", "verified Hello!"]
     assert all(proof["report"] == {"tests": 1, "skipped": 0} for proof in proofs)
-    result_id = steps[-2]["id"]
+    result_id = steps[-1]["id"]
     patch = call("artifact", run_id=run_id, path=f".factory/{run_id}/{result_id}/result.patch")
     assert "+Hello!" in patch and "+<h1>Hello!</h1>" in patch
     # The current configuration has neither optional station, but both remain in monitoring.

@@ -136,7 +136,16 @@ def main(config, model_request):
             )
             else None,
         }
-    if stage in ("result", "stop", "feedback"):
+    if stage == "rework":
+        previous = config["context"]["previous"]
+        return {
+            "status": "pass",
+            "summary": previous["summary"],
+            "findings": previous.get("findings", []),
+            "checks": previous.get("checks", []),
+            "source_status": previous["status"],
+        }
+    if stage in ("result", "stop"):
         return {"status": "pass", "summary": config["message"]}
     tools = [
         {

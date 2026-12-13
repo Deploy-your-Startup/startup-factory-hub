@@ -27,6 +27,9 @@ def test_standard_run_matches_portable_definition():
     # GIVEN the default stations WHEN installed THEN the portable flow describes the same jobs.
     exported = json.loads((core.ROOT / "windmill/order.flow.json").read_text())
     assert flow.definition({"flow": core.FLOW}) == exported
+    jobs = modules(exported)
+    assert "feedback" not in jobs and "review_question" not in jobs
+    assert "clarify_brief" in jobs and "specification_question" in jobs
 
 
 @pytest.mark.parametrize("reviewers", [("review",), ("second_review",), ("review", "second_review")])
