@@ -133,6 +133,17 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Abgeschlossen'));
  assert.ok((await page.locator('#process-status').innerText()).includes('Plan erstellt.'));
  await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ // GIVEN a line without delivery WHEN it finishes THEN no output or push is offered.
+ const savedRun=detail.run;
+ const noDelivery=structuredClone(flow);
+ noDelivery.publish.mode='none';
+ delete noDelivery.stations.result;
+ noDelivery.stations.review.next.pass='feedback';
+ detail.run={...savedRun,state:'completed',configuration:{...savedRun.configuration,flow:noDelivery}};
+ await page.locator('#run-notice').filter({hasText:'keine Auslieferung'}).waitFor();
+ await page.locator('#stations [data-station="result"]').waitFor({state:'detached'});
+ assert.ok(await page.locator('#process-publish').isHidden());
+ detail.run=savedRun;
  // The same review finding while automatically revising is NOT a request to the human.
  detail.steps=detail.steps.slice(0,2);detail.run={...detail.run,state:'queued',stage:'specify'};
  await page.locator('#run-notice').filter({hasText:'Nächster Schritt in Warteschlange'}).waitFor();
@@ -251,6 +262,7 @@ const server=http.createServer((req,res)=>{
  await page.getByRole('tab',{name:'Projekt & YAML'}).click();
  const contract=page.locator('#property-panel-contract');
  await contract.getByText('Lokal für den Ergebnisbranch').waitFor();
+ await contract.getByText('Draft-PR → main · automatisch').waitFor();
  await contract.getByText(/checks.test · Patch/).waitFor();
  assert.match(await contract.innerText(),/scripts\/check/);
  await page.keyboard.press('Escape');

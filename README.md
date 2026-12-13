@@ -6,6 +6,7 @@ Projekts. Windmill steuert Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen
 Nacharbeit und Abschluss.
 
 [Begriffe und Navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
+[Auslieferung pro Startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
 [Portfolio importieren und Produktionslinien öffnen](docs/portfolio-pilot.md)
 
 ## Ziel für den selbst gehosteten Factory Hub
@@ -177,21 +178,61 @@ Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den gepr
 
 ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Windmill-Job: Code vorbereiten, in die Zwischenablage kopieren und anschließend „Weiter zu OpenAI“. Warten, Statusabfragen und Abschluss funktionieren über getrennte Skriptaufrufe. Ein Abbruch beendet nur den zugehörigen Anmeldeprozess. Die tatsächliche Kontofreigabe erfolgt weiterhin bei OpenAI.
 
-Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Nach erfolgreichem Abschluss öffnet der Hub für GitHub-Projekte einen Draft-PR gegen `main`.
+Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Standardmäßig öffnet der Hub nach erfolgreichem Abschluss für GitHub-Projekte einen Draft-PR gegen `main`.
 Der GitHub-Zugang braucht Schreibrechte für Contents und Pull requests. Die Ergebnisstation
-verlinkt den PR und erlaubt nach Fehlern oder bei alten Läufen eine erneute Veröffentlichung.
+verlinkt den PR und erlaubt nach Übertragungsfehlern einen erneuten Versuch.
 Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
 
+### Veröffentlichung konfigurieren
+
 Im Portfolio oder pro Startup in `factory.yaml` lassen sich einzelne Werte überschreiben.
+Das Beispiel zeigt die Vorgaben für GitHub. Bei einer bestehenden Datei genügt es,
+`publish` im vorhandenen Abschnitt `workflows.feature` anzupassen.
 
 ```yaml
+version: 1
+extends: hub
 workflows:
   feature:
     publish: {mode: pull_request, automatic: true, draft: true, target: main}
 ```
 
-`mode: branch` überträgt nur den Branch. `mode: local` behält ihn im Hub.
-Mit `automatic: false` startest du die Veröffentlichung manuell am Ergebnis.
+| `publish.mode` | Abschluss |
+| --- | --- |
+| `none` | Rückmeldung nach dem Review, ohne Ergebnisstation oder Ergebnisbranch |
+| `local` | Geprüfter Branch im Hub, ohne Push |
+| `branch` | Geprüften Branch übertragen, ohne PR |
+| `pull_request` | Branch übertragen und GitHub-PR öffnen |
+
+Mit `automatic: false` startest du eine externe Veröffentlichung manuell am Ergebnis.
+Bei lokalen Git-Quellen bleibt die Branch-Übertragung manuell. Die Modi `none`
+und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
+Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
+
+Die [Hub-Vorgaben](factory.yaml) gelten pro Feld. Darauf folgen das Portfolio,
+abweichende Einstellungen der Linie im Hub und zuletzt die ausdrücklichen
+Einstellungen in der `factory.yaml` des Startups. Für jeden Lauf werden die
+Werte zusammen mit den Aktionen aus `startup-interface.yaml` festgehalten.
+
+Interne Stationsberichte und Patchkopien bleiben im Hub. Standardmäßig bleibt
+auch der erzeugte Plan intern. Mit `planning_documents: include` übernimmt
+der Hub ihn in den geprüften Branch. `branch_prefix` und `commit_prefix`
+legen die Namenskonventionen fest. `body` ist eine Textvorlage für GitHub.
+Verfügbar sind `$title`, `$summary`, `$files`, `$checks`, `$notes`, `$run_id`
+und `$sha`. Ein wörtliches Dollarzeichen schreibt man als `$$`.
+
+Für wiederkehrende PR-Hinweise kann ein Startup beispielsweise die Ressource
+`release.notes: {path: docs/review-notes.md}` unter `resources` in
+`startup-interface.yaml` eintragen und `notes_resource: release.notes` unter
+`workflows.feature.publish` setzen. Der Inhalt erscheint über `$notes` im PR.
+Nur zur Veröffentlichung vorgesehene Texte auswählen. Die Prüfungen stammen
+aus den zugeordneten Aktionen des Startups. Rohprotokolle bleiben intern.
+
+Bei älteren Läufen ohne separat geprüften Liefercommit einen neuen Versuch
+starten. Bei identischer Basis, Aufgabe, Freigabe, Prüfumgebung und
+unverändertem geprüften Code beginnt der Versuch mit neuen Prüfungen und
+Review. Eine geänderte Veröffentlichung allein erfordert keine erneute
+Implementierung. Bereits bestehende PRs werden nicht überschrieben.
 
 ### Standardlinie bearbeiten
 

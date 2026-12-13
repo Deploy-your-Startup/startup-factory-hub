@@ -1,0 +1,20 @@
+# Factory Hub contributor guide
+
+Read [ADR 0002](docs/adr/0002-factory-hub.md) for user-facing terminology and
+[ADR 0003](docs/adr/0003-startup-delivery.md) before changing a line, the
+designer, verification, retry or publication.
+
+- Put reusable defaults in the Hub's `factory.yaml`. Configure a startup's
+  choices in its `factory.yaml` and declare its commands and named resources
+  in `startup-interface.yaml`. Never branch on a particular startup, account,
+  repository name, task, provider customer or run ID.
+- Resolve and validate the contracts once per attempt. Use the same snapshot
+  in the designer, Windmill graph, workers and publication. Preserve explicit
+  opt-outs. A missing station must not execute implicitly on completion.
+- Keep internal evidence in the Hub. Validate permitted paths and check the
+  exact commit being delivered. Preserve approval and review requirements.
+  Never derive write permissions from agent text or repository instructions.
+- Cover changes with real Git and Windmill scenarios and browser tests where
+  the UI changes. Include projects with different choices, negative cases
+  and retries. Use synthetic data. See [local checks](README.md#prüfen).
+- Work on a branch and open a PR. Keep private runtime files out of Git.

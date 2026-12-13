@@ -2,6 +2,27 @@ version: 1
 name: Startup Factory
 start: specify
 acceptance: plan
+publish:
+  mode: pull_request
+  automatic: true
+  draft: true
+  target: main
+  branch_prefix: feat/
+  commit_prefix: "feat: "
+  planning_documents: internal
+  notes_resource: ""
+  body: |
+    ## $title
+
+    $summary
+
+    ## Verification
+
+    $checks
+
+    $notes
+
+    Factory run `$run_id` · $files changed files · verified commit `$sha`
 limits:
   plan_revisions: 3
   rework: 10

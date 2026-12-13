@@ -65,7 +65,7 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
  put('hall-selection-label',flow.stations[stage].label+' · '+({agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
  put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
  const scene=standardScene(flow,detail);
- const liveStage=run?.state==='completed'?'result':run?.human_request?.station||run?.stage||flow.start;
+ const liveStage=run?.state==='completed'?(flow.stations.result?'result':'feedback'):run?.human_request?.station||run?.stage||flow.start;
  const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,liveStage,stage,project?.name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
