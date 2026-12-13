@@ -21,8 +21,13 @@ def project(repo):
     git("init", "-b", "main")
     git("config", "user.email", "test@example.invalid")
     git("config", "user.name", "Factory line test")
+    (repo / "repair.md").write_text("Preserve the greeting.")
+    (repo / "factory.yaml").write_text(
+        "version: 1\nextends: hub\nworkflows:\n  feature:\n    stations:\n"
+        "      feedback: {}\n      rework: {inputs: [repair.rules]}\n"
+    )
     (repo / "startup-interface.yaml").write_text(
-        "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"
+        "version: 1\nresources: {repair.rules: {path: repair.md}}\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"
     )
     (repo / ".gitignore").write_text("junit.xml\n")
     (repo / "check.py").write_text(

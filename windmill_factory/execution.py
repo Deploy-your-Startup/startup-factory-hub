@@ -331,7 +331,10 @@ def execute_stage(run_id, stage):
                 for m in run["messages"]
                 if m.get("role") == "user"
             ]
-        if station.get("inputs"):
+        if stage in {"implement", "frontend"} and run["rework"]:
+            for name in run["flow"]["stations"]["rework"].get("inputs", []):
+                config["context"]["inputs"][name] = harness["resources"][name]["path"]
+        if config["context"]["inputs"]:
             config["prompt"] += "\nRead the project documents identified by context.inputs."
         if stage == "frontend" and run.get("rework_step"):
             # The backend summary alone cannot carry all feedback for the frontend.
