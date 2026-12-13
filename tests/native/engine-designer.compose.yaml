@@ -35,7 +35,9 @@ services:
       - ./tests:/opt/factory/tests:ro
       - ./scripts:/opt/factory/scripts:ro
       - ./factory.yaml:/opt/factory/factory.yaml:ro
-      - ./.local/demo/runtime:/factory-data
+      - ./sprowi/experiment-metrics.mjs:/opt/factory/sprowi/experiment-metrics.mjs:ro
+      - ./sprowi/measure-experiment.mjs:/opt/factory/sprowi/measure-experiment.mjs:ro
+      - ${ENGINE_DEMO_DATA:-./.local/demo/designer-runtime}:/factory-data
     depends_on:
       db: {condition: service_healthy}
   model:
@@ -61,7 +63,7 @@ services:
       - ./static:/opt/factory/static:ro
       - ./scripts:/opt/factory/scripts:ro
       - ./windmill:/opt/factory/windmill:ro
-      - ./.local/demo/runtime:/factory-data:ro
+      - ${ENGINE_DEMO_DATA:-./.local/demo/designer-runtime}:/factory-data:ro
     depends_on: [windmill]
 volumes:
   pgdata:

@@ -10,13 +10,18 @@ if [[ "$mode" != seed && "$mode" != verify ]]; then
 fi
 compose=(docker compose --project-directory . -f tests/native/engine-designer.compose.yaml)
 demo_url="http://127.0.0.1:${ENGINE_D_UI_PORT:-18962}"
-mkdir -p .local/demo/runtime
-# The isolated Windmill OSS image starts with its documented local bootstrap
-# login. Mark the password file present so the installer can reuse that login.
-if [[ ! -f .local/demo/runtime/demo-admin-password ]]; then
-  (umask 077; printf '%s\n' changeme > .local/demo/runtime/demo-admin-password)
-fi
+demo_data="${ENGINE_DEMO_DATA:-$PWD/.local/demo/designer-runtime}"
+umask 077
+mkdir -p "$demo_data" .local/demo
+ENGINE_DEMO_DATA=$(cd "$demo_data" && pwd -P)
+export ENGINE_DEMO_DATA
+
 "${compose[@]}" up -d
+if [[ ! -f "$ENGINE_DEMO_DATA/demo-admin-password" ]]; then
+  PYTHONPATH=scripts python3 -c \
+    'from compose_admin import bootstrap; from pathlib import Path; import sys; bootstrap(sys.argv[2:], Path(sys.argv[1]))' \
+    "$ENGINE_DEMO_DATA/demo-admin-password" "${compose[@]}"
+fi
 "${compose[@]}" exec -T worker .venv/bin/python scripts/install-windmill-native.py \
   --workspace engine-d --data /factory-data --password-file /factory-data/demo-admin-password
 
@@ -29,12 +34,12 @@ if [[ "$mode" == verify ]]; then
   ENGINE_DEMO_URL="$demo_url" node tests/engine-browser.cjs
 fi
 native tests/native/engine_designer.py seed
-factory=$(node -p "require('./.local/demo/runtime/designer.json').factory")
+factory=$(node -p "require(process.env.ENGINE_DEMO_DATA+'/designer.json').factory")
 printf '\nDesigner: %s/?fabrik=%s&view=design\n' "$demo_url" "$factory"
 
 if [[ "$mode" == verify ]]; then
   ENGINE_DEMO_URL="$demo_url" node tests/engine-designer-browser.cjs
-  run=$(node -p "require('./.local/demo/runtime/designer.json').run")
+  run=$(node -p "require(process.env.ENGINE_DEMO_DATA+'/designer.json').run")
   native tests/native/engine_designer.py verify "$run" "$factory"
   printf 'Browser evidence: %s/.local/demo\nRun: %s/?run=%s\n' "$PWD" "$demo_url" "$run"
 fi

@@ -8,7 +8,7 @@ const renamed = 'Leeren Zustand erneut prüfen';
 const first = 'Suche vorprüfen';
 const final = 'Suchfunktion abschließend prüfen';
 const output = process.env.ENGINE_DEMO_DIR || '.local/demo';
-const data = process.env.ENGINE_DEMO_DATA || path.join(output, 'runtime');
+const data = process.env.ENGINE_DEMO_DATA || path.join(output, 'designer-runtime');
 const base = process.env.ENGINE_DEMO_URL || 'http://127.0.0.1:18962';
 
 async function main() {
@@ -90,9 +90,9 @@ async function main() {
     const id = await station(title).getAttribute('data-station');
     for (const outcome of ['failed','pass']) {
       const edge = page.locator('#factory-hall [data-edge="'+id+':'+outcome+'"][data-taken="true"]');
-      await edge.waitFor();
+      await edge.first().waitFor({state:'attached'});
     }
-    await station(title).click();
+    await station(title).locator('.cell-t').click();
     await page.getByRole('button',{name:/Prozess anschauen/}).click();
     const visit = page.locator('#chat-visit-select');
     const evidence = page.locator('#chat-verification');
