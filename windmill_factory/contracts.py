@@ -66,7 +66,10 @@ def interface(raw):
         if (
             not isinstance(name, str)
             or not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
-            or set(action) - {"argv", "report"}
+            or set(action) - {"argv", "report", "selectable"}
+            or ("selectable" in action and (
+                not name.startswith("checks.") or type(action["selectable"]) is not bool
+            ))
             or not isinstance(argv, list)
             or not argv
             or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in argv)
@@ -182,6 +185,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
             raise ValueError("Eine Vertragsvorschau darf nur die beiden YAML-Dateien hinzufügen.")
         ref = preview
     harness = interface(read_blob(repo, ref, INTERFACE))
+    check_catalog = sorted(key for key in harness["actions"] if key.startswith("checks."))
     if "interface_additions" in base:
         for group, items in additions(base).items():
             for name, item in items.items():
@@ -273,7 +277,10 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         for key in actions:
             if key not in harness["actions"]:
                 raise ValueError(f"{stage} benötigt die fehlende Aktion {key} in {INTERFACE}.")
-    unused = [k for k in harness["actions"] if k.startswith("checks.") and k not in ids]
+    unused = [
+        key for key, action in harness["actions"].items()
+        if key.startswith("checks.") and key not in ids and not (key in check_catalog and action.get("selectable"))
+    ]
     if unused:
         raise ValueError("Keiner Station zugewiesene Checks: " + ", ".join(unused))
     return layout.resolve_feature(flow, defaults), {
@@ -281,6 +288,12 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         "sha": ref,
         "base_sha": sha,
         "selected": station_actions["verify"],
+        "station_commands": {
+            stage: [shlex.join(harness["actions"][key]["argv"]) for key in selected]
+            for stage, selected in station_actions.items()
+        },
+        "check_catalog": check_catalog,
+        "inherited_checks": list(project_checks),
         **({"station_actions": station_actions} if len(station_actions) > 1 else {}),
         "commands": [shlex.join(harness["actions"][key]["argv"]) for key in ids],
     }

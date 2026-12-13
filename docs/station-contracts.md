@@ -146,7 +146,9 @@ von Freigabe, Tests oder Review zurück.
 
 Der Factory Hub holt den gewählten Git-Ref bei jedem Start. Er prüft die Verträge,
 Ressourcen und Aktionsnamen vor dem ersten Modellaufruf. Alle `checks.*`
-müssen zugewiesen sein. Der Worker startet `argv` direkt im frischen
+müssen zugewiesen sein oder in `startup-interface.yaml` ausdrücklich
+`selectable: true` erlauben. Eine Aktion, die nur zur Auswahl steht, wird bis
+zu ihrer Zuweisung nicht ausgeführt. Der Worker startet `argv` direkt im frischen
 Checkout. Ein fehlgeschlagenes Setup stoppt die Prüfung. Wer einen
 JUnit-Bericht deklariert, muss ihn neu erzeugen. Fehler, ein fehlender
 Bericht oder ausschließlich übersprungene Tests blockieren die Übergabe.
@@ -295,3 +297,65 @@ schreibt die IDs und den aufgelösten Graphen nach `engine-demo/` im
 Datenverzeichnis. Anschließend den Hub für `engine-a` starten und
 `ENGINE_DEMO_URL` vor `node tests/engine-browser.cjs` setzen. Der Browsertest
 prüft die Vorschau und öffnet beide Besuche derselben klickbaren Maschine.
+
+
+### Zusätzliche Prüfungen im Designer vorführen
+
+Öffne in der Standardlinie **Linie bearbeiten** und füge eine Prüfung hinzu.
+Die Liste bietet zugewiesene `checks.*` aus `startup-interface.yaml` sowie
+frei auswählbare Prüfaktionen aus demselben Vertrag. Freie Prüfaktionen
+kennzeichnest du dort zum Beispiel so:
+
+```yaml
+actions:
+  checks.empty_state:
+    argv: [python3, -B, check_empty_state.py]
+    report: empty-state.xml
+    selectable: true
+```
+
+Der Designer speichert stabile Stations-IDs. Bezeichnung und Reihenfolge können
+sich ändern. Der aufgelöste Graph setzt die zusätzlichen Prüfungen zwischen
+den letzten Build-Schritt und die abschließende Pflichtprüfung. Die
+Prüfaktionen von Stationen aus dem Projektvertrag bleiben erforderlich. Die
+Vorschau, der nächste Auftrag und ein Coach-Vorschlag verwenden dieselbe
+Validierung. Bereits gestartete Versuche verwenden ihren gespeicherten Graph.
+
+Mit Docker Compose und den lokalen Hub-Images `startup-factory-windmill:latest`
+und `startup-factory-worker:latest` kannst du die synthetischen Beispiele
+im Workspace `engine-d` ausführen. Verwende bei anderen Image-Namen
+`ENGINE_D_WINDMILL_IMAGE` und `ENGINE_D_WORKER_IMAGE`. Die Compose-Datei
+verwendet eine eigene Datenbank. Die Ports sind auf Loopback gebunden und
+über `ENGINE_D_WM_PORT` und `ENGINE_D_UI_PORT` änderbar.
+`ENGINE_D_SUBNET` kann ein freies lokales Docker-Subnetz setzen.
+
+```sh
+scripts/engine-designer-demo.sh seed
+```
+
+Öffne die ausgegebene Designer-Adresse. Lege „Leeren Zustand mit JUnit
+prüfen“ mit `checks.empty_state` an. Optional kannst du davor eine zweite
+Prüfung mit `checks.test` setzen. Speichere und starte den Auftrag
+**Suchfunktion mit Nacharbeit**. Während der Lauf auf die Planfreigabe
+wartet, kannst du die Prüfung im Designer umbenennen. Öffne den wartenden
+Auftrag über seinen Lauf-Link und gib den Plan frei. Der erste Besuch meldet
+bei Exit-Code 0 einen fehlerhaften JUnit-Bericht. Die Nacharbeit erzeugt einen
+neuen Kandidaten und der zweite Besuch zeigt den bestandenen Bericht samt
+neuem Commit. Der Coach zeigt bei **Freigabe überspringen** eine abgelehnte
+Abkürzung und bei **Prüfung mit Coach benennen** eine gültige Vorschau.
+
+Für die Integration mit A und B führe mit installiertem Playwright aus:
+
+```sh
+npm ci
+npx playwright install chromium
+scripts/engine-designer-demo.sh verify
+```
+
+Der Aufruf führt `tests/native/engine_check.py` und beide Browsertests aus.
+Er verwendet die echte Hub-Oberfläche und echte Windmill-Jobs, Git-Commits
+und Prüfprogramme. Das Modell antwortet über eine lokale Testgegenstelle.
+Unter `.local/demo/` liegen die Screenshots und unter
+`.local/demo/runtime/designer.json` die IDs der vorführbaren Fabrik und des
+Laufs. Der Workspace bleibt für die Vorschau erreichbar. Ein erneuter
+Aufruf erzeugt frische synthetische Projekte.

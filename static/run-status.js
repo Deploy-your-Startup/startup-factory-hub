@@ -16,11 +16,13 @@ export function stationStatus(key,detail){
  if(run?.human_request?.station===key)return 'waiting';
  if(key===stoppedAt(detail))return 'stopped';
  if(run?.stage===key&&['queued','running'].includes(run.state))return run.state;
- const stations=run?.configuration?.flow?.stations;
+ const graph=run?.configuration?.flow,stations=graph?.stations;
  const role=id=>stations?.[id]?.role||id;
  if(role(key)==='approval'&&run?.approved_sha&&!latest)return 'passed';
  // Only current-round evidence can light up the workpiece after a repair.
- if(latest&&['implement','frontend','verify','review','second_review','check'].includes(role(key))&&
+ const buildEvidence=graph?.engine?stations?.[key]?.requires_approval:
+  ['implement','frontend','verify','review','second_review','check'].includes(role(key));
+ if(latest&&buildEvidence&&
     detail.steps.lastIndexOf(latest)<detail.steps.findLastIndex(step=>role(step.stage)==='rework'))return 'previous';
  if(latest?.state==='failed'||latest?.result?.status==='failed')return 'failed';
  if(latest?.result?.status==='revise')return 'findings';

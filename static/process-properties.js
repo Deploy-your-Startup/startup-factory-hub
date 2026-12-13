@@ -44,11 +44,12 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   const instructions=station.instructions||'Stationsauftrag der Fabrik. Keine zusätzlichen Anweisungen hinterlegt.';
   body.append(node('pre',instructions.length>360?instructions.slice(0,360)+' …':instructions,'block-code'));
  }else if(station.kind==='script'){
-  body.append(node('h4',stage==='verify'?'Prüfkommandos':'Runner-Schritt'));
-  const checks=c.commands??project?.commands??[];
-  const code=stage==='verify'?(checks.length?checks.slice(0,3).join('\n'):'Keine Prüfkommandos konfiguriert.'):'Interner Schritt: '+stage;
+  const isCheck=!!station.checks?.length||stage==='verify';
+  const actions=c.stationCommands?.[stage]||(stage==='verify'?c.commands??project?.commands:station.checks)||[];
+  body.append(node('h4',isCheck?'Prüfaktionen':'Runner-Schritt'));
+  const code=isCheck?(actions.slice(0,3).join('\n')||'Keine Prüfaktionen konfiguriert.'):'Interner Schritt: '+stage;
   body.append(node('pre',code,'block-code'));
-  body.append(node('p',stage==='verify'?(checks.length>3?(checks.length-3)+' weitere Kommandos im Reiter Skript.':'Nacheinander im eigenen Repository-Checkout.'):'Statusrückmeldung, Artefakte und Git-Übergaben als Windmill-Job.','hint'));
+  body.append(node('p',isCheck?(actions.length>3?(actions.length-3)+' weitere Aktionen im Reiter Skript.':'Nacheinander im eigenen Repository-Checkout.'):'Ausführung als Windmill-Job.','hint'));
  }else body.append(node('p','Hier entscheidet ein Mensch über den Plan. Freigeben, überarbeiten oder ablehnen — die Entscheidung erfolgt am jeweiligen Auftrag.','hint'));
  const details=node('button',station.kind==='agent'?'Auftrag & Modell ansehen →':station.kind==='script'?'Skript ansehen →':'Entscheidungen ansehen →','block-details');details.type='button';details.onclick=()=>document.getElementById('property-tab-execution').click();body.append(details);block.append(body);
  const bottom=node('div','','station-block-foot');bottom.append(node('span',station.kind==='human'?'Freigabe durch einen Menschen':'Dauerhafter Windmill-Worker'),node('span','Konfiguration · keine Laufdaten'));block.append(bottom);

@@ -110,10 +110,10 @@ def feature_checks(stations, expected):
 
 
 def install_checks(stations, checks):
-    if not checks:
+    if not checks and not any(station.get("role") == "check" for station in stations.values()):
         return
     builder = "frontend" if "frontend" in stations else "implement"
-    stations[builder]["next"]["pass"] = next(iter(checks))
+    stations[builder]["next"]["pass"] = next(iter(checks), "verify")
     checks = deepcopy(checks)
     for key, target in zip(checks, [*checks.keys()][1:] + ["verify"], strict=True):
         checks[key]["next"]["pass"] = target
@@ -121,7 +121,8 @@ def install_checks(stations, checks):
     for key, station in stations.items():
         if key == "verify":
             ordered.update(checks)
-        ordered[key] = station
+        if station.get("role") != "check":
+            ordered[key] = station
     stations.clear()
     stations.update(ordered)
     for number, station in enumerate(stations.values(), 1):

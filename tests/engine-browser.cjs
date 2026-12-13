@@ -21,12 +21,10 @@ async function main() {
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
     assert.equal(await machine.getAttribute('data-short'), 'Leeren Zust…');
-    await machine.click();
-    const settings = page.getByRole('dialog', {name: 'Leeren Zustand prüfen'});
-    await settings.waitFor();
-    await settings.getByRole('button', {name: 'Eigenschaften schließen'}).click();
-    await page.locator('#designer-selection').filter({hasText: 'Leeren Zustand prüfen'}).waitFor();
     await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
+    await page.locator('#designer-line:enabled').waitFor();
+    await machine.press('Enter');
+    await page.locator('#designer-properties-title').getByText('Leeren Zustand prüfen',{exact:true}).waitFor();
 
     // WHEN opening the completed real run THEN both visits belong to the same machine.
     await page.goto(base + '/?run=' + repair);
@@ -46,8 +44,10 @@ async function main() {
     assert.match(await visits.locator('option').last().textContent(), /Besuch 2 · Bestanden|Besuch 2 · Erledigt/);
     await visits.selectOption({index: 0});
     const proof = page.locator('#chat-verification');
-    await proof.getByText('checks.empty_state', {exact: true}).waitFor();
-    await proof.getByText('1', {exact: true}).waitFor();
+    await proof.getByRole('heading', {name:'checks.empty_state'}).waitFor();
+    await proof.getByText('Der Prüfbefehl ist fehlgeschlagen.').waitFor();
+    await proof.getByText('1', {exact:true}).waitFor();
+    assert.match(await proof.textContent(), /Stand[a-f0-9]{40}/);
     assert.ok(await page.locator('#chat-result').isHidden());
     await page.screenshot({path: path.join(output, 'failed-visit.png'), fullPage: true});
     await visits.selectOption({index: 1});

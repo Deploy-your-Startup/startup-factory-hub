@@ -26,6 +26,8 @@ function comparison(){
   after:pending?preview.effective_after||preview.after:active,
   oldCommands:pending?preview.commands_before:factory.commands,
   commands:pending?preview.commands_after:factory.commands,
+  oldStationCommands:pending?preview.station_commands_before:factory.station_commands,
+  stationCommands:pending?preview.station_commands_after:factory.station_commands,
   oldMeta:meta,newMeta:pending?preview.factory_after:meta};
 }
 function globalRows(c){
@@ -67,11 +69,13 @@ function appendCommandBlock(host,commands,label,changed){
 function appendScriptProperties(host,c,stage){
  if(c.after.stations[stage].kind!=='script')return;
  const projects=hooks.getContext().state.projects,old=projects.find(p=>p.id===c.oldMeta.project_id),next=projects.find(p=>p.id===c.newMeta.project_id);
- const section=node('section','','station-script');section.setAttribute('aria-label','Skriptausführung');section.append(node('h3',stage==='verify'?'Ausgeführte Prüfkommandos':'Ausgeführtes Skript'));
+ const isCheck=!!c.after.stations[stage].checks?.length||stage==='verify';
+ const section=node('section','','station-script');section.setAttribute('aria-label','Skriptausführung');section.append(node('h3',isCheck?'Prüfaktionen':'Ausgeführtes Skript'));
  const parameters=node('div','','script-parameters');
- if(stage==='verify'){
+ if(isCheck){
   section.append(node('p','Die ausgewählten Aktionen laufen im eigenen Checkout. Schlägt die Einrichtung fehl, stoppen die Prüfungen.','hint'));
-  const before=c.oldCommands??old?.commands??[],after=c.commands??next?.commands??[];
+  const before=c.oldStationCommands?.[stage]??(stage==='verify'?c.oldCommands??old?.commands:undefined)??[];
+  const after=c.stationCommands?.[stage]??(stage==='verify'?c.commands??next?.commands:undefined)??[];
   if(!before.length&&!after.length)section.append(node('p',next?'Öffne „Projekt & YAML“, um die Schnittstelle zu prüfen.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
   else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
   else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
@@ -119,8 +123,9 @@ async function openContract(panel){
     if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
    }
    for(const [id,action] of Object.entries(harness.actions||{})){
-    const used=harness.selected?.includes(id);
-    rows.push([id+(used?' · '+effective.stations.verify.label:' · ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
+    const users=Object.values(effective.stations).filter(s=>[s.setup,s.checks,s.before,s.after].some(ids=>ids?.includes(id))).map(s=>s.label);
+    if(!users.length&&harness.selected?.includes(id)&&effective.stations.verify)users.push(effective.stations.verify.label);
+    rows.push([id+' · '+(users.join(', ')||'ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
    }
    for(const [id,resource] of Object.entries(harness.resources||{})){
     const users=Object.values(effective.stations).filter(s=>s.inputs?.includes(id)).map(s=>s.label);
@@ -154,7 +159,7 @@ function renderProperties(){
  $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
  $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Bearbeite die Einstellungen direkt oder besprich Änderungen im Chat.';
  syncStationModelAvailability(stage,c.pending);
- const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
+ const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldStationCommands,c.stationCommands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
  if(next===propertiesSignature)return;propertiesSignature=next;
  renderProcessProperties({host:$('designer-properties-values'),c,stage,projects:hooks.getContext().state.projects,stationRows,globalRows,appendRows,appendScriptProperties,editResources:openResourceEditor});
 }

@@ -59,7 +59,9 @@ def until(run_id, states, *, cursor=None):
 class SearchModel(Model):
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        messages = payload["messages"]
+        self.answer(payload["messages"])
+
+    def answer(self, messages):
         answer = {"role": "assistant", "content": "OK"}
         if messages[0]["role"] == "system":
             context = json.loads(messages[1]["content"])
@@ -278,7 +280,7 @@ def records_example():
 
 def main():
     os.environ.update(
-        WM_WORKSPACE="engine-a",
+        WM_WORKSPACE=os.environ.get("ENGINE_DEMO_WORKSPACE", "engine-a"),
         WM_TOKEN=(DATA / "native-admin-token").read_text(),
         FACTORY_DATA=str(DATA),
     )
