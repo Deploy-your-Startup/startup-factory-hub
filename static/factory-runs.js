@@ -4,7 +4,7 @@ import {standardScene, linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
 const states = {
-  needs_input:['waiting','Antwort nötig'], awaiting_approval:['waiting','Freigabe nötig'],
+  budget_paused:['waiting','Budgetfreigabe nötig'], needs_input:['waiting','Antwort nötig'], awaiting_approval:['waiting','Freigabe nötig'],
   running:['running','Arbeitet'], queued:['queued','In Warteschlange'],
   completed:['passed','Ergebnis bereit'], stopped:['interrupted','Gestoppt']
 };

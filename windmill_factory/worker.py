@@ -109,7 +109,9 @@ def main(config, model_request):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]
-    records = []
+    records = config.get("resume", {}).get("before", [])
+    if config.get("resume"):
+        config["hooks"]["before"] = []
     for phase in ("before", "after"):
         for key in config.get("hooks", {}).get(phase, []):
             record = run_action(key, config["harness"]["actions"][key])
@@ -183,9 +185,21 @@ def execute(config, model_request):
         {"role": "system", "content": config["prompt"]},
         {"role": "user", "content": json.dumps(config["context"], ensure_ascii=False)},
     ]
-    for turn in range(config["max_turns"]):
-        response = model_request({"messages": messages, "tools": tools})
-        message = response["choices"][0]["message"]
+    resume = config.get("resume", {})
+    messages = resume.get("messages", messages)
+    pending = resume.get("pending")
+    for turn in range(resume.get("turn", 0), config["max_turns"]):
+        if pending is None:
+            config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
+            response = model_request({"messages": messages, "tools": tools})
+            message = response["choices"][0]["message"]
+            if response.get("_factory_pause"):
+                from windmill_factory.budgets import Pause
+
+                config["resume"]["pending"] = message
+                raise Pause()
+        else:
+            message, pending = pending, None
         messages.append(message)
         calls = message.get("tool_calls") or []
         if not calls:

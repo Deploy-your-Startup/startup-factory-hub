@@ -1,3 +1,4 @@
+import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
 import {initResourceEditor,openResourceEditor,closeResourceEditor} from './resource-editor.js';
@@ -33,6 +34,7 @@ function globalRows(c){
   ['Name der Produktionslinie',c.before.name,c.after.name],
   ...Object.entries(limitNames).map(([key,title])=>[title,c.before.limits[key],c.after.limits[key]]),
   ...resourceRows(c.before,c.after,hooks.getContext().state.runner_resources),
+  ['Laufbudget',c.before.limits.budget,c.after.limits.budget],
   ['Zusätzliche Schreibfreigaben',c.before.project_access||{},c.after.project_access||{}],
  ];
 }
@@ -41,7 +43,7 @@ function stationRows(c,stage){
  const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
  const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Modellstandard');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
- return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
+ return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
 }
 function display(value){if(value===null||value===undefined||value==='')return 'Nicht festgelegt';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'Keine zusätzlichen Einträge';return String(value);}
 function appendRows(host,rows){
@@ -88,6 +90,16 @@ async function openContract(panel){
   const config=await hooks.api(url+(stage?'&stage='+encodeURIComponent(stage):''));
   if(!panel.isConnected||owner!==factoryId)return;
   const {harness,effective}=config;
+  if(panel.id==='property-panel-budget'){
+   panel.replaceChildren();
+   designLimits(panel,stage,config,comparison().pending,async budget=>{
+    await hooks.api(url,{revision:config.revision,stage,budget});
+    await hooks.refresh();
+    if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
+    hooks.toast('Budget für neue Läufe gespeichert.');
+   });
+   return;
+  }
   if(harness){
    status.textContent='startup-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
    const station=effective.stations[stage];

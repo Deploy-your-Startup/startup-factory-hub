@@ -423,6 +423,7 @@ class Model(BaseHTTPRequestHandler):
             value = {
                 "choices": [{"message": answer}],
                 "usage": {
+                    "cost": 0.01082,
                     "prompt_tokens": 88,
                     "completion_tokens": 12,
                     "prompt_tokens_details": {"cached_tokens": 60},

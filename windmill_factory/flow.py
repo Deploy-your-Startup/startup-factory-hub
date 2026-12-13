@@ -303,6 +303,32 @@ def definition(run=None):
     }
 
 
+def budget_loop(module):
+    """Suspend between calls, then expose the normal stage result to the original graph."""
+    key = module["id"]
+    part = key + "_part"
+    wait = gate(key + "_budget", "budget")
+    wait[0]["suspend"]["resume_form"]["schema"]["properties"]["budgets"] = {"type": "object"}
+    check = branch(
+        key + "_limit",
+        [(f"results.{part}.status === 'budget_pause'", "Budget freigeben", wait)],
+        [outcome(key + "_done", "budget_done")],
+    )
+    finish = task(key + "_progress", "checkpoint", f"status:results.{part}.status")
+    finish["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.status !== 'budget_pause'"}
+    return [
+        {
+            "id": key + "_metered",
+            "value": {
+                "type": "whileloopflow",
+                "skip_failures": False,
+                "modules": [{**module, "id": part}, check, finish],
+            },
+        },
+        outcome(key, "budget_result"),
+    ]
+
+
 def for_run(run):
     value = definition(run)
     # Pin every referenced script for reproducible attempts, even if scripts are updated later.
@@ -311,16 +337,29 @@ def for_run(run):
     hashes = (store.get("settings", "native_scripts") or {}).get("hashes", {})
 
     def pin(modules):
+        expanded = []
+        for module in modules:
+            v = module["value"]
+            if v.get("path") == "f/factory/execute_stage" and (run.get("budgets") or {}):
+                stage_key = {"repair": "implement"}.get(module["id"], module["id"])
+                if run["flow"]["stations"].get(stage_key, {}).get("kind") == "agent" and (
+                    "run" in run["budgets"] or stage_key in run["budgets"]
+                ):
+                    expanded.extend(budget_loop(module))
+                    continue
+            expanded.append(module)
+        modules[:] = expanded
         for module in modules:
             v = module["value"]
             if v.get("path") in {"f/factory/execute_stage", "f/factory/prepare_gate"}:
+                name = module["id"].removesuffix("_part").removesuffix("_budget")
                 key = {
                     "repair": "implement",
                     "review_rework": "rework",
                     "second_review_rework": "rework",
                     "verification_rework": "rework",
                     "specification_question": "specify",
-                }.get(module["id"], module["id"])
+                }.get(name, name)
                 station = run["flow"]["stations"][key]
                 if "step_seconds" in station:
                     module["timeout"] = js(str(station["step_seconds"]))

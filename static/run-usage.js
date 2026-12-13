@@ -30,6 +30,19 @@ export function showUsage(detail) {
     ' · 1 € = ' + number.format(fx.usd_per_eur) + ' USD (EZB ' + fx.fx_date +
     ') · Abo und tatsächliche Abrechnung können abweichen. Anteilig bedeutet, dass Angaben fehlen.';
   body.append(note);
+  for(const row of usage.limits||[]){
+    const title = row.scope === 'run' ? 'Gesamtlauf' : detail.run.configuration.flow.stations[row.scope].label;
+    const format = row.key === 'max_cost' ? value => money(value) : value => number.format(value)+' Tokens';
+    const item = document.createElement('label');
+    item.className = 'budget-meter';
+    const meter = document.createElement('progress');
+    meter.max = row.limit;
+    meter.value = row.spent;
+    item.dataset.tone = row.reached ? 'limit' : row.warning ? 'warning' : 'normal';
+    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · unvollständig':''),meter);
+    body.append(item);
+  }
+  if(usage.limits?.some(r=>r.warning||r.reached)) panel.querySelector('summary').textContent += ' · Budget prüfen';
   for (const [stage, row] of Object.entries(usage.stations)) {
     const group = document.createElement('details');
     group.dataset.stage = stage;

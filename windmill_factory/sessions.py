@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-from windmill_factory import core, usage
+from windmill_factory import budgets, core, usage
 
 
 def record(step, run, messages):
@@ -75,6 +75,7 @@ def request(step, run, payload):
     station = run["flow"]["stations"][step["stage"]]
     seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
+    budgets.check(run)
     response = usage.measure(
         core.DATA / "jobs" / step["id"] / "usage",
         provider,
@@ -88,6 +89,7 @@ def request(step, run, payload):
         ),
     )
     record(step, run, messages + [response["choices"][0]["message"]])
+    response["_factory_pause"] = bool(run.get("budgets") and budgets.blocked(run))
     return response
 
 
