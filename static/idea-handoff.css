@@ -46,3 +46,40 @@
   #portfolio-idea-list li > button {justify-self:start}
   .idea-destinations > * {width:100%}
 }
+
+.idea-journey {
+  position:fixed; z-index:9999; inset:auto 1rem 1rem auto; width:min(440px,calc(100vw - 2rem));
+  background:linear-gradient(#1b2b38,#152123); border:1px solid #53656c; border-radius:18px;
+  color:#fff; overflow:hidden; box-shadow:0 12px 60px #0009; pointer-events:none;
+  animation:ij-arrive .32s ease-out both;
+}
+.idea-journey>svg {display:block;width:100%}
+.idea-journey button {position:absolute;right:.4rem;top:.4rem;z-index:1;pointer-events:auto;background:#18242a;border:0;color:white}
+.idea-journey strong,.idea-journey span {display:block;padding:.7rem 1rem 0}
+.idea-journey span {padding:0 1rem .85rem;color:#c2d7d4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.idea-journey:not(.built) .ij-crane,.idea-journey:not(.found) .ij-bulb,.found .ij-plan {display:none}
+.built .ij-building {animation:ij-build 1.65s .25s cubic-bezier(.45,0,.2,1) both}
+.built .ij-crane {animation:ij-crane 2.3s both}
+.ij-window {animation:ij-light .65s 1.6s both}
+.ij-bulb {filter:drop-shadow(0 0 9px #ffcf38);animation:ij-spark 2.2s ease-in-out both}
+.ij-plan {animation:ij-give 2.3s both}
+@keyframes ij-arrive {from{translate:0 40px;opacity:0}}
+@keyframes ij-build {from{clip-path:inset(100% 0 0 0)}to{clip-path:inset(0)}}
+@keyframes ij-crane {0%,90%{translate:0 0}100%{translate:0 -150px}}
+@keyframes ij-light {0%,35%{fill:#344950}25%,100%{fill:#ffe895;filter:drop-shadow(0 0 5px #ffe895)}}
+@keyframes ij-spark {0%{translate:0 32px;opacity:0}40%{translate:0 -10px;opacity:1}100%{translate:-60px 33px}}
+@keyframes ij-give {75%{translate:0 0}100%{translate:28px 4px;opacity:0}}
+.idea-content {white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55;max-height:36vh;overflow:auto;font-size:.92rem}
+.idea-content-wrap {grid-column:1/-1;min-width:0}
+.idea-content-wrap summary,#research-history summary {cursor:pointer;color:var(--accent)}
+#research-history {margin:.8rem 0}
+#research-history li {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--border)}
+#research-history ul {padding:0}
+#research-history small {color:var(--muted)}
+#idea-tools {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
+#idea-tools select {max-width:100%;width:auto}
+#startup-cli code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin:.6rem 0}
+#idea-tools {padding:0 1.5rem}
+
+#research-list details {flex:1 0 100%;min-width:0;overflow-wrap:anywhere}
+#research-list code {display:block;padding:.65rem;background:#141719;border-radius:6px;user-select:all}

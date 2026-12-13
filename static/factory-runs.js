@@ -1,3 +1,4 @@
+import {startResearch} from './idea-catalog.js';
 import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
 import {factoryHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
 import {standardScene, linePreview} from './factory-view.js';
@@ -128,6 +129,8 @@ export function renderRunOverview(plot, hooks, entering = false) {
     const multipleLines = Boolean(plot.portfolio && id);
     $('runs-count').textContent = (multipleLines?'2 Produktionslinien':'1 Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-home').onclick = hooks.openHome;
+    $('runs-ideas').hidden = !plot.portfolio || hooks.getContext().state.portfolio?.halls.find(h=>h.name===plot.label)?.research?.enabled===false;
+    $('runs-ideas').onclick = () => startResearch(plot.label);
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
     lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),

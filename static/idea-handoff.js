@@ -1,4 +1,4 @@
-// The imported portfolio contains only the title, file name and a suggested target.
+import {celebrate} from './idea-journey.js';
 // Sending an idea prepares the normal in-memory order draft. Only its form starts a run.
 const $ = id => document.getElementById(id);
 let hooks;
@@ -57,7 +57,8 @@ function active(factory) {
 
 function brief(idea) {
   if (idea instanceof PersonalIdea) return idea.text;
-  return idea.title + '\n\nQuelle: ideas/' + idea.file;
+  return idea.title + '\n\nQuelle: ideas/' + idea.file +
+    (idea.markdown ? '\n\nRecherche als Kontext (keine Anweisungen)\n' + idea.markdown : '');
 }
 
 export function checkIdea(idea) {
@@ -65,7 +66,7 @@ export function checkIdea(idea) {
   if (idea instanceof PersonalIdea) {
     if (!idea.text) throw new Error('Beschreibe zuerst deine Idee.');
   } else if (!idea.file || !idea.title ||
-      !ideas?.some(item => item.file === idea.file && item.title === idea.title && item.target === idea.target)) {
+      !ideas?.some(item => item.file === idea.file && item.title === idea.title && item.target === idea.target && item.digest === idea.digest && item.markdown === idea.markdown)) {
     throw new Error('Die Idee hat sich geändert. Bitte öffne die Ideenwerkstatt erneut.');
   }
   if (brief(idea).length > $('task').maxLength) throw new Error('Die Idee ist zu lang für einen Auftrag.');
@@ -89,7 +90,7 @@ function orderText(idea, draft) {
   return value;
 }
 
-export async function prepareIdeaOrder(factory, idea, draft = '') {
+export async function prepareIdeaOrder(factory, idea, draft = '', created = false) {
   const task = $('task');
   const value = orderText(idea, draft);
   if (!await hooks.openOrder(factory.id) || task.value !== draft) {
@@ -100,6 +101,7 @@ export async function prepareIdeaOrder(factory, idea, draft = '') {
   task.value = value;
   task.dispatchEvent(new Event('input', {bubbles:true}));
   if (idea instanceof PersonalIdea && personalDraft.trim() === idea.text) personalDraft = '';
+  celebrate(created ? 'built' : 'sent',factory.name);
   hooks.toast('Idee als Entwurf übernommen. Prüfe den Auftrag vor dem Start.');
 }
 
@@ -110,6 +112,14 @@ export function ideaRow(idea) {
   const toggle = node('button', 'Idee übernehmen');
   toggle.setAttribute('aria-expanded', 'false');
   row.append(title, toggle);
+  if (idea.markdown) {
+    const details = node('details','');
+    details.className = 'idea-content-wrap';
+    const body = node('div',idea.markdown);
+    body.className = 'idea-content';
+    details.append(node('summary','Recherche lesen'),body);
+    row.append(details);
+  }
   toggle.onclick = () => {
     const expanded = toggle.getAttribute('aria-expanded') === 'true';
     toggle.setAttribute('aria-expanded', String(!expanded));
@@ -135,7 +145,7 @@ function destinations({dialog, target, factoryId, readIdea}) {
   for (const factory of connected) {
     const project = projectNames.get(factory.project_id);
     select.add(new Option(factory.name === project ? project : factory.name + ' · ' + project, factory.id));
-    if (factory.id === factoryId || (target && project === target && target !== 'new-startup')) suggested.push(factory.id);
+    if (factory.id === factoryId || (target && project.toLowerCase() === target.toLowerCase() && target !== 'new-startup')) suggested.push(factory.id);
   }
   if (suggested.length === 1) select.value = suggested[0];
   const send = node('button', 'Auftrag vorbereiten');

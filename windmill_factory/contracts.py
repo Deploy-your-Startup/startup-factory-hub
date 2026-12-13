@@ -125,7 +125,10 @@ def overlay(raw, base):
     if raw is not None:
         value = document(raw, PLAYBOOK, {"extends", "workflows"})
         lines = mapping(value.get("workflows"), "workflows")
-        if value.get("extends") != "hub" or set(lines) != {"feature"}:
+        from .ideas import research_settings
+
+        research_settings(value)
+        if value.get("extends") != "hub" or "feature" not in lines or set(lines) - {"feature", "discovery"}:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
         if set(line) - {"acceptance", "stations", "limits", "line", "publish"}:

@@ -34,7 +34,10 @@ function fixture() {
 appendFileSync(${JSON.stringify(calls)},JSON.stringify(process.argv.slice(2))+'\\n');
 const value=JSON.parse(readFileSync(${JSON.stringify(metadata)}));
 if(value.denied){console.error('synthetic GitHub access denied');process.exit(1);}
-console.log(JSON.stringify(value));\n`, { mode: 0o755 });
+if(process.argv[2]==="pr"){
+  if(process.argv[3]==="list") console.log("[]");
+  if(process.argv[3]==="create") console.log(value.url+"/pull/7");
+} else console.log(JSON.stringify(value));\n`, { mode: 0o755 });
   const archive = (day, extra = {}, prefix = "Customer problem") => {
     const path = join(factory, ".factory-hub/sprowi/discovery/state/history", day);
     mkdirSync(join(path, "ideas"), { recursive: true });
@@ -195,3 +198,25 @@ for (const [engine, key, publish] of [["claude", "publish", { enabled: true, rep
     } finally { f.close(); }
   });
 }
+
+test("GIVEN a local discovery commit WHEN proposing THEN only cards reach a private review branch", () => {
+  const f = fixture();
+  try {
+    f.archive("2026-01-01", {startup:true});
+    const base = f.git("rev-parse","HEAD");
+    assert.equal(f.run("file","--date","2026-01-01").status,0);
+    const sha = f.git("rev-parse","HEAD");
+    assert.match(f.git("show","HEAD:ideas/001-problem-1.md"),/## Ziel\s+new-startup/);
+    const result = f.run("propose","--commit",sha);
+    assert.equal(result.status,0,result.stderr);
+    assert.match(result.stdout,/IDEAS_PR .*\/pull\/7/);
+    assert.equal(f.git("ls-remote","origin","refs/heads/main").split(/\s/)[0],base);
+    assert.equal(f.git("ls-remote","origin","refs/heads/ideas/"+sha).split(/\s/)[0],sha);
+    assert.notEqual(f.run("propose","--commit",base).status,0);
+    writeFileSync(join(f.factory,"other.md"),"unrelated");
+    f.git("add","other.md");
+    f.git("commit","-qm","Add startup discovery ideas 2026-01-02");
+    const denied = f.run("propose","--commit",f.git("rev-parse","HEAD"));
+    assert.match(denied.stderr,/Only newly added/);
+  } finally { f.close(); }
+});

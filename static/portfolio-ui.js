@@ -1,7 +1,7 @@
 import {money} from './run-usage.js';
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
-import {ideaRow} from './idea-handoff.js';
+import {openIdeas, showResearch, startResearch} from './idea-catalog.js';
 
 const element = id => document.getElementById(id);
 const escape = text => String(text).replace(/[&<>"']/g, char => '&#' + char.charCodeAt(0) + ';');
@@ -157,9 +157,12 @@ let submitOrder;
 
 function lineStatus() {
   const discovery = activeHall === null;
-  const pending = starting.has(activeHall);
+  const pending = starting.has(activeHall) || (discovery && current.discovery_runs?.some(r=>r.outcome==='running'));
+  element('research-history').hidden = !discovery;
+  element('hall-ideas').hidden = discovery || current.halls.find(h=>h.name===activeHall)?.research?.enabled===false;
+  element('hall-ideas').onclick = () => startResearch(activeHall);
   const hall = current.halls.find(item => item.name === activeHall);
-  element('line-new').disabled = pending || hall?.receipt?.outcome === 'running';
+  element('line-new').disabled = (discovery && current.research?.enabled===false && !current.halls.some(h=>h.research?.enabled!==false)) || pending || hall?.receipt?.outcome === 'running';
   const status = element('order-feedback');
   status.textContent = pending ? (discovery ? 'Sprowi recherchiert und prüft Ideen …' : 'Auftrag wird vorbereitet …')
     : messages.get(activeHall) || (discovery ? 'Sprowi recherchiert neue Ideen für dein Portfolio oder ein einzelnes Projekt. Du entscheidest, welche du weiterverfolgst.' : '');
@@ -179,7 +182,16 @@ function composeOrder() {
     ? 'Sprowi recherchiert, bewertet Vorschläge und speichert die Ideenkarten als lokalen Git-Commit. Es wird nichts gepusht. Modellkosten können anfallen.'
     : 'Die Linie prüft deinen Auftrag am letzten lokalen Commit. Je nach Playbook folgt ein KI-Planreview. Dabei können Modellkosten anfallen.';
   element('line-focus-label').hidden = !discovery;
-  focus.replaceChildren(new Option('Gesamtes Portfolio',''), ...current.halls.map(h => new Option(h.name,h.name)));
+  focus.replaceChildren(new Option('Neue Startups · Gesamtes Portfolio',''), ...current.halls.filter(h=>h.research?.enabled!==false).map(h => new Option(h.name,h.name)));
+  focus.options[0].disabled = current.research?.enabled===false;
+  if (focus.options[0].disabled) focus.selectedIndex=focus.options.length>1 ? 1 : -1;
+  let previous = '';
+  focus.onchange = () => {
+    const defaults = (current.halls.find(h=>h.name===focus.value) || current).research?.focus || '';
+    if (!brief.value || brief.value===previous) brief.value=defaults;
+    previous=defaults;
+  };
+  if (discovery) focus.onchange();
   element('brief-title-label').hidden = discovery;
   title.required = brief.required = !discovery;
   brief.maxLength = discovery ? 2000 : 8000;
@@ -200,7 +212,11 @@ function composeOrder() {
     lineStatus();
     try {
       const result = await submitOrder(value);
-      if (discovery) messages.set(project, 'Recherche abgeschlossen · '+result.ideas+' Ideen in der Ideenwerkstatt');
+      if (discovery) {
+        const run = current?.discovery_runs?.find(r=>r.job===result.job);
+        messages.set(project, 'Recherche abgeschlossen · '+(run ? run.outputs.length+' neue Ideen' : result.ideas+' Ideen in der Ideenwerkstatt'));
+        element('research-history').open = true;
+      }
     } catch (e) {
       messages.set(project, e.message);
       if (activeHall === project && !element('portfolio-line').hidden && !dialog.open) {
@@ -252,10 +268,11 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
   if (viewed && !element('portfolio-line').hidden) {orderStatus(viewed); renderLine(viewed.name, viewed.line, viewed.receipt);}
   element('portfolio-workshop').hidden = !portfolio;
   if (!portfolio) return [];
+  showResearch(portfolio);
   const count = portfolio.ideas.length === 1 ? '1 Idee' : portfolio.ideas.length + ' Ideen';
   element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + count;
   element('portfolio-ideas').onclick = () => {
-    const list = element('portfolio-idea-list');
+
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
     element('portfolio-idea-count').textContent = count + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
     const last = portfolio.last_discovery_usage;
@@ -263,9 +280,7 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
       element('portfolio-idea-count').textContent += ' · Letzte Recherche · ' +
         last.usage.total.toLocaleString('de-DE') + ' Tokens · API-Gegenwert ' + money(last.costs.api_eur);
     }
-    list.replaceChildren(...portfolio.ideas.map(ideaRow));
-    element('portfolio-ideas-dialog').showModal();
-    list.scrollTop = 0;
+    openIdeas(portfolio);
   };
   element('portfolio-discovery').onclick = () => {
     activeHall = null;
