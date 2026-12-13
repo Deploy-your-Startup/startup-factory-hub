@@ -10,7 +10,7 @@ let savedModel=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
-let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'feedback',task:'Passwortseite gestalten',configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.'),step('4','feedback','pass','Limit für Planüberarbeitungen erreicht.')]};
+let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'feedback',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.'),step('4','feedback','pass','Limit für Planüberarbeitungen erreicht.')]};
 const server=http.createServer((req,res)=>{
  const file=req.url==='/'?'static/index.html':decodeURIComponent(req.url.split('?')[0]).slice(1);
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
@@ -50,6 +50,28 @@ const server=http.createServer((req,res)=>{
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
+ // GIVEN a long order WHEN opened THEN the line is visible without scrolling.
+ const taskTitle=page.locator('#order-title');
+ const preview=await taskTitle.boundingBox();
+ assert.ok(preview.height<=44);
+ assert.ok((await page.locator('#factory-hall').boundingBox()).y<=210);
+ await page.getByRole('button',{name:'Mehr anzeigen',exact:true}).click();
+ assert.ok((await taskTitle.boundingBox()).height>preview.height);
+ await page.getByRole('button',{name:'Weniger anzeigen',exact:true}).click();
+ // WHEN focusing the line THEN navigation disappears and both exit paths restore it.
+ const focusButton=page.locator('#run-fullscreen');
+ for(const exit of ['button','Escape']){
+  await focusButton.click();
+  await page.waitForFunction(()=>document.fullscreenElement!==null);
+  assert.ok(await page.locator('header').isHidden());
+  assert.ok(await taskTitle.isHidden());
+  assert.ok(await page.locator('#factory-hall').isVisible());
+  if(exit==='button')await focusButton.click();
+  else await page.keyboard.press('Escape');
+  await page.waitForFunction(()=>document.fullscreenElement===null);
+  assert.ok(await taskTitle.isVisible());
+ }
+ await page.locator('#run-summary-title').click();
  // During a repair, the prior round's checks remain inspectable but cannot complete the new build.
  const rounds=await page.evaluate(async () => {
   const {stationStatus,processStatus}=await import('/static/run-status.js');
@@ -156,6 +178,12 @@ const server=http.createServer((req,res)=>{
  detail.run={...detail.run,state:'needs_input',stage:'feedback',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Welcher Ablauf?',context:'Bitte den Einstieg wählen.',options:['Anmeldung','Registrierung']}]}};
  await page.locator('#human-attention').filter({hasText:'Welcher Ablauf?'}).waitFor();
  assert.ok(await page.locator('#run-notice').isHidden());
+ // GIVEN a pending decision WHEN focusing the line THEN the question stays actionable.
+ await focusButton.click();
+ await page.waitForFunction(()=>document.fullscreenElement!==null);
+ assert.ok(await page.locator('#attention-open').isVisible());
+ await focusButton.click();
+ await page.waitForFunction(()=>document.fullscreenElement===null);
  assert.equal(await hall.getAttribute('data-state'),'waiting');
  await page.waitForFunction(()=>getComputedStyle(document.querySelector('#factory-hall a[aria-label="Planreview"] .lamp')).fill===getComputedStyle(document.querySelector('#stations [data-station="plan_review"]'),'::before').backgroundColor);
  assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).fill),await list.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
@@ -198,6 +226,9 @@ const server=http.createServer((req,res)=>{
  await page.locator('[data-order-id="'+runId+'"]').click();
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
  if(await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-close').click();
+ await page.setViewportSize({width:320,height:700});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.ok((await page.locator('#factory-hall').boundingBox()).y<350);
  await page.setViewportSize({width:1279,height:955});
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();
  await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),10);assert.equal(await page.locator('#coach-hall .pallet').count(),0);

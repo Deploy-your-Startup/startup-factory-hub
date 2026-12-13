@@ -41,7 +41,10 @@ function renderStatus(id,status,stage){
  const textTag=box.tagName==='BUTTON'?'span':'p';
  const title=stage?label(stage)+' · '+status.title:status.title;
  const signature=JSON.stringify([status,title]);if(box.dataset.signature===signature)return;box.dataset.signature=signature;box.dataset.tone=status.tone;
- box.replaceChildren(node('strong',title),node(textTag,status.message));
+ if(id==='run-notice-copy'){
+  $('run-summary-title').textContent=title;
+  box.replaceChildren(node(textTag,status.message));
+ }else box.replaceChildren(node('strong',title),node(textTag,status.message));
  if(status.reason)box.append(node(textTag,'Stoppgrund: '+status.reason));
  if(status.finding)box.append(node(textTag,'Letzter Befund: '+status.finding));
  if(status.next)box.append(node(textTag,status.next,'status-next'));
