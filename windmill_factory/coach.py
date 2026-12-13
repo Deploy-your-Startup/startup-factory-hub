@@ -261,6 +261,12 @@ def validate_proposal(before, editable, after, target, switches=None):
         or before["stations"].keys() != after["stations"].keys()
     ):
         raise ValueError("Die Auswahl der Produktionslinie bleibt beim Bearbeiten der Stationen erhalten.")
+    from windmill_factory.local_skills import PREFIX
+
+    for stage, station in after["stations"].items():
+        previous = before["stations"][stage].get("skills", [])
+        if any(k.startswith(PREFIX) and k not in previous for k in station.get("skills", [])):
+            raise ValueError("Lokale Skills bitte selbst unter Skills & Eingaben auswählen.")
     return contracts.validate_target(core.get("projects", target["project_id"]), after)
 
 

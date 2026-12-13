@@ -509,6 +509,7 @@ class FactoryEdit(BaseModel):
     stage: str | None = None
     content: str | None = Field(default=None, max_length=60000)
     revision: str
+    selection: dict[str, list[str]] | None = None
     line: dict[str, StrictBool] | None = None
     rework: StrictInt | None = Field(default=None, ge=0, le=10)
     preview: StrictBool = False
@@ -532,12 +533,23 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
         station = document["effective"]["stations"].get(stage)
         if not station:
             raise ValueError("Unbekannte Station.")
+        if station["kind"] == "agent":
+            from windmill_factory import local_skills
+
+            document["local_skills"] = local_skills.catalog(core.DATA)
         document["station_content"] = yaml.safe_dump(station, sort_keys=False, allow_unicode=True)
     return document
 
 
 def edited_yaml(value, current, project, factory_id):
-    if value.line is not None:
+    if value.selection is not None:
+        if (not factory_id or not value.stage or not value.selection
+                or set(value.selection) - {"skills", "inputs", "before", "after"}
+                or any(x is not None for x in (value.content, value.line, value.rework))):
+            raise ValueError("Ungültige Stationsauswahl.")
+        base = factory_config.editable_flow(current, project, value.stage)
+        base["stations"][value.stage].update(value.selection)
+    elif value.line is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
         if set(value.line) != set(line.DEFAULTS) or value.rework is None:

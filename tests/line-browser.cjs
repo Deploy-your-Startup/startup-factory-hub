@@ -38,7 +38,7 @@ print(json.dumps(flow))
     const errors = [], saves = [], previews = [], messages = [], models = [];
     let conflict = false, release, concurrent;
     const slow = new Promise(resolve => { release = resolve; });
-    page.on('pageerror',error => errors.push(error.message));
+    page.on('pageerror',error => { console.error(error.message);errors.push(error.message);});
     await page.route('http://line.test/**', route => {
       const url = new URL(route.request().url());
       const file = url.pathname === '/' ? 'static/index.html' : url.pathname.slice(1);
@@ -54,6 +54,10 @@ print(json.dumps(flow))
         if (request.method() === 'POST') {
           const value = request.postDataJSON();
           assert.equal(value.revision,'rev-'+owner.id);
+          if(value.selection){
+            Object.assign(effective.stations[value.stage],value.selection);
+            return send({revision:'rev-'+owner.id});
+          }
           effective = graph(value.line,value.rework);
           if (value.preview === true) {
             previews.push(value);
@@ -65,7 +69,8 @@ print(json.dumps(flow))
             owner.configuration = owner.effective = effective;
           }
         }
-        return send({revision:'rev-'+owner.id,line:effective.line,effective,harness:{commands:owner.commands}});
+        return send({revision:'rev-'+owner.id,line:effective.line,effective,local_skills:[{id:'skills.codex.guide.abc',name:'guide',source:'.codex',size:50}],
+          harness:{commands:owner.commands,resources:{'skills.ui':{path:'ui.md'},'policy.ui':{path:'policy.md'}},actions:{'scripts.lint':{argv:['lint']}}}});
       }
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
         messages.push(request.postDataJSON());
@@ -125,7 +130,36 @@ print(json.dumps(flow))
     await frontend();
     await page.locator('#station-model-choice:enabled').waitFor();
     assert.match(await page.locator('#station-model-choice').textContent(),/review-model/);
+    // Select a local and project skill, then remove both on mobile.
+    await page.locator('#property-tab-overview').click();
+    await button('Skills auswählen →').click();
+    const picker=page.locator('#property-panel-skills');
+    assert.equal(await picker.getByText('Grilling').count(),0);
+    await picker.getByRole('checkbox',{name:/guide/}).check();
+    await picker.getByRole('checkbox',{name:/skills.ui/}).first().check();
+    await picker.getByRole('checkbox',{name:/policy.ui/}).check();
+    await picker.getByRole('checkbox',{name:/scripts.lint/}).last().check();
+    await button('Auswahl speichern').click();
+    await page.locator('#property-tab-overview').click();
+    await page.locator('.block-input').getByText('guide · Codex · skills.ui').waitFor();
+    await page.locator('.block-input').getByText('policy.ui',{exact:true}).waitFor();
+    await page.locator('.block-output').getByText('scripts.lint',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
+    await page.setViewportSize({width:390,height:844});
+    await frontend();
+    await page.locator('#property-tab-skills').click();
+    const local=picker.getByRole('checkbox',{name:/guide/});
+    await local.waitFor();
+    assert.ok(await local.isChecked());
+    assert.ok(await picker.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
+    await local.uncheck();
+    await picker.getByRole('checkbox',{name:/skills.ui/}).first().uncheck();
+    await button('Auswahl speichern').click();
+    await page.locator('#property-tab-overview').click();
+    await page.locator('.block-input').getByText('Keine ausgewählt').waitFor();
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({width:1366,height:900});
+
     await hall.locator('a[href="#configure-verify"]').click();
     await page.getByRole('tab',{name:'Skript',exact:true}).click();
     await page.locator('#property-panel-execution').getByText('npm run check',{exact:true}).waitFor();

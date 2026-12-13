@@ -62,3 +62,21 @@
 /* Commands read as one script; execution parameters stay compact. */
 .script-commands{margin:14px 0;background:#0e1011;border:1px solid #343b43;border-radius:8px;overflow:hidden}.script-commands[data-changed=true]{border-color:#64dba0}.script-commands-heading{display:flex;justify-content:space-between;gap:12px;padding:9px 12px;border-bottom:1px solid #343b43;color:#aab8c5;font:11px ui-monospace,monospace}.script-commands-heading small{font:inherit;color:var(--muted)}.script-commands[data-changed=true] .script-commands-heading{color:#a0f4c5}.script-command-line{display:flex;gap:14px;padding:6px 12px;min-width:0}.script-command-line:first-of-type{padding-top:12px}.script-command-line:last-child{padding-bottom:12px}.script-line-number{flex:none;user-select:none;color:#607080;font:11px/1.7 ui-monospace,monospace;padding-top:1px}.script-command-line pre{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace;color:#d0d9df}.script-command-line code{font:inherit}.script-commands>.script-empty{padding:0 12px}
 .script-parameters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}#designer-properties .script-parameters .property-card{padding:9px 11px;border-radius:6px}#designer-properties .script-parameters .property-card h3{font-size:11px;margin:0 0 4px;color:#aab3be;font-weight:500}#designer-properties .script-parameters .property-values pre{margin:0;font-size:11px;line-height:1.5}#designer-properties .script-parameters .property-card[data-changed=false] .property-values small{display:none}@media(max-width:480px){.script-parameters{grid-template-columns:1fr}.script-commands-heading{flex-wrap:wrap;gap:4px}.script-command-line{gap:9px;padding-left:9px;padding-right:9px}}
+
+.block-route .skill-link{padding:0;text-align:left;background:none;border:0;color:#155b42;font-size:12px;white-space:normal}
+.block-route .skill-link:hover{text-decoration:underline}
+.skill-form{display:grid;gap:16px;min-width:0}
+.skill-form fieldset{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr));gap:8px;min-width:0;padding:0;border:0;margin:0}
+.skill-form legend{padding:0;margin-bottom:8px;font-size:14px;font-weight:650}
+.skill-form .skill-choice{display:flex;align-items:center;gap:12px;cursor:pointer;margin:0;padding:12px 14px;border:1px solid #42464b;border-radius:10px;background:#222529;overflow-wrap:anywhere}
+.skill-choice:has(:checked){background:#193329;border-color:#64dba0}
+.skill-choice:hover{border-color:var(--accent)}
+.skill-choice input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:#64dba0}
+.skill-choice strong,.skill-choice small{display:block;color:var(--text);font-size:14px}
+.skill-choice small{color:var(--muted);font-size:12px;margin-top:4px}
+.skill-choice b{margin-left:auto;color:#93eab5}
+.skill-footer{position:sticky;bottom:-28px;padding:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid #42464b;background:#1a1c20}
+.skill-footer p{flex:1 1 200px;margin:0}
+#process-skills{overflow-wrap:anywhere;margin:0 0 16px}
+
+@media(max-width:680px){.skill-footer{position:static}.skill-footer button{width:100%}}
