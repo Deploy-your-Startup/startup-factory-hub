@@ -23,11 +23,11 @@ def split_greeting(context, messages, model, authorization):
             "specs/feature/spec.md": "GIVEN the backend greeting WHEN opening the page THEN show Hello!",
         }
     elif stage == "implement":
-        text = "Hello!" if context["previous"].get("summary") == "Ausrufezeichen ergänzen." else "Hello"
+        text = "Hello!" if context["previous"].get("findings") == ["Ausrufezeichen fehlt."] else "Hello"
         cmd = f"printf '{text}\\n' > greeting.txt"
     elif stage == "frontend":
         if "rework" in context:
-            assert context["rework"]["summary"] == "Ausrufezeichen ergänzen."
+            assert context["rework"]["findings"] == ["Ausrufezeichen fehlt."]
         cmd = """printf '<h1>%s</h1>\\n' "$(cat greeting.txt)" > index.html"""
     elif stage in {"review", "second_review"}:
         assert context["previous"]["status"] == "pass"
@@ -38,9 +38,6 @@ def split_greeting(context, messages, model, authorization):
         assert proof["output"].strip() in {"verified Hello", "verified Hello!"}
         if stage == "second_review" and proof["output"].strip() == "verified Hello":
             result.update(status="revise", findings=["Ausrufezeichen fehlt."])
-    elif stage == "rework":
-        assert context["previous"]["findings"] == ["Ausrufezeichen fehlt."]
-        result["summary"] = "Ausrufezeichen ergänzen."
     else:
         raise AssertionError("Unexpected model station: " + stage)
     return result, cmd
@@ -267,6 +264,10 @@ class Model(BaseHTTPRequestHandler):
                 )
             elif stage == "specify":
                 spec = context["spec_path"]
+                if "structured question" in task and context["answers"]:
+                    assert context["discussion"][0]["answer"] == "Hello"
+                    assert context["discussion"][0]["questions"][0]["question"] == "Welche Beschriftung?"
+                    assert "context.discussion" in messages[0]["content"]
                 if "question" in task and not context["feedback"]:
                     result = {
                         "status": "questions",
@@ -295,7 +296,7 @@ class Model(BaseHTTPRequestHandler):
                     self.server.interrupt_build = False
                     self.send_error(503)
                     return
-                broken = "rework" in task and "Reparatur" not in context["previous"].get("summary", "")
+                broken = "rework" in task and not context["previous"].get("checks")
                 if "limit" in task:
                     broken = True
                 cmd = (
@@ -326,8 +327,6 @@ class Model(BaseHTTPRequestHandler):
                 assert context["acceptance"] == "local"
                 if "prior_verification" not in context:
                     result.update(status="failed", summary="Interrupted before review completed")
-            elif stage == "rework":
-                result["summary"] = "Reparatur: greeting muss Hello zurückgeben."
             if cmd and messages[-1]["role"] != "tool":
                 answer = {
                     "role": "assistant",

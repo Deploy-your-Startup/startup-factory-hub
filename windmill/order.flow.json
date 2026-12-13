@@ -821,24 +821,6 @@
             }
           ]
         }
-      },
-      {
-        "id": "feedback",
-        "summary": "feedback",
-        "value": {
-          "type": "script",
-          "path": "f/factory/execute_stage",
-          "input_transforms": {
-            "payload": {
-              "type": "javascript",
-              "expr": "JSON.stringify({run_id:flow_input.run_id,stage:\"feedback\"})"
-            }
-          }
-        },
-        "timeout": {
-          "type": "javascript",
-          "expr": "flow_input.step_seconds || 900"
-        }
       }
     ],
     "failure_module": {

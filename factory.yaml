@@ -33,12 +33,26 @@ stations:
     number: 1
     label: Feature spezifizieren
     kind: agent
-    next: {pass: plan_review, questions: feedback, failed: stop}
+    crew: pair
+    refinement: >-
+      Start with a rough idea. Explore the real repository and named inputs before asking.
+      Reuse context.discussion and its confirmed answers. Separate evidence (cite paths),
+      proposed defaults and unknowns. Never ask what the code can answer. Suggest the
+      smallest useful scope. If a product choice changes the outcome, ask exactly one
+      focused question in German, with a recommended option and room for a free reply.
+      Keep the reply under 80 words. Never interpret a clarification as agreement.
+      While exploring, return questions without writing a draft. When intent is clear,
+      summarize the agreed goal and produce a ticket with actor, benefit, scope, exclusions,
+      decisions and traceable requirements. Keep stable scenario IDs through revisions.
+      Include observable GIVEN/WHEN/THEN examples, relevant boundaries, and a verification
+      task per scenario. Check how all tests could pass while the user gets the wrong result.
+      Resolve review findings within agreed scope. Never approve or start implementation.
+    next: {pass: plan_review, questions: specify, failed: stop}
   plan_review:
     number: 2
     label: Planreview
     kind: agent
-    next: {pass: approval, revise: specify, questions: feedback, failed: stop}
+    next: {pass: approval, revise: specify, questions: specify, failed: stop}
   approval:
     number: 3
     label: Freigabe
@@ -62,21 +76,16 @@ stations:
     next: {pass: result, revise: rework, failed: stop}
   result:
     number: 7
-    label: Ergebnisbranch
+    label: Übergabe
     kind: script
-    next: {pass: feedback, failed: stop}
+    next: {failed: stop}
   rework:
     number: 8
     label: Nacharbeit
-    kind: agent
+    kind: script
     next: {pass: implement, failed: stop}
   stop:
     number: 9
-    label: Stopp im Thread
-    kind: script
-    next: {pass: feedback}
-  feedback:
-    number: 10
-    label: Rückmeldung im Thread
+    label: Stopp
     kind: script
     next: {}

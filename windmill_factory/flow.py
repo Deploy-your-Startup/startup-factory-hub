@@ -292,12 +292,11 @@ def definition(run=None):
                         (
                             "[results.build].flat(Infinity).at(-1).status === 'pass'",
                             "Ergebnis erzeugen" if deliver else "Abschließen",
-                            [stage("result")] if deliver else [stage("feedback")],
+                            [stage("result")] if deliver else [outcome("finish", "completed")],
                         )
                     ],
-                    [stage("stop")] if deliver else [stage("stop"), stage("stopped_feedback", "feedback")],
+                    [stage("stop")],
                 ),
-                *([stage("feedback")] if deliver else []),
             ],
             "failure_module": task("failure", "fail_run", "error:error"),
         },
@@ -317,7 +316,6 @@ def for_run(run):
             if v.get("path") in {"f/factory/execute_stage", "f/factory/prepare_gate"}:
                 key = {
                     "repair": "implement",
-                    "stopped_feedback": "feedback",
                     "review_rework": "rework",
                     "second_review_rework": "rework",
                     "verification_rework": "rework",

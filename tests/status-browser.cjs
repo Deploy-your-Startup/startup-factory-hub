@@ -10,7 +10,7 @@ let savedModel=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
-let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'feedback',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.'),step('4','feedback','pass','Limit für Planüberarbeitungen erreicht.')]};
+let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'stop',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.')]};
 const server=http.createServer((req,res)=>{
  const file=req.url==='/'?'static/index.html':decodeURIComponent(req.url.split('?')[0]).slice(1);
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
@@ -129,6 +129,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Noch nicht besucht'));
  assert.ok(!(await page.locator('#process-status').innerText()).includes('deployment/'));
  await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ assert.equal(await page.locator('#factory-hall a[aria-label="Feature spezifizieren"] .hands > *').count(),2);
  await page.locator('#factory-hall a[aria-label="Feature spezifizieren"]').click();
  assert.ok((await page.locator('#process-status').innerText()).includes('Abgeschlossen'));
  assert.ok((await page.locator('#process-status').innerText()).includes('Plan erstellt.'));
@@ -138,7 +139,7 @@ const server=http.createServer((req,res)=>{
  const noDelivery=structuredClone(flow);
  noDelivery.publish.mode='none';
  delete noDelivery.stations.result;
- noDelivery.stations.review.next.pass='feedback';
+ delete noDelivery.stations.review.next.pass;
  detail.run={...savedRun,state:'completed',configuration:{...savedRun.configuration,flow:noDelivery}};
  await page.locator('#run-notice').filter({hasText:'keine Auslieferung'}).waitFor();
  await page.locator('#stations [data-station="result"]').waitFor({state:'detached'});
@@ -186,7 +187,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
  // Only an actual persisted question enables human interaction, and it remains amber.
- detail.run={...detail.run,state:'needs_input',stage:'feedback',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Welcher Ablauf?',context:'Bitte den Einstieg wählen.',options:['Anmeldung','Registrierung']}]}};
+ detail.run={...detail.run,state:'needs_input',stage:'plan_review',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Welcher Ablauf?',context:'Bitte den Einstieg wählen.',options:['Anmeldung','Registrierung']}]}};
  await page.locator('#human-attention').filter({hasText:'Welcher Ablauf?'}).waitFor();
  assert.ok(await page.locator('#run-notice').isHidden());
  // GIVEN a pending decision WHEN focusing the line THEN the question stays actionable.
@@ -204,6 +205,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#chat-request').innerText()).includes('Bitte den Einstieg wählen.'));await page.locator('#chat-request').getByRole('button',{name:'Anmeldung',exact:true}).click();assert.equal(await page.locator('#chat-answer').inputValue(),'Anmeldung');
  await page.getByRole('button',{name:'Chat schließen'}).click();
  // Other stations retain their static status while a question is pending elsewhere.
+ assert.equal(await page.locator('#factory-hall a[aria-label="Feature spezifizieren"] .hands > *').count(),2);
  await page.locator('#factory-hall a[aria-label="Feature spezifizieren"]').click();assert.ok(await page.locator('#process-human').isHidden());assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
  // Viewing an approval remains read-only; only HUMAN opens decision controls.
  detail.run={...detail.run,state:'awaiting_approval',stage:'approval',approval_digest:'plan-v1',human_request:{kind:'approval',station:'approval',questions:[],summary:'Bitte den Plan prüfen.'}};
@@ -242,7 +244,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#factory-hall').boundingBox()).y<350);
  await page.setViewportSize({width:1279,height:955});
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();
- await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),10);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
+ await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),9);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
  await page.screenshot({path:path.join(root,'.local','process-coach-topdown.png'),fullPage:true});
  await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Planreview'));
  await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();

@@ -26,7 +26,9 @@ def init():
     DATA.mkdir(parents=True, exist_ok=True)
     saved = get("settings", "factory_configuration")
     if saved:
-        FLOW = yaml.safe_load(saved["content"])
+        from windmill_factory import factory_config
+
+        FLOW = factory_config.parse(factory_config.read()["content"])
     identity = DATA / "identity-key"
     if identity.exists():
         UI_TOKEN = identity.read_text()

@@ -153,7 +153,6 @@ def test_feature_line_uses_pinned_project_and_hub_choices(repo):
         "result",
         "rework",
         "stop",
-        "feedback",
     ]
     assert flow["stations"]["specify"]["next"]["pass"] == "approval"
     assert flow["stations"]["frontend"]["label"] == "Oberfläche"
@@ -235,7 +234,7 @@ def test_delivery_follows_project(repo, mode):
     assert harness["delivery_notes"] == "Require a passing test"
     assert ("result" in effective["stations"]) == (mode != "none")
     assert ('"id": "result"' in jobs) == (mode != "none")
-    assert effective["stations"]["review"]["next"]["pass"] == ("feedback" if mode == "none" else "result")
+    assert effective["stations"]["review"]["next"].get("pass") == (None if mode == "none" else "result")
 
 
 @pytest.mark.parametrize("planning", ["internal", "include"])

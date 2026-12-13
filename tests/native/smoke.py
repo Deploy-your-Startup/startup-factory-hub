@@ -199,7 +199,6 @@ def main():
         "verify",
         "review",
         "result",
-        "feedback",
     ]
     print("PASS contract retry verifies unchanged code and reviews local evidence", flush=True)
     server.interrupt_build = True

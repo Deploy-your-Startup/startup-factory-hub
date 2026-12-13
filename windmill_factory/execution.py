@@ -58,6 +58,18 @@ def require_flow(run_id):
 
 
 def checkpoint(run_id, status):
+    if status == "completed":
+        with core.LOCK:
+            run = require_flow(run_id)
+            if (
+                run["state"] != "running"
+                or "result" in run["flow"]["stations"]
+                or run["stage"] not in {"review", "second_review"}
+                or run["previous"]["status"] != "pass"
+            ):
+                raise ValueError("Abschluss ohne erfolgreiche Prüfung nicht möglich.")
+            run.update(state="completed", step=None, finished=time.time())
+            core.put("runs", run_id, run)
     run = require_flow(run_id)
     return {"run_id": run_id, "status": status, "revision": run["revision"], "rework": run["rework"]}
 
@@ -139,6 +151,7 @@ def consume_gate(run_id, decision, gate_job_id):
                     "role": "user",
                     "text": feedback,
                     "question_id": request["step_id"],
+                    "questions": request["questions"],
                     "time": time.time(),
                 }
             )
@@ -300,6 +313,14 @@ def execute_stage(run_id, stage):
                 "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
             },
         }
+        if station.get("crew") == "pair":
+            config["prompt"] += "\n" + station["refinement"]
+        if stage in {"specify", "plan_review"}:
+            config["context"]["discussion"] = [
+                {"questions": m.get("questions", []), "answer": m["text"]}
+                for m in run["messages"]
+                if m.get("role") == "user"
+            ]
         if station.get("inputs"):
             config["prompt"] += "\nRead the project documents identified by context.inputs."
         if stage == "frontend" and run.get("rework_step"):
@@ -336,11 +357,23 @@ def execute_stage(run_id, stage):
             result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
+        if station.get("crew") == "pair" and result["status"] == "questions":
+            questions = result.get("questions")
+            if not isinstance(questions, list) or not questions:
+                raise ValueError("Für das Refinement fehlt eine konkrete Rückfrage.")
+            first = questions[0]
+            question = first.get("question") if isinstance(first, dict) else first
+            if not isinstance(question, str) or not question.strip():
+                raise ValueError("Für das Refinement fehlt eine konkrete Rückfrage.")
+            result["questions"] = [first]
+            result.pop("documents", None)
         if stage == "specify" and result["status"] == "pass" and "documents" in result:
             save_plan_documents(work, run["spec_path"], result.pop("documents"))
         core.git(work, "add", "--all")
         for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
-            allowed = (stage == "specify" and path.startswith(run["spec_path"] + "/")) or (
+            allowed = (
+                stage == "specify" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
+            ) or (
                 stage in {"implement", "frontend"}
                 and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
             )
@@ -403,14 +436,14 @@ def execute_stage(run_id, stage):
                     "refs/heads/" + latest["branch"],
                     result["candidate_sha"],
                 )
-            if stage == "feedback":
+            if stage in {"stop", "result"}:
                 latest.update(
                     state="stopped" if latest["stopped"] else "completed", step=None, finished=time.time()
                 )
             core.put("steps", job_id, step)
             core.put("runs", run_id, latest)
         if (
-            stage == "feedback"
+            stage == "result"
             and latest["state"] == "completed"
             and latest.get("branch")
             and latest["flow"]["publish"]["automatic"]

@@ -113,12 +113,12 @@ def exercise(factory_id, revision):
     assert final["flow"]["line"] == SPLIT and final["flow"]["limits"]["rework"] == 1
     steps = call("run", run_id=run_id)["steps"]
     cycle = ["implement", "frontend", "verify", "review", "second_review"]
-    assert [s["stage"] for s in steps] == ["specify", *cycle, "rework", *cycle, "result", "feedback"]
+    assert [s["stage"] for s in steps] == ["specify", *cycle, "rework", *cycle, "result"]
     assert [s["result"]["status"] for s in steps if s["stage"] == "second_review"] == ["revise", "pass"]
     proofs = [s["result"]["checks"][0] for s in steps if s["stage"] == "verify"]
     assert [proof["output"].strip() for proof in proofs] == ["verified Hello", "verified Hello!"]
     assert all(proof["report"] == {"tests": 1, "skipped": 0} for proof in proofs)
-    result_id = steps[-2]["id"]
+    result_id = steps[-1]["id"]
     patch = call("artifact", run_id=run_id, path=f".factory/{run_id}/{result_id}/result.patch")
     assert "+Hello!" in patch and "+<h1>Hello!</h1>" in patch
     # The current configuration has neither optional station, but both remain in monitoring.

@@ -35,9 +35,6 @@ Return pass with a truthful description of changes. Return failed if unable to i
     "review": """Review the complete candidate diff against context.base_sha and the approved plan.
 Read test evidence in context.previous. Do not edit code or planning files.
 Return pass only when requirements and tests are satisfied, otherwise revise with actionable findings.""",
-    "rework": """Read the failed checks or review findings and candidate code.
-Do not edit code or the approved plan. Return pass with a concrete repair plan in findings.
-The implementation station will perform the repair. Do not discard existing valid work.""",
 }
 
 
