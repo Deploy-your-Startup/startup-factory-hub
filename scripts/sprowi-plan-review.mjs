@@ -11,7 +11,9 @@ writeFileSync(join(directory, "task.md"), order.inputs.brief, {flag:"wx"});
 writeFileSync(join(directory, "review.md"), "Assess feasibility, missing acceptance criteria and risks in this plan. No implementation is expected.", {flag:"wx"});
 const result = await runStation({
   projectName:project, taskDirectory:directory, reviewRevision:order.inputs.revision,
-  engineName:engine || station.engine || undefined, model:model || station.model || undefined,
+  engineName:order.settings?.engine || engine || station.engine || undefined,
+  model:order.settings?.model || (order.settings?.engine ? undefined : model || station.model || undefined),
+  budget:order.settings?.budget,
   outputDirectory:join(directory,"sandbox-output")
 });
 if (!result.verdict) throw new Error("Missing verdict");

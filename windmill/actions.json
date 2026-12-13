@@ -313,6 +313,12 @@
   },
   {
     "method": "POST",
+    "path": "/schedules",
+    "action": "line_schedules",
+    "body": "Change"
+  },
+  {
+    "method": "POST",
     "path": "/line-orders",
     "action": "line_order",
     "body": "LineOrder"

@@ -192,11 +192,11 @@ async function exercise(browser, linked) {
     factories[0].effective = flow;
     await cells.nth(baseCount).waitFor({state:'detached',timeout:15000});
     assert.equal(await cells.count(),baseCount);
-    const portfolioLine=lines.getByRole('link',{name:/Portfoliolinie/});
-    assert.equal(await portfolioLine.getAttribute('href'),'?fabrik=Atelier&linie=portfolio');
+    const portfolioLine=lines.getByRole('link',{name:/Ideenentwicklung/});
+    assert.equal(await portfolioLine.getAttribute('href'),'?fabrik=Atelier&linie=ideen');
     await portfolioLine.tap();
     await page.locator('#portfolio-line').waitFor();
-    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=ideen');
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(),1);
     const shortcut = page.locator('#portfolio-native-run');
     assert.ok(await shortcut.isHidden());
@@ -224,13 +224,21 @@ async function exercise(browser, linked) {
     // both direct navigation and browser history restoration.
     await portfolioLine.tap();
     await page.locator('#portfolio-line').waitFor();
-    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=ideen');
     assert.ok(await shortcut.isVisible());
     await page.goBack();
     await lines.waitFor();
     await page.goForward();
     await page.locator('#portfolio-line').waitFor();
     assert.ok(await shortcut.isVisible());
+    await page.locator('#line-new').click();
+    assert.equal(await page.locator('#line-focus').inputValue(),'Atelier');
+    assert.ok(await page.locator('#line-focus').isDisabled());
+    await page.keyboard.press('Escape');
+    await page.goBack();
+    await page.locator('#runs-review').click();
+    await page.locator('#portfolio-line').waitFor();
+    assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio');
     // WHEN a new attempt starts in another tab, THEN the open shortcut
     // follows the new attempt as soon as the refreshed state arrives.
     const [prior] = state.runs;

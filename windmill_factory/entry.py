@@ -23,6 +23,10 @@ def call(operation, payload):
     from windmill_factory import actions, factory_config
 
     functions = {item["action"] for item in json.loads((core.ROOT / "windmill/actions.json").read_text())}
+    if operation == "scheduled_start":
+        from windmill_factory.schedules import dispatch
+
+        return dispatch(**payload)
     if operation in EXECUTION:
         return EXECUTION[operation](**payload)
     if operation == "device_login_wait":

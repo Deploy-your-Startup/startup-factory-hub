@@ -20,6 +20,7 @@ commands = [
     [sys.executable, "tests/native/refinement.py"],
     [sys.executable, "tests/native/login.py"],
     [sys.executable, "tests/native/registry.py"],
+    [sys.executable, "tests/native/scheduled.py"],
     ["node", "tests/native/browser.cjs"],
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],

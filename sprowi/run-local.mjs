@@ -42,7 +42,7 @@ import {
 // so its own workspace copy of anything must never be what executes.
 const TRUSTED_SCRIPTS = ["lib.mjs", "feedback.mjs", "run-agent.mjs", "run-commands.mjs", "engines"];
 
-export async function runStation({ projectName, taskDirectory, engineName, model, rounds, reviewRevision, outputDirectory }) {
+export async function runStation({ projectName, taskDirectory, engineName, model, rounds, reviewRevision, outputDirectory, budget: ceiling }) {
   if (!reviewRevision && projectName !== "startup-factory") throw new Error("Feature delivery belongs to Windmill.");
   if (reviewRevision && !/^[0-9a-f]{40}$/.test(reviewRevision)) throw new Error("Invalid revision");
   const project = resolveProject(projectName);
@@ -54,6 +54,9 @@ export async function runStation({ projectName, taskDirectory, engineName, model
   // A run-scoped override: the effective config handed to the sandbox is built
   // from this object, so the sandbox sees the model the run actually uses.
   const engine = { ...resolveEngine(config, engineName), ...(model ? { model } : {}) };
+  if (ceiling?.max_tokens) {
+    engine.limits = { ...engine.limits, maxTotalTokens: Math.min(ceiling.max_tokens, engine.limits.maxTotalTokens ?? Infinity) };
+  }
   const maxRounds = rounds ?? config.limits.maxRounds;
   const taskName = taskDirectory ? basename(taskDirectory) : "check";
 
@@ -323,6 +326,14 @@ export async function runStation({ projectName, taskDirectory, engineName, model
     );
     const usagePath = join(callOutput, "usage.json");
     if (existsSync(usagePath)) usages.push(JSON.parse(readFileSync(usagePath, "utf8")));
+    if (ceiling?.max_cost || ceiling?.max_tokens) {
+      // The host prices each completed call with the same catalog as the Hub.
+      const checked = spawnSync(process.env.SPROWI_PYTHON || "python3",
+        [join(import.meta.dirname, "../windmill_factory/usage.py")], {
+          input: JSON.stringify({ceiling, usages, model:engine.model, engine:engine.name}), encoding:"utf8"
+        });
+      if (!existsSync(usagePath) || checked.status !== 0) throw new Error("Budget reached or usage unavailable.");
+    }
     if (call.status === 78) return { ok: false, reason: "The run budget is used up." };
     if (call.status !== 0) {
       return { ok: false, reason: `The ${mode} call exited with status ${call.status}.` };
@@ -423,7 +434,10 @@ export async function runStation({ projectName, taskDirectory, engineName, model
     if (reviewRevision) {
       const baseline = restoreBaseline(workspace);
       createSandbox(agentEnvironment, engine.credential.service);
-      return {engine:engine.name, verdict:reviewCandidate(1, "", baseline)};
+      const verdict = reviewCandidate(1, "", baseline);
+      removeSandbox(agentEnvironment);
+      writeFileSync(join(output, "usage.json"), JSON.stringify(sumUsage(engine, usages)), {flag:"wx"});
+      return {engine:engine.name, verdict};
     }
     const verifiedBaseline = restoreBaseline(verifiedWorkspace);
     createSandbox(verifierEnvironment);

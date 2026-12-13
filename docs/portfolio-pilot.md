@@ -3,7 +3,10 @@
 Der Import übernimmt jedes Projekt aus `projects.yaml → projects` als Fabrik
 mit einer **Portfoliolinie**. Ist genau eine vorhandene Fabrik mit einem
 gleichnamigen Projekt verbunden, erscheint sie auf dem Board nur einmal.
-Ihre Übersicht zeigt dann **Standardlinie** und **Portfoliolinie** gemeinsam.
+Bei aktivierter Recherche zeigt ihre Übersicht **Standardlinie** und
+**Ideenentwicklung** gemeinsam. **Auftrag prüfen** öffnet die bisherige
+Portfoliolinie für das Planreview. Bei deaktivierter Recherche bleibt
+die Planprüfung direkt als Linie sichtbar.
 Bei einer mehrdeutigen Zuordnung bleiben die Fabriken getrennt.
 
 | Bestandteil | Quelle und Aufgabe |
@@ -61,8 +64,8 @@ zur Übersicht. **Alle Fabriken** bringt dich zurück zum Factory Hub.
 
 Pro verfügbarer Produktionslinie siehst du die Zahl der Stationen und
 offenen Läufe. **Standardlinie** öffnet den [Designer](station-contracts.md),
-**Neuer Auftrag** das zugehörige Formular. **Portfoliolinie** zeigt das
-importierte Playbook. Wähle eine Station und öffne **Liniendetails**, um
+**Neuer Auftrag** das zugehörige Formular. **Ideenentwicklung** zeigt die Rechercheläufe
+dieses Startups. **Auftrag prüfen** öffnet das importierte Feature-Playbook. Wähle eine Station und öffne **Liniendetails**, um
 ihre möglichen Übergänge zu sehen.
 
 | Gruppe | Welche Läufe erscheinen hier? |
@@ -85,6 +88,7 @@ findest du unter **Du bist dran** und unter **Arbeitet**.
 | Fabrik mit Standardlinie | `?fabrik=<ID>&view=runs` |
 | Fabrik nur mit Portfoliolinie | `?fabrik=<Projektname>&linie=portfolio&view=runs` |
 | Designer der Standardlinie | `?fabrik=<ID>&view=design` |
+| Ideenentwicklung im Startup | `?fabrik=<Projektname>&linie=ideen` |
 | Portfoliolinie | `?fabrik=<Projektname>&linie=portfolio` |
 | Lauf der Standardlinie | `?run=<Lauf-ID>` |
 | Bericht der Portfoliolinie | `?lauf=<Job-ID>` |
