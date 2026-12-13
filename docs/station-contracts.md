@@ -184,8 +184,8 @@ Unterordnern von `$CODEX_HOME/skills` (standardmäßig `~/.codex/skills`) und
 `python3 windmill_factory/local_skills.py` ausführen und den Designer neu laden.
 Die Dateien bleiben als private, nach Inhalt versionierte Kopien im Datenverzeichnis
 des Hubs. Alte Auswahlen bleiben auf ihre Version festgelegt. Bei einem Wechsel
-die bisherige Auswahl abwählen und die neue markieren. Verknüpfungen, versteckte
-Ordner und Begleitdateien werden ausgelassen. Maximal zwölf Skills und insgesamt
+die bisherige Auswahl abwählen und die neue markieren. Verknüpfte Skill-Ordner sind zulässig.
+Verknüpfte Dateien, versteckte Ordner und Begleitdateien werden ausgelassen. Maximal zwölf Skills und insgesamt
 48.000 Zeichen pro Station. Nur vertrauenswürdige Skills ohne Zugangsdaten
 verwenden. Der Text der gewählten Skills geht an den Modellanbieter dieser Station.
 Ein Git-Projekt kann von sich aus keine lokalen Skills aktivieren.

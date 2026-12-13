@@ -341,11 +341,19 @@ def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
     skill = root / "guide/SKILL.md"
     skill.parent.mkdir(parents=True)
     skill.write_text("FIRST_PRIVATE_TEXT")
-    (root / "alias").symlink_to(skill.parent)
+    external = data / "installed"
+    external.mkdir()
+    (external / "SKILL.md").write_text("EXTERNAL_GUIDE")
+    (external / "private.txt").write_text("DO_NOT_COPY")
+    (root / "linked").symlink_to(external)
+    (root / "broken").symlink_to(data / "missing")
     (root / "link").mkdir()
     (root / "link/SKILL.md").symlink_to(skill)
-    assert local_skills.sync(data, [root]) == 1
+    assert local_skills.sync(data, [root]) == 2
     items = local_skills.catalog(data)
+    assert [item["name"] for item in items] == ["guide", "linked"]
+    assert local_skills.read(data, items[1]["id"]) == "EXTERNAL_GUIDE"
+    assert not any("DO_NOT_COPY" in p.read_text() for p in (data / "local-skills").iterdir())
     assert "FIRST_PRIVATE_TEXT" not in str(items)
     key = items[0]["id"]
     (repo / "factory.yaml").write_text(WORKFLOW + f"        skills: [{key}]\n")
