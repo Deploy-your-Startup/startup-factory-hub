@@ -1,3 +1,4 @@
+import {updateRunView} from './run-view.js';
 import {runModel,modelLabel} from './run-model.js';
 import {initPortfolioReport} from './portfolio-report.js';
 import {initIdeaHandoff} from './idea-handoff.js';
@@ -239,6 +240,7 @@ async function refresh(force=false){
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
  $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
+ updateRunView(activeId);
  if(main.hidden){
   closeEntry();
   $('designer-new-order').disabled=true;
