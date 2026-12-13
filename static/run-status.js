@@ -12,6 +12,7 @@ export function stoppedAt(detail){
 }
 export function stationStatus(key,detail){
  const run=detail?.run,latest=detail?.steps.filter(s=>s.stage===key).at(-1);
+ if(run?.state==='budget_paused'&&run.stage===key)return 'waiting';
  if(run?.human_request?.station===key)return 'waiting';
  if(key===stoppedAt(detail))return 'stopped';
  if(run?.stage===key&&['queued','running'].includes(run.state))return run.state;
@@ -31,6 +32,7 @@ export function runStatus(detail){
  const lastWork=steps.filter(s=>!['stop','feedback'].includes(s.stage)).at(-1);
  const issue=lastWork&&(['revise','failed'].includes(lastWork.result?.status)||lastWork.state==='failed')?lastWork:null;
  const base={tone:'neutral',title:'',message:'',next:'',source:null,reason:'',finding:''};
+ if(run.state==='budget_paused')return {...base,tone:'waiting',title:'Budgetpause · '+label(run.stage),message:'Dein Arbeitsstand bleibt erhalten. Erhöhe die erreichten Limits oder beende den Lauf.',source:run.stage};
  if(request)return {...base,tone:'waiting',title:'HUMAN benötigt · '+label(request.station),message:request.kind==='approval'?'Die Umsetzung wartet auf deine Planfreigabe.':'Die Fabrik wartet auf deine Antwort.',next:'Öffne die Entscheidung, um Kontext und Verlauf zu sehen.',source:request.station};
  if(run.state==='stopped'){
   const location=stoppedAt(detail);
@@ -48,6 +50,7 @@ export function runStatus(detail){
 export function processStatus(stage,detail,stepId=null){
  const run=detail?.run;
  const base={tone:'neutral',title:'Noch nicht besucht',message:'Für diesen Prozess wurde noch kein Besuch aufgezeichnet.',next:'',source:stage,reason:'',finding:''};
+ if(run?.state==='budget_paused'&&stage===run.stage)return runStatus(detail);
  if(!run)return {...base,title:'Noch kein Auftrag',message:'Für diesen Prozess gibt es noch keinen Lauf.'};
  const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;
  if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:(request.kind==='approval'?'Freigabe nötig':'Antwort nötig'),message:request.kind==='approval'?(request.summary||'Dieser Plan wartet auf deine Freigabe.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Öffne die Entscheidung über die Statuskarte im Prozessmenü.'};

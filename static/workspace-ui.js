@@ -4,7 +4,7 @@ const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,navSignature='',scopeSignature='',editing=null,initial=false,monitoring=false,monitorBusy=false,lastReport=0,reportGeneration=0;
 let deletingChat=null,deleteBusy=false;
-const states={queued:'Wartet',running:'Arbeitet',needs_input:'Antwort nötig',awaiting_approval:'Freigabe nötig',completed:'Ergebnis bereit',stopped:'Gestoppt'};
+const states={budget_paused:'Budgetfreigabe nötig',queued:'Wartet',running:'Arbeitet',needs_input:'Antwort nötig',awaiting_approval:'Freigabe nötig',completed:'Ergebnis bereit',stopped:'Gestoppt'};
 const wide=()=>matchMedia('(min-width:1400px)').matches;
 function drawer(open){const d=$('workspace-drawer');if(open&&!d.open){wide()?d.show():d.showModal();document.body.classList.add('drawer-open');}else if(!open){if(d.open)d.close();document.body.classList.remove('drawer-open');}$('drawer-toggle').setAttribute('aria-expanded',String(d.open));}
 function closeMobile(){if(!wide())drawer(false);}

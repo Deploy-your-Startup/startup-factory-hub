@@ -111,6 +111,14 @@ revisit dependent decisions next round and never invent user consent. Once settl
 against the answers and request revision if necessary. Preserve the station output format and approval."""
 
 
+def merge_options(target, settings):
+    # A token override must not silently remove an inherited cost ceiling.
+    for key, value in settings.items():
+        if key == "budget":
+            value = target.get("budget", {}) | mapping(value, "budget")
+        target[key] = value
+
+
 def overlay(raw, base):
     """Allow named line choices and station settings, never arbitrary job types or grants."""
     flow = copy.deepcopy(base)
@@ -130,7 +138,7 @@ def overlay(raw, base):
             flow["publish"] = flow.get("publish", {}) | mapping(line["publish"], "publish")
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
-        flow["limits"].update(mapping(line.get("limits", {}), "limits"))
+        merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
         for stage, patch in mapping(line.get("stations", {}), "stations").items():
             # Ten-station portfolios listed this notification even when it had no settings.
             if stage in {"feedback", "stop"} and patch == {}:
@@ -142,7 +150,7 @@ def overlay(raw, base):
                 if set(mapping(edge, outcome)) != {"to"}:
                     raise ValueError(f"{stage}: Übergang benötigt ein Ziel.")
                 station["next"][outcome] = edge["to"]
-            station.update({k: v for k, v in patch.items() if k != "on"})
+            merge_options(station, {k: v for k, v in patch.items() if k != "on"})
     return factory_config.validate_flow(flow)
 
 
@@ -181,8 +189,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
-        if limit != defaults["limits"][key] or (key == "rework" and "line" in base):
-            flow["limits"][key] = limit
+        if limit != defaults["limits"].get(key) or (key == "rework" and "line" in base):
+            merge_options(flow["limits"], {key: limit})
     for stage, station in base["stations"].items():
         if stage not in flow["stations"]:
             continue
@@ -193,7 +201,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
                         if target != canonical[stage][key][outcome]:
                             flow["stations"][stage][key][outcome] = target
                 else:
-                    flow["stations"][stage][key] = val
+                    merge_options(flow["stations"][stage], {key: val})
     factory_config.validate_flow(flow)
     for resource in harness["resources"].values():
         if not read_blob(repo, sha, resource["path"]).strip():

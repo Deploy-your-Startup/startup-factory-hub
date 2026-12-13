@@ -478,12 +478,16 @@ def patch_settings(value, patch, project_id):
     fields = contracts.mapping(patch, "patch")
     if set(fields) - {"limits", "stations", "interface_additions"}:
         raise ValueError("Unbekannte Änderung an der Linie.")
-    value["limits"].update(contracts.mapping(fields.get("limits", {}), "limits"))
+    if "budget" in contracts.mapping(fields.get("limits", {}), "limits"):
+        raise ValueError("Budgets bitte direkt im Designer einstellen.")
+    value["limits"].update(fields.get("limits", {}))
     for key, edits in contracts.mapping(fields.get("stations", {}), "stations").items():
         if key not in value["stations"] or set(contracts.mapping(edits, key)) - factory_config.OPTIONS - {
             "effort"
         }:
             raise ValueError(f"{key}: Station oder Einstellung nicht verfügbar.")
+        if "budget" in edits:
+            raise ValueError("Budgets bitte direkt im Designer einstellen.")
         value["stations"][key].update(edits)
     if "interface_additions" in fields:
         extra = value.setdefault("interface_additions", {"project_id": project_id})

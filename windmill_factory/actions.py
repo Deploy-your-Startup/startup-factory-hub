@@ -70,6 +70,7 @@ class Project(BaseModel):
 
 
 class NewRun(BaseModel):
+    budgets: dict | None = None
     coach_session: str | None = None
     proposal_id: str | None = None
     project_id: str | None = None
@@ -94,6 +95,7 @@ class RegistrySync(BaseModel):
 
 
 class Decision(BaseModel):
+    budgets: dict | None = None
     action: str
     digest: str | None = None
     feedback: str = ""
@@ -408,6 +410,7 @@ def new_run(value: PortfolioOrder | NewRun):
         value.project_id,
         value.task,
         value.factory_id,
+        budget_overrides=value.budgets,
         coach_session=value.coach_session,
         proposal_id=value.proposal_id,
     )
@@ -423,13 +426,16 @@ def run(run_id: str):
     result = core.get("runs", run_id)
     if not result:
         raise HTTPException(404)
-    from windmill_factory import usage
+    from windmill_factory import budgets, usage
 
     result = execution.reconcile(result)
     steps = core.run_steps(run_id)
+    measured = usage.report(core.DATA, result, steps)
+    if measured and result.get("budgets"):
+        measured["limits"] = budgets.progress(result, measured["calls"])
     return {
         "run": core.public_run(result),
-        "usage": usage.report(core.DATA, result, steps),
+        "usage": measured,
         "steps": [core.public_step(s) for s in steps],
     }
 
@@ -505,6 +511,7 @@ def step_session(step_id: str):
 
 
 class FactoryEdit(BaseModel):
+    budget: dict | None = None
     model_config = {"extra": "forbid"}
     stage: str | None = None
     content: str | None = Field(default=None, max_length=60000)
@@ -537,7 +544,18 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
 
 
 def edited_yaml(value, current, project, factory_id):
-    if value.line is not None:
+    if value.budget is not None:
+        from windmill_factory import budgets
+
+        if not factory_id or any(x is not None for x in (value.line, value.content, value.rework)):
+            raise ValueError("Budgets separat für eine Fabrik speichern.")
+        base = factory_config.editable_flow(current, project, value.stage)
+        target = base["stations"][value.stage] if value.stage else base["limits"]
+        if value.budget:
+            target["budget"] = budgets.validate(value.budget)
+        else:
+            target.pop("budget", None)
+    elif value.line is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
         if set(value.line) != set(line.DEFAULTS) or value.rework is None:

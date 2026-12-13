@@ -127,6 +127,7 @@ def editable_flow(document, project, stage=None):
 
 
 OPTIONS = {
+    "budget",
     "skills",
     "before",
     "after",
@@ -200,8 +201,11 @@ def validate_flow(value):
         "agent_turns": (1, 100),
         "step_seconds": (30, 3600),
     }
-    if not isinstance(limits, dict) or set(limits) != set(ranges):
+    from windmill_factory import budgets
+
+    if not isinstance(limits, dict) or set(limits) - {"budget"} != set(ranges):
         raise ValueError("Die vier Ausführungslimits müssen erhalten bleiben.")
+    budgets.validate(limits.get("budget", {}))
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
             raise ValueError(f"{key} muss eine ganze Zahl zwischen {low} und {high} sein.")
@@ -250,6 +254,10 @@ def validate_flow(value):
             or not 60 <= station["wait_seconds"] <= 2592000
         ):
             raise ValueError(f"{key}: wait_seconds ist nur für die Freigabe von 60 bis 2592000 erlaubt.")
+        if "budget" in station:
+            if station["kind"] != "agent":
+                raise ValueError("Stationsbudgets gelten nur für KI-Stationen.")
+            budgets.validate(station["budget"])
         for field in ("step_seconds", "agent_turns"):
             if field in station:
                 low, high = ranges[field]

@@ -27,7 +27,9 @@ def test_effort_and_provider_default(protocol, tmp_path):
                 "/chat/completions": {"choices": [{"message": {"content": "OK"}}]},
             }[self.path]
             if len(requests) == 1:
-                response["model"] = "claude-sonnet-5-5" if protocol == "anthropic" else "gpt-6.2-sol-2026-12-01"
+                response["model"] = (
+                    "claude-sonnet-5-5" if protocol == "anthropic" else "gpt-6.2-sol-2026-12-01"
+                )
                 response["usage"] = {
                     "anthropic": dict(
                         input_tokens=20,
@@ -95,3 +97,10 @@ def test_effort_and_provider_default(protocol, tmp_path):
     assert totals["api_eur"] == pytest.approx(totals["api_usd"] / 1.082)
     assert totals["reported_usd"] == (0.01 if protocol == "openai" else None)
     assert "test-key" not in json.dumps(report)
+    # WHEN another response has no usage THEN unknown is never treated as free.
+    from windmill_factory import budgets
+
+    run = {"pricing": usage.CATALOG, "budgets": {"run": {"max_cost": 1}, "specify": {"max_tokens": 125}}}
+    first = budgets.progress(run, report["calls"][:1])
+    assert not first[0]["reached"] and first[1]["warning"]
+    assert all(row["reached"] and row["missing"] for row in budgets.progress(run, report["calls"]))

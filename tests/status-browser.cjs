@@ -6,6 +6,7 @@ const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const runId='status-fixture';
+let budgetGrant=null, savedBudget=null;
 let savedModel=null,draftReply=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
@@ -40,6 +41,12 @@ const server=http.createServer((req,res)=>{
   if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.draft_offer){
    draftReply=route.request().postDataJSON();return route.fulfill({json:{}});
   }
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.state==='budget_paused'){
+   budgetGrant=route.request().postDataJSON();detail.run.state='running';return route.fulfill({json:{}});
+  }
+  if(url.pathname==='/api/factory/config'&&route.request().method()==='POST'){
+   savedBudget=route.request().postDataJSON();return route.fulfill({json:{}});
+  }
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
   if(url.pathname==='/api/state')data={portfolio,factories:[{id:'factory-a',name:'GeldSpur',project_id:connected?'repo-a':null,configuration:flow}],factory:flow,stations:flow.stations,runs:[detail.run],projects:connected?[{id:"repo-a",name:"Beispielbetrieb"}]:[],provider:null,model_providers:[{id:'p'}],windmill:{configured:true}};
   else if(url.pathname==='/api/factory/config')data={revision:'before',content:'version: 1',effective:{...flow,acceptance:'local'},harness:{sha:'ab'.repeat(20),base_sha:'ab'.repeat(20),actions:{'checks.test':{argv:['./scripts/check','--strict']}},selected:['checks.test'],resources:{}}};
@@ -55,6 +62,20 @@ const server=http.createServer((req,res)=>{
  });
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ // GIVEN a paused run WHEN raising a ceiling THEN send the current gate and absolute amount.
+ detail.run.state='budget_paused';detail.run.gate_job_id='budget-gate';
+ detail.usage.limits=[{scope:'run',key:'max_tokens',spent:100,limit:90,reached:true}];
+ await page.reload();
+ const budgetInput=page.getByLabel('Gesamtlauf · Neues Limit in Tokens');
+ await budgetInput.fill('95');
+ await page.getByRole('button',{name:'Budget freigeben und fortsetzen'}).click();
+ assert.equal(budgetGrant,null);
+ await budgetInput.fill('200');
+ await page.getByRole('button',{name:'Budget freigeben und fortsetzen'}).click();
+ await page.locator('#budget-pause').waitFor({state:'hidden'});
+ assert.deepEqual(budgetGrant,{action:'extend_budget',question_id:'budget-gate',budgets:{run:{max_tokens:200}}});
+ detail.run.state='stopped';delete detail.usage.limits;
+ await page.reload();
  // GIVEN a metered run WHEN opening usage THEN the station explains the inclusive counts.
  await page.getByText(/^100 Tokens · API-Gegenwert 0,50/).click();
  await page.locator('#run-usage details summary').click();
@@ -257,6 +278,11 @@ const server=http.createServer((req,res)=>{
  await page.waitForFunction(()=>document.querySelector('main').dataset.runId==='');
  assert.ok(await page.locator('#run-notice').isHidden());
  assert.ok(await page.locator('#retry-order').isHidden());
+ await page.locator('#order-budget summary').click();
+ await page.getByLabel('Gesamtlauf · Tokens',{exact:true}).fill('50000');
+ await page.getByLabel('Umsetzen · Euro',{exact:true}).fill('2.5');
+ assert.deepEqual(await page.evaluate(async()=> (await import('/static/budgets.js')).orderLimits()),
+    {run:{max_tokens:50000},implement:{max_cost:2.5}});
  if(!await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-toggle').click();
  await page.locator('[data-order-id="'+runId+'"]').click();
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
@@ -281,6 +307,15 @@ const server=http.createServer((req,res)=>{
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();
  await page.setViewportSize({width:1279,height:955});
  await page.getByRole('button',{name:'Fabrik-Konfiguration öffnen',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
+ await page.locator('#designer-hall a[href="#configure-implement"]').click();
+ await page.getByRole('tab',{name:'Budget',exact:true}).click();
+ await page.getByLabel('Stationsbudget · Euro').fill('4.25');
+ await page.getByRole('button',{name:'Budget speichern'}).click();
+ await page.getByText('Budget für neue Läufe gespeichert.').waitFor();
+ assert.equal(savedBudget.stage,'implement');
+ assert.deepEqual(savedBudget.budget,{max_cost:4.25});
+ await page.keyboard.press('Escape');
  // GIVEN a configured project WHEN opening its verification station THEN see the selected action and scope.
  await page.locator('#designer-hall a[href="#configure-verify"]').click();
  await page.getByRole('tab',{name:'Projekt & YAML'}).click();
