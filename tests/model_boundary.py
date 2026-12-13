@@ -16,6 +16,9 @@ def split_greeting(context, messages, model, authorization):
         assert json.loads(messages[-1]["content"])["exit_code"] == 0
     result = {"status": "pass", "summary": stage + " geprüft."}
     cmd = None
+    if stage in {"implement", "frontend"}:
+        repairing = "rework" in context or "source_status" in context["previous"]
+        assert context["inputs"] == ({"repair.rules": "repair.md"} if repairing else {})
     if stage == "specify":
         if context["phase"] == "explore":
             assert "Create/update proposal.md" not in messages[0]["content"]

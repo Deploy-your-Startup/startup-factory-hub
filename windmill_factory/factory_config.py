@@ -83,6 +83,8 @@ def upgrade_document(content):
                 default = template["stations"][key]
                 if key == "rework":
                     group[key] = {**default, "number": old["number"], "label": old["label"]}
+                    if "inputs" in old:
+                        group[key]["inputs"] = old["inputs"]
                     continue
                 for event, target in list(old["next"].items()):
                     if target == "feedback":
@@ -255,7 +257,7 @@ def validate_flow(value):
             ids = station[field]
             if (
                 (field != "inputs" and key != "verify")
-                or (field == "inputs" and station["kind"] != "agent")
+                or (field == "inputs" and station["kind"] != "agent" and key != "rework")
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
                 or not all(
