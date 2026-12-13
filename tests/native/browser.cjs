@@ -40,6 +40,8 @@ const root=path.resolve(__dirname,'../..');
    await click('#new-factory');
    await page.getByLabel('Name der Fabrik',{exact:true}).fill(name);
    await click('#factory-settings-save');
+   await page.locator('#designer-title').filter({hasText:name}).waitFor();
+   await page.locator('#coach-input:enabled').waitFor();
    await click('#designer-rules');
    await page.locator('#factory-actions').getByText('Archivieren',{exact:true}).click();
    await click('#factory-change-confirm');
