@@ -308,6 +308,13 @@ def execute_stage(run_id, stage):
         if stage in {"review", "second_review"}:
             # Give both reviewers fresh checks rather than the previous reviewer's verdict.
             config["context"]["previous"] = evidence
+            if evidence.get("delivery"):
+                config["context"]["candidate_sha"] = evidence["delivery"]["sha"]
+                config["prompt"] += (
+                    "\nReview git diff between context.base_sha and context.candidate_sha. "
+                    "HEAD also contains internal evidence and the approved plan for reference. "
+                    "Only the checked candidate commit will be delivered."
+                )
         if stage in {"review", "second_review"} and run.get("prior_verification") and not run["rework"]:
             ref = run["prior_verification"]
             previous = core.get("steps", ref["step_id"])["result"]

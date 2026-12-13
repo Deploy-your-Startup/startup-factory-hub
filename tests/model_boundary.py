@@ -31,6 +31,7 @@ def split_greeting(context, messages, model, authorization):
         cmd = """printf '<h1>%s</h1>\\n' "$(cat greeting.txt)" > index.html"""
     elif stage in {"review", "second_review"}:
         assert context["previous"]["status"] == "pass"
+        assert context["candidate_sha"] == context["previous"]["delivery"]["sha"]
         (proof,) = context["previous"]["checks"]
         assert proof["exit_code"] == 0 and proof["action"] == "checks.test"
         assert proof["report"] == {"tests": 1, "skipped": 0}
