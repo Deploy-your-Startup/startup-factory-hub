@@ -17,6 +17,28 @@ a blueprint arrives when a draft is ready, and construction marks creation
 of a factory. A building alone says nothing about deployment. Keep progress,
 failures and recovery accessible without animation.
 
+## Grow one reusable engine inside the Hub
+
+We want a team to be able to run the open-source engine with its own
+production lines, even without a startup portfolio. Two lines exercise
+that boundary inside the Hub today. One delivers a checked feature and
+one records a product experiment without a repository.
+Sprowi, startup management and the owner's success criteria stay with
+Deploy Your Startup.
+
+A line gives agents room to make judgments, programs responsibility for
+checks and people control over decisions. A team should be able to rename
+a station or add a check without rewriting the renderer or the Windmill
+workflow generator. The designer, the animated factory and the execution
+history must agree about what ran, what failed and who can act next.
+
+We want owners to see why a line missed a requirement and compare a
+proposed fix against the same tasks before adopting it. A better score
+cannot override a failed check or grant approval.
+
+See [ADR 0004](docs/adr/0004-factory-engine.md) for the architecture,
+the Open Factory Spec decision and the conditions for a future migration.
+
 ## Reuse the existing tools
 
 - The portfolio owns its idea cards and Git history. Keep research logs,

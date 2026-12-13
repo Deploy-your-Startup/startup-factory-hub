@@ -7,11 +7,25 @@ Nacharbeit und Abschluss.
 
 [Begriffe und Navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
 [Auslieferung pro Startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
+[Engine und Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
 [Portfolio importieren und Produktionslinien öffnen](docs/portfolio-pilot.md)
+
+## Eine Suchfunktion durch die Fabrik schicken
+
+Was passiert, wenn alle Tests grün sind und die Suche bei null Treffern
+trotzdem keine Erklärung anzeigt? Probiere es mit synthetischen Projekten
+und lokalen Modellantworten aus.
+
+| Frage | Einstieg | Woran du es erkennst |
+| --- | --- | --- |
+| Welchen Test haben wir vergessen? | [Suchrundgang mit Windmill](demos/engine-search/README.md) → Anforderungsnachweise | Für `SEARCH-MATCH` gibt es einen JUnit-Beleg. `SEARCH-EMPTY` bleibt offen. |
+| Was passiert mit einer Pflichtprüfung für den Leerzustand? | [Zusätzliche Prüfungen im Designer](docs/station-contracts.md#zusätzliche-prüfungen-im-designer-vorführen) | Nach dem Fehler führt die Linie zurück zur Umsetzung. Die nächste Prüfung gilt für den korrigierten Commit. |
+| Hilft eine strengere Review-Anweisung? | [Review-Varianten vergleichen](docs/review-comparison.md) | Einmal verbessert sich das Verhalten. Im Gegenbeispiel steigt nur der Score. |
+| Hilft der Suchhinweis echten Nutzern? | [Produktexperiment](docs/product-experiment.md) | Mit Beispielzahlen übst du die Entscheidung bei zu wenigen Daten und bei erreichtem Ziel. Für eine Produktaussage brauchst du eigene Beobachtungen. |
 
 ## Ziel für den selbst gehosteten Factory Hub
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat acht Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie startet mit acht Stationen und lässt sich um Projektprüfungen erweitern. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
@@ -99,7 +113,7 @@ flowchart LR
 ```
 
 - **Oberfläche:** `static/windmill-api.js` ordnet Bedienaktionen einzelnen Windmill-Skripten zu, startet Jobs und liest deren Ergebnis. `scripts/serve-ui.mjs` liefert Dateien aus und leitet `/api/` unverändert weiter. Dort liegt keine Geschäftslogik.
-- **Ablauf:** `windmill_factory/flow.py` beschreibt native Windmill-Verzweigungen, Schleifen und Suspend-/Resume-Schritte. Für jeden Auftrag wird ein Flow mit festgehaltenen Skriptversionen erzeugt. Die Python-Funktionen bearbeiten nur ihren jeweiligen Schritt; sie entscheiden nicht über den nächsten Job.
+- **Ablauf** – `windmill_factory/line.py` prüft die aufgelöste Linie und ihre erlaubten Übergänge. `windmill_factory/flow.py` erzeugt pro Versuch einen Windmill-Flow mit festgehaltenen Skriptversionen. Die Engine prüft das Ergebnis und bestimmt die nächste Station im gespeicherten Graphen. Windmill führt die zugehörigen Jobs aus und wartet bei menschlichen Entscheidungen. Bestehende Versuche ohne Graph behalten ihren bisherigen Ablauf.
 - **Fachdaten:** Fabriken, Projekte, Läufe und Stationsbesuche sind Windmill-Ressourcen. Zugangsdaten darin verweisen auf verschlüsselte Windmill-Secret-Variablen. Die Laufdaten bilden den sichtbaren Zustand ab. Windmill kontrolliert die Ausführung und den Abbruch.
 - **Projektarbeit:** Jeder Prozessbesuch erhält einen eigenen Git-Checkout. Der Worker führt Befehle direkt aus. Es gibt keinen zusätzlichen Container pro Job und keinen Docker-Socket im Worker. Git-Artefakte, Beratungen und private Codex-Konten liegen auf einem gemeinsamen dauerhaften Datenträger.
 - **Versionen:** Die Installation legt unveränderliche Kopien des Fachcodes unter `.local/releases/<hash>` an. Windmill-Skripthashes verweisen auf diese Kopien. Neue Installationen verändern bereits gestartete Abläufe nicht.
@@ -404,8 +418,15 @@ Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-nativ
 ```sh
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check windmill_factory tests/native
+npm run test:evidence
 npm run test:browser
 ```
+
+`test:evidence` öffnet die [Prüfnachweise](docs/verification-evidence.md),
+die Auswertung und den Review-Vergleich in Chromium. Dafür genügen die
+lokalen Modell- und Windmill-Testgegenstellen. Der
+[Suchrundgang](demos/engine-search/README.md) startet zusätzlich eine
+eigene Windmill-Instanz mit zwei Beispielfabriken.
 
 Für den Rundgang und beide Ideenübergaben genügt mit installierten
 Entwicklungsabhängigkeiten und Chromium auch `node tests/sprowi-browser.cjs`.
@@ -414,6 +435,23 @@ Dieser Browsertest verwendet lokale Antworten an der Windmill-Schnittstelle.
 Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
 
 Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/Status-Browsertests verwenden kontrollierte Fachdaten über die echte native API-Anbindung der Oberfläche.
+
+## Anforderungsnachweise
+
+Abgeschlossene Läufe können lokal gegen ihren freigegebenen Plan ausgewertet werden.
+Die [Anleitung zur Auswertung](docs/requirement-evaluation.md) beschreibt den
+Bericht in der Fabrik und das reproduzierbare Suchbeispiel.
+
+## Review-Varianten vergleichen
+
+Die [lokale Vergleichsdemo](docs/review-comparison.md) zeigt gepaarte
+Review-Versuche für dieselbe Suche in der Factory. Sie zeigt den Score
+neben einem zurückgehaltenen Verhaltenstest, Fehlalarmen und Abbrüchen.
+
+## Produktexperimente
+
+Das [Produktexperiment](docs/product-experiment.md) hat einen eigenen reproduzierbaren
+Browsertest mit echten Windmill-Jobs und einer lokalen Vorführung.
 
 ## Verbrauch eines Laufs
 

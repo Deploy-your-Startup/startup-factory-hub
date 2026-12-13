@@ -34,6 +34,7 @@ from windmill_factory import (
     coach_context,
     browser_login,
     project_registry,
+    product_experiment,
     lifecycle,
 )
 
@@ -105,15 +106,17 @@ class Decision(BaseModel):
 
 
 def factory_view(factory):
-    base = factory_config.parse(factory_config.read(factory["id"])["content"])
+    document = factory_config.read(factory["id"])
+    base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
-    details = contracts.describe(project, base) if project else {}
+    view = config_view(document, project)
     return {
         **factories.public(factory),
         "configuration": base,
-        "effective": details.get("effective", base),
-        "commands": details.get("harness", {}).get("commands", []),
-        "contract_error": details.get("contract_error"),
+        "effective": view["effective"],
+        "commands": view.get("harness", {}).get("commands", []),
+        "station_commands": view.get("harness", {}).get("station_commands", {}),
+        "contract_error": view.get("contract_error"),
     }
 
 
@@ -133,6 +136,7 @@ def state():
         "projects": [core.public_project(p) for p in core.all_items("projects") if p["id"] not in hidden_projects],
         "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs") if factories.for_run(r) in active_ids],
         "chats": coach.history(),
+        "experiment_line": product_experiment.GRAPH,
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
@@ -434,6 +438,10 @@ def new_run(value: PortfolioOrder | NewRun):
     )
 
 
+def start_experiment(factory_id: str, value: product_experiment.Plan):
+    return product_experiment.start(factory_id, value)
+
+
 def retry_run(run_id: str):
     return core.retry_run(run_id)
 
@@ -455,10 +463,26 @@ def run(run_id: str):
         "run": core.public_run(result),
         "usage": measured,
         "steps": [core.public_step(s) for s in steps],
+        **({"experiment": product_experiment.view(result, steps)} if product_experiment.matches(result) else {}),
     }
 
 
+def run_evaluations(run_id: str):
+    from windmill_factory.requirement_evaluation import reports_for_run
+
+    return reports_for_run(run_id)
+
+
+def run_review_comparisons(run_id: str):
+    from windmill_factory.review_comparison import reports_for_run
+
+    return reports_for_run(run_id)
+
+
 def decision(run_id: str, value: Decision):
+    result = core.get("runs", run_id)
+    if product_experiment.matches(result) and value.action != "stop":
+        value.feedback = product_experiment.decision_feedback(result, value.action, value.digest, value.feedback)
     return core.decide(run_id, **value.model_dump())
 
 
@@ -536,6 +560,7 @@ class FactoryEdit(BaseModel):
     revision: str
     selection: dict[str, list[str]] | None = None
     line: dict[str, StrictBool] | None = None
+    additional_checks: list[dict] | None = Field(default=None, max_length=64)
     rework: StrictInt | None = Field(default=None, ge=0, le=10)
     preview: StrictBool = False
 
@@ -548,7 +573,9 @@ def target_project(factory_id):
 def config_view(document, project):
     base = factory_config.parse(document["content"])
     details = contracts.describe(project, base) if project else {}
-    effective = details.get("effective", base)
+    effective = details.get("effective")
+    if effective is None:
+        effective = line.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
     return {**document, **details, "effective": effective, "line": line.choices(effective.get("line", {}))}
 
 
@@ -562,7 +589,9 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
             from windmill_factory import local_skills
 
             document["local_skills"] = local_skills.catalog(core.DATA)
-        document["station_content"] = yaml.safe_dump(station, sort_keys=False, allow_unicode=True)
+        document["station_content"] = yaml.safe_dump(
+            factory_config.editable_station(station), sort_keys=False, allow_unicode=True
+        )
     return document
 
 
@@ -570,7 +599,9 @@ def edited_yaml(value, current, project, factory_id):
     if value.budget is not None:
         from windmill_factory import budgets
 
-        if not factory_id or any(x is not None for x in (value.line, value.content, value.rework, value.selection)):
+        if not factory_id or any(
+            x is not None for x in (value.line, value.content, value.rework, value.selection, value.additional_checks)
+        ):
             raise ValueError("Budgets separat für eine Fabrik speichern.")
         base = factory_config.editable_flow(current, project, value.stage)
         target = base["stations"][value.stage] if value.stage else base["limits"]
@@ -581,21 +612,23 @@ def edited_yaml(value, current, project, factory_id):
     elif value.selection is not None:
         if (not factory_id or not value.stage or not value.selection
                 or set(value.selection) - {"skills", "inputs", "before", "after"}
-                or any(x is not None for x in (value.content, value.line, value.rework))):
+                or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
             raise ValueError("Ungültige Stationsauswahl.")
         base = factory_config.editable_flow(current, project, value.stage)
         base["stations"][value.stage].update(value.selection)
-    elif value.line is not None:
+    elif value.line is not None or value.additional_checks is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
-        if set(value.line) != set(line.DEFAULTS) or value.rework is None:
-            raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
-        base = line.configure(
-            factory_config.parse(current["content"]),
-            value.line,
-            factory_config.parse(core.CONFIG_PATH.read_text()),
-        )
-        base["limits"]["rework"] = value.rework
+        base = factory_config.parse(current["content"])
+        if value.line is not None:
+            if set(value.line) != set(line.DEFAULTS) or value.rework is None:
+                raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
+            base = line.configure(base, value.line, factory_config.parse(core.CONFIG_PATH.read_text()))
+            base["limits"]["rework"] = value.rework
+        elif value.rework is not None:
+            raise ValueError("Das Nacharbeitslimit gehört zu den Linienoptionen.")
+        if value.additional_checks is not None:
+            base = factory_config.edit_checks(base, project, value.additional_checks)
     elif value.content is None or value.rework is not None:
         raise ValueError("Die Konfiguration der Fabrik fehlt.")
     elif value.stage is not None:
@@ -619,7 +652,9 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
             if value.preview:
                 return config_view({**current, "content": content}, project)
             saved = factory_config.save(content, value.revision, factory_id)
-            return config_view(saved, project) if value.line is not None else saved
+            if value.line is not None or value.additional_checks is not None:
+                return config_view(saved, project)
+            return saved
     except factory_config.Conflict as error:
         raise HTTPException(409, str(error)) from None
 

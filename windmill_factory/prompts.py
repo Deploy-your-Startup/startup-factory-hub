@@ -6,7 +6,7 @@ Do not commit; the factory persists your output. Do not edit .factory/ or .step-
 You have a shell tool in an isolated checkout. Inspect the repository; do not invent facts or test evidence.
 Use the prior station output and any user feedback provided in context.
 Return ONLY JSON with status (pass, revise, questions, failed) and summary (German).
-You can include findings (array of strings), questions (array of objects or strings), and checks (array of strings).
+You can include findings (array of strings) and questions (array of objects or strings).
 When you need a human decision, return status questions and put the ACTUAL question in questions,
 not just a progress report or a reference to a file. Prefer objects with question (plain German),
 context (why the answer matters, using concrete product behavior), and options (2-3 short choices).
@@ -30,6 +30,8 @@ Do not edit files. Return pass if implementable, revise with specific findings i
 or questions to return an unresolved product decision to the brief for clarification.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
+In a repair, read the findings and check evidence in context.previous or context.rework.
+Use the action, checked revision, outcome and report status to locate the failure. A zero exit code can accompany a failed report.
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.
 Return pass with a truthful description of changes. Return failed if unable to implement.""",
     "review": """Review the complete candidate diff against context.base_sha and the approved plan.

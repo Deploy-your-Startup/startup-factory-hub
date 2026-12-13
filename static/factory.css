@@ -20,7 +20,7 @@
 .path.taken { stroke:#8b97a6; stroke-dasharray:6 5; }
 .cell-t { fill:#303338; } .cell-l { fill:#272a2e; } .cell-r { fill:#202226; }
 .paint { fill:none; stroke:#555a62; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
-.glow { fill:#a9c4e4; opacity:0; }
+.glow { fill:#a9c4e4; opacity:0; pointer-events:none; }
 .floor-txt { font:600 11px var(--mono); letter-spacing:.12em; fill:#4b5057; }
 .branch .floor-txt { font-size:9.5px; }
 .pole { stroke:#3a3d42; stroke-width:1.5; fill:none; }

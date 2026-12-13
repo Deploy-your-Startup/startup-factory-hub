@@ -16,7 +16,32 @@ function showCrew(container,scene){
  key.innerHTML=Object.entries(crewNames).filter(([id])=>active.has(id))
   .map(([id,label])=>`<li>${crewIcon(id)}${label}</li>`).join('');
 }
-const looks = {specify:['draft','Brief'],plan_review:['scan','Planreview'],approval:['stamp','Freigabe'],implement:['build','Bauen'],frontend:['build','Frontend'],verify:['flask','Prüfen'],review:['lens','Review'],second_review:['shield','2. Meinung'],result:['launch','Übergabe'],rework:['wrench','Nacharbeit'],stop:['stop','Stopp'],feedback:['package','Rückmeldung']};
+// Saved attempts from before the engine have no display metadata.
+const legacyDisplay = {
+ specify:['draft','Brief','think'],plan_review:['scan','Planreview','scan'],approval:['stamp','Freigabe','stamp'],
+ implement:['build','Bauen','build',['base','core','top']],frontend:['build','Frontend','build',['top']],
+ verify:['flask','Prüfen','scan',['fins']],review:['lens','Review','scan',['nose']],
+ second_review:['shield','2. Meinung','scan',['nose']],result:['launch','Übergabe'],rework:['wrench','Nacharbeit','inspect'],
+ stop:['stop','Stopp'],feedback:['package','Rückmeldung']
+};
+function stationDisplay(id,station,flow){
+ if(station.display)return station.display;
+ const [icon,short,work,parts]=legacyDisplay[id]||[];
+ if(id==='implement'&&flow.stations.frontend)return {icon,short:'Backend',work,parts:['base','core']};
+ return {icon,short:short||station.label,work,parts:parts||[]};
+}
+
+
+function floorLabel(station){
+ const label=station.display.short||station.label;
+ const chars=Array.from(label);
+ const maxLength=12;
+ if(chars.length<=maxLength)return label;
+ const prefix=chars.slice(0,maxLength).join('');
+ if(chars[maxLength]===' ')return prefix;
+ const lastSpace=prefix.lastIndexOf(' ');
+ return lastSpace>=8?prefix.slice(0,lastSpace):chars.slice(0,maxLength-1).join('')+'…';
+}
 let lastHall='';
 const put = (id,value)=>{$(id).textContent=value;};
 export function bindHallZoom(prefix, resize) {
@@ -35,19 +60,33 @@ export function bindHallZoom(prefix, resize) {
 }
 
 export function standardScene(flow,detail){
- const stations=new Map(Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).map(([id,s])=>[id,{...s,id,index:s.number,crew:s.crew||crew[s.kind],role:id==='result'?'handoff':id==='stop'?'stop':'station',look:{icon:looks[id]?.[0]},on:Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,{to}]))}]));
+ const stations=new Map(Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).map(([id,s])=>{
+  const display=stationDisplay(id,s,flow),role=s.role||id;
+  return [id,{...s,id,index:s.number,display,crew:s.crew||crew[s.kind],role:role==='result'?'handoff':role==='stop'?'stop':'station',look:{icon:display.icon},on:Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,{to}]))}];
+ }));
  const spine=[],seen=new Set();let id=flow.start;
- while(stations.has(id)&&!seen.has(id)){seen.add(id);const s=stations.get(id);spine.push(s);id=s.next?.pass||s.next?.approve;}
- const edges=new Map();for(const s of stations.values())for(const [outcome,to] of Object.entries(s.next||{}))if(stations.has(to)){const key=s.id+':'+outcome;edges.set(key,{key,source:s,target:stations.get(to)});}
- const travelled=new Set();const steps=detail?.steps||[];
- for(let i=1;i<steps.length;i++)for(const e of edges.values())if(e.source.id===steps[i-1].stage&&e.target.id===steps[i].stage)travelled.add(e.key);
- if(detail?.run.approved_sha){
-  const before=spine.find(s=>s.next?.pass==='approval');
-  if(before)travelled.add(before.id+':pass');
-  travelled.add('approval:approve');
+ while(stations.has(id)&&!seen.has(id)){
+  seen.add(id);const s=stations.get(id);spine.push(s);id=s.next?.[s.advance]||s.next?.pass||s.next?.approve;
  }
- const shortOf=s=>s.id==='implement'&&stations.has('frontend')?'Backend':looks[s.id]?.[1]||s.label;
- return {stations,spine,edges,travelled,shortOf,entry:stations.get(flow.start)};
+ const edges=new Map();
+ for(const s of stations.values())for(const [outcome,to] of Object.entries(s.next||{}))if(stations.has(to)){
+  const key=s.id+':'+outcome;edges.set(key,{key,source:s,target:stations.get(to)});
+ }
+ const travelled=new Set(),steps=detail?.steps||[];
+ if(Array.isArray(detail?.run.transitions)){
+  for(const t of detail.run.transitions){
+   const key=t.source+':'+t.outcome;
+   if(edges.get(key)?.target.id===t.target)travelled.add(key);
+  }
+ }else{
+  for(let i=1;i<steps.length;i++)for(const e of edges.values())if(e.source.id===steps[i-1].stage&&e.target.id===steps[i].stage)travelled.add(e.key);
+  if(detail?.run.approved_sha){
+   const before=spine.find(s=>s.next?.pass==='approval');
+   if(before)travelled.add(before.id+':pass');
+   travelled.add('approval:approve');
+  }
+ }
+ return {stations,spine,edges,travelled,shortOf:floorLabel,entry:stations.get(flow.start)};
 }
 // A line card is a single link. Keep the original geometry without nested
 // station controls, motion or the status of an arbitrary run.
@@ -64,33 +103,35 @@ export function linePreview(scene) {
  return svg;
 }
 
-export function renderFactoryView({state,detail,selectedStation,onStation,onFactory}){
- const run=detail?.run,flow=run?.configuration?.flow||state.factory;
+export function renderFactoryView({state,detail,flow=detail?.run.configuration?.flow||state.factory,selectedStation,onStation,onFactory}){
+ const run=detail?.run;
  if(!flow)return;
- const project=state.projects.find(p=>p.id===(run?.project_id||state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId)?.project_id));
- const stage=selectedStation||stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
- put('line-title','Standardlinie · '+Object.keys(flow.stations).length+' Stationen.');
+ const factory=state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId);
+ const project=state.projects.find(p=>p.id===(run?.project_id||factory?.project_id));
+ const name=project?.name||(flow.storage==='records'?factory?.name:null)||'Dein nächstes Startup';
+ const active=selectedStation||stoppedAt(detail)||run?.human_request?.station||run?.stage;
+ const stage=flow.stations[active]?active:flow.start;
+ put('line-title',(flow.line_label||'Standardlinie')+' · '+Object.keys(flow.stations).length+' Stationen.');
  put('hall-selection-label',flow.stations[stage].label+' · '+(flow.stations[stage].crew==='pair'?'Mensch + KI':{agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
  put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
  const scene=standardScene(flow,detail);
- const liveStage=stoppedAt(detail)||(run?.state==='completed'?(flow.stations.result?'result':run.stage):run?.human_request?.station||run?.stage||flow.start);
- const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,liveStage,stage,project?.name]);
+ const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
+ const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
-  const parts=[];
-  if(stationStatus('implement',detail)==='passed'){
-   parts.push('base','core');
-   if(!flow.stations.frontend||stationStatus('frontend',detail)==='passed')parts.push('top');
+  const requirements=new Map();
+  for(const s of scene.stations.values())for(const part of s.display.parts||[]){
+   if(!requirements.has(part))requirements.set(part,[]);
+   requirements.get(part).push(s.id);
   }
-  if(stationStatus('verify',detail)==='passed')parts.push('fins');
-  const reviews=['review','second_review'].filter(id=>flow.stations[id]);
-  if(reviews.length&&reviews.every(id=>stationStatus(id,detail)==='passed'))parts.push('nose');
-  const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>({specify:'think',plan_review:'scan',approval:'stamp',implement:'build',frontend:'build',verify:'scan',review:'scan',second_review:'scan',rework:'inspect'}[s.id]||'none'),selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name:project?.name||'Dein nächstes Startup',sign:'Startup Factory'});
+  const parts=[...requirements].filter(([,ids])=>ids.every(id=>stationStatus(id,detail)==='passed')).map(([part])=>part);
+  const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>s.display?.work||'none',selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name,sign:'Startup Factory'});
   $('factory-hall').style.setProperty('--scene-ratio',rendered.ratio);
   $('factory-hall').innerHTML=rendered.markup;
+  if(flow.storage==='records')$('factory-hall').querySelector('.pallet')?.remove();
   showCrew($('factory-hall'),scene);
   const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Fabrik-Konfiguration öffnen');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
-  for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Mensch benötigt');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
+  for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.station=key;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Mensch benötigt');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
   if(focus)[...$('factory-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focus)?.focus();
  }
 }

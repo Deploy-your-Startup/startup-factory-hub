@@ -42,6 +42,16 @@
 #line-rework { width:36px; border:0; border-radius:0; padding:8px 0; text-align:center; appearance:textfield }
 #line-rework::-webkit-inner-spin-button { appearance:none }
 #line-options .hint { margin:16px 0 0; color:#aeb5bd }
+#line-checks { margin-top:16px }
+#line-checks h3 { margin:0; font-size:14px }
+#line-checks .hint { margin:6px 0 10px }
+#line-check-list { display:grid; gap:8px; margin:0; padding:0; list-style:none }
+#line-check-list li { display:grid; gap:8px; border:1px solid var(--border); border-radius:8px; padding:10px }
+#line-check-list label { display:grid; gap:4px; min-width:0 }
+#line-check-list :is(input,select) { width:100%; min-width:0; font-size:13px }
+.line-check-order { display:flex; flex-wrap:wrap; gap:4px }
+.line-check-order button { font-size:11px; padding:6px }
+#line-add-check { margin-top:8px }
 .line-preview {
   display:flex; flex-direction:column; padding:20px 24px; min-width:0;
   border-left:1px solid var(--border); background:radial-gradient(ellipse at 50% 20%,#23282e,#111214 75%);

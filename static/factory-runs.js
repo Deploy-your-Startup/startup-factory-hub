@@ -1,3 +1,4 @@
+import {isExperimentRun} from './product-experiment.js';
 import {startResearch} from './idea-catalog.js';
 import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
 import {factoryHref, ideasHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
@@ -27,8 +28,10 @@ export function nativeEntries(factory, runs) {
   const entries = runs.map(run => {
     const [status, statusLabel] = states[run.state] || ['pending',run.state];
     const stage = run.configuration?.flow?.stations?.[run.stage] || factory.effective?.stations?.[run.stage] || factory.configuration?.stations?.[run.stage];
-    return {runId:run.id, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
-      status, statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
+    const experiment = isExperimentRun(run);
+    const lineLabel = experiment ? run.configuration.flow.line_label : 'Standardlinie';
+    return {runId:run.id, experiment, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
+      status, statusLabel:experiment&&run.human_request?'Entscheidung nötig':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
     const attempts = orders.get(entry.order) || [];
@@ -61,8 +64,8 @@ export function portfolioEntries(hall) {
 
 export function prepareEntries(plot) {
   plot.entries.sort((a,b) => group(a)-group(b) || newest(a,b));
-  // Choose a line in an empty multi-line factory. One job still opens directly.
-  plot.overview = plot.entries.length>1 || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
+  // Keep the line selection reachable even when one run is open.
+  plot.overview = plot.entries.length>1 || Boolean(plot.experimentLine) || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
   plot.openCount = plot.entries.filter(entry => group(entry)<2).length;
 }
 
@@ -79,7 +82,7 @@ function runLink(entry, multipleLines) {
   link.dataset.state = entry.status;
   const copy = node('span','run-copy');
   copy.append(node('strong','',entry.title || 'Auftrag'));
-  const details = [multipleLines && (entry.job ? 'Portfoliolinie' : 'Standardlinie'),entry.attempt && 'Versuch '+entry.attempt,
+  const details = [multipleLines && (entry.lineLabel || 'Portfoliolinie'),entry.attempt && 'Versuch '+entry.attempt,
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
@@ -123,21 +126,25 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const portfolio = hooks.getContext().state.portfolio;
   const research = plot.portfolio && portfolio?.discovery && portfolio.halls.find(h=>h.name===plot.label)?.research?.enabled!==false;
   const ideaRuns = research ? (portfolio.discovery_runs || []).filter(r=>r.project===plot.label) : [];
-  const signature = JSON.stringify([research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow]);
+  const signature = JSON.stringify([research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
     $('runs-title').textContent = plot.label;
     const total = plot.entries.length;
-    const multipleLines = Boolean(plot.portfolio && id);
-    $('runs-count').textContent = (multipleLines?'2 Produktionslinien':'1 Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
+    const lineCount = Number(Boolean(id)) + Number(Boolean(plot.portfolio)) + Number(Boolean(plot.experimentLine));
+    const multipleLines = lineCount > 1;
+    $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-home').onclick = hooks.openHome;
     $('runs-ideas').hidden = !plot.portfolio || hooks.getContext().state.portfolio?.halls.find(h=>h.name===plot.label)?.research?.enabled===false;
     $('runs-ideas').onclick = () => startResearch(plot.label);
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
     lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
-      plot.entries.filter(e=>e.runId),()=>hooks.openDesigner(id));
+      plot.entries.filter(e=>e.runId&&!e.experiment),()=>hooks.openDesigner(id));
+    const experiment = plot.experimentLine;
+    lineLink($('runs-experiment'),id && experiment && factoryHref(id,'experiment'),experiment?.line_label,
+      experiment && standardScene(experiment),plot.entries.filter(e=>e.experiment),()=>hooks.openExperiment(id));
     const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
     if (research) {
       lineLink($('runs-hall'),ideasHref(plot.label),'Ideenentwicklung',portfolioScene(portfolio.discovery),

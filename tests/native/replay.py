@@ -25,6 +25,8 @@ def main():
             history=[job],
             state="running",
             stage="specify",
+            cursor="specify",
+            transitions=[],
             sha=run["base_sha"],
             revision=0,
             messages=[],

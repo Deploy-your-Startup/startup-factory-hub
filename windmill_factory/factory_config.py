@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from copy import deepcopy
 
 import yaml
 
@@ -123,7 +124,81 @@ def editable_flow(document, project, stage=None):
     if effective.get("line") != base.get("line"):
         base = line.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
         base["limits"]["rework"] = effective["limits"]["rework"]
+    if stage is not None and stage not in base["stations"]:
+        template = parse(core.CONFIG_PATH.read_text())
+        expected = line.topology(template, line.choices(base.get("line", {})))
+        ordered = {
+            key: editable_station(station)
+            for key, station in sorted(effective["stations"].items(), key=lambda item: item[1]["number"])
+            if station.get("role") == "check"
+        }
+        line.install_checks(base["stations"], line.feature_checks(base["stations"], expected) | ordered)
     return base
+
+
+
+def edit_checks(base, project, edits):
+    """Update the check chain from ordered station IDs and project-declared actions."""
+    from windmill_factory import contracts
+
+    if not isinstance(edits, list) or len(edits) > 64:
+        raise ValueError("Die zusätzlichen Prüfungen müssen als geordnete Liste vorliegen.")
+    effective, harness = contracts.validate_target(project, base)
+    if harness is None:
+        raise ValueError("Verbinde ein Repository mit freigegebenen Prüfaktionen.")
+    existing = {
+        key: editable_station(station) for key, station in effective["stations"].items()
+        if station.get("role") == "check"
+    }
+    inherited = set(harness["inherited_checks"])
+    template = parse(core.CONFIG_PATH.read_text())
+    reserved = template["stations"].keys() | line.OPTIONAL | line.TERMINALS | {
+        "feedback", "failure", "specification_question",
+    }
+    base = deepcopy(base)
+    stations = {}
+    for entry in edits:
+        if not isinstance(entry, dict) or set(entry) != {"id", "label", "checks"}:
+            raise ValueError("Eine zusätzliche Prüfung braucht ID, Bezeichnung und Prüfaktionen.")
+        key, label, checks = (entry[field] for field in ("id", "label", "checks"))
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key)
+            or key.startswith("engine_")
+            or key in reserved or key in stations
+        ):
+            raise ValueError(f"Ungültige oder doppelte Prüfstation: {key}")
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 100:
+            raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
+        if not isinstance(checks, list) or not checks or not all(isinstance(item, str) for item in checks):
+            raise ValueError(f"{key}: Wähle eine freigegebene Prüfaktion aus.")
+        prior = existing.get(key, {})
+        if checks != prior.get("checks"):
+            if key in inherited:
+                raise ValueError(f"{key}: Die Prüfaktionen aus dem Projektvertrag bleiben erforderlich.")
+            for action in checks:
+                if action not in harness["check_catalog"]:
+                    raise ValueError(f"{key}: {action} ist keine freigegebene Prüfaktion aus dem Projektvertrag.")
+        station = prior or {"role": "check", "kind": "script", "next": {"failed": "rework"}}
+        stations[key] = {**station, "label": label.strip(), "checks": list(checks)}
+    if inherited - stations.keys():
+        raise ValueError("Prüfstationen aus dem Projektvertrag bleiben erforderlich.")
+    line.install_checks(base["stations"], stations)
+    return validate_flow(base)
+
+def editable_station(station):
+    result = {
+        key: value for key, value in deepcopy(station).items()
+        if key not in {"display", "advance", "requires_approval", "retry", "outcomes", "ask_human"}
+    }
+    if result.get("role") != "check":
+        result.pop("role", None)
+    if result["next"].get("pass") == "complete":
+        if station.get("role") == "result":
+            del result["next"]["pass"]
+        else:
+            result["next"]["pass"] = "result"
+    return result
 
 
 OPTIONS = {
@@ -215,14 +290,23 @@ def validate_flow(value):
     if not isinstance(inactive, dict) or set(inactive) - (line.OPTIONAL - expected.keys()):
         raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
     stations = value["stations"]
-    if not isinstance(stations, dict) or set(stations) != set(expected):
-        raise ValueError(
-            "Die Stationen müssen zur ausgewählten Linie passen. Freigabe, Prüfung und Review sind Pflicht."
-        )
+    if not isinstance(stations, dict) or len(stations) > 64 or any(
+        not isinstance(station, dict) or not isinstance(station.get("next"), dict)
+        for station in stations.values()
+    ):
+        raise ValueError("Die Linie braucht gültige Stationen und Übergänge.")
+    extra = line.feature_checks(stations, expected)
+    for key in extra:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_") or key in {
+            *line.OPTIONAL, *line.TERMINALS, "feedback", "specification_question",
+        }:
+            raise ValueError(f"Ungültige ID für eine zusätzliche Station: {key}")
+    line.install_checks(expected, extra)
     for key, station in stations.items():
         old = expected[key]
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
+            "role",
             "kind",
             "next",
             "label",
@@ -239,6 +323,8 @@ def validate_flow(value):
         outcome = line.RETRY_OUTCOMES.get(key)
         if outcome:
             allowed_routes.append({**old["next"], outcome: "stop"})
+        if station.get("role") != ("check" if key in extra else None):
+            raise ValueError(f"{key}: Ungültige Stationsrolle.")
         if station.get("next") not in allowed_routes or any(
             type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
             for field in ("number", "kind")
@@ -291,7 +377,7 @@ def validate_flow(value):
                 continue
             ids = station[field]
             if (
-                (field != "inputs" and key != "verify")
+                (field != "inputs" and key != "verify" and key not in extra)
                 or (field == "inputs" and station["kind"] != "agent" and key != "rework")
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)

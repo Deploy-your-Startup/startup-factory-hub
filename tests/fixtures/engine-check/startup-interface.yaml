@@ -1,0 +1,4 @@
+version: 1
+actions:
+  checks.empty_state: {argv: [python3, -B, check_empty_state.py]}
+  checks.test: {argv: [python3, -B, check_search.py]}
