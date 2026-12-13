@@ -26,7 +26,7 @@ export function showUsage(detail) {
   body.replaceChildren();
   const fx = usage.pricing;
   const note = document.createElement('p');
-  note.textContent = 'API-Gegenwert zum Standardtarif vom ' + fx.version +
+  note.textContent = 'API-Gegenwert zum Standardtarif · Katalog ' + fx.version +
     ' · 1 € = ' + number.format(fx.usd_per_eur) + ' USD (EZB ' + fx.fx_date +
     ') · Abo und tatsächliche Abrechnung können abweichen. Anteilig bedeutet, dass Angaben fehlen.';
   body.append(note);

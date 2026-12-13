@@ -352,7 +352,7 @@ im Bericht und nach neuer Recherche in der Ideenwerkstatt.
 
 Der [Preiskatalog](windmill_factory/usage.py) enthält ausgewählte Standardtarife für Text
 in USD pro Million Tokens, mit fünf Minuten Cache-Schreibdauer bei Claude.
-Quellen sind die [OpenAI-Modellseiten](https://developers.openai.com/api/docs/models/gpt-5.6-luna),
+Quellen sind die [OpenAI-Modellseiten](https://developers.openai.com/api/docs/models/gpt-6.2-sol),
 [Claude-Preise](https://platform.claude.com/docs/en/about-claude/pricing) und der
 [EZB-Referenzkurs vom 11.12.2026](https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/12/20261211.pdf).
 Tarife und Wechselkurs werden im Katalog manuell versioniert. Die Standardlinie

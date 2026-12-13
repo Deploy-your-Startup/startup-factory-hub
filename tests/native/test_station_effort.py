@@ -27,7 +27,7 @@ def test_effort_and_provider_default(protocol, tmp_path):
                 "/chat/completions": {"choices": [{"message": {"content": "OK"}}]},
             }[self.path]
             if len(requests) == 1:
-                response["model"] = "claude-sonnet-5-5" if protocol == "anthropic" else "gpt-5.4"
+                response["model"] = "claude-sonnet-5-5" if protocol == "anthropic" else "gpt-6.2-sol-2026-12-01"
                 response["usage"] = {
                     "anthropic": dict(
                         input_tokens=20,
@@ -91,7 +91,7 @@ def test_effort_and_provider_default(protocol, tmp_path):
     report = usage.report(tmp_path, {"pricing": usage.CATALOG}, [{"id": "a", "stage": "specify"}])
     totals = report["summary"]
     assert totals["calls"] == 2 and totals["total"] == 100 and totals["total_missing"] == 1
-    assert totals["api_usd"] == (0.000186 if protocol == "anthropic" else 0.000265)
+    assert totals["api_usd"] == (0.000186 if protocol == "anthropic" else 0.000182)
     assert totals["api_eur"] == pytest.approx(totals["api_usd"] / 1.082)
     assert totals["reported_usd"] == (0.01 if protocol == "openai" else None)
     assert "test-key" not in json.dumps(report)

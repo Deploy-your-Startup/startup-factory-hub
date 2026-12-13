@@ -11,10 +11,15 @@ from decimal import Decimal
 # Standard text USD / million: fresh input, cache read, 5-minute write, output.
 # Sources and scope in README. Every run stores its own copy.
 CATALOG = {
-    "version": "2026-12-13",
+    "version": "2026-12-13.2",
     "fx_date": "2026-12-11",
     "usd_per_eur": 1.0820,
     "rates": {
+        "gpt-6.3-astra": [8, 0.4, 10, 40],
+        "gpt-6.2-astra": [8, 0.4, 10, 40],
+        "gpt-6.2-sol": [2, 0.1, 2.5, 10],
+        "gpt-6.1-terra": [1, 0.05, 1.25, 5],
+        "gpt-6-luna": [0.1, 0.01, 0.125, 0.5],
         "gpt-5.6-luna": [0.2, 0.02, 0.25, 1.2],
         "gpt-5.6-sol": [5, 0.5, 6.25, 30],
         "gpt-5.6": [5, 0.5, 6.25, 30],
