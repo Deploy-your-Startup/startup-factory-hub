@@ -328,3 +328,41 @@ def test_upgrade_saved_line_keeps_owner_choices():
     assert current["stations"]["rework"]["kind"] == "script"
     assert len(current["stations"]) == 8 and len(stations) == 10
     assert factory_config.upgrade_document(content) == content
+
+
+def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
+    """Only explicit Hub selections reach the station. Re-import keeps a pinned snapshot."""
+    from copy import deepcopy
+    from windmill_factory import local_skills
+
+    data = tmp_path_factory.mktemp("catalog")
+    monkeypatch.setattr(core, "DATA", data)
+    root = data / ".codex/skills"
+    skill = root / "guide/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text("FIRST_PRIVATE_TEXT")
+    (root / "alias").symlink_to(skill.parent)
+    (root / "link").mkdir()
+    (root / "link/SKILL.md").symlink_to(skill)
+    assert local_skills.sync(data, [root]) == 1
+    items = local_skills.catalog(data)
+    assert "FIRST_PRIVATE_TEXT" not in str(items)
+    key = items[0]["id"]
+    (repo / "factory.yaml").write_text(WORKFLOW + f"        skills: [{key}]\n")
+    sha = commit(repo)
+    with pytest.raises(ValueError, match="im Hub"):
+        contracts.resolve(repo, sha, core.FLOW)
+    base = deepcopy(core.FLOW)
+    base["stations"]["review"]["skills"] = [key]
+    flow, harness = contracts.resolve(repo, sha, base)
+    assert flow["stations"]["review"]["skills"] == [key]
+    assert "FIRST_PRIVATE_TEXT" not in str(harness)
+    skill.write_text("SECOND_PRIVATE_TEXT")
+    local_skills.sync(data, [root])
+    assert local_skills.catalog(data)[0]["id"] != key
+    assert local_skills.read(data, key) == "FIRST_PRIVATE_TEXT"
+    (data / "local-skills" / key).write_text("CHANGED")
+    with pytest.raises(ValueError, match="verändert"):
+        contracts.resolve(repo, sha, base)
+    with pytest.raises(ValueError, match="Ungültige"):
+        local_skills.read(data, "skills.codex.../secret")

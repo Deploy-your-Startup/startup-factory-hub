@@ -167,6 +167,7 @@ const server=http.createServer((req,res)=>{
  assert.ok(await page.locator('#human-attention').isHidden());
  // GIVEN a running visit WHEN its menu opens THEN only the actions look clickable.
  const reviewSteps=detail.steps;
+ detail.run.configuration.flow.stations.specify.skills=['skills.grilling','skills.codex.guide.abc'];
  detail.steps=[{id:'1',stage:'specify',state:'running',created:1}];
  const settings={id:'p',model:'first',effort:'low'};
  detail.steps[0].model_settings=settings;
@@ -178,6 +179,7 @@ const server=http.createServer((req,res)=>{
  await activeList.click();
  const menu=page.locator('#process-menu'), status=menu.getByRole('status');
  assert.equal(await menu.getByRole('heading').innerText(),'Feature spezifizieren');
+ assert.match(await menu.locator('#process-skills').innerText(),/Grilling, guide · Codex/);
  assert.equal(await status.locator('strong').innerText(),'Besuch 1 · Arbeitet');
  assert.match(await status.innerText(),/Neue Ausgaben erscheinen im Verlauf\./);
  assert.ok(await status.evaluate(el=>{

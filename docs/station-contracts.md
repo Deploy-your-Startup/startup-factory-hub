@@ -168,6 +168,28 @@ Anwendungsdateien. Frühere Nachweise sind als solche gekennzeichnet.
 Der neue Versuch braucht eigene erfolgreiche Checks und ein neues Review.
 Ein manueller Stopp wird respektiert.
 
+## Skills und Eingaben von Hand wählen
+
+Im Designer eine KI-Station öffnen. Unter **In** stehen die Skills, Projektdateien
+und Skripte vor dem Schritt. **Out** zeigt die Skripte danach. Im Reiter
+**Skills & Eingaben** die Einträge in der gewünschten Reihenfolge anklicken und
+**Auswahl speichern** wählen. Abwählen aller Einträge speichert eine leere
+Liste. **Projekt & YAML** zeigt die genauen IDs und erlaubt weitere Änderungen
+an den Stationsanweisungen. Eine offene Chat-Vorschau zuerst übernehmen oder
+verwerfen. Im Lauf zeigt das Stationsmenü die Auswahl für diesen Versuch.
+
+Beim lokalen Compose-Start importiert der Hub die SKILL.md aus den direkten
+Unterordnern von `$CODEX_HOME/skills` (standardmäßig `~/.codex/skills`) und
+`~/.agents/skills`. Für eine Aktualisierung ohne Neustart im Hub-Verzeichnis
+`python3 windmill_factory/local_skills.py` ausführen und den Designer neu laden.
+Die Dateien bleiben als private, nach Inhalt versionierte Kopien im Datenverzeichnis
+des Hubs. Alte Auswahlen bleiben auf ihre Version festgelegt. Bei einem Wechsel
+die bisherige Auswahl abwählen und die neue markieren. Verknüpfungen, versteckte
+Ordner und Begleitdateien werden ausgelassen. Maximal zwölf Skills und insgesamt
+48.000 Zeichen pro Station. Nur vertrauenswürdige Skills ohne Zugangsdaten
+verwenden. Der Text der gewählten Skills geht an den Modellanbieter dieser Station.
+Ein Git-Projekt kann von sich aus keine lokalen Skills aktivieren.
+
 ## Die Linie im Gespräch ändern
 
 Im Designer die ganze Fabrik oder eine Station wählen. Zum Beispiel
@@ -213,7 +235,7 @@ actions:
 
 `skills.grilling` ist die eingebaute Variante für Spezifikation und Planreview.
 Sie nutzt den Rückfrageweg des Hubs. Eigene Skills sind Text aus dem
-Basiscommit. Der Hub lädt keine persönlichen Skills vom Rechner. Eine leere
+Basiscommit. Lokale Codex-Skills wählt der Owner im Designer aus. Eine leere
 Liste schaltet die jeweilige Auswahl aus. Die Skripte laufen in Listenfolge
 vor und nach einem regulären Agentenergebnis, auch bei Rückfragen.
 Der erste Skriptfehler beendet die Station mit Fehler. Das Ergebnis enthält
