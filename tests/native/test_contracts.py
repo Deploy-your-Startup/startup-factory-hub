@@ -212,3 +212,67 @@ def test_reactivating_stations_keeps_edits_but_rebuilds_the_edges():
     minimal["inactive_stations"]["frontend"]["agent_turns"] = 0
     with pytest.raises(ValueError, match="agent_turns"):
         factory_config.validate_flow(minimal)
+
+
+@pytest.mark.parametrize("mode", ["none", "local", "branch", "pull_request"])
+def test_delivery_follows_project(repo, mode):
+    import json
+    from windmill_factory import flow, publication
+
+    # GIVEN a portfolio that publishes automatically and a different startup policy
+    policy = "{mode: " + mode + ", automatic: false, notes_resource: testing.policy}"
+    (repo / "factory.yaml").write_text(
+        WORKFLOW.replace("    stations:", "    publish: " + policy + "\n    stations:")
+    )
+    base = {**core.FLOW, "publish": {"mode": "pull_request", "automatic": True}}
+    # WHEN resolving the pinned interface and building native Windmill jobs
+    effective, harness = contracts.resolve(repo, commit(repo), base, portfolio=WORKFLOW)
+    run = {"flow": effective}
+    settings = publication.options(run, {"source": "https://github.com/example/project"})
+    jobs = json.dumps(flow.definition(run))
+    # THEN only the selected destination is available, even after a designer edit
+    assert settings["mode"] == mode and not settings["automatic"]
+    assert harness["delivery_notes"] == "Require a passing test"
+    assert ("result" in effective["stations"]) == (mode != "none")
+    assert ('"id": "result"' in jobs) == (mode != "none")
+    assert effective["stations"]["review"]["next"]["pass"] == ("feedback" if mode == "none" else "result")
+
+
+@pytest.mark.parametrize("planning", ["internal", "include"])
+def test_clean_delivery_history(repo, planning, tmp_path_factory):
+    from windmill_factory import delivery
+
+    # GIVEN a project with its own docs, internal evidence and a generated plan
+    (repo / "openspec").mkdir()
+    (repo / "openspec/original.md").write_text("project file")
+    base = commit(repo)
+    plan = "openspec/changes/factory-abc"
+    (repo / plan).mkdir(parents=True)
+    (repo / plan / "proposal.md").write_text("# Add welcome message\n\nExplain the first step.")
+    (repo / ".factory").mkdir()
+    (repo / ".factory/result.patch").write_text("internal")
+    (repo / "app.py").write_text("print('hello')")
+    internal = commit(repo)
+    run = {
+        "sha": internal,
+        "project_id": "test",
+        "base_sha": base,
+        "spec_path": plan,
+        "flow": {"publish": core.FLOW["publish"] | {"planning_documents": planning}},
+    }
+    # WHEN creating the exact checkout for verification
+    work = tmp_path_factory.mktemp("job") / "repo"
+    core.command(["git", "clone", str(repo), str(work)])
+    core.git(work, "config", "user.name", "Test")
+    core.git(work, "config", "user.email", "test@example.invalid")
+    candidate, result = delivery.prepare(work, run, {"allowed_paths": ["app.py"]})
+    # THEN only the base is a parent, and no internal history can be reached
+    assert core.git(candidate, "rev-parse", "HEAD^") == base
+    assert core.git(candidate, "rev-parse", "HEAD") == result["sha"]
+    assert not (candidate / ".factory").exists()
+    assert (candidate / plan / "proposal.md").exists() == (planning == "include")
+    assert (candidate / "openspec/original.md").read_text() == "project file"
+    assert (candidate / "app.py").exists() and (work / ".factory/result.patch").exists()
+    (candidate / "app.py").write_text("changed by checks")
+    with pytest.raises(ValueError, match="verändert"):
+        delivery.record(work, candidate, result, "check")

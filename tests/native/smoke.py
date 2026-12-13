@@ -181,6 +181,9 @@ def main():
     assert run["flow"]["stations"]["verify"]["step_seconds"] == 140
     call("publish", run_id=run["id"])
     assert git("show", run["branch"] + ":app.py").endswith('return "Hello"')
+    assert git("rev-parse", run["branch"]) == run["delivery"]["sha"]
+    assert git("rev-parse", run["branch"] + "^") == run["base_sha"]
+    assert git("diff", "--name-only", "main", run["branch"]) == "app.py"
     assert git("show", "main:app.py").endswith('return "Before"')
     print("PASS native approval → implementation → verify → result → publish", flush=True)
     # GIVEN an unchanged, verified candidate WHEN retrying after a failed review
@@ -317,6 +320,19 @@ def main():
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "stopped" and not run["branch"]
     print("PASS forbidden path fails native job and stops flow", flush=True)
+    # GIVEN the same startup without delivery WHEN it completes THEN no result job or branch exists.
+    config_path = repo / "factory.yaml"
+    config_path.write_text(
+        config_path.read_text().replace("    stations:", "    publish: {mode: none}\n    stations:")
+    )
+    git("commit", "-am", "End with feedback")
+    run = call("new_run", value={"factory_id": factory["id"], "task": "Add a greeting"})
+    run = until(run["id"], {"awaiting_approval", "stopped"})
+    call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    run = until(run["id"], {"completed", "stopped"})
+    assert run["state"] == "completed" and not run["branch"] and not run["published"]
+    assert "result" not in [s["stage"] for s in call("run", run_id=run["id"])["steps"]]
+    print("PASS native completion without delivery", flush=True)
     server.shutdown()
 
 

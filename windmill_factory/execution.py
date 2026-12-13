@@ -7,7 +7,7 @@ import tempfile
 import time
 import uuid
 
-from windmill_factory import core, flow, sessions, store, worker, write_policy
+from windmill_factory import core, delivery, flow, sessions, store, worker, write_policy
 from windmill_factory.errors import ActionError
 from windmill_factory.prompts import BASE, station_prompt
 
@@ -319,7 +319,14 @@ def execute_stage(run_id, stage):
                     for item in previous["checks"]
                 ],
             }
+        candidate = None
+        if stage == "verify" and run["flow"]["publish"]["mode"] != "none":
+            checkout, candidate = delivery.prepare(work, run, project)
+            config["workdir"] = str(checkout)
         result = worker.main(config, lambda payload: sessions.request(step, run, payload))
+        if candidate and result["status"] == "pass":
+            delivery.record(work, checkout, candidate, job_id)
+            result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
         if stage == "specify" and result["status"] == "pass" and "documents" in result:
@@ -345,15 +352,17 @@ def execute_stage(run_id, stage):
             raise ValueError("Ungültiges Artefaktverzeichnis.")
         artifact.mkdir(parents=True, exist_ok=True)
         if stage == "result":
-            result.update(branch="factory/" + run_id, candidate_sha=step["input_sha"], acceptance=acceptance)
+            result.update(
+                branch=run["flow"]["publish"]["branch_prefix"] + run_id,
+                candidate_sha=evidence["delivery"]["sha"],
+                acceptance=acceptance,
+            )
             patch = core.git(
                 work,
                 "diff",
                 "--binary",
                 run["base_sha"],
-                step["input_sha"],
-                "--",
-                *write_policy.allowed_paths(run, project),
+                evidence["delivery"]["sha"],
             )
             (artifact / "result.patch").write_text(patch + "\n")
         (artifact / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
@@ -379,16 +388,26 @@ def execute_stage(run_id, stage):
             if stage == "stop":
                 latest["stopped"] = True
             if stage == "result" and result["status"] == "pass":
-                latest["branch"] = "factory/" + run_id
-            if latest.get("branch"):
-                core.git(core.mirror(project), "update-ref", "refs/heads/" + latest["branch"], sha)
+                latest["branch"] = result["branch"]
+                latest["delivery"] = evidence["delivery"]
+                core.git(
+                    core.mirror(project),
+                    "update-ref",
+                    "refs/heads/" + latest["branch"],
+                    result["candidate_sha"],
+                )
             if stage == "feedback":
                 latest.update(
                     state="stopped" if latest["stopped"] else "completed", step=None, finished=time.time()
                 )
             core.put("steps", job_id, step)
             core.put("runs", run_id, latest)
-        if stage == "feedback" and latest["state"] == "completed" and latest.get("branch"):
+        if (
+            stage == "feedback"
+            and latest["state"] == "completed"
+            and latest.get("branch")
+            and latest["flow"]["publish"]["automatic"]
+        ):
             from windmill_factory import publication
 
             publication.publish(run_id, automatic=True)

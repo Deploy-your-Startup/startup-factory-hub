@@ -123,14 +123,19 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         ref = preview
     harness = interface(read_blob(repo, ref, INTERFACE))
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+    # Only non-default line settings can override inherited values. Explicit startup
+    # choices are authoritative even when a designer saved an older complete document.
     flow = overlay(portfolio, defaults)
+    flow["publish"].update(
+        {k: v for k, v in base.get("publish", {}).items() if v != defaults["publish"].get(k)}
+    )
     flow = overlay(read_blob(repo, ref, PLAYBOOK, optional=True), flow)
     # Compare against the same graph so generated edges never overwrite a project route.
     if "line" in base:
         flow = layout.configure(flow, base["line"], defaults)
     flow.pop("inactive_stations", None)
     canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
-    for field in ("name", "acceptance", "project_access", "resources", "publish"):
+    for field in ("name", "acceptance", "project_access", "resources"):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
@@ -155,6 +160,18 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
                 raise ValueError(f"{stage} benötigt die fehlende Ressource {key}.")
+    notes = flow["publish"]["notes_resource"]
+    if notes:
+        if notes not in harness["resources"]:
+            raise ValueError("Fehlende Ressource für die PR-Beschreibung: " + notes)
+        harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
+        if len(harness["delivery_notes"]) > 8000:
+            raise ValueError("PR-Hinweise sind auf 8000 Zeichen begrenzt.")
+    if flow["publish"]["mode"] == "none":
+        del flow["stations"]["result"]
+        for station in flow["stations"].values():
+            if station["next"].get("pass") == "result":
+                station["next"]["pass"] = "feedback"
     verify = flow["stations"]["verify"]
     verify.setdefault("checks", ["checks.test"])
     ids = verify.get("setup", []) + verify["checks"]

@@ -91,6 +91,13 @@ async function openContract(panel){
    status.textContent='startup-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
    const station=effective.stations[stage];
    const rows=[['Abnahme',(station?.acceptance||effective.acceptance)==='local'?'Lokal für den Ergebnisbranch':'Gemäß freigegebenem Plan']];
+   const policy=effective.publish;
+   if(policy){
+    const target={none:'Keine Auslieferung',local:'Nur lokaler Branch',branch:'Branch übertragen',pull_request:(policy.draft?'Draft-PR':'Pull Request')+' → '+policy.target}[policy.mode];
+    const trigger=['branch','pull_request'].includes(policy.mode)?(policy.automatic?' · automatisch':' · manuell'):'';
+    rows.push(['Auslieferung',target+trigger]);
+    if(policy.mode!=='none')rows.push(['Planungsdokumente',policy.planning_documents==='include'?'Im Branch':'Intern']);
+   }
    if(station){
     rows.push(['Zeitlimit (Sekunden)',station.step_seconds??effective.limits.step_seconds]);
     if(station.kind==='human')rows.push(['Freigabefrist (Sekunden)',station.wait_seconds??2592000]);
@@ -102,6 +109,7 @@ async function openContract(panel){
    }
    for(const [id,resource] of Object.entries(harness.resources||{})){
     const users=Object.values(effective.stations).filter(s=>s.inputs?.includes(id)).map(s=>s.label);
+    if(policy?.notes_resource===id)users.push('PR-Hinweise');
     rows.push([id+' · '+(users.join(', ')||'ungenutzt'),resource.path]);
    }
    appendRows(panel,rows.map(([k,v])=>[k,v,v]));

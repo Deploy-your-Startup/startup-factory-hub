@@ -243,13 +243,14 @@ def recover_approved_plan(run, source):
 
 
 def recover_verified_candidate(run, source):
-    """Retry validation after interrupted rework, retaining evidence only for identical source trees."""
+    """Repeat checks and review on unchanged code. Publication is resolved for the new attempt."""
     if (
-        source["state"] != "stopped"
+        source["state"] not in ("stopped", "completed")
         or not source.get("approved_sha")
         or source.get("error") == "Vom Menschen gestoppt."
         or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
-        or approval_configuration(run["flow"]) != approval_configuration(source["flow"])
+        or approval_configuration(run["flow"]) | {"publish": None}
+        != approval_configuration(source["flow"]) | {"publish": None}
         or (source.get("harness") and source["harness"] != run["harness"])
     ):
         return

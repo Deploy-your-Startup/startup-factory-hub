@@ -14,7 +14,11 @@ def test_overrides():
 
     portfolio = overlay("{target: staging, automatic: false}", core.FLOW)
     startup = overlay("{draft: false}", portfolio)
-    assert startup["publish"] == {"target": "staging", "automatic": False, "draft": False}
+    assert startup["publish"] == publication.DEFAULT | {
+        "target": "staging",
+        "automatic": False,
+        "draft": False,
+    }
     for invalid in ("{mode: merge}", "{automatic: 1}", "{auto_merge: true}"):
         with pytest.raises(ValueError):
             overlay(invalid, portfolio)
@@ -26,7 +30,9 @@ def result(monkeypatch):
         id="abc",
         state="completed",
         branch="factory/abc",
-        sha="def",
+        sha="internal",
+        delivery=dict(sha="def", title="Feature", summary="Summary", files=1, checks=["checks.test"]),
+        harness={},
         task="Feature",
         project_id="p",
         published=False,
@@ -56,6 +62,8 @@ def test_retry_partial_publication(result, monkeypatch):
         assert request.url.path == "/repos/org/repo/pulls"
         data = json.loads(request.content)
         assert data["draft"] and data["base"] == "main" and data["head"] == "factory/abc"
+        assert "checks.test" in data["body"] and "Summary" in data["body"]
+        assert "def" in data["body"] and "internal" not in data["body"]
         if len(calls) == 3:
             return httpx.Response(403)
         head = {"sha": "def", "repo": {"full_name": "org/repo"}}
@@ -83,3 +91,26 @@ def test_manual_branch_and_local(result):
     run["state"] = "stopped"
     with pytest.raises(ValueError):
         core.publish("abc")
+
+
+def test_startup_template_and_no_delivery(result):
+    # GIVEN a custom template and named notes WHEN formatting THEN no raw step log is copied.
+    run, pushes = result
+    run["messages"] = [{"station": "review", "text": "PRIVATE"}]
+    run["harness"]["delivery_notes"] = "Read the upgrade guide."
+    policy = publication.validate({"body": "$title ($files)\n\n$notes\n\n$checks"})
+    assert publication.description(run, policy) == (
+        "Feature (1)\n\nRead the upgrade guide.\n\n- `checks.test` passed"
+    )
+    run["flow"]["publish"] = {"mode": "none"}
+    core.publish("abc")
+    publication.publish("abc", automatic=True)
+    assert pushes == []
+
+
+def test_pre_delivery_history_cannot_be_pushed(result):
+    run, pushes = result
+    del run["delivery"]
+    with pytest.raises(ValueError, match="Prüfversuch"):
+        core.publish("abc")
+    assert pushes == []
