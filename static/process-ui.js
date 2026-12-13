@@ -73,7 +73,11 @@ export function updateProcessUi(){
   $('process-coach').hidden=false;
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&menuStage==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
-  $('process-publish').disabled=processBusy||!!run?.published;$('process-publish').textContent=run?.published?'Branch wurde übertragen ✓':'Branch ins Repository übertragen ↗';
+  const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
+  button.hidden=!result||mode==='local';
+  button.disabled=processBusy||(mode==='branch'&&!!run?.published);
+  button.textContent=run?.pr_url?'Pull Request öffnen ↗':mode==='pull_request'?'Pull Request erstellen ↗':run?.published?'Branch wurde übertragen ✓':'Branch ins Repository übertragen ↗';
+  button.onclick=()=>run?.pr_url?window.open(run.pr_url,'_blank','noopener,noreferrer'):processAction('publish');
   $('process-branch').textContent=run?.branch||'';
  }
  if(chat&&$('process-chat').open)renderVisit();
@@ -209,7 +213,7 @@ export function initProcessUi(value){
  document.addEventListener('click',e=>{if(!e.target.closest('.revision-control')){$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');}});
  $('process-chat').addEventListener('cancel',e=>{if(!$('chat-revise-menu').hidden){e.preventDefault();$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-revise-options').focus();}});
  $('process-chat').addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('chat-revise-menu').hidden){e.preventDefault();e.stopPropagation();$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-revise-options').focus();}});
- $('process-stop').onclick=()=>processAction('stop');$('process-publish').onclick=()=>processAction('publish');
+ $('process-stop').onclick=()=>processAction('stop');
  $('chat-visit-select').onchange=async e=>{if(!chat)return;chat={...chat,stepId:e.target.value,followLatest:false};chatSignature='';$('chat-events').replaceChildren(node('p','Verlauf wird geladen …','hint'));renderVisit();await loadSession();};
  $('chat-result').onclick=()=>{const visit=selectedVisit();if(visit?.result)hooks.showReader('Stationsausgabe · '+label(chat.stage),JSON.stringify(visit.result,null,2));};
  $('chat-log').onclick=()=>readArtifact('Jobausgabe','/steps/'+chat.stepId+'/log');

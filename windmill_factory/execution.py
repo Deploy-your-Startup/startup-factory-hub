@@ -388,6 +388,10 @@ def execute_stage(run_id, stage):
                 )
             core.put("steps", job_id, step)
             core.put("runs", run_id, latest)
+        if stage == "feedback" and latest["state"] == "completed" and latest.get("branch"):
+            from windmill_factory import publication
+
+            publication.publish(run_id, automatic=True)
         return {"run_id": run_id, **result, "rework": latest["rework"]}
     except Exception as error:
         with core.LOCK:

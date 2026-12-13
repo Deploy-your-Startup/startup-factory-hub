@@ -37,12 +37,12 @@ def token_for(owner, tokens):
         token = os.environ.get("FACTORY_GITHUB_TOKEN")
         if not token:
             print(
-                f"Authorize a GitHub token for {owner}. Select your startup repositories and Contents: read."
+                f"Authorize a GitHub token for {owner}. Select your startup repositories and grant Contents and Pull requests: write for automatic PRs."
             )
             if not sys.stdin.isatty():
                 raise ValueError("Open onboarding in a terminal to authorize private repositories.")
             webbrowser.open(
-                "https://github.com/settings/personal-access-tokens/new?name=Startup+Factory&contents=read&target_name="
+                "https://github.com/settings/personal-access-tokens/new?name=Startup+Factory&contents=write&pull_requests=write&target_name="
                 + owner
             )
             token = getpass.getpass("GitHub token (hidden): ").strip()

@@ -531,22 +531,9 @@ def safe_read(path, root):
 
 
 def publish(run_id):
-    with LOCK:
-        run = get("runs", run_id)
-        if not run or run["state"] != "completed" or not run["branch"]:
-            raise ValueError("Nur abgeschlossene Ergebnisbranches können übertragen werden.")
-        project = get("projects", run["project_id"])
-        if run["published"]:
-            return public_run(run)
-        ref = "refs/heads/" + run["branch"]
-        # No force update. A result branch cannot overwrite main or an unrelated branch.
-        command(
-            ["git", "-C", str(mirror(project)), "push", project["source"], ref + ":" + ref],
-            env=git_auth_env(project),
-        )
-        run["published"] = True
-        put("runs", run_id, run)
-        return public_run(run)
+    from windmill_factory.publication import publish
+
+    return publish(run_id)
 
 
 def decide(run_id, **kwargs):

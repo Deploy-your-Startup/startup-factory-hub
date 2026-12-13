@@ -88,12 +88,14 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or set(lines) != {"feature"}:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "limits", "line"}:
+        if set(line) - {"acceptance", "stations", "limits", "line", "publish"}:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
         if "line" in line:
             template = factory_config.parse(core.CONFIG_PATH.read_text())
             options = flow.get("line", {}) | mapping(line["line"], "line")
             flow = layout.configure(flow, options, template)
+        if "publish" in line:
+            flow["publish"] = flow.get("publish", {}) | mapping(line["publish"], "publish")
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         flow["limits"].update(mapping(line.get("limits", {}), "limits"))
@@ -128,7 +130,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         flow = layout.configure(flow, base["line"], defaults)
     flow.pop("inactive_stations", None)
     canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
-    for field in ("name", "acceptance", "project_access", "resources"):
+    for field in ("name", "acceptance", "project_access", "resources", "publish"):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
@@ -173,7 +175,13 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
 
 def snapshot(project, sha, base):
     portfolio = core.get("settings", "portfolio_workflow") or {}
-    return resolve(core.mirror(project), sha, base, project.get("contract_preview"), portfolio.get("content"))
+    from windmill_factory import publication
+
+    flow, harness = resolve(
+        core.mirror(project), sha, base, project.get("contract_preview"), portfolio.get("content")
+    )
+    flow["publish"] = publication.options({"flow": flow}, project)
+    return flow, harness
 
 
 def validate_target(project, base):

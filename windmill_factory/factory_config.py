@@ -122,6 +122,7 @@ def validate_flow(value):
             "project_access",
             "resources",
             "acceptance",
+            "publish",
             "line",
             "inactive_stations",
         }
@@ -142,6 +143,10 @@ def validate_flow(value):
             raise ValueError("Unbekanntes Projekt in project_access: " + project_id)
     if value.get("acceptance", "plan") not in ("plan", "local"):
         raise ValueError("acceptance muss plan oder local sein.")
+    if "publish" in value:
+        from windmill_factory import publication
+
+        publication.validate(value["publish"])
     limits = value["limits"]
     ranges = {
         "plan_revisions": (1, 10),
