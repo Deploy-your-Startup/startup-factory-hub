@@ -48,6 +48,9 @@ Ihre Linien beschreiben die Arbeit. Ihre Läufe zeigen den Fortschritt.
   So bleiben auch bei vielen Projekten die Wege für Sprowis Rundgang sichtbar.
   Beide Ansichten verwenden dieselben Zoomgesten. Auf dem Gelände bewegt
   Ziehen immer die Ansicht, damit die Anordnung auf dem Board erhalten bleibt.
+  Sprowi folgt seinem Standort beim Verschieben und Zoomen ohne Verzögerung.
+  Seine Größe bleibt pro Ansicht gleich, damit er als Schaltfläche erkennbar
+  und bedienbar bleibt. Am Rand wechselt er die Seite der Fabrik nicht.
 - Die [AI-Factory-Seite](https://deploy-your-startup.com/ai-factory/) ist
   die gestalterische Referenz. Der Hub übernimmt die Originalzeichnung
   und Farben der Fabrik (`miniFactory`) und ihrer Linien (`renderHallScene`).

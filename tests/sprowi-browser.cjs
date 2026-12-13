@@ -190,11 +190,12 @@ const state = {
     assert.equal(colors.waiting,'rgb(244, 197, 114)');
     assert.equal(colors.waitingLamp,colors.waiting);
     assert.equal(colors.waitingWindow,'rgb(69, 72, 77)');
-    const start = await page.locator('.sprowi-avatar').boundingBox();
+    const avatar = button('Mit Sprowi sprechen');
+    const start = await avatar.boundingBox();
     await button('Rundgang').click();
     await page.locator('.sprowi-character[data-pose=walking]').waitFor();
     await arrived();
-    const end = await page.locator('.sprowi-avatar').boundingBox();
+    const end = await avatar.boundingBox();
     assert.ok(Math.hypot(end.x-start.x,end.y-start.y)>50);
     assert.equal(await stop.getAttribute('data-id'),'atelier');
     assert.equal(await stop.getAttribute('href'),'?run=approve');
@@ -204,8 +205,18 @@ const state = {
     const before = await zoom();
     await button('Hineinzoomen').click();
     const savedZoom = await zoom();
+    const zoomed = await avatar.boundingBox();
+    assert.ok(Math.abs(zoomed.height-end.height)<.1,'Zoom should preserve Sprowi’s size');
     assert.ok(parseInt(savedZoom,10)>parseInt(before,10));
     assert.equal(await stop.getAttribute('data-id'),'atelier');
+    // WHEN the visited plate crosses the left edge THEN Sprowi stays on
+    // that side instead of jumping to the far side and turning around.
+    const edge = (await board.boundingBox()).x;
+    const steps = Math.ceil((zoomed.x-edge)/60)+1;
+    for (let i=0;i<steps;i++) await board.press('ArrowRight');
+    assert.ok(Math.abs((await avatar.boundingBox()).x-edge)<2);
+    for (let i=0;i<steps;i++) await board.press('ArrowLeft');
+    assert.ok(Math.abs((await avatar.boundingBox()).x-zoomed.x)<2);
     await button('Lauf öffnen').click();
     await page.locator('#order-title').filter({hasText:'Farben wählen'}).waitFor();
     assert.equal(new URL(page.url()).search,'?run=approve');
