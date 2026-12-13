@@ -62,6 +62,11 @@
 .on-campus .sprowi-guide.visiting.yard-right {--panel-x:clamp(8px,var(--px) - 56px,100cqw - var(--width) - 8px)}
 .on-campus .sprowi-guide :is(button,dialog,.sprowi-alert) {pointer-events:auto}
 .on-campus .sprowi-guide.walking .sprowi-avatar {pointer-events:none}
+/* Keep a usable touch target even when the drawing is zoomed far out. */
+.on-campus .sprowi-avatar::after {
+  content:""; position:absolute; left:50%; top:50%; transform:translate(-50%,-50%);
+  width:calc(40px / var(--person,1)); aspect-ratio:1;
+}
 #home-page.on-campus #sprowi-bubble {
   position:absolute; left:var(--panel-x); bottom:min(100% - 177px,100% - var(--py) + 100px * var(--person,1) + 18px);
   width:var(--width); display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0;

@@ -202,11 +202,14 @@ const state = {
 
     // WHEN zooming during the tour and following its action THEN the same
     // hall remains highlighted and Back returns to the saved camera.
+    const roof = stop.locator('.mf-roof').first();
+    const beforeWidth = (await roof.boundingBox()).width;
     const before = await zoom();
     await button('Hineinzoomen').click();
     const savedZoom = await zoom();
     const zoomed = await avatar.boundingBox();
-    assert.ok(Math.abs(zoomed.height-end.height)<.1,'Zoom should preserve Sprowi’s size');
+    const factor = (await roof.boundingBox()).width / beforeWidth;
+    assert.ok(Math.abs(zoomed.height-end.height*factor)<.1,'Sprowi must scale with the visited factory');
     assert.ok(parseInt(savedZoom,10)>parseInt(before,10));
     assert.equal(await stop.getAttribute('data-id'),'atelier');
     // WHEN the visited plate crosses the left edge THEN Sprowi stays on
