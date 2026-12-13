@@ -2,6 +2,7 @@
   "name": "startup-factory-mvp",
   "private": true,
   "scripts": {
+    "test:requirements": "node tests/requirement-report-browser.cjs",
     "test:browser": ".venv/bin/python scripts/test-browser.py",
     "test:status": "node tests/status-browser.cjs",
     "build:reader": "node scripts/build-reader.mjs"

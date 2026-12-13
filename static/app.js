@@ -2,6 +2,7 @@ import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
+import {updateRequirementReport} from './requirement-report.js';
 import {runModel,modelLabel} from './run-model.js';
 import {initPortfolioReport} from './portfolio-report.js';
 import {initIdeaHandoff} from './idea-handoff.js';
@@ -244,6 +245,7 @@ async function refresh(force=false){
  $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(activeId);
+ updateRequirementReport(detail?.run, api);
  showUsage(detail);
  showPause(detail,api,refresh);
  if(!activeId&&factory)showOrderLimits(factory.id,state.factory);

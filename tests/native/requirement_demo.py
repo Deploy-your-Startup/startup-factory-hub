@@ -1,0 +1,341 @@
+"""Generate and serve a synthetic run through real approval, checks, review and result handlers."""
+
+import argparse
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+import uuid
+
+from windmill_factory import contracts, core, entry, execution, store
+
+TOKEN = "fixture-only"
+RUN = "demo-search"
+PROJECT = "synthetic-search"
+INTERFACE = """version: 1
+actions:
+  checks.test:
+    argv: [PYTHON, -m, pytest, -v, --junitxml=results.xml]
+    report: results.xml
+"""
+WORKFLOW = """version: 1
+extends: hub
+workflows:
+  feature:
+    publish: {mode: local, automatic: false}
+"""
+SPEC = """# Suche
+
+### Requirement: Suchergebnisse zeigen
+
+#### Scenario: SEARCH-MATCH — Passender Eintrag
+- GIVEN die Liste enthält Birne und Apfel
+- WHEN ich nach Birne suche
+- THEN erscheint nur Birne
+
+#### Scenario: SEARCH-EMPTY — Verständlicher Hinweis bei null Treffern
+- GIVEN die Liste enthält Birne und Apfel
+- WHEN ich nach Pflaume suche
+- THEN erscheint der Hinweis „Keine Treffer“
+"""
+APP = """def search(entries, query):
+    return [entry for entry in entries if query.casefold() in entry.casefold()]
+"""
+TEST = """from search import search
+
+
+def test_scenario_search_match(record_property):
+    record_property("factory.scenario", "SEARCH-MATCH")
+    assert search(["Birne", "Apfel"], "Birne") == ["Birne"]
+"""
+
+
+def reply(model, payload):
+    if model == "fixture-error":
+        return None
+    data = json.loads(payload["messages"][1]["content"])
+    if model == "fixture-review":
+        assert data["station"] == "review"
+        assert data["previous"]["checks"][0]["exit_code"] == 0
+        answer = {"status": "pass", "summary": "Lokale Modellgegenstelle meldet keinen Befund."}
+    elif model == "fixture-invented":
+        answer = {"verdict": "supported", "reason": "Erfundener Beleg.", "evidence": [99]}
+    elif model == "fixture-missing":
+        answer = {"verdict": "supported", "reason": "Beleg wurde weggelassen.", "evidence": []}
+    else:
+        assert model == "fixture-evaluator"
+        if data["scenario"] == "SEARCH-MATCH":
+            assert "assert search" in data["tests"][0]["source"]
+            answer = {"verdict": "supported", "reason": "Der Test prüft die Trefferliste.", "evidence": [1]}
+        else:
+            assert data["scenario"] == "SEARCH-EMPTY" and not data["tests"]
+            answer = {"verdict": "open", "reason": "Für den Hinweis fehlt ein Test.", "evidence": []}
+    return {"choices": [{"message": {"role": "assistant", "content": json.dumps(answer)}}]}
+
+
+class Boundary(BaseHTTPRequestHandler):
+    """Loopback stand-in for Windmill transport and the external model boundary."""
+
+    def log_message(self, *_):
+        pass
+
+    def send_json(self, value, status=200):
+        body = json.dumps(value, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def route(self):
+        if self.headers.get("Authorization") != "Bearer " + TOKEN:
+            self.send_json({}, 401)
+            return None
+        url = urlsplit(self.path)
+        prefix = "/api/w/requirement-demo"
+        assert url.path.startswith(prefix + "/"), url.path
+        return url.path[len(prefix) :], parse_qs(url.query)
+
+    def do_GET(self):
+        if not (route := self.route()):
+            return
+        path, query = route
+        records = self.server.records
+        if path.startswith("/resources/get/"):
+            value = records.get(path.removeprefix("/resources/get/"))
+            self.send_json({"value": value}, 200 if value is not None else 404)
+        elif path == "/resources/list":
+            prefix = query["path_start"][0]
+            self.send_json([{"path": key} for key in sorted(records) if key.startswith(prefix)])
+        elif path.startswith("/resources/exists/"):
+            self.send_json(path.removeprefix("/resources/exists/") in records)
+        elif path.startswith("/jobs_u/get/"):
+            result = self.server.jobs.get(path.removeprefix("/jobs_u/get/"))
+            self.send_json(result or {}, 200 if result else 404)
+        else:
+            self.send_json({}, 404)
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/v1/chat/completions":
+            result = reply(payload["model"], payload)
+            self.send_json(result or {}, 200 if result else 503)
+            return
+        if not (route := self.route()):
+            return
+        path, _ = route
+        if path == "/resources/create":
+            self.server.records[payload["path"]] = payload["value"]
+            self.send_json({})
+        elif path.startswith("/resources/update_value/"):
+            self.server.records[path.removeprefix("/resources/update_value/")] = payload["value"]
+            self.send_json({})
+        elif path.startswith("/jobs/run/p/f/factory/"):
+            action = path.removeprefix("/jobs/run/p/f/factory/")
+            job = str(uuid.uuid4())
+            result = entry.call(action, json.loads(payload["payload"]))
+            self.server.jobs[job] = {"success": True, "result": result}
+            self.send_json(job)
+        else:
+            self.send_json({}, 404)
+
+
+@contextmanager
+def local_boundary():
+    with ThreadingHTTPServer(("127.0.0.1", 0), Boundary) as server:
+        server.records, server.jobs = {}, {}
+        running = threading.Thread(target=server.serve_forever)
+        running.start()
+        try:
+            yield server, f"http://127.0.0.1:{server.server_port}"
+        finally:
+            server.shutdown()
+            running.join()
+
+
+def environment(data, endpoint):
+    return {
+        "FACTORY_DATA": str(data),
+        "BASE_INTERNAL_URL": endpoint,
+        "WM_BASE_URL": endpoint,
+        "WM_WORKSPACE": "requirement-demo",
+        "WM_TOKEN": TOKEN,
+        "WM_ROOT_FLOW_JOB_ID": "fixture-search-flow",
+        "GIT_AUTHOR_DATE": "2026-01-02T03:04:05Z",
+        "GIT_COMMITTER_DATE": "2026-01-02T03:04:05Z",
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+
+
+def seed(data, endpoint, *, test=TEST, argv=None, spec=SPEC, legacy=False):
+    """Seed the plan and project changes, then use the real gate and execution code."""
+    source = data / "source"
+    source.mkdir()
+    core.git(source, "init", "-b", "main")
+    core.git(source, "config", "user.name", "Factory Fixture")
+    core.git(source, "config", "user.email", "fixture@example.invalid")
+    # Keep the host-specific test executable out of Git for a reproducible candidate.
+    (source / "startup-interface.yaml").write_text(INTERFACE.replace("PYTHON", "python3"))
+    (source / "factory.yaml").write_text(WORKFLOW)
+    (source / "pytest.ini").write_text("[pytest]\n")
+    (source / ".gitignore").write_text("results.xml\n__pycache__/\n.pytest_cache/\n")
+    core.git(source, "add", ".")
+    core.git(source, "commit", "-m", "Establish search project")
+    base = core.git(source, "rev-parse", "HEAD")
+
+    spec_path = "openspec/changes/factory-" + RUN
+    folder = source / spec_path
+    (folder / "specs/feature").mkdir(parents=True)
+    (folder / "specs/feature/spec.md").write_text(spec)
+    (folder / "proposal.md").write_text("# Suche\n\nTreffer und leeren Zustand anzeigen.\n")
+    (folder / "tasks.md").write_text("- [ ] Suche prüfen\n")
+    core.git(source, "add", ".")
+    core.git(source, "commit", "-m", "Plan search behavior")
+    plan = core.git(source, "rev-parse", "HEAD")
+
+    (source / "search.py").write_text(APP)
+    (source / "test_search.py").write_text(test)
+    core.git(source, "add", ".")
+    core.git(source, "commit", "-m", "Implement search and test the match")
+    candidate = core.git(source, "rev-parse", "HEAD")
+    project = {
+        "id": PROJECT,
+        "name": "Beispielfabrik Suche",
+        "source": str(source),
+        "ref": "main",
+        "sha": base,
+        "allowed_paths": ["search.py", "test_search.py"],
+    }
+    mirror = core.mirror(project)
+    mirror.parent.mkdir()
+    core.command(["git", "clone", "--bare", str(source), str(mirror)])
+    core.put("projects", PROJECT, project)
+    core.put("factories", PROJECT, {"id": PROJECT, "name": project["name"], "project_id": PROJECT})
+    flow, harness = contracts.snapshot(project, base, core.FLOW)
+    harness["actions"]["checks.test"]["argv"] = argv or [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-v",
+        "--junitxml=results.xml",
+    ]
+    run = {
+        "example": True,
+        "id": RUN,
+        "project_id": PROJECT,
+        "factory_id": PROJECT,
+        "base_sha": base,
+        "sha": plan,
+        "state": "running",
+        "stage": "specify",
+        "task": "Suche mit Treffern und verständlichem Leerzustand",
+        "flow": flow,
+        "harness": harness,
+        "spec_path": spec_path,
+        "rework": 0,
+        "revision": 1,
+        "created": time.time(),
+        "previous": {"status": "pass", "summary": "Suchplan erstellt."},
+        "feedback": "",
+        "messages": [],
+        "history": [],
+        "execution": "windmill",
+        "windmill_job_id": "fixture-search-flow",
+        "provider": {"base_url": endpoint + "/v1", "protocol": "openai", "model": "fixture-review"},
+        "published": False,
+    }
+    core.put("runs", RUN, run)
+    os.environ["WM_JOB_ID"] = "fixture-approval"
+    gate = execution.prepare_gate(RUN, "approval")
+    execution.consume_gate(RUN, {"action": "approve", "digest": gate["digest"]}, gate["gate_job_id"])
+    run = core.get("runs", RUN) | {"sha": candidate}
+    core.git(mirror, "update-ref", "refs/heads/runs/" + RUN, candidate)
+    core.put("runs", RUN, run)
+    verification = execution._execute_stage(RUN, "verify", "fixture-verify")
+    if verification["status"] == "pass":
+        execution._execute_stage(RUN, "review", "fixture-review")
+        execution._execute_stage(RUN, "result", "fixture-result")
+        if legacy:
+            visit = core.get("steps", "fixture-verify")
+            check = visit["result"]["checks"][0]
+            if "output" not in check:
+                # Replay the real test on its exact Git checkout to exercise old recorded output
+                # even when the current worker stores only the compact JUnit receipt.
+                output = subprocess.check_output(
+                    harness["actions"]["checks.test"]["argv"],
+                    cwd=data / "jobs" / visit["id"] / "candidate",
+                    text=True,
+                    stderr=subprocess.STDOUT,
+                )
+                visit["result"]["checks"] = [
+                    {
+                        "action": check["action"],
+                        "exit_code": check["exit_code"],
+                        "report": check["report"],
+                        "output": output,
+                    }
+                ]
+                core.put("steps", visit["id"], visit)
+    return core.get("runs", RUN)
+
+
+def run_cli(endpoint=None, model=None):
+    command = [sys.executable, "-m", "windmill_factory.requirement_evaluation", RUN]
+    if endpoint:
+        command += ["--model-endpoint", endpoint + "/", "--model", model]
+    return subprocess.run(command, cwd=core.ROOT, capture_output=True, text=True)
+
+
+def serve(data, endpoint):
+    with socket.socket() as reservation:
+        reservation.bind(("127.0.0.1", 0))
+        port = reservation.getsockname()[1]
+    env = dict(os.environ, PORT=str(port), HOST="127.0.0.1", WM_BASE_URL=endpoint)
+    key = data / "fixture-ui-key"
+    key.write_text(TOKEN)
+    env["FACTORY_LOCAL_UI_KEY_FILE"] = str(key)
+    with subprocess.Popen(["node", "scripts/serve-ui.mjs"], env=env, stdout=subprocess.PIPE, text=True) as ui:
+        try:
+            line = ui.stdout.readline()
+            if "Factory UI ready" not in line:
+                raise RuntimeError("Die lokale Factory-Oberfläche konnte nicht starten.")
+            url = f"http://127.0.0.1:{port}/?run={RUN}"
+            print(url, flush=True)
+            ui.wait()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            ui.terminate()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=core.ROOT / ".local/demo")
+    args = parser.parse_args()
+    args.data.mkdir(parents=True, exist_ok=True)
+    data = args.data.resolve() / ("search-" + uuid.uuid4().hex[:8])
+    data.mkdir()
+
+    with local_boundary() as (_, endpoint):
+        os.environ.update(environment(data, endpoint))
+        core.DATA = data
+        core.LOCK = store.FileLock(data / "native-state.lock")
+        run = seed(data, endpoint)
+        assert run["state"] == "completed" and not run["published"]
+        first = run_cli()
+        second = run_cli(endpoint, "fixture-evaluator")
+        assert first.returncode == second.returncode == 0, (first.stderr, second.stderr)
+        print(second.stdout.strip(), flush=True)
+        serve(data, endpoint)
+
+
+if __name__ == "__main__":
+    main()

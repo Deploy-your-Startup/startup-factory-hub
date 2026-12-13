@@ -560,9 +560,10 @@ def public_step(step):
     return {k: v for k, v in step.items() if k not in ("job_token", "pending")}
 
 
-def plan_digest(run):
-    project = get("projects", run["project_id"])
-    tree = git(mirror(project), "ls-tree", "-r", run["sha"], "--", run["spec_path"])
+def plan_digest(run, *, repo=None):
+    if repo is None:
+        repo = mirror(get("projects", run["project_id"]))
+    tree = git(repo, "ls-tree", "-r", run["sha"], "--", run["spec_path"])
     if not tree:
         raise ValueError("Der Spezifikationsentwurf fehlt.")
     return hashlib.sha256(tree.encode()).hexdigest()
