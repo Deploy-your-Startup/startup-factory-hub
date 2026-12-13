@@ -4,6 +4,8 @@
   "scripts": {
     "test:review-comparison": "node tests/review-comparison-browser.cjs",
     "test:requirements": "node tests/requirement-report-browser.cjs",
+    "test:verification": "PYTHONPATH=. .venv/bin/python tests/native/test_verification_evidence.py && node tests/verification-browser.cjs",
+    "test:evidence": "npm run test:verification && npm run test:requirements && npm run test:review-comparison",
     "test:browser": ".venv/bin/python scripts/test-browser.py",
     "test:status": "node tests/status-browser.cjs",
     "build:reader": "node scripts/build-reader.mjs"

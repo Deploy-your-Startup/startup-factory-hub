@@ -1,8 +1,10 @@
 # Die Factory schrittweise öffnen
 
 Arbeitsplan zu [ADR 0004](adr/0004-factory-engine.md). Die folgenden
-Aufträge sind Vorschläge für getrennte Threads. Sie beschreiben künftige
-Arbeit. Den heutigen Stand erklärt der [Stationsvertrag](station-contracts.md).
+Aufträge dokumentieren den ursprünglichen Zuschnitt der parallelen Arbeiten.
+Die ausführbaren Beispiele stehen im [Suchrundgang](../demos/engine-search/README.md),
+im [Stationsvertrag](station-contracts.md) und im
+[Vergleich der Review-Varianten](review-comparison.md).
 
 ## Woran erkennen wir eine bessere Linie?
 

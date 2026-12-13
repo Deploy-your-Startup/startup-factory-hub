@@ -405,8 +405,15 @@ Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-nativ
 ```sh
 .venv/bin/python -m pytest -q
 .venv/bin/ruff check windmill_factory tests/native
+npm run test:evidence
 npm run test:browser
 ```
+
+`test:evidence` öffnet die [Prüfnachweise](docs/verification-evidence.md),
+die Auswertung und den Review-Vergleich in Chromium. Dafür genügen die
+lokalen Modell- und Windmill-Testgegenstellen. Der
+[Suchrundgang](demos/engine-search/README.md) startet zusätzlich eine
+eigene Windmill-Instanz mit zwei Beispielfabriken.
 
 Für den Rundgang und beide Ideenübergaben genügt mit installierten
 Entwicklungsabhängigkeiten und Chromium auch `node tests/sprowi-browser.cjs`.
