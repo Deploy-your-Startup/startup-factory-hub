@@ -30,7 +30,7 @@ async function main() {
   const wait = locator => locator.waitFor({timeout});
   const shot = name => page.screenshot({path:path.join(output, name + ".png"), fullPage:true});
 
-  async function start(hypothesis, minimum=scenario.minimum, target=scenario.target) {
+  async function start(hypothesis, minimum=scenario.minimum, target=scenario.target, windowStart=windowEnd) {
     await page.goto(demo.href);
     await wait(page.getByRole("heading", {name}));
     await page.getByRole("link", {name:/^Produktexperiment/}).click();
@@ -43,7 +43,7 @@ async function main() {
     await plan.getByLabel("Geplante Datenquelle").fill(scenario.source);
     await plan.getByLabel("Mindestens so viele Versuche").fill(String(minimum));
     await plan.getByLabel("So viele Versuche mit Aktion sind das Ziel").fill(String(target));
-    await plan.getByLabel("Messbeginn").fill(windowEnd);
+    await plan.getByLabel("Messbeginn").fill(windowStart);
     await plan.getByLabel("Messende").fill(windowEnd);
     await plan.getByRole("button", {name:/^Produktexperiment starten/}).click();
   }
@@ -71,9 +71,9 @@ async function main() {
     await wait(page.getByRole("link", {name:/^Standardlinie/}));
     await shot("experiment-line-selection");
 
-    // A changed target above the minimum is rejected by the real start job.
-    await start("Ungültiges Experiment", 2, 3);
-    await wait(panel.getByRole("alert").filter({hasText:/Ziel darf die vereinbarte Mindestzahl/}));
+    // A reversed measurement window is rejected by the real start job.
+    await start("Ungültiges Experiment", 2, 3, utcDate);
+    await wait(panel.getByRole("alert").filter({hasText:/Messzeitraums liegt vor dem Beginn/}));
 
     // An owner can stop a separate experiment before entering a measurement.
     await start("Suchversuch abbrechen", 8, 2);
