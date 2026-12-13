@@ -10,9 +10,22 @@ Nacharbeit und Abschluss.
 [Engine und Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
 [Portfolio importieren und Produktionslinien öffnen](docs/portfolio-pilot.md)
 
+## Eine Suchfunktion durch die Fabrik schicken
+
+Was passiert, wenn alle Tests grün sind und die Suche bei null Treffern
+trotzdem keine Erklärung anzeigt? Probiere es mit synthetischen Projekten
+und lokalen Modellantworten aus.
+
+| Frage | Einstieg | Woran du es erkennst |
+| --- | --- | --- |
+| Welchen Test haben wir vergessen? | [Suchrundgang mit Windmill](demos/engine-search/README.md) → Anforderungsnachweise | Für `SEARCH-MATCH` gibt es einen JUnit-Beleg. `SEARCH-EMPTY` bleibt offen. |
+| Was passiert mit einer Pflichtprüfung für den Leerzustand? | [Zusätzliche Prüfungen im Designer](docs/station-contracts.md#zusätzliche-prüfungen-im-designer-vorführen) | Nach dem Fehler führt die Linie zurück zur Umsetzung. Die nächste Prüfung gilt für den korrigierten Commit. |
+| Hilft eine strengere Review-Anweisung? | [Review-Varianten vergleichen](docs/review-comparison.md) | Einmal verbessert sich das Verhalten. Im Gegenbeispiel steigt nur der Score. |
+| Hilft der Suchhinweis echten Nutzern? | [Produktexperiment](docs/product-experiment.md) | Mit Beispielzahlen übst du die Entscheidung bei zu wenigen Daten und bei erreichtem Ziel. Für eine Produktaussage brauchst du eigene Beobachtungen. |
+
 ## Ziel für den selbst gehosteten Factory Hub
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie hat acht Stationen. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
+Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie startet mit acht Stationen und lässt sich um Projektprüfungen erweitern. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
 - **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.

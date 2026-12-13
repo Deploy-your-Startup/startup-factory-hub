@@ -20,8 +20,9 @@ failures and recovery accessible without animation.
 ## Grow one reusable engine inside the Hub
 
 We want a team to be able to run the open-source engine with its own
-production lines, even without a startup portfolio. First we will prove
-the boundary inside the Hub with a feature and a product experiment.
+production lines, even without a startup portfolio. Two lines exercise
+that boundary inside the Hub today. One delivers a checked feature and
+one records a product experiment without a repository.
 Sprowi, startup management and the owner's success criteria stay with
 Deploy Your Startup.
 
