@@ -37,8 +37,11 @@ export async function nativeApi(path, body, token, method) {
     const result = await request('/jobs_u/get/' + job);
     if (Object.hasOwn(result, 'success')) {
       if (!result.success) throw new Error('Windmill konnte die Aktion nicht abschließen. Job: ' + job);
-      if (result.result?.error) throw Object.assign(new Error(result.result.error.detail), {status:result.result.error.status});
-      return result.result?.data;
+      const output = result.result === 'WINDMILL_TOO_BIG'
+        ? await request('/jobs_u/completed/get_result/' + job)
+        : result.result;
+      if (output?.error) throw Object.assign(new Error(output.error.detail), {status:output.error.status});
+      return output?.data;
     }
     delay = Math.min(1500, delay * 1.5);
   }

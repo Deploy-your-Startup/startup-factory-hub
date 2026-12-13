@@ -26,8 +26,10 @@ const server = http.createServer(async (req,res) => {
       const expectedOrigin = 'http://' + req.headers.host;
       const originOK = req.method === 'POST' ? req.headers.origin === expectedOrigin :
         !req.headers.origin || req.headers.origin === expectedOrigin;
-      const readJob = pathname.startsWith(jobsBase + '/jobs_u/get/') &&
-        /^[0-9a-f-]{36}$/.test(pathname.slice((jobsBase + '/jobs_u/get/').length));
+      const readJob = ['/jobs_u/get/', '/jobs_u/completed/get_result/'].some(suffix => {
+        const prefix = jobsBase + suffix;
+        return pathname.startsWith(prefix) && /^[0-9a-f-]{36}$/.test(pathname.slice(prefix.length));
+      });
       const allowed = (req.method === 'POST' && jobStarts.has(pathname)) || (req.method === 'GET' && readJob);
       if (!localAccess || req.url !== pathname || !allowed || !originOK || req.headers['sec-fetch-site'] !== 'same-origin') {
         res.writeHead(403);res.end();return;
