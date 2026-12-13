@@ -17,8 +17,17 @@ const label=stage=>context().detail?.run.configuration.flow.stations[stage]?.lab
 const pending=()=>context().detail?.run.human_request;
 const outcomes={queued:'Wartet',running:'Arbeitet',completed:'Abgeschlossen',failed:'Fehlgeschlagen',pass:'Bestanden',revise:'Befunde',questions:'Rückfrage',cancelled:'Abgebrochen'};
 const selectedVisit=()=>context().detail?.steps.find(s=>s.id===chat?.stepId);
-const verificationVisit=(run,visit)=>run?.configuration?.flow?.stations?.[visit?.stage]?.kind==='script'
- && (visit.stage==='verify'||visit.verification===true);
+function verificationVisit(run,visit){
+ const station=run?.configuration?.flow?.stations?.[visit?.stage];
+ return station?.kind==='script'&&(visit.verification===true||station.role==='check'||station.role==='verify'||visit.stage==='verify');
+}
+function verificationNext(run,visit,fallback){
+ const transition=run?.transitions?.find(item=>item.visit_id===visit?.id);
+ if(!transition)return fallback;
+ if(transition.target==='stop')return 'Der Lauf wurde bei dieser Prüfung gestoppt. Prüfung korrigieren und am neuen Stand erneut ausführen.';
+ const target=run.configuration.flow.stations[transition.target];
+ return target?'Danach ging der Lauf zu „'+target.label+'“.':fallback;
+}
 const questionText=request=>request?.questions?.map(q=>q.question).join('\n')||request?.summary||'Bitte den Plan prüfen.';
 const reviewTarget=target=>({runId:target.runId,digest:target.approvalDigest,sha:target.sha});
 const sameChat=target=>chat?.openId===target.openId;
@@ -31,7 +40,7 @@ function renderReviewDrafts(){
   button.classList.toggle('has-comments',count>0);button.title=count?count+' gespeicherte '+(count===1?'Anmerkung':'Anmerkungen'):'';
  }
  const notice=$('chat-comment-notice');notice.hidden=!entries.length;
- const canRevise=chat.human&&chat.stage==='approval'&&pending()?.kind==='approval';
+ const canRevise=chat.human&&chat.stage===pending()?.station&&pending()?.kind==='approval';
  notice.textContent=entries.length+' '+(entries.length===1?'Anmerkung in einer Datei gespeichert.':`Anmerkungen in ${counts.size} ${counts.size===1?'Datei':'Dateien'} gespeichert.`)+(canRevise?' Noch nicht gesendet · Mit „Überarbeiten“ senden.':' Noch nicht gesendet.');
  $('chat-approve').disabled=processBusy||entries.length>0;
  $('chat-approve').title=entries.length?'Bitte Anmerkungen zur Überarbeitung senden oder in den Dateien löschen.':'';
@@ -82,7 +91,7 @@ export function updateProcessUi(){
   $('process-skills').textContent='Skills in diesem Versuch · '+((station?.skills||[]).map(skillName).join(', ')||'Keine');
   $('process-coach').hidden=false;
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
-  const result=run?.state==='completed'&&menuStage==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
+  const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
   const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
   button.hidden=!result||mode==='local'||mode==='none';
   button.disabled=processBusy||(mode==='branch'&&!!run?.published);
@@ -93,7 +102,7 @@ export function updateProcessUi(){
  if(chat&&$('process-chat').open)renderVisit();
  const request=pending();$('human-attention').hidden=!request;
  if(request){$('attention-title').textContent='HUMAN benötigt · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='approval'?'Plan prüfen →':'Frage beantworten →';}
- if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!(same&&chat.human&&request?.kind==='approval'&&chat.stage==='approval');for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
+ if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!(same&&chat.human&&request?.kind==='approval'&&chat.stage===request.station);for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
 }
 export async function openProcessMenu(stage){
  resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
@@ -123,7 +132,7 @@ function renderVisit(){
  const visit=selectedVisit(),status=processStatus(chat.stage,detail,visit?.id);
  renderStatus('chat-status',chat.human&&status.tone==='waiting'?{...status,next:''}:status,chat.stage);$('chat-evidence').hidden=!visit;
  const verification=verificationVisit(detail?.run,visit);
- renderVerification($('chat-verification'),verification?visit:null,status.next);
+ renderVerification($('chat-verification'),verification?visit:null,verificationNext(detail?.run,visit,status.next));
  $('chat-events').hidden=!visit||verification;
  $('chat-log').hidden=!visit||verification;$('chat-result').hidden=!visit?.result||verification;$('chat-coach').hidden=!detail;$('chat-files').hidden=!detail;$('chat-diff').hidden=!detail;
  if(!visit)return;

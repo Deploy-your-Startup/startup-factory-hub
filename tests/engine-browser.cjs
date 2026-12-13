@@ -20,8 +20,9 @@ async function main() {
     await machine.waitFor({timeout: 30000});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
     await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
-    await machine.click();
-    await page.getByText('Leeren Zustand prüfen', {exact: true}).first().waitFor();
+    await page.locator('#designer-line:enabled').waitFor();
+    await machine.press('Enter');
+    await page.locator('#designer-properties-title').getByText('Leeren Zustand prüfen',{exact:true}).waitFor();
 
     // WHEN opening the completed real run THEN both visits belong to the same machine.
     await page.goto(base + '/?run=' + repair);
@@ -36,8 +37,12 @@ async function main() {
     assert.match(await visits.locator('option').first().textContent(), /Besuch 1 · Fehlgeschlagen/);
     assert.match(await visits.locator('option').last().textContent(), /Besuch 2 · Bestanden|Besuch 2 · Erledigt/);
     await visits.selectOption({index: 0});
-    await page.locator('#chat-result').click();
-    await page.locator('#reader-body').filter({hasText: '"action": "checks.empty_state"'}).waitFor();
+    const evidence = page.locator('#chat-verification');
+    await evidence.getByRole('heading', {name:'checks.empty_state'}).waitFor();
+    await evidence.getByText('Der Prüfbefehl ist fehlgeschlagen.').waitFor();
+    await evidence.getByText('1', {exact:true}).waitFor();
+    assert.match(await evidence.textContent(), /Stand[a-f0-9]{40}/);
+    assert.ok(await page.locator('#chat-result').isHidden());
     await page.screenshot({path: path.join(output, 'failed-visit.png'), fullPage: true});
     assert.deepEqual(errors, []);
     console.log('PASS real browser designer, clickable machine and failed/passed visits');

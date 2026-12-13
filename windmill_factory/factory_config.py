@@ -136,6 +136,56 @@ def editable_flow(document, project, stage=None):
     return base
 
 
+
+def edit_checks(base, project, edits):
+    """Update the check chain from ordered station IDs and project-declared actions."""
+    from windmill_factory import contracts
+
+    if not isinstance(edits, list) or len(edits) > 64:
+        raise ValueError("Die zusätzlichen Prüfungen müssen als geordnete Liste vorliegen.")
+    effective, harness = contracts.validate_target(project, base)
+    if harness is None:
+        raise ValueError("Verbinde ein Repository mit freigegebenen Prüfaktionen.")
+    existing = {
+        key: editable_station(station) for key, station in effective["stations"].items()
+        if station.get("role") == "check"
+    }
+    inherited = set(harness["inherited_checks"])
+    template = parse(core.CONFIG_PATH.read_text())
+    reserved = template["stations"].keys() | line.OPTIONAL | line.TERMINALS | {
+        "feedback", "failure", "specification_question",
+    }
+    base = deepcopy(base)
+    stations = {}
+    for entry in edits:
+        if not isinstance(entry, dict) or set(entry) != {"id", "label", "checks"}:
+            raise ValueError("Eine zusätzliche Prüfung braucht ID, Bezeichnung und Prüfaktionen.")
+        key, label, checks = (entry[field] for field in ("id", "label", "checks"))
+        if (
+            not isinstance(key, str)
+            or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key)
+            or key.startswith("engine_")
+            or key in reserved or key in stations
+        ):
+            raise ValueError(f"Ungültige oder doppelte Prüfstation: {key}")
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 100:
+            raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
+        if not isinstance(checks, list) or not checks or not all(isinstance(item, str) for item in checks):
+            raise ValueError(f"{key}: Wähle eine freigegebene Prüfaktion aus.")
+        prior = existing.get(key, {})
+        if checks != prior.get("checks"):
+            if key in inherited:
+                raise ValueError(f"{key}: Die Prüfaktionen aus dem Projektvertrag bleiben erforderlich.")
+            for action in checks:
+                if action not in harness["check_catalog"]:
+                    raise ValueError(f"{key}: {action} ist keine freigegebene Prüfaktion aus dem Projektvertrag.")
+        station = prior or {"role": "check", "kind": "script", "next": {"failed": "rework"}}
+        stations[key] = {**station, "label": label.strip(), "checks": list(checks)}
+    if inherited - stations.keys():
+        raise ValueError("Prüfstationen aus dem Projektvertrag bleiben erforderlich.")
+    line.install_checks(base["stations"], stations)
+    return validate_flow(base)
+
 def editable_station(station):
     result = {
         key: value for key, value in deepcopy(station).items()

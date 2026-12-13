@@ -54,7 +54,11 @@ at the root of configuration with project_id, actions (argv arrays) and resource
 Only register specific project scripts requested by the operator. Inspect the repository first.
 These additions are local to the Hub. Never claim a repository write. Explain the download.
 For optional stations return a separate top-level JSON line_changes object, a partial map of
-plan_review, split_build, review, second_review to booleans. Keep topology in configuration unchanged.
+plan_review, split_build, review, second_review to booleans. Use additional_checks for the full ordered
+list of extra scripted check stations: [{"id":"empty_state","label":"Leeren Zustand prüfen","checks":["checks.empty_state"]}].
+Start from the supplied additional_checks, retain project-defined stations and their actions, and choose
+new actions only from check_catalog. The Hub places these before the mandatory final verification and
+wires bounded rework. Never include commands or graph edges in additional_checks.
 limits.rework 0..10 is extra repair rounds, plan_revisions 1..10 bounds planning.
 For one run tell the user to use Nur für einen Auftrag, not to apply defaults.
 Windmill flows own routing and approvals; there is no separate Factory scheduler.
@@ -77,7 +81,7 @@ The readable change summary is derived from your actual configuration, not from 
 Feature planning documents in a frozen run are read-only context; never claim to have edited them.
 After an applied proposal, the operator can keep discussing changes against the updated configuration.
 Return ONLY JSON: {"reply": "explanation and next step", "configuration": "full YAML" or null,
-"patch": object or null, "line_changes": object or null (only requested switches), "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
+"patch": object or null, "line_changes": object or null (only requested switches), "additional_checks": array or null, "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
 """
 
 
@@ -249,12 +253,25 @@ def stale_proposal(proposal, factory, current):
     )
 
 
-def validate_proposal(before, editable, after, target, switches=None):
+def validate_proposal(before, editable, after, target, switches=None, additional_checks=None):
     # A metadata-only proposal keeps the original YAML, including any inherited line.
     if after != before:
         before = editable
     if switches is not None:
         before = line.configure(editable, {**editable.get("line", {}), **switches}, core.FLOW)
+    project = core.get("projects", target["project_id"])
+    if additional_checks is not None:
+        before = factory_config.edit_checks(before, project, additional_checks)
+        mandatory = before["stations"]["verify"]
+        if any(mandatory.get(key) != after["stations"]["verify"].get(key) for key in ("setup", "checks")):
+            raise ValueError("Die abschließende Pflichtprüfung kann separat konfiguriert werden.")
+    for key, station in after["stations"].items():
+        if station.get("role") != "check" or key not in before["stations"]:
+            continue
+        prior = before["stations"][key]
+        fields = station.keys() | prior.keys() if additional_checks is not None else {"checks", "setup"}
+        if any(station.get(field) != prior.get(field) for field in fields):
+            raise ValueError("Zusätzliche Prüfaktionen bitte über additional_checks bearbeiten.")
     if (
         before.get("line") != after.get("line")
         or before.get("inactive_stations") != after.get("inactive_stations")
@@ -267,7 +284,7 @@ def validate_proposal(before, editable, after, target, switches=None):
         previous = before["stations"][stage].get("skills", [])
         if any(k.startswith(PREFIX) and k not in previous for k in station.get("skills", [])):
             raise ValueError("Lokale Skills bitte selbst unter Skills & Eingaben auswählen.")
-    return contracts.validate_target(core.get("projects", target["project_id"]), after)
+    return contracts.validate_target(project, after)
 
 
 def metadata(candidate, factory):
@@ -572,7 +589,16 @@ def discuss(
             key=lambda r: r["created"],
             reverse=True,
         )
+        project = core.get("projects", factory["project_id"])
+        details = contracts.describe(project, before) if project else {}
         supplied_context.update(
+            check_catalog=details.get("harness", {}).get("check_catalog", []),
+            inherited_checks=details.get("harness", {}).get("inherited_checks", []),
+            additional_checks=[
+                {"id": key, "label": station["label"], "checks": station["checks"]}
+                for key, station in details.get("effective", editable)["stations"].items()
+                if station.get("role") == "check"
+            ],
             scope=scope,
             instance_runner_resources=core.runner_resources(),
             repository=reader.repository_info(),
@@ -690,9 +716,11 @@ def discuss(
     effective_preview = {}
     switches = answer.get("line_changes")
     patch = answer.get("patch")
+    additional_checks = answer.get("additional_checks")
     if (
         patch is not None
         or switches is not None
+        or additional_checks is not None
         or answer.get("configuration") is not None
         or answer.get("factory") is not None
     ):
@@ -709,7 +737,7 @@ def discuss(
         try:
             next_meta = metadata(answer.get("factory"), factory)
             value = factory_config.validate(candidate)
-            if patch is not None:
+            if patch is not None or additional_checks is not None:
                 if answer.get("configuration") is not None:
                     raise ValueError(
                         "Bitte entweder einzelne Änderungen oder das vollständige YAML vorschlagen."
@@ -727,9 +755,12 @@ def discuss(
                 ):
                     raise ValueError("Linienoptionen separat angeben.")
                 value = line.configure(value, {**editable.get("line", {}), **switches}, core.FLOW)
+            if additional_checks is not None:
+                project = core.get("projects", next_meta["project_id"])
+                value = factory_config.edit_checks(value, project, additional_checks)
             if patch is not None:
                 value = patch_settings(value, patch, next_meta["project_id"])
-            if switches is not None or patch is not None:
+            if switches is not None or patch is not None or additional_checks is not None:
                 candidate = yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
                 if len(candidate) > 60000:
                     raise ValueError("Vorschlag zu groß.")
@@ -744,7 +775,7 @@ def discuss(
             with core.LOCK:
                 project = core.get("projects", factory["project_id"])
                 previous = contracts.describe(project, before) if project else {}
-                effective, harness = validate_proposal(before, editable, value, next_meta, switches)
+                effective, harness = validate_proposal(before, editable, value, next_meta, switches, additional_checks)
                 if (
                     switches is not None
                     and value["limits"]["rework"] == editable["limits"]["rework"]
@@ -754,7 +785,7 @@ def discuss(
                 ):
                     value["limits"]["rework"] = previous["effective"]["limits"]["rework"]
                     candidate = yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
-                    effective, harness = validate_proposal(before, editable, value, next_meta, switches)
+                    effective, harness = validate_proposal(before, editable, value, next_meta, switches, additional_checks)
                 if value.get("interface_additions") != before.get("interface_additions"):
                     if (
                         not harness
@@ -785,6 +816,8 @@ def discuss(
                     "effective_after": effective,
                     "commands_before": previous.get("harness", {}).get("commands", []),
                     "commands_after": (harness or {}).get("commands", []),
+                    "station_commands_before": previous.get("harness", {}).get("station_commands", {}),
+                    "station_commands_after": (harness or {}).get("station_commands", {}),
                 }
                 change_list = changes(effective_preview["effective_before"], effective, factory, next_meta)
         except ValueError as exc:
@@ -792,6 +825,7 @@ def discuss(
         proposal = {
             "content": candidate,
             "line_changes": switches,
+            "additional_checks": additional_checks,
             "interface_yaml": interface_yaml,
             "revision": config["revision"],
             "error": error,
@@ -888,6 +922,7 @@ def apply(session_id, proposal_id):
                 factory_config.validate(proposal["content"]),
                 target,
                 proposal.get("line_changes"),
+                proposal.get("additional_checks"),
             )
             if target["project_id"] != factory.get("project_id"):
                 from . import lifecycle

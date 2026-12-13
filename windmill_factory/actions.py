@@ -114,6 +114,7 @@ def factory_view(factory):
         "configuration": base,
         "effective": view["effective"],
         "commands": view.get("harness", {}).get("commands", []),
+        "station_commands": view.get("harness", {}).get("station_commands", {}),
         "contract_error": view.get("contract_error"),
     }
 
@@ -537,6 +538,7 @@ class FactoryEdit(BaseModel):
     revision: str
     selection: dict[str, list[str]] | None = None
     line: dict[str, StrictBool] | None = None
+    additional_checks: list[dict] | None = Field(default=None, max_length=64)
     rework: StrictInt | None = Field(default=None, ge=0, le=10)
     preview: StrictBool = False
 
@@ -575,7 +577,9 @@ def edited_yaml(value, current, project, factory_id):
     if value.budget is not None:
         from windmill_factory import budgets
 
-        if not factory_id or any(x is not None for x in (value.line, value.content, value.rework, value.selection)):
+        if not factory_id or any(
+            x is not None for x in (value.line, value.content, value.rework, value.selection, value.additional_checks)
+        ):
             raise ValueError("Budgets separat für eine Fabrik speichern.")
         base = factory_config.editable_flow(current, project, value.stage)
         target = base["stations"][value.stage] if value.stage else base["limits"]
@@ -586,21 +590,23 @@ def edited_yaml(value, current, project, factory_id):
     elif value.selection is not None:
         if (not factory_id or not value.stage or not value.selection
                 or set(value.selection) - {"skills", "inputs", "before", "after"}
-                or any(x is not None for x in (value.content, value.line, value.rework))):
+                or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
             raise ValueError("Ungültige Stationsauswahl.")
         base = factory_config.editable_flow(current, project, value.stage)
         base["stations"][value.stage].update(value.selection)
-    elif value.line is not None:
+    elif value.line is not None or value.additional_checks is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
-        if set(value.line) != set(line.DEFAULTS) or value.rework is None:
-            raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
-        base = line.configure(
-            factory_config.parse(current["content"]),
-            value.line,
-            factory_config.parse(core.CONFIG_PATH.read_text()),
-        )
-        base["limits"]["rework"] = value.rework
+        base = factory_config.parse(current["content"])
+        if value.line is not None:
+            if set(value.line) != set(line.DEFAULTS) or value.rework is None:
+                raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
+            base = line.configure(base, value.line, factory_config.parse(core.CONFIG_PATH.read_text()))
+            base["limits"]["rework"] = value.rework
+        elif value.rework is not None:
+            raise ValueError("Das Nacharbeitslimit gehört zu den Linienoptionen.")
+        if value.additional_checks is not None:
+            base = factory_config.edit_checks(base, project, value.additional_checks)
     elif value.content is None or value.rework is not None:
         raise ValueError("Die Konfiguration der Fabrik fehlt.")
     elif value.stage is not None:
@@ -624,7 +630,9 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
             if value.preview:
                 return config_view({**current, "content": content}, project)
             saved = factory_config.save(content, value.revision, factory_id)
-            return config_view(saved, project) if value.line is not None else saved
+            if value.line is not None or value.additional_checks is not None:
+                return config_view(saved, project)
+            return saved
     except factory_config.Conflict as error:
         raise HTTPException(409, str(error)) from None
 

@@ -64,6 +64,12 @@
         <label for="line-rework">Nacharbeit<small>Maximale Runden pro Versuch</small></label>
         <div><button type="button" aria-label="Eine Runde weniger">−</button><input id="line-rework" type="number" aria-label="Nacharbeit" min="0" max="10" step="1" required><button type="button" aria-label="Eine Runde mehr">+</button></div>
       </div>
+      <section id="line-checks" aria-labelledby="line-checks-title">
+        <h3 id="line-checks-title">Zusätzliche Prüfungen</h3>
+        <p id="line-checks-hint" class="hint">Diese Stationen laufen vor der abschließenden Pflichtprüfung.</p>
+        <ol id="line-check-list"></ol>
+        <button id="line-add-check" type="button" class="quiet">Prüfung hinzufügen</button>
+      </section>
       <p class="hint">Deine Freigabe vor dem Build und mindestens ein Review nach den Tests sind Pflicht.</p>
     </fieldset>
     <section class="line-preview" aria-label="Vorschau der Linie">
