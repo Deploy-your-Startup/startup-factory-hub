@@ -1,3 +1,4 @@
+import {orderLimits,showOrderLimits} from './budgets.js';
 import {renderCoachHall} from './coach-hall.js';
 import {initCoachModels,updateCoachModels,renderCoachModels,coachModelRequest} from './coach-models.js';
 export {updateCoachModels} from './coach-models.js';
@@ -45,6 +46,14 @@ function render(){
  $('coach-interface').hidden=!proposal?.interface_yaml;
  $('coach-interface').href='data:text/yaml;charset=utf-8,'+encodeURIComponent(proposal?.interface_yaml||'');
  const once=$('coach-once');
+ if(!once.querySelector('#coach-budget')){
+  const section=document.createElement('details');
+  section.id='coach-budget';
+  section.innerHTML='<summary>Budgets für diesen Lauf</summary><div></div>';
+  $('coach-start').before(section);
+ }
+ const flow=session?.preview?.effective_after||hooks.getContext().factory?.effective;
+ if(proposal&&flow?.stations)showOrderLimits(proposal.id,flow,$('coach-budget'));
  if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value='';once.dataset.proposal=proposal?.id||'';}
  once.hidden=target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||!!session?.preview?.stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
  $('coach-start').disabled=busy;
@@ -142,7 +151,8 @@ export function initCoachUi(value){
   if(!task){$('coach-task').focus();return;}
   busy=true;$('coach-error').textContent='';render();
   try{
-   const run=await hooks.api('/runs',{factory_id:target.factoryId,task,coach_session:session.id,proposal_id:session.proposal.id});
+   const budgets=orderLimits($('coach-budget'));
+   const run=await hooks.api('/runs',{factory_id:target.factoryId,task,...(Object.keys(budgets).length?{budgets}:{}),coach_session:session.id,proposal_id:session.proposal.id});
    $('coach-task').value='';busy=false;await hooks.selectRun(run.id);$('factory-coach').close();
   }catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };

@@ -360,8 +360,60 @@ Quellen sind die [OpenAI-Modellseiten](https://developers.openai.com/api/docs/mo
 Tarife und Wechselkurs werden im Katalog manuell versioniert. Die Standardlinie
 speichert den Stand beim Start. Der API-Gegenwert ist eine Schätzung ohne
 Sondertarife, Zuschläge für langen Kontext, Tools oder Steuern. Gemeldete
-USD-Beträge und Credits erscheinen separat. Es gibt keine neuen Budgetstopps.
+USD-Beträge und Credits erscheinen separat.
 
 Tests für diese Abläufe stehen in `tests/native/smoke.py`, `tests/native/login.py`,
 `tests/native/test_station_effort.py`, `tests/native/test_portfolio_review.py`
 und `tests/status-browser.cjs`. Reale Abrechnungen sind nicht Teil der Tests.
+
+## Budgets und Pausen in der Standardlinie
+
+Im Designer öffnest du die Fabrik oder eine KI-Station und wählst **Budget**.
+Du kannst Tokens, Euro oder beides begrenzen. Leere Felder erben die Vorgaben.
+Ohne Vorgabe gibt es kein Limit. Unter **Budgets für diesen Lauf** kannst du
+einzelne Werte für einen neuen Auftrag ändern. Eine Wiederholung startet mit
+neuen Zählern und den ursprünglichen Auftragsvorgaben. Freigaben während
+einer Pause gelten nur für den laufenden Versuch.
+
+Beispiel für die `factory.yaml` eines Startups, mit frei gewählten Beträgen
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    limits:
+      budget:
+        max_cost: 10
+        max_tokens: 750000
+        warn_at_percent: 80
+    stations:
+      implement:
+        budget:
+          max_cost: 6
+          max_tokens: 500000
+```
+
+Der Eurobetrag basiert auf dem API-Gegenwert des Aufrufs, bei fehlendem
+Tarif ersatzweise auf den gemeldeten USD-Kosten. Der Kurs bleibt für den
+Versuch fest. Die Anzeige warnt standardmäßig ab 80 Prozent. Wiederholte
+Besuche derselben Station zählen zusammen. Für jeden Lauf führt Windmill
+die Modellaufrufe der Standardlinie nacheinander aus. Der Hub prüft vor und
+nach jedem Aufruf die gesetzten Limits. **Ein einzelner Aufruf kann das
+Budget überschreiten.** Die Abrechnung des Anbieters kann abweichen.
+
+Sobald ein Limit erreicht ist, wartet der Lauf bis zu 30 Tage unter **Du bist
+dran**. Der Worker gibt seinen Platz frei. Checkout, Gespräch, noch nicht
+ausgeführte Modellantwort und Fortschritt bleiben in der privaten Laufzeit
+gespeichert. Die Datei `jobs/<step>/budget-resume.json` enthält den Kontext
+für die Fortsetzung und gehört nicht ins Repository. Gib für alle erreichten
+Limits neue Gesamtwerte über dem Verbrauch ein oder beende den Lauf.
+Fehlen Messdaten für ein gesetztes Limit, kannst du dieses Limit ausdrücklich
+für den Rest des Laufs aufheben oder den Lauf beenden. Planfreigaben bleiben
+separat. Alte Läufe, Designer-Chat und eigenständige Sprowi-Jobs behalten
+ihre bisherigen Regeln.
+
+Die Tests in `tests/native/smoke.py` prüfen mehrere Pausen desselben Laufs,
+veraltete Entscheidungen und den Abschluss bis zum geprüften Git-Ergebnis.
+`tests/status-browser.cjs` prüft die Budgetfelder, das Speichern im Designer
+und die Freigabe. Die Git-Vererbung prüft `tests/native/test_contracts.py`.

@@ -1,3 +1,4 @@
+import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
 import {runModel,modelLabel} from './run-model.js';
@@ -33,7 +34,7 @@ if(destination){
 let busy = false, lastDetail = '', toastTimer,renderedFactoryId='';
 const orderDrafts=new Map();
 $('task').addEventListener('input',()=>orderDrafts.set(renderedFactoryId,$('task').value));
-const labels = {queued:'Wartet auf den nächsten Job', running:'Die Fabrik arbeitet', awaiting_approval:'Deine Freigabe ist gefragt', completed:'Ergebnisbranch bereit', stopped:'Lauf gestoppt', needs_input:'Deine Antwort ist gefragt'};
+const labels = {budget_paused:'Budgetfreigabe nötig', queued:'Wartet auf den nächsten Job', running:'Die Fabrik arbeitet', awaiting_approval:'Deine Freigabe ist gefragt', completed:'Ergebnisbranch bereit', stopped:'Lauf gestoppt', needs_input:'Deine Antwort ist gefragt'};
 function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
 function toast(message) { $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,7000); }
 async function api(path,body,raw=false,method){
@@ -243,6 +244,8 @@ async function refresh(force=false){
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(activeId);
  showUsage(detail);
+ showPause(detail,api,refresh);
+ if(!activeId&&factory)showOrderLimits(factory.id,state.factory);
  if(main.hidden){
   closeEntry();
   $('designer-new-order').disabled=true;
@@ -300,7 +303,9 @@ $('composer-provider').onclick=()=>openProvider();
 $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{
  if(viewMode!=='order'||activeId||$('composer').hidden||renderedFactoryId!==activeFactoryId||$('start').disabled)return;
  const factoryId=activeFactoryId,task=$('task').value;
- const run=await api('/runs',{factory_id:factoryId,task});
+ const budgets=orderLimits();
+ const run=await api('/runs',{factory_id:factoryId,task,...(Object.keys(budgets).length?{budgets}:{})});
+ $('order-budget').dataset.owner='';
  if(orderDrafts.get(factoryId)===task)orderDrafts.delete(factoryId);
  // The owner can change halls or edit a new draft while Windmill accepts this one.
  if(renderedFactoryId===factoryId&&$('task').value===task){

@@ -330,6 +330,36 @@ def test_upgrade_saved_line_keeps_owner_choices():
     assert factory_config.upgrade_document(content) == content
 
 
+def test_budget_overlays(repo):
+    from windmill_factory import budgets
+
+    # GIVEN a portfolio limit and an additional station cap pinned by the project
+    portfolio = WORKFLOW.replace(
+        "    stations:", "    limits: {budget: {max_cost: 5}}\n    stations:"
+    ).replace("agent_turns: 71", "budget: {max_cost: 1}")
+    project = WORKFLOW.replace(
+        "    stations:", "    limits: {budget: {max_tokens: 30000}}\n    stations:"
+    ).replace("agent_turns: 71", "budget: {max_tokens: 2000}")
+    (repo / "factory.yaml").write_text(project)
+    flow, _ = contracts.resolve(repo, commit(repo), core.FLOW, portfolio=portfolio)
+    # WHEN overriding only one field at launch THEN the other three ceilings remain.
+    assert budgets.configured(flow, {"review": {"max_tokens": 4000}}) == {
+        "run": {"max_cost": 5, "max_tokens": 30000},
+        "review": {"max_cost": 1, "max_tokens": 4000},
+    }
+    assert budgets.configured(flow)["review"]["max_tokens"] == 2000
+
+
+@pytest.mark.parametrize(
+    "bad", ["{max_tokens: true}", "{max_cost: .nan}", "{max_cost: -1}", "{max_token: 10}"]
+)
+def test_invalid_station_budget(repo, bad):
+    # GIVEN a malformed Git contract WHEN resolving a run THEN refuse it before doing any work.
+    (repo / "factory.yaml").write_text(WORKFLOW.replace("agent_turns: 71", "budget: " + bad))
+    with pytest.raises(ValueError):
+        contracts.resolve(repo, commit(repo), core.FLOW)
+
+
 def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
     """Only explicit Hub selections reach the station. Re-import keeps a pinned snapshot."""
     from copy import deepcopy

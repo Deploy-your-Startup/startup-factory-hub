@@ -96,7 +96,7 @@ def summarize(runs, steps, labels):
         "completed": counts["completed"],
         "stopped": counts["stopped"],
         "working": counts["queued"] + counts["running"],
-        "waiting": counts["needs_input"] + counts["awaiting_approval"],
+        "waiting": counts["needs_input"] + counts["awaiting_approval"] + counts["budget_paused"],
         "success_rate": counts["completed"] / closed if closed else None,
         "lead_time": metric(lead_times),
         "human_interventions": metric(interventions),

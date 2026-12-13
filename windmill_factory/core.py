@@ -179,10 +179,12 @@ def approval_configuration(flow):
     return {
         **flow,
         "stations": {
-            name: {k: v for k, v in station.items() if k not in {"agent_turns", "step_seconds"}}
+            name: {k: v for k, v in station.items() if k not in {"agent_turns", "step_seconds", "budget"}}
             for name, station in flow["stations"].items()
         },
-        "limits": {k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds"}},
+        "limits": {
+            k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds", "budget"}
+        },
     }
 
 
@@ -302,7 +304,16 @@ def recover_verified_candidate(run, source):
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
-def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_session=None, proposal_id=None):
+def start_run(
+    project_id,
+    task,
+    factory_id=None,
+    *,
+    retry_source=None,
+    coach_session=None,
+    proposal_id=None,
+    budget_overrides=None,
+):
     with LOCK:
         if not task.strip() or len(task) > 16000:
             raise ValueError("Bitte ein Feature mit maximal 16.000 Zeichen beschreiben.")
@@ -325,7 +336,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_ses
         sha = git(mirror(project), "rev-parse", "FETCH_HEAD^{commit}")
         run_id = uuid.uuid4().hex[:12]
         provider = get("settings", "provider")
-        from windmill_factory import contracts, factory_config, model_registry, usage
+        from windmill_factory import budgets, contracts, factory_config, model_registry, usage
 
         base = factory_config.validate(factory_config.read(factory["id"])["content"])
         if coach_session is not None or proposal_id is not None:
@@ -338,8 +349,12 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_ses
         if not coach_session:
             project.update(sha=sha, commands=harness["commands"], contract_error=None)
             put("projects", project_id, project)
+        if retry_source:
+            budget_overrides = retry_source.get("budget_overrides")
         run = dict(
             id=run_id,
+            budgets=budgets.configured(flow, budget_overrides),
+            budget_overrides=budget_overrides,
             project_id=project_id,
             task=task.strip(),
             stage="specify",

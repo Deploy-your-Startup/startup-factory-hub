@@ -7,7 +7,18 @@ import tempfile
 import time
 import uuid
 
-from windmill_factory import core, delivery, flow, local_skills, sessions, store, worker, write_policy
+from windmill_factory import (
+    budgets,
+    portfolio_storage,
+    core,
+    delivery,
+    flow,
+    local_skills,
+    sessions,
+    store,
+    worker,
+    write_policy,
+)
 from windmill_factory.errors import ActionError
 from windmill_factory.prompts import BASE, station_prompt
 
@@ -32,7 +43,7 @@ def start_flow(run):
         store.request(
             "POST",
             store.api("/jobs/run/f/" + path + "?job_id=" + job_id),
-            {"run_id": run["id"], **run["flow"]["limits"]},
+            {"run_id": run["id"], **{k: v for k, v in run["flow"]["limits"].items() if k != "budget"}},
         )
     except Exception:
         # A lost response must not start a second flow. The preassigned job ID is stable.
@@ -58,6 +69,9 @@ def require_flow(run_id):
 
 
 def checkpoint(run_id, status):
+    if status == "budget_result":
+        run = require_flow(run_id)
+        return {"run_id": run_id, **run["previous"], "rework": run["rework"]}
     if status == "stopped":
         with core.LOCK:
             run = require_flow(run_id)
@@ -103,19 +117,29 @@ def prepare_gate(run_id, kind):
     with core.LOCK:
         run = require_flow(run_id)
         job_id = os.environ["WM_JOB_ID"]
+        if run["state"] == "stopped":
+            raise ValueError("Der Lauf ist bereits beendet.")
         run.update(
             state="awaiting_approval" if kind == "approval" else "needs_input",
             gate_job_id=job_id,
             gate_kind=kind,
             human_wait_started=time.time(),
         )
+        if kind == "budget":
+            if not run.get("budget_step") or not budgets.blocked(run):
+                raise ValueError("Keine offene Budgetentscheidung.")
+            run["state"] = "budget_paused"
         if kind == "approval":
             run.update(stage="approval", step=None, approval_digest=core.plan_digest(run))
         core.put("runs", run_id, run)
         return {"run_id": run_id, "gate_job_id": job_id, "digest": run.get("approval_digest")}
 
 
-def validate_decision(run, action, digest=None, feedback="", question_id=None, **_):
+def validate_decision(run, action, digest=None, feedback="", question_id=None, **fields):
+    if run["state"] == "budget_paused" and action == "extend_budget":
+        if not question_id or question_id != run.get("gate_job_id"):
+            raise ActionError(409, "Diese Budgetfrage ist veraltet.")
+        return budgets.extend(run, fields.get("budgets"))
     if run["state"] == "awaiting_approval" and action in {"approve", "revise", "reject"}:
         if digest != run.get("approval_digest") or digest != core.plan_digest(run):
             raise ActionError(409, "Der Planstand hat sich geändert. Bitte neu laden.")
@@ -137,6 +161,10 @@ def decide(run_id, action, **decision):
         if not run.get("windmill_job_id"):
             raise ValueError("Dieser historische Lauf ist archiviert. Bitte einen neuen Versuch starten.")
         if action == "stop":
+            if decision.get("question_id") and (
+                run["state"] != "budget_paused" or decision["question_id"] != run.get("gate_job_id")
+            ):
+                raise ActionError(409, "Diese Budgetfrage ist veraltet.")
             store.request(
                 "POST",
                 store.api("/jobs_u/queue/cancel/" + run["windmill_job_id"]),
@@ -149,6 +177,8 @@ def decide(run_id, action, **decision):
                     step.update(state="cancelled", finished=time.time())
                     core.put("steps", step["id"], step)
             core.put("runs", run_id, run)
+            if run.get("budget_step"):
+                (core.DATA / "jobs" / run["budget_step"] / "budget-resume.json").unlink(missing_ok=True)
             return core.public_run(run)
         validate_decision(run, action, **decision)
         # Resume is authenticated. The subsequent native flow step independently revalidates the digest.
@@ -166,9 +196,13 @@ def consume_gate(run_id, decision, gate_job_id):
             raise ActionError(409, "Diese Entscheidung wurde bereits verarbeitet.")
         if not isinstance(decision, dict):
             raise ValueError("Ungültige Entscheidung.")
-        validate_decision(run, **decision)
+        extended = validate_decision(run, **decision)
         action, feedback = decision["action"], decision.get("feedback", "")
-        if action == "reply":
+        if action == "extend_budget":
+            run["budgets"] = extended
+            run.setdefault("budget_history", []).append({"time": time.time(), "changes": decision["budgets"]})
+            feedback = run["feedback"]
+        elif action == "reply":
             request = core.human_request(run)
             if run["previous"].get("draft_offer") and request["station"] == "specify":
                 action_label = run["flow"]["stations"]["specify"]["draft_action"]
@@ -269,12 +303,17 @@ def execute_stage(run_id, stage):
             not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
         ):
             raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
+        resuming = run.get("budget_step")
+        if resuming:
+            if run["stage"] != stage or run["state"] != "running" or run["step"] != resuming:
+                raise ValueError("Ungültige Budgetfortsetzung.")
+            job_id = resuming
         prior = core.get("steps", job_id)
         if prior and prior.get("result"):
             return {"run_id": run_id, **prior["result"]}
         evidence = None
         if stage in {"review", "second_review", "result"}:
-            evidence = verified_evidence(run, stage)
+            evidence = verified_evidence({**run, "history": run["history"][:-1]} if resuming else run, stage)
         step = {
             "id": job_id,
             "run_id": run_id,
@@ -292,15 +331,21 @@ def execute_stage(run_id, stage):
             provider = run.get("station_providers", {}).get(stage, run["provider"])
             step["model_settings"] = public_model(provider)
         run.update(stage=stage, step=job_id, state="running")
-        run["history"].append(job_id)
+        if resuming:
+            step = prior
+            run.pop("budget_step")
+        else:
+            run["history"].append(job_id)
         core.put("steps", job_id, step)
         core.put("runs", run_id, run)
     project = core.get("projects", run["project_id"])
     work = core.DATA / "jobs" / job_id / "repo"
     work.parent.mkdir(parents=True, exist_ok=True)
+    saved = work.parent / "budget-resume.json"
     try:
-        core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
-        core.git(work, "checkout", "--detach", step["input_sha"])
+        if not resuming:
+            core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
+            core.git(work, "checkout", "--detach", step["input_sha"])
         core.git(work, "config", "user.name", "Startup Factory")
         core.git(work, "config", "user.email", "factory@localhost")
         station = run["flow"]["stations"][stage]
@@ -391,7 +436,23 @@ def execute_stage(run_id, stage):
         if stage == "verify" and run["flow"]["publish"]["mode"] != "none":
             checkout, candidate = delivery.prepare(work, run, project)
             config["workdir"] = str(checkout)
-        result = worker.main(config, lambda payload: sessions.request(step, run, payload))
+        if resuming:
+            config["resume"] = portfolio_storage.read(saved)
+            if not config["resume"] or step["input_sha"] != run["sha"]:
+                raise ValueError("Gesicherter Arbeitsstand fehlt oder ist veraltet.")
+        try:
+            result = worker.main(config, lambda payload: sessions.request(step, run, payload))
+        except budgets.Pause:
+            portfolio_storage.save(saved, config["resume"])
+            with core.LOCK:
+                latest = require_flow(run_id)
+                if latest["state"] != "running" or latest["step"] != job_id:
+                    raise ValueError("Lauf wurde inzwischen beendet.")
+                latest["budget_step"] = job_id
+                core.put("runs", run_id, latest)
+            return {"run_id": run_id, "status": "budget_pause"}
+        if resuming:
+            saved.unlink(missing_ok=True)
         if candidate and result["status"] == "pass":
             delivery.record(work, checkout, candidate, job_id)
             result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}

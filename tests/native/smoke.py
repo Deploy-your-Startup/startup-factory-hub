@@ -137,7 +137,38 @@ def main():
         stage="specify",
         value={"revision": config["revision"], "effort": "low"},
     )
-    run = call("new_run", value={"project_id": project["id"], "task": "Add a greeting"})
+
+    # GIVEN a persisted station cost limit WHEN starting a run THEN later edits cannot change it.
+    def cost_limit(value):
+        current = call("read_factory_config", factory_id=factory["id"])
+        call(
+            "edit_factory_config",
+            factory_id=factory["id"],
+            value={"revision": current["revision"], "stage": "implement", "budget": value},
+        )
+
+    cost_limit({"max_cost": 0.01})
+    # GIVEN both ceilings WHEN a paid response reaches them THEN suspend without replay.
+    order = {"project_id": project["id"], "task": "Add a greeting"}
+    invalid = call("new_run", value={**order, "budgets": {"run": {"max_tokens": -1}}}, allow_error=True)
+    assert invalid["error"]["status"] == 400
+    run = call(
+        "new_run", value={**order, "budgets": {"run": {"max_tokens": 100}, "specify": {"max_tokens": 90}}}
+    )
+    cost_limit({})
+    paused = until(run["id"], {"budget_paused", "stopped"})
+    assert paused["state"] == "budget_paused", paused.get("error")
+    measured = call("run", run_id=run["id"])["usage"]
+    assert measured["summary"]["total"] == 100 and len(measured["limits"]) == 3
+    decision = dict(
+        action="extend_budget",
+        question_id=paused["gate_job_id"],
+        budgets={"run": {"max_tokens": 100000}, "specify": {"max_tokens": 10000}},
+    )
+    for bad in ({"question_id": "stale"}, {"budgets": {"specify": {"max_tokens": 300}}}):
+        error = call("decision", run_id=run["id"], value={**decision, **bad}, allow_error=True)
+        assert error["error"]["status"] in (400, 409)
+    call("decision", run_id=run["id"], value=decision)
     (ROOT / ".local/native-test/last-test-run").write_text(run["id"])
     run = until(run["id"], {"awaiting_approval", "stopped"})
     assert run["state"] == "awaiting_approval", run.get("error")
@@ -145,6 +176,8 @@ def main():
     # GIVEN cached input WHEN approval pauses the flow THEN count each call once across stations.
     usage = detail["usage"]
     assert usage["summary"]["total"] == 100 * len(usage["calls"])
+    assert usage["calls"][0]["id"] == measured["calls"][0]["id"]
+    assert len(run["budget_history"]) == 1
     assert usage["stations"]["specify"]["total"] >= 100
     assert usage["stations"]["plan_review"]["total"] >= 100
     assert usage["summary"]["api_usd"] is None
@@ -177,6 +210,21 @@ def main():
         == "low"
     )
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
+    # WHEN a different station reaches its own EUR limit THEN require a fresh grant.
+    paused = until(run["id"], {"budget_paused", "stopped", "completed"})
+    assert paused["state"] == "budget_paused" and paused["stage"] == "implement"
+    assert paused["approved_sha"]
+    measured = call("run", run_id=run["id"])["usage"]
+    assert [r["scope"] for r in measured["limits"] if r["reached"]] == ["implement"]
+    error = call("decision", run_id=run["id"], value=decision, allow_error=True)
+    assert error["error"]["status"] == 409
+    call(
+        "decision",
+        run_id=run["id"],
+        value=dict(
+            action="extend_budget", question_id=paused["gate_job_id"], budgets={"implement": {"max_cost": 5}}
+        ),
+    )
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "completed", run
     assert change_model("implement", revision=2)["error"]["status"] == 409
