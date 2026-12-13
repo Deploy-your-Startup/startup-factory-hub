@@ -233,6 +233,10 @@ def main():
     heartbeat = queue / "heartbeat"
     with (queue / "worker.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if args.line_orders:
+            from threading import Thread
+            from windmill_factory.local_catalog import serve
+            Thread(target=serve, args=(args.hub, args.data), daemon=True).start()
         while True:
             heartbeat.touch()
             for path in sorted(pending.glob("*.json")):

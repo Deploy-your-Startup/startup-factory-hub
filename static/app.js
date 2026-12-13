@@ -56,7 +56,7 @@ function openRepository(){
 function repositoryMode(registry){
  const form=$('project-form');form.dataset.mode=registry?'registry':'project';
  $('repo-title').textContent=registry?'Deine Projekte. Ein Verzeichnis.':'Dein Code. Dein Repository.';
- $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Der Factory Hub aktualisiert die Projektliste beim Öffnen und danach regelmäßig.':'Füge deine Git-Adresse ein oder verwende ein lokales Projekt. Ergebnisse landen auf einem eigenen Branch.';
+ $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Der Factory Hub aktualisiert die Projektliste beim Öffnen und danach regelmäßig.':(state.portfolio||state.project_registry?.connected?'Beim Verbinden wird das Projekt in projects.yaml eingetragen.':'Ohne Projektverzeichnis bleibt die Verbindung auf diesen Hub beschränkt.');
  $('repo-name-field').hidden=registry;form.elements.name.disabled=registry;
  for(const details of form.querySelectorAll('details'))details.hidden=registry;
  $('registry-clear-token-field').hidden=!registry||!state?.project_registry?.has_git_token;
@@ -325,7 +325,7 @@ $('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const form=e.
    form.elements.git_token.value='';$('repo-dialog').close();toast(r.project_count+' Projekte aus dem Verzeichnis geladen.');return;
   }
   delete f.clear_git_token;f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
-  const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+' ist verbunden.');
+  const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+(state.portfolio||state.project_registry?.connected?' ist verbunden und in projects.yaml eingetragen.':' ist nur im Hub verbunden.'));
  }catch(error){$('repo-error').textContent=error.message;$('project-result').textContent='';throw error;}finally{$('repo-submit').disabled=false;}
 });};
 function providerValues(){const value=Object.fromEntries(new FormData($('provider-form')));delete value.preset;if($('provider-form').dataset.editId)value.id=$('provider-form').dataset.editId;return value;}
@@ -363,7 +363,7 @@ $('designer-new-order').onclick=()=>openOrder(activeFactoryId);
 document.querySelector('.wordmark').onclick=event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openHome();};
 initReaderUi();
 initRepositoryUi({api,getContext});
-initConfigurationUi({api,getContext,refresh:()=>refresh(true),openProvider,openRegistryRepository,openSettings,back:()=>showFactoryView(viewMode)});
+initConfigurationUi({api,openHome,toast,getContext,refresh:()=>refresh(true),openProvider,openRegistryRepository,openSettings,back:()=>showFactoryView(viewMode)});
 initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCoach:openFactoryCoach});
 showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});

@@ -7,6 +7,12 @@
   },
   {
     "method": "POST",
+    "path": "/factory-lifecycle",
+    "action": "change_factory",
+    "body": "FactoryChange"
+  },
+  {
+    "method": "POST",
     "path": "/factories",
     "action": "create_factory",
     "body": "FactoryDetails"

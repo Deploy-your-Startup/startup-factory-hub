@@ -81,7 +81,12 @@ function openFactorySettings(isNew,idea){
  };
  input.oninput();
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Kopiert';}catch{copy.textContent='Bitte Befehl markieren und kopieren';}};
- $('factory-settings-project').onchange=()=>{cli.hidden=!!$('factory-settings-project').value;};
+ $('new-source').value=$('new-token').value='';
+ $('factory-settings').onclose=()=>{$('new-token').value='';};
+ $('registration-hint').textContent=(state.portfolio || state.project_registry?.connected ?
+   'Mit Repository wird das Startup in projects.yaml eingetragen. Ohne Repository bleibt die Fabrik bis zur Verbindung ein Entwurf im Hub.' :
+   'Kein Projektverzeichnis verbunden. Diese Fabrik wird nur im Hub gespeichert.');
+ $('factory-settings-project').onchange=()=>{cli.hidden=!!$('factory-settings-project').value;$('new-repo').hidden=cli.hidden||!isNew;};
  $('factory-settings-project').onchange();
  $('factory-settings-error').textContent='';$('factory-yaml-edit').hidden=isNew;$('factory-settings-save').textContent=isNew?'Fabrik anlegen →':'Änderungen speichern';closeMobile();$('factory-settings').showModal();
 }
@@ -96,16 +101,20 @@ async function saveFactorySettings(event,idea){
  $('factory-settings-error').textContent='';
  try{
   if(idea)checkIdea(idea);
-  const f=await hooks.api(editing?'/factories/'+editing.id:'/factories',{
+  const source=$('new-source').value.trim(),name=$('factory-settings-name').value.trim();
+  const connect=!$('new-repo').hidden && source;
+  if(connect && !name)throw new Error('Bitte einen Namen angeben.');
+  const result=connect ? await hooks.api('/projects',{source,name,git_token:$('new-token').value}) : await hooks.api(editing?'/factories/'+editing.id:'/factories',{
    name:$('factory-settings-name').value,project_id:$('factory-settings-project').value||null
   });
+  const f=connect?{id:result.factory_id,name}:result;
   dialog.close();
   if(idea){
    await prepareIdeaOrder(f,idea,'',true).catch(error=>hooks.toast('Fabrik angelegt. '+error.message));
    return;
   }
   await hooks.selectFactory(f.id,!editing,!editing&&hooks.getContext().viewMode==='home'?'design':'order');
-  hooks.toast(editing?'Fabrik gespeichert.':'Fabrik angelegt.');
+  hooks.toast(editing?'Fabrik gespeichert.':!connect&&!f.project_id?'Entwurf angelegt. Noch kein Eintrag in projects.yaml.':'Fabrik angelegt.');
  }catch(error){$('factory-settings-error').textContent=error.message;}
  finally{submit.disabled=close.disabled=false;dialog.oncancel=null;}
 }

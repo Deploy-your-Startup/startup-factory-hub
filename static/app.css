@@ -7,3 +7,7 @@
 .device-code-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:8px 0}.device-code-row code{font-size:1.35rem;letter-spacing:.12em;user-select:all;overflow-wrap:anywhere}
 
 .device-code-copy{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:10px}.device-code-copy svg{width:20px;height:20px}#browser-login-link.device-continue{color:#18212a;display:inline-flex;align-items:center;border:1px solid var(--mint);border-radius:8px;padding:10px 14px;text-decoration:none;margin:8px 8px 8px 0}.copy-success{color:var(--mint)}
+
+#factory-management > div, #factory-management > div > div {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+#factory-management > div, #factory-actions {border-top:1px solid var(--border);padding-top:.8rem;margin-top:.8rem;justify-content:space-between}
+#factory-management strong, #factory-change {overflow-wrap:anywhere}

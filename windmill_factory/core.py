@@ -159,12 +159,9 @@ def save_project(value):
     preview = contracts.describe(value, FLOW)
     value["contract_error"] = preview.get("contract_error")
     value["commands"] = preview.get("harness", {}).get("commands", [])
-    put("projects", value["id"], value)
-    if factory_id:
-        factory = factories.require(factory_id)
-        factories.update(factory_id, factory["name"], value["id"])
-    else:
-        factory_id = factories.legacy_factory(value)["id"]
+    from . import lifecycle
+
+    factory_id = lifecycle.save_project(value, factory_id)
     return public_project(value) | {"factory_id": factory_id}
 
 

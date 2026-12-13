@@ -213,6 +213,43 @@ Titel und Dateipfad in den Auftragsentwurf. Ergänze die Details vor dem
 Start. Entwürfe bleiben im offenen Tab und gehen beim Neuladen verloren.
 Der Rundgang nutzt die vorhandenen Statusdaten und startet keine KI-Aufträge.
 
+### Fabriken anlegen, archivieren und löschen
+
+**Neue Fabrik** nimmt eine Git-Adresse oder eine vorhandene Verbindung an.
+Mit einem verbundenen Projektverzeichnis schreibt der Hub das Startup beim
+Verbinden in `projects.yaml`. Ein Name allein erzeugt einen Entwurf im Hub.
+Ohne Projektverzeichnis bleiben auch Repository-Verbindungen im Hub lokal.
+
+Unter **Fabrik-Eigenschaften** kannst du eine Fabrik archivieren oder nach
+Eingabe ihres Namens endgültig löschen. Beide Aktionen entfernen den zugehörigen
+Eintrag aus `projects.yaml` und die Fabrik aus der aktiven Übersicht. Unter
+**Projektverzeichnis → Fabriken verwalten und Archiv öffnen** kannst du eine
+archivierte Fabrik mit ihren bisherigen Einstellungen und Projektfeldern
+wiederherstellen. Beende offene Standardläufe und laufende Portfolioaufträge
+zuerst. Bei mehrdeutigen Verbindungen bricht der Hub ab.
+
+Löschen entfernt die Fabrik, ihre Standardläufe, Stationsbesuche und zugehörigen
+Hub-Chats. Die Git-Repositories, lokalen Projektordner, Deployments, bisherigen
+Portfolio-Belege und Windmill-Jobprotokolle bleiben erhalten. Die Registry-Prüfung
+kann einen verbliebenen Checkout als unregistriert melden.
+
+- **Lokales Portfolio** mit `--portfolio` nutzt den lokalen Portfolio-Worker.
+  Dieser aktualisiert die Datei im Arbeitsverzeichnis und liest Änderungen auch
+  von der CLI neu ein. Git-Commit und Push der lokalen Hub-Änderungen bleiben
+  beim Eigentümer. Nach dem Update muss auch der lokale Worker den neuen Code
+  ausführen. Für neue Einträge wird eine GitHub-Adresse benötigt.
+- **Verknüpftes Git-Verzeichnis** verwendet den ausgewählten Branch. Der Hub
+  erstellt einen Commit und pusht ihn ohne Force-Push. Ein geänderter Stand
+  oder fehlende Schreibrechte führen zu einem Fehler. Aktualisiere das
+  Projektverzeichnis vor einem erneuten Versuch. GitHub-SSH-Adressen in der
+  YAML werden zum Verbinden in HTTPS-Adressen übersetzt.
+
+Git und Windmill speichern getrennt. Bei einem Verbindungsabbruch nach dem
+Schreiben den Verzeichnisstand und die Fabrik im Hub prüfen. Die Tests in
+`tests/native/test_catalog_edit.py`, `tests/native/registry.py` und
+`tests/native/browser.cjs` prüfen Git-Konflikte, Wiederherstellung, erneuten
+Import und die Namensbestätigung im Browser.
+
 ### Projekte verbinden
 
 Über **Projektverzeichnis** im Factory Hub verbindest du ein Git-Repository mit

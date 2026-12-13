@@ -5,7 +5,17 @@ export function updateProjectRegistryUi(){
  const registry=hooks?.getContext().state?.project_registry;
  const version=JSON.stringify([registry?.source,registry?.ref,registry?.synced_at]);
  if(version!==registryVersion){registryVersion=version;requestError='';}
+ const local=hooks?.getContext().state?.portfolio;
  const connected=!!registry?.connected;
+ $('registry-configure').hidden=!!local;
+ $('configuration-registry').querySelector('.hint').hidden=!!local;
+ if(local&&!connected){
+  $('registry-source').textContent='Lokale projects.yaml';
+  $('registry-status').textContent=local.halls.length+' Projekte im lokalen Portfolio';
+  $('registry-refresh').hidden=true;
+  $('home-registry-status').hidden=true;
+  return;
+ }
  $('registry-configure').textContent=connected?'Repository bearbeiten':'Repository verbinden';
  $('registry-source').textContent=connected?registry.source+' · '+registry.ref:'';
  $('registry-refresh').hidden=!connected;$('registry-refresh').disabled=syncing;

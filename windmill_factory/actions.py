@@ -34,6 +34,7 @@ from windmill_factory import (
     coach_context,
     browser_login,
     project_registry,
+    lifecycle,
 )
 
 
@@ -118,19 +119,25 @@ def factory_view(factory):
 
 def state():
     cfg = core.get("settings", "windmill")
+    active = core.all_items("factories")
+    active_ids = {f["id"] for f in active}
+    archived = core.all_items("archives")
+    hidden_projects = {(a.get("factory") or {}).get("project_id") for a in archived}
+    hidden_projects.difference_update(f.get("project_id") for f in active)
     return {
+        "archives": [{"id": a["id"], "name": a["name"]} for a in archived],
         "provider": core.public_provider(),
         "project_registry": project_registry.public(),
         "model_providers": [core.public_provider(p) for p in model_registry.all_providers().values()],
         "integrations": {"slack": integrations.slack_public()},
-        "projects": [core.public_project(p) for p in core.all_items("projects")],
-        "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs")],
+        "projects": [core.public_project(p) for p in core.all_items("projects") if p["id"] not in hidden_projects],
+        "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs") if factories.for_run(r) in active_ids],
         "chats": coach.history(),
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
         "portfolio": portfolio_runs.snapshot(),
-        "factories": [factory_view(f) for f in core.all_items("factories")],
+        "factories": [factory_view(f) for f in active],
         "suggested_project": core.get("settings", "suggested_project"),
         "windmill": {"configured": bool(cfg), "url": cfg["url"] if cfg else ""},
         "connectors": {
@@ -148,11 +155,21 @@ class FactoryDetails(BaseModel):
 
 
 def create_factory(value: FactoryDetails):
-    return factories.create(**value.model_dump())
+    return lifecycle.details(**value.model_dump())
 
 
 def update_factory(factory_id: str, value: FactoryDetails):
-    return factories.update(factory_id, **value.model_dump())
+    return lifecycle.details(**value.model_dump(), factory_id=factory_id)
+
+
+class FactoryChange(BaseModel):
+    id: str
+    op: Literal["archive", "delete", "restore"]
+    name: str
+
+
+def change_factory(value: FactoryChange):
+    return lifecycle.transition(value.id, value.op, value.name)
 
 
 def factory_monitoring(factory_id: str | None = None):

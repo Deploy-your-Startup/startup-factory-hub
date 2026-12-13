@@ -889,6 +889,11 @@ def apply(session_id, proposal_id):
                 target,
                 proposal.get("line_changes"),
             )
+            if target["project_id"] != factory.get("project_id"):
+                from . import lifecycle
+
+                if lifecycle.portfolio() is not None or core.get("settings", "project_registry"):
+                    raise ValueError("Bitte das Repository direkt in der Fabrik verbinden.")
             factory.update(target, config=proposal["content"])
             core.put("factories", factory_id, factory)
             saved = factory_config.read(factory_id)
