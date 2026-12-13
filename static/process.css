@@ -46,3 +46,9 @@
 .crew-key li{display:flex;align-items:center;gap:4px;white-space:nowrap}
 .crew-key svg{color:var(--text);width:22px;height:22px}
 @media(max-width:540px){.crew-key{display:grid;grid-template-columns:repeat(2,max-content)}}
+
+#chat-verification article {padding: 10px 0; border-top: 1px solid var(--border); font-size: 12px}
+#chat-verification h4, #chat-verification p {margin: 0 0 6px}
+#chat-verification dl {display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0}
+#chat-verification dt {color: var(--muted)}
+#chat-verification dd {margin: 0; overflow-wrap: anywhere}

@@ -5,6 +5,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 
+GREETING_SCENARIOS = {"Hello": "GREETING-PLAIN", "Hello!": "GREETING-EXCLAMATION"}
+GREETING_FIX = "Ergänze das Ausrufezeichen in greeting.txt und übernimm dieselbe Begrüßung in index.html."
+GREETING_CHECK = f"SCENARIOS = {GREETING_SCENARIOS!r}\n" + """\
+from pathlib import Path
+
+greeting = Path('greeting.txt').read_text().strip()
+assert Path('index.html').read_text().strip() == f'<h1>{greeting}</h1>'
+scenario = SCENARIOS[greeting]
+Path('junit.xml').write_text(
+    '<testsuite><testcase name="greeting"><properties>'
+    f'<property name="factory.scenario" value="{scenario}"/>'
+    '</properties></testcase></testsuite>'
+)
+"""
+
+
 def split_greeting(context, messages, model, authorization):
     """Use actual worker commands, checks and review feedback to determine each round."""
     stage = context["station"]
@@ -28,24 +44,38 @@ def split_greeting(context, messages, model, authorization):
         result["documents"] = {
             "proposal.md": "Show the backend greeting in an h1, with an exclamation mark.",
             "tasks.md": "Implement the greeting and page, then run python3 check.py.",
-            "specs/feature/spec.md": "GIVEN the backend greeting WHEN opening the page THEN show Hello!",
+            "specs/feature/spec.md": (
+                f"## {GREETING_SCENARIOS['Hello!']}\n"
+                "GIVEN the backend greeting WHEN opening the page THEN show Hello!"
+            ),
         }
     elif stage == "implement":
-        text = "Hello!" if context["previous"].get("findings") == ["Ausrufezeichen fehlt."] else "Hello"
+        if repairing:
+            assert context["previous"]["source_status"] == "revise"
+            assert context["previous"]["findings"] == [GREETING_FIX]
+            assert context["previous"]["checks"] == []
+        text = "Hello!" if repairing else "Hello"
         cmd = f"printf '{text}\\n' > greeting.txt"
     elif stage == "frontend":
-        if "rework" in context:
-            assert context["rework"]["findings"] == ["Ausrufezeichen fehlt."]
+        if repairing:
+            assert context["rework"]["source_status"] == "revise"
+            assert context["rework"]["findings"] == [GREETING_FIX]
+            assert context["rework"]["checks"] == []
         cmd = """printf '<h1>%s</h1>\\n' "$(cat greeting.txt)" > index.html"""
     elif stage in {"review", "second_review"}:
-        assert context["previous"]["status"] == "pass"
-        assert context["candidate_sha"] == context["previous"]["delivery"]["sha"]
-        (proof,) = context["previous"]["checks"]
+        evidence = context["previous"]
+        assert evidence["status"] == "pass"
+        (proof,) = evidence["checks"]
+        assert context["candidate_sha"] == evidence["delivery"]["sha"] == proof["revision"]
         assert proof["exit_code"] == 0 and proof["action"] == "checks.test"
+        assert (proof["outcome"], proof["report_status"]) == ("passed", "passed")
+        assert proof["report_path"] == "junit.xml"
         assert proof["report"] == {"tests": 1, "skipped": 0}
-        assert proof["output"].strip() in {"verified Hello", "verified Hello!"}
-        if stage == "second_review" and proof["output"].strip() == "verified Hello":
-            result.update(status="revise", findings=["Ausrufezeichen fehlt."])
+        assert not {"output", "command"} & proof.keys()
+        (scenario,) = proof["scenario_ids"]
+        assert scenario in GREETING_SCENARIOS.values()
+        if stage == "second_review" and scenario == GREETING_SCENARIOS["Hello"]:
+            result.update(status="revise", findings=[GREETING_FIX])
     else:
         raise AssertionError("Unexpected model station: " + stage)
     return result, cmd

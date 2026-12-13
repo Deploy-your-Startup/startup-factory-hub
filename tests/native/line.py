@@ -10,6 +10,8 @@ import yaml
 
 from smoke import ROOT, Model, call, until
 
+from model_boundary import GREETING_CHECK, GREETING_FIX, GREETING_SCENARIOS
+
 SPLIT = {"plan_review": False, "split_build": True, "review": True, "second_review": True}
 STANDARD = {"plan_review": True, "split_build": False, "review": True, "second_review": False}
 
@@ -30,14 +32,7 @@ def project(repo):
         "version: 1\nresources: {repair.rules: {path: repair.md}}\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"
     )
     (repo / ".gitignore").write_text("junit.xml\n")
-    (repo / "check.py").write_text(
-        "from pathlib import Path\n"
-        "greeting = Path('greeting.txt').read_text().strip()\n"
-        "assert greeting in ('Hello', 'Hello!')\n"
-        "assert Path('index.html').read_text().strip() == f'<h1>{greeting}</h1>'\n"
-        "Path('junit.xml').write_text('<testsuite><testcase name=\"greeting\"/></testsuite>')\n"
-        "print('verified', greeting)\n"
-    )
+    (repo / "check.py").write_text(GREETING_CHECK)
     git("add", ".")
     git("commit", "-m", "Check the page against its backend")
     factory = call("create_factory", value={"name": "Split build"})
@@ -138,9 +133,20 @@ def exercise(factory_id, revision):
     cycle = ["implement", "frontend", "verify", "review", "second_review"]
     assert [s["stage"] for s in steps] == ["specify", "specify", "approval", *cycle, "rework", *cycle, "result"]
     assert [s["result"]["status"] for s in steps if s["stage"] == "second_review"] == ["revise", "pass"]
-    proofs = [s["result"]["checks"][0] for s in steps if s["stage"] == "verify"]
-    assert [proof["output"].strip() for proof in proofs] == ["verified Hello", "verified Hello!"]
-    assert all(proof["report"] == {"tests": 1, "skipped": 0} for proof in proofs)
+    verification = [s["result"] for s in steps if s["stage"] == "verify"]
+    revisions = []
+    for evidence, variant in zip(verification, ("Hello", "Hello!"), strict=True):
+        (proof,) = evidence["checks"]
+        assert proof["scenario_ids"] == [GREETING_SCENARIOS[variant]]
+        assert proof["report"] == {"tests": 1, "skipped": 0}
+        assert (proof["exit_code"], proof["outcome"], proof["report_status"]) == (0, "passed", "passed")
+        assert proof["revision"] == evidence["delivery"]["sha"]
+        assert not {"output", "command"} & proof.keys()
+        revisions.append(proof["revision"])
+    assert revisions[0] != revisions[1]
+    assert revisions[1] == final["delivery"]["sha"] == steps[-1]["result"]["candidate_sha"]
+    (repair,) = [s["result"] for s in steps if s["stage"] == "rework"]
+    assert repair["source_status"] == "revise" and repair["findings"] == [GREETING_FIX]
     result_id = steps[-1]["id"]
     patch = call("artifact", run_id=run_id, path=f".factory/{run_id}/{result_id}/result.patch")
     assert "+Hello!" in patch and "+<h1>Hello!</h1>" in patch

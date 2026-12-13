@@ -1,14 +1,12 @@
 """Agent and check execution directly inside a persistent Windmill worker."""
 
 import json
-import re
 import subprocess
-import shlex
-from pathlib import Path
-import xml.etree.ElementTree as ET
 import sys
 import os
 import signal
+
+from windmill_factory import verification
 
 
 WORKDIR = None
@@ -51,7 +49,7 @@ def shell(command, timeout=None):
         output, _ = process.communicate(timeout=timeout or TIMEOUT)
         return {"exit_code": process.returncode, "output": output[-24000:]}
     except subprocess.TimeoutExpired:
-        return {"exit_code": 124, "output": "Command exceeded its time limit."}
+        return {"exit_code": 124, "output": "Command exceeded its time limit.", "timed_out": True}
     finally:
         try:
             os.killpg(process.pid, signal.SIGKILL)
@@ -62,65 +60,39 @@ def shell(command, timeout=None):
         CHILDREN.discard(process.pid)
 
 
-def report_file(relative):
-    root = Path(WORKDIR).resolve()
-    path = root / relative
-    if path.resolve() != path or not path.resolve().is_relative_to(root):
-        raise ValueError("Unsicherer Pfad zum Testbericht.")
-    return path
-
-
-def junit(path):
-    if not path.is_file() or path.stat().st_size > 8 * 1024 * 1024:
-        raise ValueError("JUnit-Bericht fehlt oder ist größer als 8 MiB.")
-    root = ET.parse(path).getroot()
-    cases = list(root.iter("testcase"))
-    skipped = sum(case.find("skipped") is not None for case in cases)
-    if (
-        root.tag not in ("testsuite", "testsuites")
-        or len(cases) == skipped
-        or any(
-            elem.tag in ("failure", "error") or int(elem.get("failures", 0)) or int(elem.get("errors", 0))
-            for elem in root.iter()
-        )
-    ):
-        raise ValueError("JUnit meldet Fehler oder keine ausgeführten Tests.")
-    return {"tests": len(cases), "skipped": skipped}
-
-
-def run_action(key, action):
-    command = action["argv"]
-    report = action.get("report")
-    record = {"action": key, "command": shlex.join(command)}
-    try:
-        if report and report_file(report).exists():
-            raise ValueError("Der Testbericht muss im aktuellen Schritt erzeugt werden.")
-        result = shell(command)
-        if report and result["exit_code"] == 0:
-            result["report"] = junit(report_file(report))
-    except OSError as error:
-        result = {"exit_code": 127, "output": str(error)}
-    except (ValueError, ET.ParseError) as error:
-        result = {"exit_code": 1, "output": str(error)}
-    return {**record, **result}
+def run_action(key, action, revision=None):
+    return verification.run_action(WORKDIR, key, action, shell, revision)
 
 
 def main(config, model_request):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]
-    records = config.get("resume", {}).get("before", [])
-    if config.get("resume"):
-        config["hooks"]["before"] = []
+    revision = config.get("verification_sha")
+    before = list(config.get("resume", {}).get("before", []))
+    records = [verification.historical(check) | {"phase": "before"} for check in before]
     for phase in ("before", "after"):
-        for key in config.get("hooks", {}).get(phase, []):
-            record = run_action(key, config["harness"]["actions"][key])
-            records.append({**record, "phase": phase})
-            if record["exit_code"]:
+        keys = [] if phase == "before" and config.get("resume") else config.get("hooks", {}).get(phase, [])
+        for key in keys:
+            action = config["harness"]["actions"][key]
+            record = {"phase": phase}
+
+            def run_hook(command):
+                result = shell(command)
+                if phase == "before" and config["stage"] != "verify":
+                    # Agent setup can provide context. Keep it out of the visit's evidence.
+                    record["output"] = result["output"]
+                return result
+
+            record.update(verification.run_action(WORKDIR, key, action, run_hook, revision))
+            records.append(verification.historical(record) | {"phase": phase})
+            if record["outcome"] != "passed":
                 return {"status": "failed", "summary": f"Skript {key} fehlgeschlagen.", "hooks": records}
+            if phase == "before":
+                before.append(record)
         if phase == "before":
-            if records:
-                config["context"]["before"] = records.copy()
+            if before:
+                config["context"]["before"] = before.copy()
             result = execute(config, model_request)
     if records:
         result["hooks"] = records
@@ -133,26 +105,43 @@ def execute(config, model_request):
     if stage == "verify" or (kind == "script" and config.get("actions")):
         results = []
         harness = config["harness"]
+        revision = config.get("verification_sha")
         for key in config.get("actions") or harness["selected"]:
-            results.append(run_action(key, harness["actions"][key]))
-            if key.startswith("setup.") and results[-1]["exit_code"] != 0:
+            if config.get("record_line"):
+                # Server-owned measurement scripts return the observation to the human gate.
+                observation = {}
+                def measure(command):
+                    response = shell(command)
+                    observation["output"] = response["output"]
+                    return response
+                record = verification.run_action(WORKDIR, key, harness["actions"][key], measure, None)
+                record.update(observation)
+            else:
+                record = run_action(key, harness["actions"][key], revision)
+            results.append(record)
+            if record["outcome"] == "revision_changed" or (
+                key.startswith("setup.") and record["outcome"] != "passed"
+            ):
                 break
-        failures = [r["action"] for r in results if r["exit_code"]]
+        failures = [r["action"] for r in results if r["outcome"] != "passed"]
         passed = any(r["action"].startswith("checks.") for r in results) and not failures
         return {
             "status": "pass" if passed else "failed",
-            "summary": "Projektchecks bestanden."
-            if passed
-            else "Prüfung fehlgeschlagen: " + ", ".join(failures),
+            "summary": (
+                "Projektchecks bestanden."
+                if passed
+                else "Prüfung fehlgeschlagen: " + ", ".join(failures)
+                if failures
+                else "Keine Pflichtprüfung ausgeführt."
+            ),
             "checks": results,
             "error_kind": "environment"
             if any(
-                (x["action"].startswith("setup.") and x["exit_code"] != 0)
-                or x["exit_code"] in {124, 126, 127}
-                or re.search(
-                    r"Permission denied \(os error 13\)|mounted.*noexec|mise.*not found", x["output"], re.I
-                )
-                for x in results
+                (r["action"].startswith("setup.") and r["outcome"] != "passed")
+                or r["outcome"] in {"command_unavailable", "timeout"}
+                or r["exit_code"] in {124, 126, 127}
+                or r.get("environment_error")
+                for r in results
             )
             else None,
         }
@@ -162,7 +151,7 @@ def execute(config, model_request):
             "status": "pass",
             "summary": previous["summary"],
             "findings": previous.get("findings", []),
-            "checks": previous.get("checks", []),
+            "checks": [verification.historical(check) for check in previous.get("checks", [])],
             "source_status": previous["status"],
         }
     if stage == "result":
@@ -210,6 +199,7 @@ def execute(config, model_request):
             if content.startswith("```"):
                 content = "\n".join(content.splitlines()[1:-1])
             result = json.loads(content)
+            result.pop("checks", None)
             if result.get("status") not in ("pass", "failed", "revise", "questions"):
                 raise ValueError("Model returned an invalid status")
             if result["status"] == "questions":

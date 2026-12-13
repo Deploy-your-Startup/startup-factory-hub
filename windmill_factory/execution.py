@@ -18,6 +18,7 @@ from windmill_factory import (
     local_skills,
     sessions,
     store,
+    verification,
     worker,
     write_policy,
 )
@@ -457,17 +458,14 @@ def verified_evidence(run, stage):
     harness = run["harness"]
     for name, visit in zip(required, visits, strict=True):
         role = line.role(graph, name)
-        if role not in {"check", "verify"}:
-            continue
-        result = visit["result"]
-        checks = result.get("checks", [])
-        expected = harness.get("station_actions", {}).get(name, harness["selected"])
-        if not checks or [check["action"] for check in checks] != expected or any(
-            check.get("exit_code") != 0 for check in checks
-        ):
-            raise ValueError(f"{name}: Für den aktuellen Stand fehlen erfolgreiche Prüfungen.")
         if role == "verify":
-            evidence = result
+            evidence = delivery.verified_visit(run, visit)
+        elif role == "check":
+            selected = harness["station_actions"][name]
+            revision = visit["result"].get("verification_sha")
+            if not revision:
+                raise ValueError(f"{name}: Für die Prüfung fehlt der geprüfte Stand.")
+            verification.require_passing(visit["result"], harness | {"selected": selected}, revision)
     if evidence is None:
         raise ValueError("Für den aktuellen Stand fehlt die abschließende Prüfung.")
     delivered = (evidence.get("delivery") or {}).get("sha")
@@ -553,6 +551,8 @@ def _execute_stage(run_id, stage, job_id):
             "result": None,
             "execution": "windmill",
         }
+        if stage == "verify":
+            step["verification"] = True
         if run["flow"]["stations"][stage]["kind"] == "agent":
             from windmill_factory.model_registry import public_model
 
@@ -673,20 +673,19 @@ def _execute_stage(run_id, stage, job_id):
             config["context"]["prior_verification"] = {
                 **ref,
                 "note": "Additional historical local evidence on identical application files.",
-                "checks": [
-                    {"command": item["command"], "output": item["output"][-4000:]}
-                    for item in previous["checks"]
-                ],
+                "checks": [verification.historical(check) for check in previous["checks"]],
             }
         candidate = None
-        if role in {"check", "verify"} and run["flow"].get("publish", {}).get("mode", "none") != "none":
+        if role in {"check", "verify"} and graph.get("publish", {}).get("mode", "none") != "none":
             checkout, candidate = delivery.prepare(work, run, project)
-            config["workdir"] = str(checkout)
+            config.update(workdir=str(checkout), verification_sha=candidate["sha"])
         elif graph.get("engine") and station["kind"] == "script" and config["actions"]:
             # Generated reports and other transient files belong only to the check checkout.
             checkout = work.parent / "candidate"
             core.git(work, "worktree", "add", "--detach", str(checkout), step["input_sha"])
-            config["workdir"] = str(checkout)
+            config.update(workdir=str(checkout), verification_sha=step["input_sha"])
+        elif role == "verify":
+            config["verification_sha"] = step["input_sha"]
         if resuming:
             config["resume"] = portfolio_storage.read(saved)
             if not config["resume"] or step["input_sha"] != run["sha"]:
@@ -704,18 +703,13 @@ def _execute_stage(run_id, stage, job_id):
             return {"run_id": run_id, "status": "budget_pause"}
         if resuming:
             saved.unlink(missing_ok=True)
-        if config["workdir"] != str(work):
-            checked_sha = candidate["sha"] if candidate else step["input_sha"]
-            if graph.get("engine") and role in {"check", "verify"}:
-                result["verification_sha"] = checked_sha
-            if result["status"] == "pass":
-                if core.git(checkout, "rev-parse", "HEAD") != checked_sha or core.git(
-                    checkout, "diff", "--name-only", checked_sha
-                ):
-                    raise ValueError("Die Projektprüfung hat den Lieferstand verändert.")
-                if candidate and role == "verify":
-                    delivery.record(work, checkout, candidate, job_id)
-                    result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
+        if role in {"check", "verify"}:
+            result["verification_sha"] = config["verification_sha"]
+        if candidate and role == "verify" and result["status"] == "pass":
+            try:
+                delivery.record(work, checkout, candidate, job_id, result, harness)
+            except delivery.ChangedCheckout as error:
+                result.update(status="failed", summary=str(error), verification_block="checkout_changed")
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
         # Only the worker can issue a draft offer. Its reply never authorizes a build.
@@ -817,7 +811,7 @@ def execute_record(run, step, station, work):
         {
             "stage": step["stage"], "role": station["role"], "kind": station["kind"],
             "actions": station.get("setup", []) + station.get("checks", []),
-            "workdir": str(work), "context": context, "harness": run["harness"],
+            "record_line": True, "workdir": str(work), "context": context, "harness": run["harness"],
             "prompt": BASE + "\n" + station.get("instructions", ""),
             "message": run["previous"].get("summary", ""),
             "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),

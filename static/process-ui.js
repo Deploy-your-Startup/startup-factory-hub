@@ -1,3 +1,4 @@
+import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
 import {openCoach} from './coach-ui.js';
@@ -16,6 +17,8 @@ const label=stage=>context().detail?.run.configuration.flow.stations[stage]?.lab
 const pending=()=>context().detail?.run.human_request;
 const outcomes={queued:'Wartet',running:'Arbeitet',completed:'Abgeschlossen',failed:'Fehlgeschlagen',pass:'Bestanden',revise:'Befunde',questions:'Rückfrage',cancelled:'Abgebrochen'};
 const selectedVisit=()=>context().detail?.steps.find(s=>s.id===chat?.stepId);
+const verificationVisit=(run,visit)=>run?.configuration?.flow?.stations?.[visit?.stage]?.kind==='script'
+ && (visit.stage==='verify'||visit.verification===true);
 const questionText=request=>request?.questions?.map(q=>q.question).join('\n')||request?.summary||'Bitte den Plan prüfen.';
 const reviewTarget=target=>({runId:target.runId,digest:target.approvalDigest,sha:target.sha});
 const sameChat=target=>chat?.openId===target.openId;
@@ -119,8 +122,10 @@ function renderVisit(){
  select.value=chat.stepId||'';$('chat-visits').hidden=chat.human||visits.length<2;
  const visit=selectedVisit(),status=processStatus(chat.stage,detail,visit?.id);
  renderStatus('chat-status',chat.human&&status.tone==='waiting'?{...status,next:''}:status,chat.stage);$('chat-evidence').hidden=!visit;
- $('chat-events').hidden=!visit;
- $('chat-log').hidden=!visit;$('chat-result').hidden=!visit?.result;$('chat-coach').hidden=!detail;$('chat-files').hidden=!detail;$('chat-diff').hidden=!detail;
+ const verification=verificationVisit(detail?.run,visit);
+ renderVerification($('chat-verification'),verification?visit:null,status.next);
+ $('chat-events').hidden=!visit||verification;
+ $('chat-log').hidden=!visit||verification;$('chat-result').hidden=!visit?.result||verification;$('chat-coach').hidden=!detail;$('chat-files').hidden=!detail;$('chat-diff').hidden=!detail;
  if(!visit)return;
  $('chat-result-title').textContent=outcomes[visit.result?.status]||outcomes[visit.state]||visit.state;
  $('chat-result-summary').textContent=visit.result?.summary||'Das Ergebnis steht noch aus.';
@@ -170,6 +175,7 @@ async function processAction(action){
 async function loadSession(){
  if(!chat||!chat.stepId||!$('process-chat').open||polling)return;polling=true;const target=chat;
  try{
+  if(verificationVisit(context().detail?.run,selectedVisit()))return;
   const data=target.stepId?await hooks.api('/steps/'+target.stepId+'/session'):null;
   if(chat!==target||!$('process-chat').open)return;
   const signature=JSON.stringify(data);if(signature===chatSignature)return;chatSignature=signature;
@@ -186,7 +192,7 @@ export async function openProcessChat(stage,human=false){
  const {detail}=context(),request=detail?.run.human_request;
  const steps=detail?.steps.filter(s=>s.stage===stage)||[];
  const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.at(-1);
- chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:true};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-evidence').open=false;chatSignature='';
+ chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:true};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-evidence').open=verificationVisit(detail?.run,step);chatSignature='';
  $('chat-title').textContent=label(stage);$('chat-mode').textContent=human?'HUMAN BENÖTIGT · GEMEINSAM KLÄREN':'PROZESS ANSCHAUEN · NUR LESEN';$('chat-error').textContent='';$('chat-answer').value=answerDrafts.get(answerKey(chat))||'';
  renderQuestions(request?.station===stage?request:null,human);
  $('chat-context').textContent=detail?'Dein Auftrag: '+detail.run.task:'Verbinde dein Projekt und starte einen Lauf.';
