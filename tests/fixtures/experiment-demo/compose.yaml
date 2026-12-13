@@ -1,6 +1,6 @@
 name: factory-engine-e
 x-worker: &worker
-  image: ${EXPERIMENT_WORKER_IMAGE:-startup-factory-worker:hub-b15bff0}
+  image: ${EXPERIMENT_WORKER_IMAGE:-startup-factory-worker:latest}
   working_dir: /opt/factory
   volumes:
     - ./windmill:/opt/factory/windmill:ro
