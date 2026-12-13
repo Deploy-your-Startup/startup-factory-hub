@@ -47,7 +47,7 @@ function showGraph(config, base, name) {
     button.type = 'button';
     button.title = label;
     button.setAttribute('aria-pressed','false');
-    button.textContent = link.dataset.short;
+    button.textContent = station.display?.short || station.label;
     button.onclick = () => inspect(id);
     step.append(button);
     route.append(step);
