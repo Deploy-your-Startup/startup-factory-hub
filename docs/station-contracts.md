@@ -166,7 +166,8 @@ denselben Kandidaten erneut prüfen. Der Factory Hub vergleicht unter anderem
 Auftrag, Ausgangscommit, Freigabe, Spezifikation, Schreibrechte und
 Anwendungsdateien. Frühere Nachweise sind als solche gekennzeichnet.
 Der neue Versuch braucht eigene erfolgreiche Checks und ein neues Review.
-Ein manueller Stopp wird respektiert.
+Ein manueller Stopp wird respektiert. Das Format für Anzeige und Scorer steht
+in [Prüfnachweise am Stationsbesuch](verification-evidence.md).
 
 ## Skills und Eingaben von Hand wählen
 

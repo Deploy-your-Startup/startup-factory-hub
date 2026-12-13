@@ -16,6 +16,7 @@ from windmill_factory import (
     local_skills,
     sessions,
     store,
+    verification,
     worker,
     write_policy,
 )
@@ -282,15 +283,7 @@ def verified_evidence(run, stage):
         ):
             raise ValueError(f"{stage}: Erfolgreicher Schritt {name} für den aktuellen Stand fehlt.")
         candidate = visit["input_sha"]
-    evidence = visits[0]["result"]
-    checks = evidence.get("checks", [])
-    if (
-        not checks
-        or [check["action"] for check in checks] != run["harness"]["selected"]
-        or any(check.get("exit_code") != 0 for check in checks)
-    ):
-        raise ValueError("Für den aktuellen Stand fehlen erfolgreiche Prüfungen.")
-    return evidence
+    return delivery.verified_visit(run, visits[0])
 
 
 def execute_stage(run_id, stage):
@@ -357,6 +350,8 @@ def _execute_stage(run_id, stage, job_id):
             "result": None,
             "execution": "windmill",
         }
+        if stage == "verify":
+            step["verification"] = True
         if run["flow"]["stations"][stage]["kind"] == "agent":
             from windmill_factory.model_registry import public_model
 
@@ -472,15 +467,14 @@ def _execute_stage(run_id, stage, job_id):
             config["context"]["prior_verification"] = {
                 **ref,
                 "note": "Additional historical local evidence on identical application files.",
-                "checks": [
-                    {"command": item["command"], "output": item["output"][-4000:]}
-                    for item in previous["checks"]
-                ],
+                "checks": [verification.historical(check) for check in previous["checks"]],
             }
         candidate = None
-        if stage == "verify" and run["flow"]["publish"]["mode"] != "none":
-            checkout, candidate = delivery.prepare(work, run, project)
-            config["workdir"] = str(checkout)
+        if stage == "verify":
+            config["verification_sha"] = step["input_sha"]
+            if run["flow"]["publish"]["mode"] != "none":
+                checkout, candidate = delivery.prepare(work, run, project)
+                config.update(workdir=str(checkout), verification_sha=candidate["sha"])
         if resuming:
             config["resume"] = portfolio_storage.read(saved)
             if not config["resume"] or step["input_sha"] != run["sha"]:
@@ -499,8 +493,10 @@ def _execute_stage(run_id, stage, job_id):
         if resuming:
             saved.unlink(missing_ok=True)
         if candidate and result["status"] == "pass":
-            delivery.record(work, checkout, candidate, job_id)
-            result["delivery"] = {**candidate, "checks": [c["action"] for c in result["checks"]]}
+            try:
+                delivery.record(work, checkout, candidate, job_id, result, harness)
+            except delivery.ChangedCheckout as error:
+                result.update(status="failed", summary=str(error), verification_block="checkout_changed")
         if result.get("status") not in {"pass", "failed", "revise", "questions"}:
             raise ValueError("Ungültiges Prozessergebnis.")
         # Only the worker can issue a draft offer. Its reply never authorizes a build.

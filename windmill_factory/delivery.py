@@ -4,7 +4,7 @@ import fnmatch
 import subprocess
 from pathlib import Path
 
-from windmill_factory import core, write_policy
+from windmill_factory import core, verification, write_policy
 
 
 def describe(work, run):
@@ -49,11 +49,33 @@ def prepare(work, run, project):
     return checkout, {"sha": sha, "title": title, "summary": summary, "files": len(names)}
 
 
-def record(work, checkout, candidate, job_id):
-    if core.git(checkout, "rev-parse", "HEAD") != candidate["sha"] or core.git(
+def verified_visit(run, visit):
+    result = visit["result"]
+    delivery = result.get("delivery")
+    if run["flow"]["publish"]["mode"] != "none" and not (delivery and delivery.get("sha")):
+        raise ValueError("Für den aktuellen Stand fehlt ein geprüfter Liefercommit.")
+    tested_revision = delivery["sha"] if delivery else visit["input_sha"]
+    verification.require_passing(result, run["harness"], tested_revision, legacy=True)
+    if delivery:
+        mirror = core.mirror(core.get("projects", run["project_id"]))
+        ref = f"refs/heads/candidates/{visit['id']}-{tested_revision}"
+        if core.git(mirror, "for-each-ref", "--format=%(objectname)", ref) != tested_revision:
+            raise ValueError("Für diesen Stationsbesuch fehlt der bestätigte Liefercommit.")
+    return result
+
+
+class ChangedCheckout(ValueError):
+    pass
+
+
+def record(work, checkout, candidate, job_id, result=None, harness=None):
+    revision = candidate["sha"]
+    if core.git(checkout, "rev-parse", "HEAD") != revision or core.git(
         checkout, "status", "--porcelain", "--untracked-files=all"
     ):
-        raise ValueError("Die Projektprüfung hat den Lieferstand verändert.")
-    core.git(
-        work, "push", "origin", candidate["sha"] + ":refs/heads/candidates/" + job_id + "-" + candidate["sha"]
-    )
+        raise ChangedCheckout("Die Projektprüfung hat den Lieferstand verändert.")
+    if result is None or harness is None:
+        raise ValueError("Für die Übergabe fehlen Prüfnachweise.")
+    checks = verification.require_passing(result, harness, revision)
+    core.git(work, "push", "origin", revision + ":refs/heads/candidates/" + job_id + "-" + revision)
+    result["delivery"] = {**candidate, "checks": [check["action"] for check in checks]}
