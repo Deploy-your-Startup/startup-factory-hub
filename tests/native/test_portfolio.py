@@ -86,3 +86,23 @@ def test_native_portfolio_keeps_discovery(tmp_path):
     catalog = json.loads((data / "portfolio.json").read_text())
     assert catalog["halls"][0]["name"] == "example"
     assert catalog["discovery"]["entry"] == "research"
+
+
+def test_research_options(tmp_path):
+    # GIVEN a portfolio focus and a startup override WHEN imported THEN the opt-out survives.
+    (tmp_path / "projects.yaml").write_text("projects: [{name: demo}, {name: other}]")
+    project = tmp_path / "projects/startups/demo"
+    project.mkdir(parents=True)
+    config = project / "factory.yaml"
+    base = "version: 1\nextends: hub\nworkflows:\n  feature: {}\n  discovery:\n"
+    config.write_text(base + "    enabled: false")
+    raw = (base + "    focus: retention").encode()
+    result = source.portfolio(tmp_path, raw)
+    assert result["halls"][0]["research"] == {
+        "enabled": False, "focus": "retention", "outputs": {"ideas": "idea"}
+    }
+    assert result["halls"][1]["research"]["enabled"]
+    # WHEN a startup tries to grant a write path THEN refuse the contract.
+    config.write_text(base + "    outputs: {ideas: ../outside}")
+    with pytest.raises(ValueError):
+        source.portfolio(tmp_path, raw)

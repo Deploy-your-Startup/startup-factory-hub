@@ -743,6 +743,9 @@ def line_order(value: FeatureBrief | ResearchBrief):
         except BlockingIOError:
             raise HTTPException(409, "Ein Auftrag wird bereits gestartet.") from None
         if isinstance(value, ResearchBrief):
+            options = (hall or catalog).get("research", {})
+            if not options.get("enabled", True):
+                raise HTTPException(409, "Ideenentwicklung ist deaktiviert.")
             return _run_discovery(request)
         return _start_feature(value, request, hall)
 
@@ -768,19 +771,10 @@ def discovery(ticket: str):
 
 def _run_discovery(request):
     from windmill_factory.portfolio_review import review
-    from windmill_factory.portfolio_storage import read, save
+    from windmill_factory.ideas import run_discovery
 
     job = request["job"]
-    result = review(request, core.DATA)
+    result = run_discovery(request, core.DATA, review, core.LOCK)
     if result["outcome"] != "passed":
         raise HTTPException(409, result.get("error", "Discovery fehlgeschlagen."))
-    with core.LOCK:
-        path = core.DATA / "portfolio.json"
-        catalog = read(path)
-        if catalog:
-            catalog["ideas"] = result["ideas"]
-            catalog["discovery_job"] = job
-            if result.get("measurement"):
-                catalog["last_discovery_usage"] = result["measurement"]
-            save(path, catalog)
     return {"job": job, "ideas": len(result["ideas"])}

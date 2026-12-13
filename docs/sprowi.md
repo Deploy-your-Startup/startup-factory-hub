@@ -88,3 +88,56 @@ Startup-CLI und die Git-Historie ab v0.1.42. Für den Windmill-Test ausschließl
 eine frische separate Compose-Testinstallation verwenden. Mit
 `FACTORY_HUB_PORT=<testport> python3 scripts/test-discovery-windmill.py`
 werden zwei echte Jobs mit einem bereits geprüften Testarchiv gestartet.
+
+## Vom Recherchelauf zum Auftrag
+
+[Produktvision und Zuständigkeiten](../VISION.md). Unter **Ideenwerkstatt →
+Ideen generieren** startet Sprowi eine Recherche mit drei Vorschlägen.
+Wähle neue Startups oder ein Projekt. **Feature-Ideen finden** in der
+Fabrik öffnet denselben Dialog für dieses Projekt. Nach dem Import übernehmen
+Startups die Vorgaben aus der Portfolio-Datei `factory.yaml`. Dieses Beispiel
+ergänzt die vorhandene Feature-Linie.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    stations: {}
+  discovery:
+    enabled: true
+    focus: Welche wiederkehrende Arbeit lässt sich vereinfachen?
+    outputs: {ideas: idea}
+```
+
+Der Katalog kennt zurzeit den Typ `idea` für nummerierte Markdown-Karten
+unter `ideas/`. Ein Startup kann den Fokus ändern oder seinen Einstieg mit
+`enabled: false` ausschalten. Die Einstellung gilt für Hub-Aufträge.
+Für einen eigenen täglichen Zeitplan gibt es eine CLI-Vorschau mit
+`scripts/sprowi.sh discover schedule --for <projekt> --at 08:00`.
+Vor der Installation die privaten Veröffentlichungseinstellungen prüfen.
+Geplante CLI-Läufe können anders als Browserläufe direkt pushen.
+
+**Rechercheläufe** zeigt die letzten 50 Versuche mit Dauer, Status, Commit
+und verfügbaren Verbrauchsdaten. Die Zuordnung vergleicht Pfad und Inhalt.
+Ein Import lässt die Historie bestehen. Die Ergebnisse sind bereits nach
+dem lokalen Commit sichtbar. Wenn das private Repository konfiguriert ist
+und der letzte Recherche-Commit direkt auf dem entfernten Standardbranch
+aufsetzt, öffnet `scripts/sprowi.sh discover propose --commit <sha>` einen
+PR. Nur neu angelegte Karten sind zulässig. Mit der ausdrücklichen Option
+`--merge` wird der geprüfte Stand per Merge-Commit integriert. Der Befehl
+wartet nicht auf ausstehende CI-Prüfungen. Nach einer externen Freigabe den
+Checkout aktualisieren und das Portfolio neu importieren.
+
+**Recherche lesen → Idee übernehmen** übergibt den Text an den vorhandenen
+Auftragsentwurf. Bei einer neuen Fabrik kann das Repository später verbunden
+werden. Die Oberfläche bereitet für das Terminal im Portfolio den interaktiven
+Aufruf von `startup bootstrap` vor. Die CLI richtet das Projekt ein. Domains,
+Kosten und Infrastruktur separat prüfen. Der Entwurf bleibt im Tab, bis du
+ihn abschickst oder die Seite neu lädst. Die Animation bestätigt den Zustand
+im Hub. Sie bestätigt weder ein Repository noch ein Deployment.
+
+Der mobile Windmill-Test in `sprowi/discovery.integration.test.mjs` benötigt
+ein frisches `LINE_TEST_DATA` mit dem Workspace `factory-native-test` und dem
+gleichen Datenverzeichnis als `/factory-data` im Worker. Er prüft Recherche,
+Neuladen, Zuordnung und Gründung mit lokalen Modellgegenstellen.

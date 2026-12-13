@@ -71,6 +71,18 @@ function openFactorySettings(isNew,idea){
  if(idea)$('factory-settings-title').textContent='Neue Fabrik für „'+idea.title+'“';
  $('factory-settings-form').onsubmit=event=>saveFactorySettings(event,idea);
  $('factory-settings-project').replaceChildren(new Option('Repository später verbinden',''),...state.projects.map(p=>new Option(p.name,p.id)));$('factory-settings-project').value=editing?.project_id||'';
+ const cli=$('startup-cli'), input=$('factory-settings-name');
+ cli.open=false;
+ const copy=cli.querySelector('button'), code=cli.querySelector('code');
+ input.oninput=()=>{
+   const slug=input.value.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+   code.textContent='startup bootstrap --output-dir projects/startups'+(slug?' --project-name '+slug:'');
+   copy.textContent='Befehl kopieren';
+ };
+ input.oninput();
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(code.textContent);copy.textContent='Kopiert';}catch{copy.textContent='Bitte Befehl markieren und kopieren';}};
+ $('factory-settings-project').onchange=()=>{cli.hidden=!!$('factory-settings-project').value;};
+ $('factory-settings-project').onchange();
  $('factory-settings-error').textContent='';$('factory-yaml-edit').hidden=isNew;$('factory-settings-save').textContent=isNew?'Fabrik anlegen →':'Änderungen speichern';closeMobile();$('factory-settings').showModal();
 }
 export function openNewFactory({idea}={}){openFactorySettings(true,idea);}
@@ -89,7 +101,7 @@ async function saveFactorySettings(event,idea){
   });
   dialog.close();
   if(idea){
-   await prepareIdeaOrder(f,idea).catch(error=>hooks.toast('Fabrik angelegt. '+error.message));
+   await prepareIdeaOrder(f,idea,'',true).catch(error=>hooks.toast('Fabrik angelegt. '+error.message));
    return;
   }
   await hooks.selectFactory(f.id,!editing,!editing&&hooks.getContext().viewMode==='home'?'design':'order');

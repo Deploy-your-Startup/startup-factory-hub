@@ -119,6 +119,10 @@ def discover(args, request, directory, heartbeat):
     catalog = read(args.data / "portfolio.json") or {}
     names = [hall["name"] for hall in catalog.get("halls", [])]
     result = {"outcome": "passed", "ideas": portfolio_ideas(args.hub, names)}
+    result["project"] = admission["options"].get("for", "")
+    result["commit"] = subprocess.check_output(
+        ["git", "rev-parse", "HEAD"], cwd=args.hub, text=True
+    ).strip()
     raw = read(directory / "admission.json.usage.json")
     if raw:
         measurement = {"engine": raw["engine"]}

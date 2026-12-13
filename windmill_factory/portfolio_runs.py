@@ -153,9 +153,12 @@ def history():
 
 
 def snapshot():
+    from .ideas import history as research_history
+
     catalog = read(core.DATA / "portfolio.json")
     if catalog:
         with core.LOCK:
+            catalog["discovery_runs"] = research_history(core.DATA)
             recent = history()
             for hall in catalog["halls"]:
                 hall["runs"] = recent.get(hall["name"], [])

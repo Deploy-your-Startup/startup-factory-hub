@@ -74,7 +74,7 @@ function loadBatch(day) {
   return { directory, batch, ideas };
 }
 
-function preflightPublication(repository) {
+function preflightPublication(repository, candidate) {
   if (!repository) throw new Error("Set publish.repository to the expected private OWNER/REPO before publishing.");
   if (command("git", ["status", "--porcelain", "--untracked-files=all"])) throw new Error("Publishing ideas requires a clean worktree and index. Commit or review existing changes yourself; nothing was stashed or staged.");
   const remote = command("git", ["remote", "get-url", "origin"]);
@@ -83,7 +83,7 @@ function preflightPublication(repository) {
   const branch = command("git", ["symbolic-ref", "--quiet", "--short", "HEAD"]);
   if (branch !== info.defaultBranchRef?.name) throw new Error("Publishing ideas requires the repository's default branch.");
   const remoteHead = command("git", ["ls-remote", "--exit-code", remote, `refs/heads/${branch}`]).split(/\s+/)[0];
-  if (remoteHead !== command("git", ["rev-parse", "HEAD"])) throw new Error("Local HEAD differs from the remote default branch. Reconcile or push existing commits yourself before publishing ideas.");
+  if (remoteHead !== command("git", ["rev-parse", candidate ? candidate+"^" : "HEAD"])) throw new Error("Local HEAD differs from the remote default branch. Reconcile or push existing commits yourself before publishing ideas.");
   const url = new URL(info.url);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("GitHub returned an invalid repository URL.");
   return { remote, branch, head: remoteHead, url: url.href.replace(/\/$/, "") };
@@ -111,7 +111,14 @@ export function fileIdeas({ day, config, publish = false }) {
       if (known) { idea.filedAs = known; continue; }
       if (next > 999) throw new Error("ideas/ has no free three-digit number left.");
       const name = `${String(next++).padStart(3, "0")}-${idea.file.slice(4)}`;
-      writeFileSync(safePath(hubRoot, join(output, name)), withoutRank(idea.text), { mode: 0o644, flag: "wx" });
+      const destination = batch.focus || (batch.startup ? "new-startup" : "");
+      if (destination && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(destination)) throw new Error("Invalid focus");
+      let card = withoutRank(idea.text);
+      if (destination) {
+        card = card.replace(/^## Ziel[ \t]*\r?\n[\s\S]*?(?=^## |(?![\s\S]))/gm, "").trimEnd();
+        card += "\n\n## Ziel\n\n" + destination + "\n";
+      }
+      writeFileSync(safePath(hubRoot, join(output, name)), card, { mode: 0o644, flag: "wx" });
       idea.filedAs = name;
     }
     const manifest = join(directory, "batch.json"), temporary = `${manifest}.tmp`;
@@ -133,4 +140,38 @@ export function fileIdeas({ day, config, publish = false }) {
     if (staged.length) command("git", ["push", target.remote, `HEAD:refs/heads/${target.branch}`]);
     console.log(`IDEAS_PUBLISHED ${target.url}/tree/${encodeURIComponent(target.branch)}/ideas`);
   } finally { rmSync(lock, { recursive: true, force: true }); }
+}
+
+// A separate owner command. A browser request, model response or project YAML
+// must never turn a local discovery order into permission to push.
+export function proposeIdeas(config, {commit, merge}) {
+  const {repository} = publishSettings(config);
+  const git = (...args) => command("git", args);
+  if (!/^[0-9a-f]{40}$/.test(commit) || git("rev-parse", "HEAD") !== commit ||
+      git("show", "-s", "--format=%P", commit).split(" ").length !== 1 ||
+      !/^Add startup discovery ideas \d{4}-\d{2}-\d{2}(-\d+)?$/.test(git("show", "-s", "--format=%s", commit))) {
+    throw new Error("Select the current discovery commit.");
+  }
+  const changes = git("diff-tree", "--no-commit-id", "--no-renames", "-r", "--raw", "--no-abbrev", commit).split("\n");
+  if (changes.length > 3 || !changes.every(line => {
+    const [mode, file] = line.split("\t");
+    return /^:000000 100644 0{40} [0-9a-f]{40} A$/.test(mode) &&
+      file?.startsWith("ideas/") && ideaName.test(file.slice(6));
+  })) throw new Error("Only newly added idea cards can be proposed.");
+  const target = preflightPublication(repository, commit);
+  const branch = "ideas/" + commit;
+  const gh = (...args) => command("gh", ["pr", ...args, "--repo", repository]);
+  git("push", target.remote, commit + ":refs/heads/" + branch);
+  const open = JSON.parse(gh("list", "--head", branch, "--base", target.branch, "--json", "url"));
+  const url = open[0]?.url || gh("create", "--head", branch, "--base", target.branch,
+    "--title", git("show", "-s", "--format=%s", commit), "--body", "Review the proposed experiments before starting work.\n\nSource: " + commit);
+  if (!url.startsWith(target.url+"/pull/") || !/^\d+$/.test(url.split("/pull/")[1])) throw new Error("Unexpected pull request URL.");
+  console.log("IDEAS_PR " + url);
+  if (merge) {
+    gh("merge", url, "--merge", "--match-head-commit", commit);
+    git("fetch", target.remote, "refs/heads/"+target.branch);
+    git("merge-base", "--is-ancestor", commit, "FETCH_HEAD");
+    if (git("rev-parse", "HEAD") !== commit || git("status", "--porcelain")) throw new Error("Checkout changed after merge.");
+    git("merge", "--ff-only", "FETCH_HEAD");
+  }
 }

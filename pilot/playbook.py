@@ -98,6 +98,9 @@ def pilot_source(raw, fallback):
 
 
 def portfolio(hub, fallback):
+    from windmill_factory.ideas import portfolio_ideas, research_settings
+
+    research = research_settings(yaml.load(fallback, Loader=Loader))
     fallback = pilot_source(fallback, Path(__file__).with_name("portfolio.yaml").read_bytes())
     default = playbook(fallback)
     names = [row["name"] for row in yaml.safe_load((hub / "projects.yaml").read_bytes())["projects"]]
@@ -108,19 +111,21 @@ def portfolio(hub, fallback):
     halls = []
     for name in names:
         local = hub / "projects" / "startups" / name / "factory.yaml"
-        source = pilot_source(local.read_bytes() if local.is_file() else None, fallback)
+        raw = local.read_bytes() if local.is_file() else None
+        source = pilot_source(raw, fallback)
+        options = research_settings(yaml.load(raw, Loader=Loader) if raw else {}, research)
         halls.append(
             {
                 "name": name,
+                "research": options,
                 "source": "Startup" if source != fallback else "Portfolio",
                 "digest": digest(source),
                 "line": line_view(playbook(source)["feature"]),
             }
         )
-    from windmill_factory.ideas import portfolio_ideas
 
     ideas = portfolio_ideas(hub.resolve(), names)
-    return {"halls": halls, "ideas": ideas, "discovery": line_view(default["discovery"])}
+    return {"halls": halls, "ideas": ideas, "research": research, "discovery": line_view(default["discovery"])}
 
 
 

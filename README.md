@@ -417,3 +417,9 @@ Die Tests in `tests/native/smoke.py` prüfen mehrere Pausen desselben Laufs,
 veraltete Entscheidungen und den Abschluss bis zum geprüften Git-Ergebnis.
 `tests/status-browser.cjs` prüft die Budgetfelder, das Speichern im Designer
 und die Freigabe. Die Git-Vererbung prüft `tests/native/test_contracts.py`.
+
+## Produktvision
+
+[Von der Idee zum beobachtbaren Experiment](VISION.md) beschreibt die
+Aufgaben von Sprowi, Factory Hub und Startup-CLI. Zum Ausprobieren siehe
+[Recherche und Übergabe](docs/sprowi.md#vom-recherchelauf-zum-auftrag).

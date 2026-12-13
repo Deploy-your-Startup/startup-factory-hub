@@ -16,7 +16,7 @@ const state = {
     {factory_id:'kursplan', id:'build', created:2, task:'Kalender bauen', stage:'implement', state:'running'}
   ],
   portfolio:{halls:[],discovery:{stations:{}},ideas:[
-    {file:'001-links.md',title:'Freie Kursplätze per Link vergeben',target:'Kursplan'},
+    {file:'001-links.md',title:'Freie Kursplätze per Link vergeben',target:'Kursplan',markdown:'# Link\n\n## Evidence\n\nDrei Anfragen <b>Text</b>',digest:'abc'},
     {file:'002-tools.md',title:'Werkzeug teilen',target:'new-startup'}
   ]},
   provider:{name:'Fixture',model:'test'}, model_providers:[], windmill:{configured:true}
@@ -257,15 +257,20 @@ const state = {
     await search.press('Escape');
     assert.deepEqual(writes,[]);
 
+    await page.emulateMedia({reducedMotion:'no-preference'});
     // GIVEN a saved idea WHEN selecting a connected Factory THEN prepare an
     // editable order. A second handoff preserves the owner's unsent work.
     await pick('Freie Kursplätze');
     assert.equal(await ideas.getByLabel('Zielfabrik').inputValue(),'kursplan');
+    await ideas.getByText('Recherche lesen').click();
+    assert.equal(await ideas.locator('.idea-content b').count(),0);
     await button('Auftrag vorbereiten').click();
+    await page.locator('.idea-journey.sent').waitFor();
     const task = page.locator('#task');
     await task.waitFor();
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.match(await task.inputValue(),/Freie Kursplätze.*ideas\/001-links.md/s);
+    assert.match(await task.inputValue(),/Drei Anfragen <b>Text<\/b>/);
     await task.fill('Mein vorhandener Entwurf');
     await home();
     await pick('Freie Kursplätze');
@@ -292,8 +297,12 @@ const state = {
     await pick('Werkzeug teilen');
     await ideas.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
     await page.locator('#factory-settings-name').fill('Verleih');
+    await page.locator('#startup-cli summary').click();
+    assert.match(await page.locator('#startup-cli code').textContent(),/startup bootstrap --output-dir projects\/startups --project-name verleih$/);
     await page.locator('#factory-settings-project').selectOption('project-Atelier');
     await page.locator('#factory-settings-save').click();
+    await page.locator('.idea-journey.built').waitFor();
+    await page.emulateMedia({reducedMotion:'reduce'});
     await task.waitFor();
     assert.match(await page.locator('#composer-project').innerText(),/Verleih.*Atelier/);
     assert.match(await task.inputValue(),/^Werkzeug teilen.*ideas\/002-tools.md/s);
