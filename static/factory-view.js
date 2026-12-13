@@ -35,10 +35,12 @@ function stationDisplay(id,station,flow){
 function floorLabel(station){
  const label=station.display.short||station.label;
  const chars=Array.from(label);
- if(chars.length<=15)return label;
- const prefix=chars.slice(0,15).join('');
+ const maxLength=12;
+ if(chars.length<=maxLength)return label;
+ const prefix=chars.slice(0,maxLength).join('');
+ if(chars[maxLength]===' ')return prefix;
  const lastSpace=prefix.lastIndexOf(' ');
- return lastSpace>=8?prefix.slice(0,lastSpace):chars.slice(0,14).join('')+'…';
+ return lastSpace>=8?prefix.slice(0,lastSpace):chars.slice(0,maxLength-1).join('')+'…';
 }
 let lastHall='';
 const put = (id,value)=>{$(id).textContent=value;};
