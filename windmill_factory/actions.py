@@ -710,15 +710,67 @@ def connect_browser_login(attempt_id: str, value: BrowserLoginConnect):
     return browser_login.connect(attempt_id, value.model)
 
 
+class FeatureBrief(BaseModel, extra="forbid"):
+    line: Literal["portfolio"]
+    project: str = Field(min_length=1, max_length=200)
+    title: str = Field(min_length=1, max_length=160)
+    brief: str = Field(min_length=1, max_length=8000)
+
+
+class ResearchBrief(BaseModel, extra="forbid"):
+    line: Literal["discovery"]
+    project: str = Field(default="", max_length=200)
+    brief: str = Field(default="", max_length=2000)
+
+
+def line_order(value: FeatureBrief | ResearchBrief):
+    import fcntl
+    from uuid import UUID
+
+    from windmill_factory.portfolio_storage import read
+
+    job = str(UUID(os.environ["WM_JOB_ID"]))
+    catalog = read(core.DATA / "portfolio.json") or {}
+    hall = next((h for h in catalog.get("halls", []) if h["name"] == value.project), None)
+    if not catalog or (value.project and not hall):
+        raise HTTPException(404, "Projekt oder Portfolio fehlt. Bitte neu importieren.")
+    request = {"job": job, "kind": value.line, "project": value.project, "brief": value.brief.strip()}
+
+    # Refuse a second click from another tab instead of queuing another model call.
+    with (core.DATA / ("line-" + value.line + ".lock")).open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise HTTPException(409, "Ein Auftrag wird bereits gestartet.") from None
+        if isinstance(value, ResearchBrief):
+            return _run_discovery(request)
+        return _start_feature(value, request, hall)
+
+
+def _start_feature(value, request, hall):
+    from windmill_factory.portfolio_review import review
+
+    if not value.title.strip() or not request["brief"]:
+        raise HTTPException(400, "Bitte Titel und Auftrag ausfüllen.")
+    result = review(dict(request, title=value.title.strip(), digest=hall["digest"]), core.DATA)
+    if result["outcome"] != "passed":
+        raise HTTPException(409, result["error"])
+    return portfolio_runs.start(value.project, result["key"], prepared=result["order"])
+
+
 def discovery(ticket: str):
     """Run one locally authorized discovery job. No workspace paths cross the API."""
     from uuid import UUID
 
+    job = str(UUID(os.environ["WM_JOB_ID"]))
+    return _run_discovery({"job": job, "ticket": str(UUID(ticket)), "kind": "discovery"})
+
+
+def _run_discovery(request):
     from windmill_factory.portfolio_review import review
     from windmill_factory.portfolio_storage import read, save
 
-    job = str(UUID(os.environ["WM_JOB_ID"]))
-    request = {"job": job, "ticket": str(UUID(ticket)), "kind": "discovery"}
+    job = request["job"]
     result = review(request, core.DATA)
     if result["outcome"] != "passed":
         raise HTTPException(409, result.get("error", "Discovery fehlgeschlagen."))

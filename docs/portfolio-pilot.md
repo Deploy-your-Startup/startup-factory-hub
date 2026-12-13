@@ -120,6 +120,26 @@ Live-Status, Berichte und Projektwechsel mit kontrollierten Daten.
 
 ## Einen Auftrag auf der Portfoliolinie starten
 
+Starte den Hub mit `scripts/start-compose.py --portfolio "$HUB"`. Der lokale
+Sprowi-Worker nimmt dann auch direkte Aufträge über den Windmill-Zugang des
+Hubs an. Ein bereits laufender älterer Worker muss nach Abschluss seiner Jobs
+neu gestartet werden. Beim manuellen Worker-Start schaltet `--line-orders`
+diese Funktion frei. Nur vertrauenswürdigen Personen Zugang geben. Starts
+können Modellkosten verursachen.
+
+- **Portfoliolinie → Neuer Auftrag** öffnet Titel und Beschreibung. Mit
+  **Auftrag starten** prüft die Linie den letzten Commit im sauberen lokalen
+  Checkout des registrierten Projekts. Das importierte Playbook muss passen.
+  Je nach Übergang folgt das Planreview. Für die Umsetzung wechsle zur Standardlinie.
+- **Ideenlinie ansehen → Neuer Auftrag** startet nach **Auftrag starten** eine
+  neue Recherche. Projektfokus und Recherchewunsch sind optional. Sprowi
+  recherchiert mit den eingerichteten Quellen, bewertet die Vorschläge und
+  erfasst geprüfte Ideen unter `ideas/` in einem lokalen Git-Commit. Über
+  **Ideen ansehen** öffnest du die Ideenwerkstatt. Browseraufträge pushen
+  auch bei aktivierter CLI-Veröffentlichung keine Ideen.
+
+### Auftrag alternativ per CLI vorbereiten
+
 Lege einen Auftrag mit seinem Git-Stand im lokalen Factory Hub ab.
 
 ```sh

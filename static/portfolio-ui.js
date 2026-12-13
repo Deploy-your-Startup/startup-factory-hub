@@ -152,7 +152,78 @@ function renderLine(title, line, receipt) {
   if (focusSite) links.find(link => link.dataset.site===focusSite)?.focus({preventScroll:true});
 }
 
+const messages = new Map();
+let submitOrder;
+
+function lineStatus() {
+  const discovery = activeHall === null;
+  const pending = starting.has(activeHall);
+  const hall = current.halls.find(item => item.name === activeHall);
+  element('line-new').disabled = pending || hall?.receipt?.outcome === 'running';
+  const status = element('order-feedback');
+  status.textContent = pending ? (discovery ? 'Sprowi recherchiert und prüft Ideen …' : 'Auftrag wird vorbereitet …')
+    : messages.get(activeHall) || (discovery ? 'Sprowi recherchiert neue Ideen für dein Portfolio oder ein einzelnes Projekt. Du entscheidest, welche du weiterverfolgst.' : '');
+  status.hidden = !status.textContent;
+  element('line-results').hidden = !discovery || !current.ideas.length;
+}
+
+function composeOrder() {
+  const project = activeHall, discovery = project === null;
+  const dialog = element('line-dialog'), form = element('line-form');
+  const title = element('brief-title'), brief = element('line-brief'), focus = element('line-focus');
+  const error = element('line-error');
+  form.reset();
+  error.textContent = '';
+  element('line-heading').textContent = discovery ? 'Neue Ideen finden' : 'Portfoliolinie · '+project;
+  element('line-info').textContent = discovery
+    ? 'Sprowi recherchiert, bewertet Vorschläge und speichert die Ideenkarten als lokalen Git-Commit. Es wird nichts gepusht. Modellkosten können anfallen.'
+    : 'Die Linie prüft deinen Auftrag am letzten lokalen Commit. Je nach Playbook folgt ein KI-Planreview. Dabei können Modellkosten anfallen.';
+  element('line-focus-label').hidden = !discovery;
+  focus.replaceChildren(new Option('Gesamtes Portfolio',''), ...current.halls.map(h => new Option(h.name,h.name)));
+  element('brief-title-label').hidden = discovery;
+  title.required = brief.required = !discovery;
+  brief.maxLength = discovery ? 2000 : 8000;
+  element('line-prompt').textContent = discovery ? 'Recherchewunsch (optional)' : 'Was soll sich ändern?';
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (starting.has(project)) return;
+    if (!discovery && (!title.value.trim() || !brief.value.trim())) {
+      error.textContent = 'Bitte Titel und Auftrag ausfüllen.';
+      return;
+    }
+    const value = discovery ? {line:'discovery',project:focus.value,brief:brief.value.trim()}
+      : {line:'portfolio',project,title:title.value.trim(),brief:brief.value.trim()};
+    starting.add(project);
+    element('portfolio-start').disabled = true;
+    messages.delete(project);
+    dialog.close();
+    lineStatus();
+    try {
+      const result = await submitOrder(value);
+      if (discovery) messages.set(project, 'Recherche abgeschlossen · '+result.ideas+' Ideen in der Ideenwerkstatt');
+    } catch (e) {
+      messages.set(project, e.message);
+      if (activeHall === project && !element('portfolio-line').hidden && !dialog.open) {
+        error.textContent = e.message;
+        dialog.showModal();
+      }
+    } finally {
+      starting.delete(project);
+      if (current && activeHall === project) {
+        lineStatus();
+        const hall = current.halls.find(item => item.name === project);
+        if (hall) orderStatus(hall);
+      }
+    }
+  };
+  dialog.showModal();
+  (discovery ? focus : title).focus();
+}
+
 function showLine(title, line, source, receipt) {
+  element('line-new').onclick = composeOrder;
+  element('line-results').onclick = () => element('portfolio-ideas').click();
+  lineStatus();
   activeStation = null;
   sceneSignature = '';
   element('portfolio-line-title').textContent = title;
@@ -173,8 +244,10 @@ function showLine(title, line, source, receipt) {
   element('portfolio-line-title').focus({preventScroll:true});
 }
 
-export function portfolioPlots(portfolio, openView) {
+export function portfolioPlots(portfolio, openView, startLineOrder) {
+  submitOrder = startLineOrder;
   current = portfolio;
+  if (current && !element("portfolio-line").hidden) lineStatus();
   const viewed = portfolio?.halls.find(hall => hall.name === activeHall);
   if (viewed && !element('portfolio-line').hidden) {orderStatus(viewed); renderLine(viewed.name, viewed.line, viewed.receipt);}
   element('portfolio-workshop').hidden = !portfolio;
@@ -224,6 +297,7 @@ export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
   element('portfolio-designer').onclick = openDesigner;
   element('portfolio-start').onclick = async () => {
     if (!hall.order || starting.has(name)) return;
+    element('line-new').disabled = true;
     starting.add(name);
     orderStatus(hall);
     try {
@@ -242,6 +316,8 @@ export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
         orderStatus(hall);
         element('portfolio-receipt').textContent = error.message;
       }
+    } finally {
+      if (activeHall === name) lineStatus();
     }
   };
 }

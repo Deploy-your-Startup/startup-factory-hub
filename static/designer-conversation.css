@@ -90,3 +90,9 @@ body.drawer-open #drawer-toggle{display:none}
 :is(#designer-hall,#coach-hall) .topdown-hall [data-changed=true] .topdown-station{fill:#16382b;stroke:#64dba0;stroke-width:2}
 :is(#designer-hall,#coach-hall) .topdown-hall [data-changed=true] :is(.topdown-label,.topdown-number){fill:#a0f4c5}
 #factory-designer[data-conversation=true] #designer-hall-viewport{min-height:0}
+#line-dialog{width:min(540px,94vw)}
+#line-form{display:grid;gap:16px}
+#line-form label{display:grid;gap:6px}
+#line-form h2,#line-form p{margin:0}
+#line-error{color:var(--red)}
+#line-error:empty{display:none}

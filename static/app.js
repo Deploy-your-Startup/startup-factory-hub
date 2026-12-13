@@ -346,7 +346,7 @@ async function openOrder(factoryId) {
  return true;
 }
 initIdeaHandoff({getContext,canNavigate,openNewFactory,orderDrafts,openOrder,toast});
-initHomeUi({getContext,canNavigate,toast,openHome,
+initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",value);await refresh(true);return result;},getContext,canNavigate,toast,openHome,
  openOverview:factoryId=>{
   closeEntry();
   viewMode='runs';activeFactoryId=factoryId || '';activeId='';detail=null;

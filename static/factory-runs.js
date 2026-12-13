@@ -145,7 +145,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
       sections.push(section);
     });
     if (!total) sections.push(node('p','hint',multipleLines ?
-      'Auf der Standardlinie erstellst du eigene Aufträge. Die Portfoliolinie zeigt den Ablauf aus dem Projekt.' :
+      'Öffne eine Linie, um dort einen Auftrag zu erstellen.' :
       'Für diese Fabrik gibt es noch keine Läufe.'));
     $('runs-content').replaceChildren(...sections);
   }
