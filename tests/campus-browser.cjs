@@ -121,15 +121,19 @@ async function assertInView(scene,plots) {
     // under the pointer stays anchored while zooming with the wheel.
     const away = factories[6], target = plot(away.id), peer = plot('f4');
     // GIVEN normal motion, camera changes must reach the avatar in the same
-    // frame as the floor, without resizing it or starting a trailing animation.
+    // frame as the floor, keeping the same proportions without a trailing animation.
     await page.emulateMedia({reducedMotion:'no-preference'});
     const avatar = button('Mit Sprowi sprechen');
-    const stableGuide = async before => {
+    const building = target.locator('.mf-roof').first();
+    const entrance = await avatar.boundingBox();
+    const roofWidth = (await building.boundingBox()).width;
+    const stableGuide = async () => {
       const after = await avatar.boundingBox();
       assert.deepEqual(await avatar.evaluate(el=>el.getAnimations().map(a=>a.transitionProperty)),[]);
-      assert.ok(Math.abs(after.height-before.height)<.1 && Math.abs(after.width-before.width)<.1);
+      const factor = (await building.boundingBox()).width / roofWidth;
+      assert.ok(Math.abs(after.height-entrance.height*factor)<.1 && Math.abs(after.width-entrance.width*factor)<.1,
+        'Sprowi and the roof must scale together at '+await zoom()+'%');
     };
-    const entrance = await avatar.boundingBox();
     await scene.press('ArrowLeft');
     await assertMoved(avatar,entrance,60,0);
     await scene.press('ArrowRight');
@@ -138,11 +142,18 @@ async function assertInView(scene,plots) {
     const fittedZoom = await zoom(), fitted = await target.boundingBox();
     await button('Hineinzoomen').click();
     assert.ok(await zoom()>fittedZoom && (await target.boundingBox()).width>fitted.width);
-    await stableGuide(entrance);
+    await stableGuide();
     await button('Herauszoomen').click();
     assert.equal(await zoom(),fittedZoom);
+    for (const [key,id] of [['+','in'],['-','out']]) {
+      const control = page.locator('#home-zoom-'+id);
+      for (let i=0;i<32 && await control.isEnabled();i++) {
+        await scene.press(key);
+        await stableGuide();
+      }
+      assert.ok(await control.isDisabled());
+    }
     await button('Alle einpassen').click();
-    const building = target.locator('.mf-roof').first();
     const originalRoof = await building.boundingBox(), anchor = center(originalRoof);
     await page.mouse.move(anchor.x,anchor.y);
     await page.mouse.wheel(0,-120);
@@ -159,7 +170,7 @@ async function assertInView(scene,plots) {
     await page.mouse.up();
     await assertMoved(target,scaled,-36,17);
     await assertMoved(peer,neighbor,-36,17);
-    await stableGuide(entrance);
+    await stableGuide();
     await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(new URL(page.url()).search,'');
     assert.ok(await scene.isVisible());
@@ -224,7 +235,7 @@ async function assertInView(scene,plots) {
     await page.setViewportSize({width:320,height:780});
     await button('Alle einpassen').click();
     await assertInView(scene,plots);
-    const mobileGuide = await avatar.boundingBox();
+    await stableGuide();
     const compact = await target.boundingBox();
     // Keep both touches on the floor, clear of the visiting Sprowi button.
     const yard = await scene.boundingBox();
@@ -236,7 +247,7 @@ async function assertInView(scene,plots) {
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await session.detach();
     assert.ok((await target.boundingBox()).width>compact.width);
-    await stableGuide(mobileGuide);
+    await stableGuide();
     assert.equal(await page.evaluate(()=>visualViewport.scale),1);
     await button('Alle einpassen').click();
     await assertInView(scene,plots);
