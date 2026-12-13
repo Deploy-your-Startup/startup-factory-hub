@@ -12,7 +12,9 @@ PYTHONPATH=. .venv/bin/python tests/native/review_comparison_demo.py
 Der Befehl erzeugt je Start ein neues Verzeichnis unter
 `.local/demo/review-comparison-*/`. Er gibt zuerst den Pfad zum gespeicherten
 Bericht aus und dann die Loopback-Adresse des abgeschlossenen Suchlaufs.
-Öffne diese Adresse und wähle **Review-Varianten vergleichen**. Der Workspace
+Öffne diese Adresse. Unter **Anforderungsnachweise** siehst du, wie die
+ursprüngliche Prüfung trotz grüner Tests den Leerzustand offen lässt.
+Schließe den Bericht und wähle **Review-Varianten vergleichen**. Der Workspace
 `review-comparison-demo` läuft auf einem eigenen dynamischen Port mit
 synthetischen Daten. Der unveränderte Hub-Server bedient die ausgelieferte
 Factory-Oberfläche. Ein lokaler Windmill-Transportersatz ruft die echten

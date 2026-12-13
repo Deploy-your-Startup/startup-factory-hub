@@ -378,6 +378,8 @@ def main():
         run = seed(data, endpoint)
         if run["state"] != "completed" or run["published"]:
             raise RuntimeError("The local source run did not finish safely.")
+        # Both views must describe the same approved plan and candidate.
+        scorer.save(scorer.evaluate(run))
         report = review_comparison.save(RUN, compare(data, endpoint, run, args.repeats))
         print(report, flush=True)
         if not args.no_serve:

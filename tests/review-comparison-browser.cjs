@@ -34,6 +34,11 @@ async function exercise(browser, url, evidence, width) {
   try {
     // GIVEN a completed search run from the real local server and the saved paired comparison
     await page.goto(url);
+    await page.getByRole('button', {name:'Anforderungsnachweise'}).click();
+    const baseline = page.getByRole('dialog', {name:'Anforderungsnachweise'});
+    await baseline.getByText('Bewertungsregel · 1 Belegt · 1 Offen · 0 Widerspruch · 0 Unbekannt',
+      {exact:true}).waitFor();
+    await baseline.getByRole('button', {name:'Schließen'}).click();
     const open = page.getByRole('button', {name:'Review-Varianten vergleichen'});
     // WHEN the owner opens the comparison and inspects actual scores and the independent probe
     await open.click();
