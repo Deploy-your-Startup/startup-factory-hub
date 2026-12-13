@@ -294,7 +294,14 @@ def verified_evidence(run, stage):
 
 
 def execute_stage(run_id, stage):
+    # Windmill can redeliver the same job after a lost worker heartbeat.
+    # Serialize that job only. Human decisions and other runs stay independent.
     job_id = os.environ["WM_JOB_ID"]
+    with store.FileLock(core.DATA / "jobs" / job_id / "execution.lock"):
+        return _execute_stage(run_id, stage, job_id)
+
+
+def _execute_stage(run_id, stage, job_id):
     with core.LOCK:
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
@@ -309,11 +316,21 @@ def execute_stage(run_id, stage):
                 raise ValueError("Ungültige Budgetfortsetzung.")
             job_id = resuming
         prior = core.get("steps", job_id)
+        if prior and (prior["run_id"] != run_id or prior["stage"] != stage):
+            raise ValueError("Dieser Job gehört zu einem anderen Schritt.")
         if prior and prior.get("result"):
             return {"run_id": run_id, **prior["result"]}
+        recorded = run["history"][-1:] == [job_id]
+        if prior and (
+            prior["input_sha"] != run["sha"]
+            or prior["state"] != "running"
+            or (recorded and (run["step"] != job_id or run["state"] != "running" or run["stage"] != stage))
+            or (not recorded and job_id in run["history"])
+        ):
+            raise ValueError("Der unterbrochene Schritt ist veraltet.")
         evidence = None
         if stage in {"review", "second_review", "result"}:
-            evidence = verified_evidence({**run, "history": run["history"][:-1]} if resuming else run, stage)
+            evidence = verified_evidence({**run, "history": run["history"][:-1]} if recorded else run, stage)
         step = {
             "id": job_id,
             "run_id": run_id,
@@ -331,10 +348,11 @@ def execute_stage(run_id, stage):
             provider = run.get("station_providers", {}).get(stage, run["provider"])
             step["model_settings"] = public_model(provider)
         run.update(stage=stage, step=job_id, state="running")
-        if resuming:
+        if prior:
             step = prior
+        if resuming:
             run.pop("budget_step")
-        else:
+        if not recorded:
             run["history"].append(job_id)
         core.put("steps", job_id, step)
         core.put("runs", run_id, run)
@@ -343,6 +361,15 @@ def execute_stage(run_id, stage):
     work.parent.mkdir(parents=True, exist_ok=True)
     saved = work.parent / "budget-resume.json"
     try:
+        if prior and not resuming:
+            # Keep the interrupted files for diagnosis, never reuse unverified edits.
+            # Usage stays in place so retries still count against the same budget.
+            archive = work.parent / ("interrupted-" + uuid.uuid4().hex)
+            for name in ("repo", "candidate", "session.json", "budget-resume.json"):
+                source = work.parent / name
+                if source.exists() or source.is_symlink():
+                    archive.mkdir(exist_ok=True)
+                    source.rename(archive / name)
         if not resuming:
             core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
             core.git(work, "checkout", "--detach", step["input_sha"])
