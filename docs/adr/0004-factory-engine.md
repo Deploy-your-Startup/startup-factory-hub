@@ -1,9 +1,8 @@
 # ADR 0004 · Ein wiederverwendbarer Kern für Produktionslinien
 
 Entscheidung vom 13. Dezember 2026. Ergänzt [ADR 0002](0002-factory-hub.md)
-und [ADR 0003](0003-startup-delivery.md). Sie beschreibt das Ziel des
-Umbaus. Heute unterstützt die Standardlinie feste Stationsrollen und
-[ausgewählte Varianten](../station-contracts.md).
+und [ADR 0003](0003-startup-delivery.md). Die [Standardlinie](../station-contracts.md)
+verbindet feste Rollen mit konfigurierbaren Prüfstationen.
 
 ## Entscheidung
 

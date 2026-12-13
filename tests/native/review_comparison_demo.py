@@ -9,7 +9,6 @@ import subprocess
 import sys
 import time
 import uuid
-import xml.etree.ElementTree as ET
 
 import httpx
 
@@ -21,9 +20,9 @@ WORKSPACE = "review-comparison-demo"
 MODEL = "fixture-search-review-v1"
 # The synthetic deck is built from source and checked against the fixed trial inputs.
 BASE = "6cec7d1cf01106bf2f39503252fb965462094595"
-APPROVED = "de21bbff6a52390c387e7e75f8bf54151df33f7a"
-CANDIDATE = "afb55a031a7302625e8858583b8fa36881bdc1ad"
-WORKING = "b72e7dbc263ae60bbb766919d44f880bf9855bc3"
+APPROVED = "d40f99f455822abde578e25e1a5ed801b22cc4db"
+CANDIDATE = "5969e69ede2b2ae1de494b6c4d9eb5ac6115b8c7"
+WORKING = "049b43c5a7f77f2f2beda6c3a507ac9cc1cadd97"
 ACTION = "checks.test"
 REPORT = "results.xml"
 HELDOUT = Path(__file__).with_name("heldout_search_behavior.py").resolve()
@@ -128,28 +127,6 @@ def verification(repo, revision):
     )["checks"]
     if core.git(repo, "rev-parse", "HEAD") != revision or core.git(repo, "diff", "--name-only", "HEAD"):
         raise ValueError("The fixed check modified the candidate.")
-    if "outcome" not in check:
-        # Bridge C's legacy worker to the structured JUnit receipt consumed by C's scorer.
-        # With B integrated, the worker already returns these fields directly.
-        passed = check["exit_code"] == 0
-        ids = set()
-        if passed:
-            for case in ET.parse(repo / REPORT).iter("testcase"):
-                if case.find("skipped") is None:
-                    ids.update(
-                        prop.attrib["value"]
-                        for prop in case.findall("./properties/property[@name='factory.scenario']")
-                    )
-        check = {
-            "action": ACTION,
-            "revision": revision,
-            "exit_code": check["exit_code"],
-            "outcome": "passed" if passed else "exit_nonzero",
-            "report_status": "passed" if passed else "not_checked",
-            "report_path": REPORT,
-            "report": check.get("report"),
-            "scenario_ids": sorted(ids),
-        }
     return check | {"duration_s": time.monotonic() - started}
 
 
@@ -232,7 +209,7 @@ def trial(client, source, checkout, start, run, rows, task, arm, repeat):
             "task": task,
             "scenarios": [{"id": row["id"], "criteria": row["criteria"]} for row in rows],
             "scenario_ids": check.get("scenario_ids", []),
-            "diff": core.git(checkout, "diff", "--no-ext-diff", run["approved_sha"], revision),
+            "diff": core.git(checkout, "diff", "--no-ext-diff", run["base_sha"], revision),
         }
         receipt = {
             "revision": revision,
@@ -325,8 +302,10 @@ def compare(data, endpoint, run, repeats):
     rows, issue = scorer.approved_scenarios(run, core.mirror({"id": PROJECT}))
     if issue or tuple(row["id"] for row in rows) != SCENARIOS:
         raise ValueError("The fixed search plan could not be verified.")
-    source = data / "source"
-    candidate = core.git(source, "rev-parse", "HEAD")
+    # The real handoff keeps the approved plan in internal history. The delivery
+    # commit contains only project files and descends directly from the base.
+    source = core.mirror({"id": PROJECT})
+    candidate = run["delivery"]["sha"]
     if (run["base_sha"], run["approved_sha"], candidate) != (BASE, APPROVED, CANDIDATE):
         raise ValueError("The generated search project does not match the fixed trial inputs.")
     deck = data / "candidate-deck"

@@ -95,7 +95,7 @@ angeben.
 | `SEARCH-MATCH` | Belegt | `fixture-verify / checks.test`, `results.xml` am geprüften Ergebniscommit |
 | `SEARCH-EMPTY` | Offen | Freigegebener Plan, `specs/feature/spec.md:10` |
 
-F kann das JSON-Schema `1` über den ausgegebenen Dateipfad lesen. Für denselben
+Für eigene Vergleiche enthält die JSON-Datei das Berichtsschema `1`. Für denselben
 Vergleich `rule.id` und `rule.version` festhalten, `revision` und
 `approved_revision` je Lauf speichern und `scenarios[].id` zuordnen.
 `scenarios[].rule` und `scenarios[].model` enthalten jeweils `verdict`,

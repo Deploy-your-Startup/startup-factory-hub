@@ -80,6 +80,7 @@ Der Browserlauf schreibt `review-comparison-result.json`,
 Checkout verwendet werden. Die Vorschau verwendet die normale Aktion
 `run_review_comparisons` aus `windmill/actions.json`. Sie liest
 `$FACTORY_DATA/review-comparisons/<Lauf-ID>/*.json` für den abgeschlossenen
-Suchlauf und dessen freigegebenen Plan. Bei integriertem B übernimmt der
-Versuchsrunner `scenario_ids` direkt aus dem Worker-Beleg. Auf der Basis von C
-allein liest er sie aus dem frischen JUnit-Bericht desselben Workers.
+Suchlauf und dessen freigegebenen Plan. Der
+Versuchsrunner liest die Szenario-IDs direkt aus dem JUnit-Nachweis des
+Workers. Das Review erhält die freigegebenen Kriterien und den Unterschied
+zwischen Basis und Liefercommit. Interne Planungsdateien bleiben außen vor.
