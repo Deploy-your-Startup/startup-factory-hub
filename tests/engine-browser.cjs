@@ -20,7 +20,7 @@ async function main() {
     await machine.waitFor({timeout: 30000});
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
-    assert.equal(await machine.getAttribute('data-short'), 'Leeren Zustand');
+    assert.equal(await machine.getAttribute('data-short'), 'Leeren Zust…');
     await machine.click();
     const settings = page.getByRole('dialog', {name: 'Leeren Zustand prüfen'});
     await settings.waitFor();
