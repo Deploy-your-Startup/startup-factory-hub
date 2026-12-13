@@ -325,7 +325,9 @@ Mit Docker Compose und den lokalen Hub-Images `startup-factory-windmill:latest`
 und `startup-factory-worker:latest` kannst du die synthetischen Beispiele
 im Workspace `engine-d` ausführen. Verwende bei anderen Image-Namen
 `ENGINE_D_WINDMILL_IMAGE` und `ENGINE_D_WORKER_IMAGE`. Die Compose-Datei
-verwendet eine eigene Datenbank. Die Ports sind auf Loopback gebunden und
+verwendet eine eigene Datenbank und schreibt ihre Daten in
+`.local/demo/designer-runtime/`. Ein alternativer Datenpfad lässt sich über
+`ENGINE_DEMO_DATA` setzen. Die Ports sind auf Loopback gebunden und
 über `ENGINE_D_WM_PORT` und `ENGINE_D_UI_PORT` änderbar.
 `ENGINE_D_SUBNET` kann ein freies lokales Docker-Subnetz setzen.
 
@@ -356,6 +358,6 @@ Der Aufruf führt `tests/native/engine_check.py` und beide Browsertests aus.
 Er verwendet die echte Hub-Oberfläche und echte Windmill-Jobs, Git-Commits
 und Prüfprogramme. Das Modell antwortet über eine lokale Testgegenstelle.
 Unter `.local/demo/` liegen die Screenshots und unter
-`.local/demo/runtime/designer.json` die IDs der vorführbaren Fabrik und des
+`.local/demo/designer-runtime/designer.json` die IDs der vorführbaren Fabrik und des
 Laufs. Der Workspace bleibt für die Vorschau erreichbar. Ein erneuter
 Aufruf erzeugt frische synthetische Projekte.

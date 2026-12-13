@@ -10,8 +10,9 @@ from pathlib import Path
 
 import yaml
 
-from engine_check import DATA, SearchModel, call, connect, make_repo
+from engine_check import ROOT, SearchModel, call, connect, make_repo
 
+DATA = Path(os.environ.get("ENGINE_DEMO_DATA", ROOT / ".local/demo/designer-runtime")).resolve()
 WORKSPACE = "engine-d"
 MODEL_PORT = 18963
 TITLE = "Leeren Zustand mit JUnit prüfen"
@@ -33,7 +34,8 @@ class DesignerModel(SearchModel):
             if "Unbekannte Aktion" in message:
                 checks[-1]["checks"] = ["checks.not_registered"]
             else:
-                checks[0]["label"] = "Prüfung mit Coach benannt"
+                check = next(station for station in checks if "checks.empty_state" in station["checks"])
+                check["label"] = "Prüfung mit Coach benannt"
             answer = {"reply": "Ich schlage diese Prüfstationen vor.", "additional_checks": checks}
         self.respond({"role": "assistant", "content": json.dumps(answer)}, False, False)
 
