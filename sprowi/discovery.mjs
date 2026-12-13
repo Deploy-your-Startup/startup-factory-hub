@@ -221,7 +221,7 @@ function archiveIdeas(result, target, report) {
   } finally { rmSync(scratch, { recursive: true, force: true }); }
 }
 
-async function runDiscovery(options, localBrief) {
+async function runDiscovery(options, localBrief, budget) {
   const { config, engine } = settings(options);
   const date = validDay(options.date ?? dayIn(config.timezone));
   let day = date;
@@ -253,7 +253,7 @@ async function runDiscovery(options, localBrief) {
     status.task = task;
     json(join(attempt, "attempt.json"), status);
     const { runStation } = await import("./run-local.mjs");
-    const result = await runStation({ projectName: "startup-factory", taskDirectory: task, engineName: engine.name, model: options.model, rounds: config.rounds });
+    const result = await runStation({ projectName: "startup-factory", taskDirectory: task, engineName: engine.name, model: options.model, rounds: config.rounds, budget });
     if (!["verified", "verified-with-findings"].includes(result.status)) throw new Error(`Unexpected Sprowi status: ${result.status}`);
     const staging = join(attempt, "batch"); mkdirSync(staging);
     copyFileSync(join(attempt, "research.json"), join(staging, "research.json"));
@@ -319,7 +319,7 @@ function schedule(options) {
   console.log(`Installed daily ${at} ${localZone}: ${installed}`);
 }
 
-export async function discoveryCommand(args, station = false, localBrief) {
+export async function discoveryCommand(args, station = false, localBrief, budget) {
   const action = args[0] && !args[0].startsWith("--") ? args.shift() : "run";
   const definitions = {
     run: { engine: { type: "string" }, model: { type: "string" }, timezone: { type: "string" }, date: { type: "string" }, "research-file": { type: "string" }, for: { type: "string" }, fresh: { type: "boolean" } },
@@ -332,7 +332,7 @@ export async function discoveryCommand(args, station = false, localBrief) {
   if (!definitions[action]) throw new Error(HELP);
   const { values, positionals } = parseArgs({ args, options: definitions[action], allowPositionals: action === "feedback" });
   if (action === "run") {
-    if (station) return runDiscovery(values, localBrief);
+    if (station) return runDiscovery(values, localBrief, budget);
     const { trigger } = await import("./trigger.mjs");
     return trigger(values);
   }

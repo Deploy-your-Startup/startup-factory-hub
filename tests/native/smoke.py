@@ -67,7 +67,7 @@ def until(run_id, states, timeout=120):
     raise AssertionError("Flow timed out")
 
 
-def main():
+def connected_factory(name="Native smoke"):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     repo = Path(tempfile.mkdtemp(prefix="native-repo-", dir=ROOT / ".local/native-test"))
@@ -102,16 +102,21 @@ def main():
             "api_key": "test-secret-never-return",
         },
     )
-    factory = call("create_factory", value={"name": "Native smoke"})
+    factory = call("create_factory", value={"name": name})
     project = call(
         "project",
         value={
             "factory_id": factory["id"],
-            "name": "Native smoke",
+            "name": name,
             "source": str(repo),
             "allowed_paths": ["app.py", "test_app.py"],
         },
     )
+    return server, factory, project, repo, git
+
+
+def main():
+    server, factory, project, repo, git = connected_factory()
     # GIVEN a registered project WHEN editing one station THEN invalid action IDs are refused,
     # and accepted edits are applied without changing adjacent stations.
     config = call("read_factory_config", factory_id=factory["id"], stage="verify")

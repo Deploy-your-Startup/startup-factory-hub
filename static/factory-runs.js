@@ -1,6 +1,6 @@
 import {startResearch} from './idea-catalog.js';
 import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
-import {factoryHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
+import {factoryHref, ideasHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
 import {standardScene, linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
@@ -120,7 +120,10 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const id = plot.portfolio ? plot.factoryId : plot.id;
   const factory = id && hooks.getContext().state.factories.find(f => f.id===id);
   const flow = factory?.effective?.stations ? factory.effective : factory?.configuration;
-  const signature = JSON.stringify([plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow]);
+  const portfolio = hooks.getContext().state.portfolio;
+  const research = plot.portfolio && portfolio?.discovery && portfolio.halls.find(h=>h.name===plot.label)?.research?.enabled!==false;
+  const ideaRuns = research ? (portfolio.discovery_runs || []).filter(r=>r.project===plot.label) : [];
+  const signature = JSON.stringify([research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
@@ -135,8 +138,16 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-order').onclick = () => hooks.openOrder(id);
     lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
       plot.entries.filter(e=>e.runId),()=>hooks.openDesigner(id));
-    lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
-      plot.entries.filter(e=>e.job),()=>navigatePlot({...plot,overview:false,runId:null,nativeRun:null,job:null}));
+    const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
+    if (research) {
+      lineLink($('runs-hall'),ideasHref(plot.label),'Ideenentwicklung',portfolioScene(portfolio.discovery),
+        ideaRuns.map(r=>({status:r.outcome})),()=>navigatePlot({...lineTarget,ideas:true}));
+    } else {
+      lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
+        plot.entries.filter(e=>e.job),()=>navigatePlot(lineTarget));
+    }
+    $('runs-review').hidden = !research;
+    $('runs-review').onclick = () => navigatePlot(lineTarget);
     const sections = [];
     groups.forEach((title,index) => {
       const entries = plot.entries.filter(entry => group(entry) === index);

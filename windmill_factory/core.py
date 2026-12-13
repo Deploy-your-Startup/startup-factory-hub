@@ -310,6 +310,9 @@ def start_run(
     coach_session=None,
     proposal_id=None,
     budget_overrides=None,
+    schedule_id=None,
+    scheduled_model="",
+    scheduled_provider="",
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
@@ -348,6 +351,16 @@ def start_run(
             put("projects", project_id, project)
         if retry_source:
             budget_overrides = retry_source.get("budget_overrides")
+            schedule_id = retry_source.get("schedule_id")
+            scheduled_model = retry_source.get("scheduled_model", "")
+            scheduled_provider = retry_source.get("scheduled_provider", "")
+        selected = model_registry.snapshot(flow, provider)
+        if scheduled_model or scheduled_provider:
+            account = model_registry.require(scheduled_provider) if scheduled_provider else provider
+            selected = {
+                k: {**account, "model": scheduled_model or account["model"], "effort": v.get("effort", "medium")}
+                for k, v in selected.items()
+            }
         run = dict(
             id=run_id,
             budgets=budgets.configured(flow, budget_overrides),
@@ -369,7 +382,10 @@ def start_run(
             branch=None,
             provider=provider,
             model_revision=0,
-            station_providers=model_registry.snapshot(flow, provider),
+            station_providers=selected,
+            schedule_id=schedule_id,
+            scheduled_model=scheduled_model,
+            scheduled_provider=scheduled_provider,
             station_resources={},
             flow=flow,
             harness=harness,

@@ -28,6 +28,7 @@ from windmill_factory import (
     factories,
     monitoring,
     model_registry,
+    schedules,
     portfolio_runs,
     integrations,
     coach_context,
@@ -740,7 +741,15 @@ class ResearchBrief(BaseModel, extra="forbid"):
     brief: str = Field(default="", max_length=2000)
 
 
+def line_schedules(value: schedules.Change):
+    return schedules.manage(value)
+
+
 def line_order(value: FeatureBrief | ResearchBrief):
+    return start_line(value)
+
+
+def start_line(value, settings=None):
     import fcntl
     from uuid import UUID
 
@@ -752,6 +761,9 @@ def line_order(value: FeatureBrief | ResearchBrief):
     if not catalog or (value.project and not hall):
         raise HTTPException(404, "Projekt oder Portfolio fehlt. Bitte neu importieren.")
     request = {"job": job, "kind": value.line, "project": value.project, "brief": value.brief.strip()}
+
+    if settings:
+        request["settings"] = settings
 
     # Refuse a second click from another tab instead of queuing another model call.
     with (core.DATA / ("line-" + value.line + ".lock")).open("a") as lock:

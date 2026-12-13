@@ -118,14 +118,38 @@ findest du Ergebnisse, gestoppte Läufe und frühere Versuche. Bei einem
 einzelnen aktuellen Lauf öffnest du ihn direkt. Sind zwei Linien verfügbar
 und gibt es noch keinen Lauf, kannst du in der Übersicht die Linie wählen.
 
-Über **Zur Fabrik** kommst du aus dem Auftrag, dem Designer oder der
-Portfoliolinie zur Übersicht. **Standardlinie** öffnet den Designer,
-**Neuer Auftrag** das zugehörige Formular. Bei einem Portfolioimport kann
-dieselbe Fabrik zusätzlich eine **Portfoliolinie** anbieten. Dort prüfst du
-über **Neuer Auftrag** einen Feature-Plan am lokalen Git-Stand. Unter
-**Ideenlinie ansehen** startest du mit **Neuer Auftrag** eine Recherche für
-das Portfolio oder ein bestimmtes Projekt. Beide benötigen den lokalen Sprowi-Worker. Die [Anleitung zum Portfolio](docs/portfolio-pilot.md) beschreibt
-die Zuordnung, die Adressen und die Browsernavigation.
+Über **Zur Fabrik** kommst du aus dem Auftrag oder dem Designer zur Übersicht.
+**Standardlinie** öffnet den Designer, **Neuer Auftrag** das zugehörige Formular.
+Bei verbundenen Startups führt **Ideenentwicklung** zur gemeinsamen
+Ideenlinie mit festem Projektfokus. Unter **Auftrag prüfen** bleibt die
+Planprüfung am lokalen Git-Stand verfügbar. In der zentralen Ideenwerkstatt
+wählst du zwischen neuen Startups und einem bestehenden Projekt.
+Die [Anleitung zum Portfolio](docs/portfolio-pilot.md) beschreibt die Zuordnung.
+
+### Produktionslinien planen
+
+Öffne **Zeitpläne → Zeitplan erstellen** im Designer, in der Ideenentwicklung
+oder in der Auftragsprüfung. Pro Plan wählst du Wochentage, Ortszeit, Zeitzone,
+Auftrag bzw. Recherchewunsch, Modellanbieter, Modell und optionale Grenzen
+für Tokens und API-Gegenwert in Euro pro Lauf. Mehrere Pläne erlauben
+verschiedene Zeiten und Aufträge. Neue Pläne sind zunächst pausiert.
+**Aktivieren** zeigt den nächsten Start an. Änderungen und Löschungen
+lassen bereits gestartete Aufträge weiterlaufen.
+
+Windmill führt die Zeitpläne des lokalen Workspace auch bei geschlossenem
+Browser aus. Der Hub muss laufen. Für Recherche und Planprüfung muss auch
+der [lokale Sprowi-Worker](docs/sprowi.md) verbunden sein. Die Zeitpläne
+liegen im Datenvolume unter `schedules/`. Windmill erhält für den Start nur
+Kennung und Revision. Eine Änderung am verbundenen Projekt erfordert eine
+erneute Bestätigung des Standardplans. Ein offener Vorgänger desselben
+Standardplans verhindert den nächsten Start. Freigaben bleiben erhalten.
+
+Ohne Modellwahl gelten die Vorgaben der Linie. Eine ausdrückliche Wahl auf
+der Standardlinie gilt für alle KI-Stationen des Laufs. Die Budgetprüfung
+erfolgt zwischen Modellaufrufen. Ein Aufruf kann das Limit überschreiten.
+Beim Erreichen des Limits pausiert ein Standardlauf. Sprowi stoppt dann
+oder wenn die benötigten Verbrauchsdaten fehlen. Der API-Gegenwert
+ist eine Schätzung anhand der hinterlegten Modellpreise.
 
 ### Mit Sprowi durch den Factory Hub
 

@@ -94,7 +94,7 @@ def account(report, raw, counts=None):
 
 def execute(command, args, directory, heartbeat):
     with (directory / "worker.log").open("w") as log:
-        with subprocess.Popen(command, cwd=args.hub, stdout=log, stderr=log) as process:
+        with subprocess.Popen(command, cwd=args.hub, stdout=log, stderr=log, env=dict(os.environ, SPROWI_PYTHON=sys.executable)) as process:
             while process.poll() is None:
                 heartbeat.touch()
                 time.sleep(1)
@@ -109,6 +109,11 @@ def discover(args, request, directory, heartbeat):
         # The local worker admits only fresh, local research with a known focus.
         project = request["project"]
         admission = {"options": {"fresh": True}, "localBrief": request["brief"]}
+        settings = request.get("settings", {})
+        admission["budget"] = settings.get("budget", {})
+        for key in ("engine", "model"):
+            if settings.get(key):
+                admission["options"][key] = settings[key]
         if project:
             admission["options"]["for"] = project
     else:
@@ -164,6 +169,8 @@ def admit_order(args, request, directory, heartbeat):
     if inputs["playbook_sha256"] != request["digest"]:
         return {"outcome": "failed", "error": "Das Playbook hat sich geändert. Bitte neu importieren."}
     order = {"title": request["title"], "line": line, "inputs": inputs}
+    if request.get("settings"):
+        order["settings"] = request["settings"]
     return {"outcome": "passed", "order": order, "key": order_key(order)}
 
 
