@@ -1,7 +1,8 @@
 # Factory Hub contributor guide
 
 Read [ADR 0002](docs/adr/0002-factory-hub.md) for user-facing terminology and
-[ADR 0003](docs/adr/0003-startup-delivery.md) before changing a line, the
+[ADR 0003](docs/adr/0003-startup-delivery.md) and
+[ADR 0004](docs/adr/0004-factory-engine.md) before changing a line, the
 designer, verification, retry or publication.
 
 - Put reusable defaults in the Hub's `factory.yaml`. Configure a startup's

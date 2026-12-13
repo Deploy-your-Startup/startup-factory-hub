@@ -7,6 +7,7 @@ Nacharbeit und Abschluss.
 
 [Begriffe und Navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
 [Auslieferung pro Startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
+[Engine und Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
 [Portfolio importieren und Produktionslinien öffnen](docs/portfolio-pilot.md)
 
 ## Ziel für den selbst gehosteten Factory Hub
