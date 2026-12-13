@@ -45,9 +45,13 @@ async function main() {
     assert.match(await visits.locator('option').first().textContent(), /Besuch 1 · Fehlgeschlagen/);
     assert.match(await visits.locator('option').last().textContent(), /Besuch 2 · Bestanden|Besuch 2 · Erledigt/);
     await visits.selectOption({index: 0});
-    await page.locator('#chat-result').click();
-    await page.locator('#reader-body').filter({hasText: '"action": "checks.empty_state"'}).waitFor();
+    const proof = page.locator('#chat-verification');
+    await proof.getByText('checks.empty_state', {exact: true}).waitFor();
+    await proof.getByText('1', {exact: true}).waitFor();
+    assert.ok(await page.locator('#chat-result').isHidden());
     await page.screenshot({path: path.join(output, 'failed-visit.png'), fullPage: true});
+    await visits.selectOption({index: 1});
+    await proof.getByText('0', {exact: true}).waitFor();
     assert.deepEqual(errors, []);
     console.log('PASS real browser designer, clickable machine and failed/passed visits');
   } finally {

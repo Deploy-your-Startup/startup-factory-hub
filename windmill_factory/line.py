@@ -217,6 +217,12 @@ def resolve_feature(source, standard):
     builder = "frontend" if "frontend" in stations else "implement"
     graph["resume"] = {"implementation": "implement", "verification": stations[builder]["next"]["pass"]}
     graph["retry_counters"] = {"plan_revisions": "revision"}
+    # The feature policy supplies the ordered evidence needed for a handoff.
+    # Record-only workflows do not inherit this policy.
+    graph["required_passes"] = [
+        key for key in sorted(stations, key=lambda key: stations[key]["number"])
+        if stations[key]["role"] in {"check", "verify", "review", "second_review", "result"}
+    ]
     return validate_graph(graph)
 
 
@@ -294,7 +300,34 @@ def validate_graph(graph):
             )
             for outcome, target in station["next"].items()
         )
+    if "required_passes" in graph:
+        validate_passes(graph)
     return graph
+
+
+def validate_passes(graph):
+    """Every path to completion must pass the full sequence in the same round."""
+    required = graph["required_passes"]
+    stations = graph["stations"]
+    if not required or not set(required) <= stations.keys() or len(set(required)) != len(required):
+        raise ValueError("Die Pflichtfolge der Linie ist ungültig.")
+    pending = [(graph["start"], 0)]
+    seen = set()
+    while pending:
+        key, index = pending.pop()
+        if key == "stop" or (key, index) in seen:
+            continue
+        seen.add((key, index))
+        if key == "complete":
+            if index != len(required):
+                raise ValueError("Abschluss ohne vollständige Pflichtfolge.")
+            continue
+        if key in required and (index == len(required) or key != required[index]):
+            raise ValueError(f"{key}: Pflichtprüfung oder Review übersprungen.")
+        for outcome, target in stations[key]["next"].items():
+            # A failed check or revision request invalidates earlier passes.
+            following = index + 1 if key in required and outcome == "pass" else 0
+            pending.append((target, following))
 
 
 def role(graph, key):

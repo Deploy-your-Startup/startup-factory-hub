@@ -66,7 +66,7 @@ def verified_visit(run, visit):
     if run["flow"]["publish"]["mode"] != "none" and not (delivery and delivery.get("sha")):
         raise ValueError("Für den aktuellen Stand fehlt ein geprüfter Liefercommit.")
     tested_revision = delivery["sha"] if delivery else visit["input_sha"]
-    verification.require_passing(result, run["harness"], tested_revision, legacy=True)
+    verification.require_passing(result, run["harness"], tested_revision, legacy=not run["flow"].get("engine"))
     if delivery:
         mirror = core.mirror(core.get("projects", run["project_id"]))
         ref = f"refs/heads/candidates/{visit['id']}-{tested_revision}"

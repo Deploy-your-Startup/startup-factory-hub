@@ -106,3 +106,17 @@ def test_compile_rejects_bypass_of_required_approval():
     graph["stations"]["specify"]["next"]["pass"] = "implement"
     with pytest.raises(ValueError, match="Freigabe"):
         flow.definition({"flow": graph})
+
+
+@pytest.mark.parametrize("source,outcome,target", [
+    ("implement", "pass", "review"),
+    ("verify", "pass", "result"),
+    ("verify", "failed", "review"),
+    ("review", "revise", "complete"),
+])
+def test_compile_rejects_incomplete_handoff(source, outcome, target):
+    # GIVEN an approved feature WHEN a route skips evidence THEN no native flow is produced.
+    graph = line.resolve_feature(factory_config.parse(core.CONFIG_PATH.read_text()), core.FLOW)
+    graph["stations"][source]["next"][outcome] = target
+    with pytest.raises(ValueError, match="Pflicht"):
+        flow.definition({"flow": graph})

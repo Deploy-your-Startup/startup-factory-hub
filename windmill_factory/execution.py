@@ -551,7 +551,7 @@ def _execute_stage(run_id, stage, job_id):
             "result": None,
             "execution": "windmill",
         }
-        if stage == "verify":
+        if role in {"verify", "check"} and graph.get("storage") != "records":
             step["verification"] = True
         if run["flow"]["stations"][stage]["kind"] == "agent":
             from windmill_factory.model_registry import public_model

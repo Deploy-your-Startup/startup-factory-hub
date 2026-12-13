@@ -18,7 +18,8 @@ const pending=()=>context().detail?.run.human_request;
 const outcomes={queued:'Wartet',running:'Arbeitet',completed:'Abgeschlossen',failed:'Fehlgeschlagen',pass:'Bestanden',revise:'Befunde',questions:'Rückfrage',cancelled:'Abgebrochen'};
 const selectedVisit=()=>context().detail?.steps.find(s=>s.id===chat?.stepId);
 const verificationVisit=(run,visit)=>run?.configuration?.flow?.stations?.[visit?.stage]?.kind==='script'
- && (visit.stage==='verify'||visit.verification===true);
+ && (visit.verification===true||(!run.configuration.flow.engine&&visit.stage==='verify')
+ ||(run.configuration.flow.storage!=='records'&&['check','verify'].includes(run.configuration.flow.stations[visit.stage].role)));
 const questionText=request=>request?.questions?.map(q=>q.question).join('\n')||request?.summary||'Bitte den Plan prüfen.';
 const reviewTarget=target=>({runId:target.runId,digest:target.approvalDigest,sha:target.sha});
 const sameChat=target=>chat?.openId===target.openId;
