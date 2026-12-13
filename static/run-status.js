@@ -36,6 +36,10 @@ export function runStatus(detail){
  if(request)return {...base,tone:'waiting',title:'HUMAN benötigt · '+label(request.station),message:request.kind==='approval'?'Die Umsetzung wartet auf deine Planfreigabe.':'Die Fabrik wartet auf deine Antwort.',next:'Öffne die Entscheidung, um Kontext und Verlauf zu sehen.',source:request.station};
  if(run.state==='stopped'){
   const location=stoppedAt(detail);
+  if(run.failure){
+   const replay=run.failure.redeliveries?' Windmill hat denselben Job erneut zugestellt.':'';
+   return {...base,tone:'stopped',title:'Lauf gestoppt · '+label(location),message:'Dieser Lauf setzt sich nicht automatisch fort.'+replay,reason:run.error,source:location,next:run.failure.next};
+  }
   const stop=steps.filter(s=>s.stage==='stop').at(-1);
   return {...base,tone:'stopped',title:'Lauf gestoppt · '+label(location),message:'Dieser Lauf wartet auf keine Chatantwort und setzt sich nicht automatisch fort.',reason:run.error||stop?.result?.summary||run.previous?.summary||'Der Lauf wurde beendet.',finding:issue?.stage===location&&issue.result?.summary!==run.error?issue.result?.summary||'':'',source:location,next:issue?'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die Wiederholungszähler beginnen neu. Das automatische Limit gilt auch für diesen Versuch. Bestehende Blocker oder fehlende Schreibrechte solltest du vorher im Fabrik-Chat klären.':'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die bisherigen Versuche bleiben erhalten.'};
  }
@@ -54,8 +58,9 @@ export function processStatus(stage,detail,stepId=null){
  if(!run)return {...base,title:'Noch kein Auftrag',message:'Für diesen Prozess gibt es noch keinen Lauf.'};
  const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;
  if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:(request.kind==='approval'?'Freigabe nötig':'Antwort nötig'),message:request.kind==='approval'?(request.summary||'Dieser Plan wartet auf deine Freigabe.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Öffne die Entscheidung über die Statuskarte im Prozessmenü.'};
- if(!stepId&&stage===stoppedAt(detail)){
+ if(stage===stoppedAt(detail)&&(!stepId||(run.failure&&visit===visits.at(-1)))){
   const status=runStatus(detail);
+  if(run.failure)return {...status,title:"Hier gestoppt"};
   return {...base,tone:'stopped',title:'Hier gestoppt',message:status.reason,finding:status.finding};
  }
  if(stage==='approval'){
@@ -66,7 +71,7 @@ export function processStatus(stage,detail,stepId=null){
  }
  if(!visit){if(run.stage===stage&&['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'In Warteschlange':'Arbeitet'),message:run.state==='queued'?'Dieser Prozess wartet auf seinen nächsten Job.':'Dieser Prozess wird ausgeführt.'};return base;}
  if(!stepId&&stationStatus(stage,detail)==='previous')return {...base,title:'Vorige Runde',message:'Für die neue Runde liegt noch kein Ergebnis vor. Die bisherigen Besuche findest du im Verlauf.'};
- const prefix='Besuch '+(visits.indexOf(visit)+1)+' · ';
+ const prefix='Besuch '+(visits.indexOf(visit)+1)+(visit.redeliveries?' · Erneut zugestellt':'')+' · ';
  if(visit.state==='cancelled')return {...base,tone:'stopped',title:prefix+'Abgebrochen',message:visit.result?.summary||'Dieser Besuch wurde abgebrochen.'};
  if(['queued','running'].includes(visit.state))return {...base,tone:'running',title:prefix+(visit.state==='queued'?'In Warteschlange':'Arbeitet'),message:visit.state==='queued'?'Dieser Besuch wartet auf die Ausführung.':'Neue Ausgaben erscheinen im Verlauf.'};
  const status=visit.result?.status;

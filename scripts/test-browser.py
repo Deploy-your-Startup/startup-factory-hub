@@ -16,6 +16,7 @@ commands = [
         ".local/native-test",
     ],
     [sys.executable, "tests/native/smoke.py"],
+    [sys.executable, "tests/native/replay.py"],
     [sys.executable, "tests/native/line.py"],
     [sys.executable, "tests/native/refinement.py"],
     [sys.executable, "tests/native/login.py"],

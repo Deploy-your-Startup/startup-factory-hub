@@ -108,6 +108,24 @@ Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben ge
 
 ## Bedienung
 
+### Wenn eine Station unterbrochen wird
+
+Öffne den Laufstatus oder **Prozess & Grund ansehen**. Bei einem technischen
+Stopp zeigen beide die betroffene Station, einen eingegrenzten Fehlergrund und
+den nächsten Schritt. Freie Fehlermeldungen aus Befehlen und Anbieterantworten
+werden dafür nicht übernommen. Prüfe bei einem Verbindungsabbruch zuerst, ob
+in Windmill noch ein Job arbeitet. **Erneut versuchen** erzeugt einen neuen
+Versuch, sofern es noch keinen Nachfolger gibt.
+
+Wenn Windmill denselben Job erneut zustellt, bleibt es bei einem Stationsbesuch.
+Vor dem internen Push speichert der Hub den geprüften Commit und das Ergebnis
+in der Windmill-Ressource des Besuchs. Nach einem Abbruch gleicht er diesen
+Stand mit dem Git-Spiegel ab. Weicht der Branch ab, stoppt die Übernahme.
+Ohne gespeichertes Ergebnis legt der Hub den abgebrochenen Checkout beiseite
+und beginnt am gespeicherten Eingangscommit. Dabei können Modellaufrufe und
+Projektbefehle erneut ausgeführt werden. Der bisherige Verbrauch bleibt erhalten.
+Es gibt keine zusätzliche automatische Wiederholung durch den Hub.
+
 ### Vom Factory Hub zum Lauf
 
 Suche über **Fabrik finden** oder öffne die **Liste**. Bei mehreren Läufen

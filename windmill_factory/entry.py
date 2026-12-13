@@ -71,7 +71,14 @@ def main():
     signal.signal(signal.SIGTERM, terminate)
     signal.signal(signal.SIGINT, terminate)
     try:
-        result = call(operation, payload)
+        try:
+            result = call(operation, payload)
+        except Exception as error:
+            if operation != "execute_stage":
+                raise
+            # Keep raw command errors and provider payloads out of native tracebacks.
+            code = execution.failure_code(error)
+            raise RuntimeError(execution.FAILURES[code][0]) from None
         result_path.write_text(json.dumps(result, ensure_ascii=False))
     finally:
         worker.clean_children()
