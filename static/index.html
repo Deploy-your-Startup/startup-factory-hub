@@ -1,4 +1,5 @@
-<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Factory Hub · Startup Factory</title><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/factory.css"><link rel="stylesheet" href="/static/brand.css"><link rel="stylesheet" href="/static/vendor/dys/hall.css"><link rel="stylesheet" href="/static/line.css"><link rel="stylesheet" href="/static/process.css"><link rel="stylesheet" href="/static/coach.css"><link rel="stylesheet" href="/static/workspace.css"><link rel="stylesheet" href="/static/designer-conversation.css"><link rel="stylesheet" href="/static/home.css"><link rel="stylesheet" href="/static/vendor/reader/reader.css"><link rel="stylesheet" href="/static/reader.css"><link rel="stylesheet" href="/static/process-properties.css"><link rel="stylesheet" href="/static/line-editor.css"><link rel="stylesheet" href="/static/run-view.css"><link rel="stylesheet" href="/static/schedules.css"></head><body>
+<!doctype html><html lang="de"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Factory Hub · Startup Factory</title><link rel="stylesheet" href="/static/app.css"><link rel="stylesheet" href="/static/factory.css"><link rel="stylesheet" href="/static/brand.css"><link rel="stylesheet" href="/static/vendor/dys/hall.css"><link rel="stylesheet" href="/static/line.css"><link rel="stylesheet" href="/static/process.css"><link rel="stylesheet" href="/static/coach.css"><link rel="stylesheet" href="/static/workspace.css"><link rel="stylesheet" href="/static/designer-conversation.css"><link rel="stylesheet" href="/static/home.css"><link rel="stylesheet" href="/static/vendor/reader/reader.css"><link rel="stylesheet" href="/static/reader.css"><link rel="stylesheet" href="/static/process-properties.css"><link rel="stylesheet" href="/static/line-editor.css"><link rel="stylesheet" href="/static/run-view.css"><link rel="stylesheet" href="/static/schedules.css"><link rel="stylesheet" href="/static/product-experiment.css">
+</head><body>
 <header inert><button id="drawer-toggle" class="quiet" aria-label="Fabriken öffnen" aria-controls="workspace-drawer" aria-expanded="false" title="Seitenleiste öffnen oder schließen"><svg class="sidebar-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button><a class="wordmark" href="/" aria-label="Deploy Your Startup Factory"><span class="brand-symbol"><svg aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" fill="none">
   <path d="M7 34L14 40L7 46M20 46H35" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
   <g transform="translate(18 -1) rotate(35 16 20)">
@@ -158,6 +159,7 @@
   <nav id="production-lines" aria-label="Produktionslinien">
     <a id="runs-designer" class="production-line"></a>
     <a id="runs-hall" class="production-line"></a>
+    <a id="runs-experiment" class="production-line" hidden></a>
   </nav>
   <div id="runs-content"></div>
 </section>
@@ -257,6 +259,52 @@
   </div>
 </div>
 <section id="human-attention" class="human-attention" hidden aria-label="Mensch benötigt"><div class="human-symbol" aria-hidden="true">♙</div><div><strong id="attention-title">HUMAN benötigt</strong><p id="attention-question"></p></div><button id="attention-open" type="button" class="primary">Frage beantworten →</button></section><form id="composer"><div><label for="task">WAS SOLL DEINE FABRIK BAUEN?</label><textarea id="task" placeholder="Eine grobe Idee reicht. Was soll sich für die Menschen ändern, die dein Produkt benutzen?" required maxlength="16000"></textarea></div><details id="order-budget"><summary>Budgets für diesen Lauf</summary><p class="hint">Leere Felder übernehmen die Vorgaben der Linie. Nach jedem Modellaufruf prüft die Factory alle Limits. Der letzte Aufruf kann sie überschreiten.</p><div></div></details><div class="composer-actions"><p id="composer-project" class="hint"></p><button id="composer-provider" type="button" class="quiet" hidden>Modellanbieter verbinden</button><button id="start" class="primary" type="submit">Feature in die Fabrik geben ↗</button><small>Wir klären den Auftrag gemeinsam. Gebaut wird erst nach deiner Freigabe.</small></div></form>
+<section id="product-experiment" class="experiment-panel" aria-label="Produktexperiment" hidden>
+  <form id="experiment-plan">
+    <h3>Erfolgskriterium vereinbaren</h3>
+    <div class="experiment-fields">
+      <label class="experiment-wide">Hypothese<input name="hypothesis" required maxlength="400"></label>
+      <label>Wer nimmt teil?<input name="audience" required maxlength="400"></label>
+      <label>Wie finden die Versuche statt?<input name="distribution" required maxlength="400"></label>
+      <label>Welche Aktion zählt?<input name="event" required maxlength="400"></label>
+      <label>Geplante Datenquelle<input name="source" required maxlength="400"></label>
+      <label>Mindestens so viele Versuche<input name="minimum" type="number" min="1" max="1000000000" required></label>
+      <label>So viele Versuche mit Aktion sind das Ziel<input name="target" type="number" min="1" max="1000000000" required></label>
+      <label>Messbeginn<input name="start" type="date" required></label>
+      <label>Messende<input name="end" type="date" required></label>
+    </div>
+    <button class="primary" type="submit">Produktexperiment starten →</button>
+  </form>
+  <div id="experiment-record" hidden>
+    <h3>Vereinbartes Erfolgskriterium</h3>
+    <p id="experiment-rule"></p>
+    <details><summary>Messplan ansehen</summary><dl id="experiment-spec"></dl></details>
+    <section id="experiment-results" aria-live="polite">
+      <h3>Beobachtungen und Auswertung</h3>
+      <ol id="experiment-measurements"></ol>
+      <p id="experiment-decision"></p>
+    </section>
+    <div id="experiment-gate" hidden>
+      <h3 id="experiment-gate-title" tabindex="-1"></h3>
+      <form id="experiment-observation">
+        <p>Trage eine zusammengefasste Beobachtung für den vereinbarten Zeitraum ein. Pro Versuch zählt höchstens eine Aktion.</p>
+        <div class="experiment-fields">
+          <label>Beobachtete Versuche<input name="sampleSize" type="number" min="0" max="1000000000" required></label>
+          <label>Versuche mit Aktion<input name="eventCount" type="number" min="0" max="1000000000" required></label>
+          <label>Quelle der Beobachtung<input name="source" required maxlength="400"></label>
+          <label>Datum der Beobachtung<input name="recordedAt" type="date" required></label>
+        </div>
+        <button id="experiment-observe" class="quiet" type="submit">Beobachtung auswerten →</button>
+      </form>
+      <div class="experiment-actions">
+        <button id="experiment-reject" class="quiet" type="button">Experiment abbrechen</button>
+        <button id="experiment-approve" class="primary" type="button">Weitermachen und Lauf abschließen →</button>
+      </div>
+    </div>
+  </div>
+  <p id="experiment-wait" role="status" hidden></p>
+  <p id="experiment-error" class="dialog-error" role="alert"></p>
+</section>
 <section id="line" class="line-section"><div class="section-intro"><div><span class="eyebrow">01 / DIE LINIE</span><h2 id="line-title">Deine Produktionslinie</h2></div><p>Die Lampen zeigen den aktuellen Stand deines Laufs.</p></div><div class="line-workbench"><section class="line-controls" aria-label="Stationen und Einstellungen"><h3>Stationen</h3><div class="station-strip" id="stations"></div><h3>Einstellungen</h3><dl class="line-settings"><div><dt>Nacharbeit</dt><dd id="line-rounds">—</dd></div><div><dt>Freigabe</dt><dd>Durch dich</dd></div><div><dt>Ausführung</dt><dd>Windmill-Worker</dd></div></dl><p class="hint">Modelle werden je KI-Prozess in der Fabrik konfiguriert. Vor dem Build gibst du den Plan frei. Nach den Tests folgt mindestens ein Review.</p></section><section class="floor"><div class="floor-top"><span><i class="dot mint"></i> DEIN FABRIKGELÄNDE</span><span id="run-state">Bereit, wenn du es bist.</span></div><div id="factory-hall" class="hall-canvas new-hall" aria-label="Interaktive Produktionslinie"></div><ul class="crew-key" aria-label="Wer arbeitet an den Stationen?"></ul><div class="hall-selection"><span id="hall-selection-label">Station auswählen</span><button id="selected-process" class="quiet" type="button">Prozess öffnen →</button></div><div class="legend"><span><i class="dot"></i> Wartet</span><span><i class="dot mint"></i> Arbeitet</span><span><i class="dot done"></i> Erledigt</span><span><i class="dot orange"></i> Mensch benötigt</span><span><i class="dot red"></i> Befund / Stopp</span><span class="grow"></span><span>Station anklicken →</span></div></section></div></section>
 </div><section id="monitoring-page" hidden><div class="section-intro"><div><span class="eyebrow">DEINE FABRIKEN · MONITORING</span><h1>Was deine Fabrik leistet.</h1></div><button id="monitor-back" class="quiet">Zur Fabrik →</button></div><div class="monitor-toolbar"><label for="monitor-scope">Auswertung für</label><select id="monitor-scope"><option value="">Alle Fabriken</option></select><button id="monitor-refresh" class="quiet">Aktualisieren ↻</button></div><p id="monitor-error" class="dialog-error" role="alert"></p><div id="monitor-cards" class="metric-grid"></div><h2>Prozesse im Vergleich</h2><p class="hint">Ø Ausführungszeit je Stationsbesuch. n = vorhandene Zeitmessungen.</p><div class="monitor-table"><table><thead><tr><th>Prozess</th><th>Ø Dauer</th><th>n</th><th>Besuche</th><th>Fehler</th><th>Nacharbeit</th><th>Ø Warteschlange</th></tr></thead><tbody id="monitor-processes"></tbody></table></div><h2>Fabriken im Vergleich</h2><div class="monitor-table"><table><thead><tr><th>Fabrik</th><th>Aufträge</th><th>Ergebnisse</th><th>Gestoppt</th><th>Ø bis Ergebnis</th><th>Ø menschliche Eingriffe</th></tr></thead><tbody id="monitor-factories"></tbody></table></div><details class="monitor-method"><summary>Wie werden die Werte berechnet?</summary><div id="monitor-definitions"></div></details></section>
 <footer><span>Windmill führt aus · Git bewahrt die Ergebnisse · Du behältst die Kontrolle</span><span><a href="/static/original-fabrik.html" target="_blank" rel="noopener">Ursprüngliche Fabrikgrafik ↗</a> · LOCAL MVP</span></footer></main>

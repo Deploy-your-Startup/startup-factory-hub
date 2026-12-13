@@ -34,6 +34,7 @@ from windmill_factory import (
     coach_context,
     browser_login,
     project_registry,
+    product_experiment,
     lifecycle,
 )
 
@@ -134,6 +135,7 @@ def state():
         "projects": [core.public_project(p) for p in core.all_items("projects") if p["id"] not in hidden_projects],
         "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs") if factories.for_run(r) in active_ids],
         "chats": coach.history(),
+        "experiment_line": product_experiment.GRAPH,
         "stations": core.FLOW["stations"],
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
@@ -435,6 +437,10 @@ def new_run(value: PortfolioOrder | NewRun):
     )
 
 
+def start_experiment(factory_id: str, value: product_experiment.Plan):
+    return product_experiment.start(factory_id, value)
+
+
 def retry_run(run_id: str):
     return core.retry_run(run_id)
 
@@ -456,10 +462,14 @@ def run(run_id: str):
         "run": core.public_run(result),
         "usage": measured,
         "steps": [core.public_step(s) for s in steps],
+        **({"experiment": product_experiment.view(result, steps)} if product_experiment.matches(result) else {}),
     }
 
 
 def decision(run_id: str, value: Decision):
+    result = core.get("runs", run_id)
+    if product_experiment.matches(result) and value.action != "stop":
+        value.feedback = product_experiment.decision_feedback(result, value.action, value.digest, value.feedback)
     return core.decide(run_id, **value.model_dump())
 
 

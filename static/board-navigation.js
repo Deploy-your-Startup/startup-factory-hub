@@ -58,7 +58,7 @@ function currentDestination() {
     const view = params.get('view');
     if (params.get('linie') === 'ideen') return {portfolioName:factory,ideas:true};
     if (params.get('linie') === 'portfolio') return {portfolioName:factory,view:view==='runs'?'runs':'portfolio'};
-    return {factory,view:['design','order'].includes(view) ? view : 'runs'};
+    return {factory,view:['design','order','experiment'].includes(view) ? view : 'runs'};
   }
   if (params.get('view') === 'discovery') return {discovery:true};
   return history.state?.hubPosition != null ? {view:'home'} : null;
@@ -70,7 +70,7 @@ function updateTitle(target = currentDestination()) {
   const name = factoryId && state.factories.find(f => f.id === factoryId)?.name;
   const page = target?.view === 'runs' ? [target.portfolioName,'Fabrik'].filter(Boolean).join(' · ') :
     target?.portfolioName || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
-    target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.factory ? 'Neuer Auftrag' : 'Factory Hub');
+    target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.view === 'experiment' ? 'Produktexperiment' : target?.factory ? 'Neuer Auftrag' : 'Factory Hub');
   document.title = [name, page, 'Startup Factory'].filter(Boolean).join(' · ');
 }
 
