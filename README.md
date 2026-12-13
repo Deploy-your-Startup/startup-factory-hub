@@ -33,6 +33,7 @@ Bestätigung. Mit `crew: ai` startet die Spezifikation direkt. Ergänze fachlich
 Vorgaben unter `instructions` und verweise mit `inputs` auf Projektressourcen.
 
 Nacharbeit übergibt Checkausgaben und Reviewbefunde automatisch an die Umsetzung.
+Unter `rework.inputs` benannte Unterlagen erhalten die Builder ab der ersten Reparatur.
 `limits.rework` begrenzt die Wiederholungen. Übergabe und Stopp schließen den Lauf
 direkt ab. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
 
