@@ -125,6 +125,9 @@ def editable_flow(document, project, stage=None):
 
 
 OPTIONS = {
+    "skills",
+    "before",
+    "after",
     "crew",
     "refinement",
     "draft_action",
@@ -161,6 +164,7 @@ def validate_flow(value):
             "publish",
             "line",
             "inactive_stations",
+            "interface_additions",
         }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
@@ -183,6 +187,10 @@ def validate_flow(value):
         from windmill_factory import publication
 
         publication.validate(value["publish"])
+    if "interface_additions" in value:
+        from windmill_factory import contracts
+
+        contracts.additions(value)
     limits = value["limits"]
     ranges = {
         "plan_revisions": (1, 10),
@@ -251,6 +259,23 @@ def validate_flow(value):
             station["kind"] != "agent" or station["acceptance"] not in ("plan", "local")
         ):
             raise ValueError(f"{key}: Ungültige Abnahmeregel.")
+        for field in ("skills", "before", "after"):
+            if field not in station:
+                continue
+            items = station[field]
+            if (
+                station["kind"] != "agent"
+                or not isinstance(items, list)
+                or len(items) > 12
+                or not all(
+                    isinstance(item, str) and item.startswith("skills." if field == "skills" else "scripts.")
+                    for item in items
+                )
+                or len(set(items)) != len(items)
+            ):
+                raise ValueError(f"{key}: {field} benötigt eindeutige IDs an einer Agentenstation.")
+            if "skills.grilling" in items and key not in ("specify", "plan_review"):
+                raise ValueError("Grill me braucht eine Planungsstation mit Rückfragen.")
         for field in ("setup", "checks", "inputs"):
             if field not in station:
                 continue

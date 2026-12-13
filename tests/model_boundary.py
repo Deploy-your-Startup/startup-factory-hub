@@ -203,6 +203,32 @@ class Model(BaseHTTPRequestHandler):
                     self.respond(answer, responses, anthropic)
                     return
                 question = messages[-1]["content"]
+                if question == "Use Grill me once":
+                    self.respond(
+                        {
+                            "role": "assistant",
+                            "content": json.dumps(
+                                {
+                                    "reply": "Planreview mit Rückfragen",
+                                    "patch": {
+                                        "stations": {
+                                            "plan_review": {
+                                                "skills": ["skills.grilling"],
+                                                "before": ["scripts.proof"],
+                                            }
+                                        },
+                                        "interface_additions": {
+                                            "actions": {"scripts.proof": {"argv": ["printf", "hook-proof"]}}
+                                        },
+                                        "limits": {"rework": 2},
+                                    },
+                                }
+                            ),
+                        },
+                        responses,
+                        anthropic,
+                    )
+                    return
                 factory = yaml.safe_load(context["current_factory_yaml"])
                 meta = None
                 if context.get("scope") == "factory":
@@ -272,6 +298,8 @@ class Model(BaseHTTPRequestHandler):
                 elif context.get("phase") == "explore":
                     result["summary"] = "Hallo" if len(answers) == 1 else "Hallo auf der Startseite"
                 elif stage == "plan_review":
+                    assert "Station skill skills.grilling" in messages[0]["content"]
+                    assert context["before"][0]["output"] == "hook-proof"
                     if len(answers) == 3:
                         result.update(status="questions", questions=["Mit Ausrufezeichen?"])
                 elif (

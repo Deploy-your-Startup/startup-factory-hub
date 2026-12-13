@@ -246,3 +246,66 @@ def test_verify_retry_requires_same_approval_terms(workspace):
     retry["flow"]["stations"]["review"]["step_seconds"] = 1600
     core.recover_verified_candidate(retry, source)
     assert retry["resume_verify"]
+
+
+def test_chat_trial_and_saved_line(workspace, tmp_path):
+    # GIVEN an existing Git contract WHEN chat adds a review and hooks THEN trial and defaults stay separate.
+    from windmill_factory import contracts, worker
+
+    factory = core.get("factories", "hall")
+    original = factory_config.read("hall")
+    config = factory_config.parse(original["content"])
+    config["interface_additions"] = {
+        "project_id": "original",
+        "actions": {"scripts.pre": {"argv": ["printf", "checked"]}, "scripts.post": {"argv": ["false"]}},
+    }
+    config["stations"]["plan_review"].update(
+        skills=["skills.grilling"], before=["scripts.pre"], after=["scripts.post"]
+    )
+    config["limits"]["rework"] = 2
+    workspace.proposal.update(configuration=yaml.safe_dump(config), line_changes={"second_review": True})
+    session = coach.discuss("Add a second review", factory_id="hall")
+    proposal = session["proposal"]
+    assert not proposal["error"]
+    assert "startup-interface.yaml Vorschlag" in proposal["diff"]
+    assert "scripts.pre" in yaml.safe_load(proposal["interface_yaml"])["actions"]
+    trial = coach.for_order(factory, session["id"], proposal["id"])
+    assert factory_config.read("hall") == original
+    effective, harness = contracts.snapshot(
+        core.get("projects", "original"), core.get("projects", "original")["sha"], trial
+    )
+    assert "second_review" in effective["stations"]
+    assert effective["limits"]["rework"] == 2
+    assert "skills.grilling" in harness["skills"]
+
+    def model(payload):
+        assert "checked" in payload["messages"][1]["content"]
+        return {"choices": [{"message": {"content": '{"status":"pass","summary":"OK"}'}}]}
+
+    result = worker.main(
+        {
+            "stage": "plan_review",
+            "hooks": trial["stations"]["plan_review"],
+            "harness": harness,
+            "workdir": str(tmp_path),
+            "command_timeout": 10,
+            "prompt": "review",
+            "context": {},
+            "max_turns": 1,
+        },
+        model,
+    )
+    assert result["status"] == "failed"
+    assert [r["exit_code"] for r in result["hooks"]] == [0, 1]
+    assert coach.apply(session["id"], proposal["id"])["applied_revision"]
+    with pytest.raises(ValueError):
+        coach.for_order(factory, session["id"], proposal["id"])
+
+
+def test_coach_rejects_missing_skills_and_required_review_removal(workspace):
+    config = deepcopy(core.FLOW)
+    config["stations"]["plan_review"]["skills"] = ["skills.missing"]
+    workspace.proposal.update(configuration=yaml.safe_dump(config))
+    assert "skills.missing" in coach.discuss("Review", factory_id="hall")["proposal"]["error"]
+    workspace.proposal.update(configuration=None, line_changes={"review": False})
+    assert "Review" in coach.discuss("Remove", factory_id="hall")["proposal"]["error"]

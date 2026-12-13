@@ -109,6 +109,23 @@ def main(config, model_request):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]
+    records = []
+    for phase in ("before", "after"):
+        for key in config.get("hooks", {}).get(phase, []):
+            record = run_action(key, config["harness"]["actions"][key])
+            records.append({**record, "phase": phase})
+            if record["exit_code"]:
+                return {"status": "failed", "summary": f"Skript {key} fehlgeschlagen.", "hooks": records}
+        if phase == "before":
+            if records:
+                config["context"]["before"] = records.copy()
+            result = execute(config, model_request)
+    if records:
+        result["hooks"] = records
+    return result
+
+
+def execute(config, model_request):
     stage = config["stage"]
     if stage == "verify":
         results = []

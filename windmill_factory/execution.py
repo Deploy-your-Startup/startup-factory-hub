@@ -319,6 +319,9 @@ def execute_stage(run_id, stage):
                 "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
             },
         }
+        for key in station.get("skills", []):
+            config["prompt"] += "\nStation skill " + key + ":\n" + harness["skills"][key]
+        config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
         if station.get("crew") == "pair":
             config["context"]["phase"] = "explore" if exploring else "specify"
             config["prompt"] += "\n" + station["refinement"]

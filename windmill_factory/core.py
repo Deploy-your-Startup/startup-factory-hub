@@ -302,7 +302,7 @@ def recover_verified_candidate(run, source):
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
-def start_run(project_id, task, factory_id=None, *, retry_source=None):
+def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_session=None, proposal_id=None):
     with LOCK:
         if not task.strip() or len(task) > 16000:
             raise ValueError("Bitte ein Feature mit maximal 16.000 Zeichen beschreiben.")
@@ -328,9 +328,16 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None):
         from windmill_factory import contracts, factory_config, model_registry
 
         base = factory_config.validate(factory_config.read(factory["id"])["content"])
+        if coach_session is not None or proposal_id is not None:
+            from windmill_factory import coach
+
+            if not coach_session or sha != project["sha"]:
+                raise ValueError("Projektstand geändert. Bitte den Vorschlag aktualisieren.")
+            base = coach.for_order(factory, coach_session, proposal_id)
         flow, harness = contracts.snapshot(project, sha, base)
-        project.update(sha=sha, commands=harness["commands"], contract_error=None)
-        put("projects", project_id, project)
+        if not coach_session:
+            project.update(sha=sha, commands=harness["commands"], contract_error=None)
+            put("projects", project_id, project)
         run = dict(
             id=run_id,
             project_id=project_id,
