@@ -88,8 +88,3 @@ stations:
     label: Nacharbeit
     kind: script
     next: {pass: implement, failed: stop}
-  stop:
-    number: 9
-    label: Stopp
-    kind: script
-    next: {}

@@ -58,6 +58,31 @@ def require_flow(run_id):
 
 
 def checkpoint(run_id, status):
+    if status == "stopped":
+        with core.LOCK:
+            run = require_flow(run_id)
+            if run["state"] != "stopped":
+                previous = run.get("previous") or {}
+                reason = previous.get("summary") or "Der Lauf wurde beendet."
+                if run["stage"] == "approval":
+                    reason = run["messages"][-1]["text"]
+                elif previous.get("status") in {"revise", "questions"} and run["stage"] in {
+                    "specify",
+                    "plan_review",
+                }:
+                    reason = "Limit für Planüberarbeitungen erreicht."
+                elif (
+                    run["stage"] in {"verify", "review", "second_review"}
+                    and previous.get("error_kind") != "environment"
+                ):
+                    routes = run["flow"]["stations"][run["stage"]]["next"]
+                    if (
+                        routes.get(previous.get("status")) == "rework"
+                        and run["rework"] >= run["flow"]["limits"]["rework"]
+                    ):
+                        reason = "Limit für Nacharbeit erreicht."
+                run.update(state="stopped", stopped=True, finished=time.time(), error=reason)
+                core.put("runs", run_id, run)
     if status == "completed":
         with core.LOCK:
             run = require_flow(run_id)
@@ -449,8 +474,6 @@ def execute_stage(run_id, stage):
                 latest["rework"] += 1
                 if "frontend" in latest["flow"]["stations"]:
                     latest["rework_step"] = job_id
-            if stage == "stop":
-                latest["stopped"] = True
             if stage == "result" and result["status"] == "pass":
                 latest["branch"] = result["branch"]
                 latest["delivery"] = evidence["delivery"]
@@ -460,10 +483,7 @@ def execute_stage(run_id, stage):
                     "refs/heads/" + latest["branch"],
                     result["candidate_sha"],
                 )
-            if stage in {"stop", "result"}:
-                latest.update(
-                    state="stopped" if latest["stopped"] else "completed", step=None, finished=time.time()
-                )
+                latest.update(state="completed", step=None, finished=time.time())
             core.put("steps", job_id, step)
             core.put("runs", run_id, latest)
         if (

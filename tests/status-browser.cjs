@@ -10,7 +10,7 @@ let savedModel=null,draftReply=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
-let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'stop',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem,step('3','stop','pass','Limit für Planüberarbeitungen erreicht.')]};
+let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'plan_review',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem]};
 const server=http.createServer((req,res)=>{
  const file=req.url==='/'?'static/index.html':decodeURIComponent(req.url.split('?')[0]).slice(1);
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
@@ -98,13 +98,17 @@ const server=http.createServer((req,res)=>{
  assert.ok(await page.locator('#retry-order').isVisible());
  assert.ok((await page.locator('#retry-hint').innerText()).includes('Neuer Start ab Planung'));
  const hall=page.locator('#factory-hall a[aria-label="Planreview"]'),list=page.locator('#stations [data-station="plan_review"]');
- assert.equal(await hall.getAttribute('data-state'),'findings');
- assert.equal(await list.getAttribute('data-state'),'findings');
+ assert.equal(await hall.getAttribute('data-state'),'stopped');
+ assert.match(await page.locator('#run-notice').innerText(),/Lauf gestoppt · Planreview/);
+ assert.equal(await page.locator('#factory-hall [data-site]').count(),8);
+ assert.deepEqual(await page.locator('.floor .crew-key li').allTextContents(),['Mensch','KI','Mensch + KI','Maschine']);
+ assert.ok(await hall.evaluate(el=>['--x','--y'].every(k=>el.style.getPropertyValue(k)===document.querySelector('#factory-hall [data-pallet]').style.getPropertyValue(k))));
+ assert.equal(await list.getAttribute('data-state'),'stopped');
  assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).fill),await list.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
  assert.equal(await hall.locator('.lamp').evaluate(e=>getComputedStyle(e).animationName),'none');
  await hall.click();
- assert.ok((await page.locator('#process-status').innerText()).includes('Befunde'));
- assert.ok(!(await page.locator('#process-status').innerText()).includes('Limit für Planüberarbeitungen'));
+ assert.ok((await page.locator('#process-status').innerText()).includes('Hier gestoppt'));
+ assert.ok((await page.locator('#process-status').innerText()).includes('Limit für Planüberarbeitungen'));
  assert.ok(await page.locator('#process-human').isHidden());
  // GIVEN a legacy run WHEN editing the factory default THEN the historical visit stays unchanged.
  const legacyMenu=page.locator('#process-menu');
@@ -237,7 +241,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('#factory-hall a[aria-label="Freigabe"]').click();detail.run={...detail.run,state:'queued',stage:'implement',human_request:null};await page.locator('#process-human').waitFor({state:'hidden'});assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
  // Resolved earlier findings must not be presented as the cause of a later manual stop.
  detail.steps.push(step('3','specify','pass','Befund behoben.'),step('4','stop','pass','Vom Menschen gestoppt.'));
- detail.run={...detail.run,state:'stopped',human_request:null};
+ detail.run={...detail.run,state:'stopped',stage:'implement',error:'Vom Menschen gestoppt.',human_request:null};
  await page.locator('#run-notice').filter({hasText:'Vom Menschen gestoppt'}).waitFor();
  assert.ok(!(await page.locator('#run-notice').innerText()).includes('deployment/'));
  if(!await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-toggle').click();
@@ -254,7 +258,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#factory-hall').boundingBox()).y<350);
  await page.setViewportSize({width:1279,height:955});
  await page.locator('#factory-hall a[aria-label="Planreview"]').click();await page.locator('#process-coach').click();
- await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),9);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
+ await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),8);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
  await page.screenshot({path:path.join(root,'.local','process-coach-topdown.png'),fullPage:true});
  await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Planreview'));
  await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Fabrik-Agent schließen'}).click();

@@ -164,7 +164,7 @@ print(json.dumps(flow))
     await toggle('Zweite Meinung').click();
     await button('Eine Runde weniger').click();
     await page.locator('#line-save:enabled').waitFor();
-    assert.equal(await scene.locator('a').count(),11);
+    assert.equal(await scene.locator('a').count(),10);
     await scene.locator('a[href="#configure-frontend"]').click();
     assert.match(await page.locator('#line-detail').innerText(),/Frontend/);
     assert.deepEqual(saves,[]);
@@ -172,7 +172,7 @@ print(json.dumps(flow))
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-second_review"]').waitFor();
     assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false}]);
-    assert.equal(await hall.locator('a').count(),11);
+    assert.equal(await hall.locator('a').count(),10);
     assert.match(await page.locator('#line-rounds').textContent(),/2 Runden/);
     await frontend();
     await page.locator('#station-model-choice:enabled').selectOption({label:'review-model'});
@@ -185,7 +185,7 @@ print(json.dumps(flow))
     await button('Einen neuen Auftrag starten').click();
     await page.locator('#task').waitFor();
     assert.ok(await page.locator('#start').isEnabled());
-    assert.equal(await page.locator('#stations [data-station]').count(),11);
+    assert.equal(await page.locator('#stations [data-station]').count(),10);
     assert.ok(await page.locator('#factory-hall').getByRole('link',{name:'Zweite Meinung'}).isVisible());
 
     // Removing the selected station must also update the embedded chat,
@@ -230,7 +230,7 @@ print(json.dumps(flow))
     await designer('new');
     await edit();
     assert.ok(!await toggle('Build teilen').isChecked());
-    assert.equal(await scene.locator('a').count(),9);
+    assert.equal(await scene.locator('a').count(),8);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     const rounds = page.getByRole('spinbutton',{name:'Nacharbeit'});
     await rounds.fill('11');

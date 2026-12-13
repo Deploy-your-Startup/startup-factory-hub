@@ -1,9 +1,19 @@
 // Shared semantics for the hall, station list and process dialogs.
 export const stationLabels={pending:'Noch nicht besucht',previous:'Nur in der vorigen Runde besucht',queued:'In Warteschlange',running:'Arbeitet',waiting:'Mensch benötigt',passed:'Erledigt',findings:'Befund · Nacharbeit nötig',failed:'Fehlgeschlagen',stopped:'Lauf gestoppt'};
+export function stoppedAt(detail){
+ const run=detail?.run;
+ if(run?.state!=='stopped')return null;
+ if(!['stop','feedback'].includes(run.stage))return run.stage;
+ // Older runs visited a notification job after the actual work.
+ const work=detail.steps.filter(step=>!['stop','feedback'].includes(step.stage)).at(-1);
+ const decision=run.messages?.filter(m=>m.station==='approval'&&m.digest).at(-1);
+ if(decision?.text?.startsWith('Plan abgelehnt')&&(!work||decision.time>=work.created))return 'approval';
+ return work?.stage||run.stage;
+}
 export function stationStatus(key,detail){
  const run=detail?.run,latest=detail?.steps.filter(s=>s.stage===key).at(-1);
  if(run?.human_request?.station===key)return 'waiting';
- if(key==='stop'&&run?.state==='stopped')return 'stopped';
+ if(key===stoppedAt(detail))return 'stopped';
  if(run?.stage===key&&['queued','running'].includes(run.state))return run.state;
  if(key==='approval'&&run?.approved_sha)return 'passed';
  // Only current-round evidence can light up the workpiece after a repair.
@@ -23,8 +33,9 @@ export function runStatus(detail){
  const base={tone:'neutral',title:'',message:'',next:'',source:null,reason:'',finding:''};
  if(request)return {...base,tone:'waiting',title:'HUMAN benötigt · '+label(request.station),message:request.kind==='approval'?'Die Umsetzung wartet auf deine Planfreigabe.':'Die Fabrik wartet auf deine Antwort.',next:'Öffne die Entscheidung, um Kontext und Verlauf zu sehen.',source:request.station};
  if(run.state==='stopped'){
+  const location=stoppedAt(detail);
   const stop=steps.filter(s=>s.stage==='stop').at(-1);
-  return {...base,tone:'stopped',title:'Lauf gestoppt · Kein Job läuft',message:'Dieser Lauf wartet auf keine Chatantwort und setzt sich nicht automatisch fort.',reason:run.error||stop?.result?.summary||run.previous?.summary||'Der Lauf wurde beendet.',finding:issue?.result?.summary||'',source:issue?.stage||stop?.stage||run.stage,next:issue?'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die Wiederholungszähler beginnen neu. Das automatische Limit gilt auch für diesen Versuch. Bestehende Blocker oder fehlende Schreibrechte solltest du vorher im Fabrik-Chat klären.':'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die bisherigen Versuche bleiben erhalten.'};
+  return {...base,tone:'stopped',title:'Lauf gestoppt · '+label(location),message:'Dieser Lauf wartet auf keine Chatantwort und setzt sich nicht automatisch fort.',reason:run.error||stop?.result?.summary||run.previous?.summary||'Der Lauf wurde beendet.',finding:issue?.stage===location&&issue.result?.summary!==run.error?issue.result?.summary||'':'',source:location,next:issue?'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die Wiederholungszähler beginnen neu. Das automatische Limit gilt auch für diesen Versuch. Bestehende Blocker oder fehlende Schreibrechte solltest du vorher im Fabrik-Chat klären.':'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die bisherigen Versuche bleiben erhalten.'};
  }
  if(['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Nächster Schritt in Warteschlange · ':'Fabrik arbeitet · ')+label(run.stage),message:'Aktuell ist keine Antwort von dir nötig.',next:issue?'Die Fabrik bearbeitet den Befund automatisch weiter. Erst „HUMAN benötigt“ verlangt eine Antwort.':'Neue Ergebnisse erscheinen automatisch.',finding:issue?.result?.summary||'',source:run.stage};
  if(run.state==='completed'&&run.configuration?.flow?.publish?.mode==='none')return {...base,tone:'passed',title:'Lauf abgeschlossen',message:'Die Rückmeldung liegt im Lauf bereit.',next:'Für diese Linie ist keine Auslieferung vorgesehen.',source:run.stage};
@@ -40,6 +51,10 @@ export function processStatus(stage,detail,stepId=null){
  if(!run)return {...base,title:'Noch kein Auftrag',message:'Für diesen Prozess gibt es noch keinen Lauf.'};
  const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;
  if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:(request.kind==='approval'?'Freigabe nötig':'Antwort nötig'),message:request.kind==='approval'?(request.summary||'Dieser Plan wartet auf deine Freigabe.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Öffne die Entscheidung über die Statuskarte im Prozessmenü.'};
+ if(!stepId&&stage===stoppedAt(detail)){
+  const status=runStatus(detail);
+  return {...base,tone:'stopped',title:'Hier gestoppt',message:status.reason,finding:status.finding};
+ }
  if(stage==='approval'){
   const decision=run.messages?.filter(m=>m.station==='approval'&&m.digest).at(-1);
   if(decision){const approved=decision.text==='Plan freigegeben.';return {...base,tone:approved?'passed':'neutral',title:(approved?'Freigegeben':decision.text.startsWith('Plan abgelehnt')?'Abgelehnt':'Überarbeitung angefordert'),message:decision.text};}

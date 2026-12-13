@@ -60,7 +60,7 @@ def main():
         )["id"]
         assert call("read_factory_config", factory_id=factory_id) == baseline
         run = until(run_id, {"needs_input", "stopped"})
-        assert len(run["flow"]["stations"]) == 9
+        assert len(run["flow"]["stations"]) == 8
         assert len(run["previous"]["questions"]) == 1
 
         def reply(run, text):
@@ -91,9 +91,10 @@ def main():
         approval = reply(question, "Ohne Ausrufezeichen")
         assert approval["state"] == "awaiting_approval" and not approval.get("approved_sha")
         call("decision", run_id=run_id, value={"action": "reject", "digest": approval["approval_digest"]})
-        until(run_id, {"stopped"})
+        stopped = until(run_id, {"stopped"})
+        assert stopped["stage"] == "approval" and "abgelehnt" in stopped["error"]
         stages = [step["stage"] for step in call("run", run_id=run_id)["steps"]]
-        assert "implement" not in stages and stages[-1] == "stop" and "feedback" not in stages
+        assert "implement" not in stages and "stop" not in stages and "feedback" not in stages
         server.shutdown()
         print("PASS rough idea, edited scope, review clarification, rejected ticket without build")
 
