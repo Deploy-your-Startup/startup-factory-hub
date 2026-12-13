@@ -326,7 +326,7 @@ def main():
         config_path.read_text().replace("    stations:", "    publish: {mode: none}\n    stations:")
     )
     git("commit", "-am", "End with feedback")
-    run = call("new_run", value={"factory_id": factory["id"], "task": "Add a greeting"})
+    run = call("new_run", value={"factory_id": factory["id"], "task": "Greeting without delivery"})
     run = until(run["id"], {"awaiting_approval", "stopped"})
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
