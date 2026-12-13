@@ -177,7 +177,21 @@ Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den gepr
 
 ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Windmill-Job: Code vorbereiten, in die Zwischenablage kopieren und anschließend „Weiter zu OpenAI“. Warten, Statusabfragen und Abschluss funktionieren über getrennte Skriptaufrufe. Ein Abbruch beendet nur den zugehörigen Anmeldeprozess. Die tatsächliche Kontofreigabe erfolgt weiterhin bei OpenAI.
 
-Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Die abschließende Übertragung des Ergebnisbranches bleibt eine ausdrückliche Bedienaktion; der Ausgangsbranch wird nicht überschrieben.
+Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Nach erfolgreichem Abschluss öffnet der Hub für GitHub-Projekte einen Draft-PR gegen `main`.
+Der GitHub-Zugang braucht Schreibrechte für Contents und Pull requests. Die Ergebnisstation
+verlinkt den PR und erlaubt nach Fehlern oder bei alten Läufen eine erneute Veröffentlichung.
+Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
+
+Im Portfolio oder pro Startup in `factory.yaml` lassen sich einzelne Werte überschreiben.
+
+```yaml
+workflows:
+  feature:
+    publish: {mode: pull_request, automatic: true, draft: true, target: main}
+```
+
+`mode: branch` überträgt nur den Branch. `mode: local` behält ihn im Hub.
+Mit `automatic: false` startest du die Veröffentlichung manuell am Ergebnis.
 
 ### Standardlinie bearbeiten
 
