@@ -145,6 +145,12 @@
   },
   {
     "method": "GET",
+    "path": "/runs/{run_id}/evaluations",
+    "action": "run_evaluations",
+    "body": null
+  },
+  {
+    "method": "GET",
     "path": "/runs/{run_id}",
     "action": "run",
     "body": null

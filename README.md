@@ -416,6 +416,12 @@ Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwe
 
 Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/Status-Browsertests verwenden kontrollierte Fachdaten über die echte native API-Anbindung der Oberfläche.
 
+## Anforderungsnachweise
+
+Abgeschlossene Läufe können lokal gegen ihren freigegebenen Plan ausgewertet werden.
+Die [Anleitung zur Auswertung](docs/requirement-evaluation.md) beschreibt den
+Bericht in der Fabrik und das reproduzierbare Suchbeispiel.
+
 ## Verbrauch eines Laufs
 
 Bei neuen Läufen der Standardlinie zeigt die Kopfzeile Tokens und API-Gegenwert.

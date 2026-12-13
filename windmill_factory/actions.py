@@ -459,6 +459,12 @@ def run(run_id: str):
     }
 
 
+def run_evaluations(run_id: str):
+    from windmill_factory.requirement_evaluation import reports_for_run
+
+    return reports_for_run(run_id)
+
+
 def decision(run_id: str, value: Decision):
     return core.decide(run_id, **value.model_dump())
 
