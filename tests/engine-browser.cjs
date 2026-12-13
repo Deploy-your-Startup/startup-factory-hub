@@ -20,9 +20,13 @@ async function main() {
     await machine.waitFor({timeout: 30000});
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
-    await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
+    assert.equal(await machine.getAttribute('data-short'), 'Leeren Zustand');
     await machine.click();
-    await page.getByRole('dialog', {name: 'Leeren Zustand prüfen'}).waitFor();
+    const settings = page.getByRole('dialog', {name: 'Leeren Zustand prüfen'});
+    await settings.waitFor();
+    await settings.getByRole('button', {name: 'Eigenschaften schließen'}).click();
+    await page.locator('#designer-selection').filter({hasText: 'Leeren Zustand prüfen'}).waitFor();
+    await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
 
     // WHEN opening the completed real run THEN both visits belong to the same machine.
     await page.goto(base + '/?run=' + repair);

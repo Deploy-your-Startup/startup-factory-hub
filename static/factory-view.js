@@ -31,6 +31,15 @@ function stationDisplay(id,station,flow){
  return {icon,short:short||station.label,work,parts:parts||[]};
 }
 
+
+function floorLabel(station){
+ const label=station.display.short||station.label;
+ const chars=Array.from(label);
+ if(chars.length<=15)return label;
+ const prefix=chars.slice(0,15).join('');
+ const lastSpace=prefix.lastIndexOf(' ');
+ return lastSpace>=8?prefix.slice(0,lastSpace):chars.slice(0,14).join('')+'…';
+}
 let lastHall='';
 const put = (id,value)=>{$(id).textContent=value;};
 export function bindHallZoom(prefix, resize) {
@@ -75,7 +84,7 @@ export function standardScene(flow,detail){
    travelled.add('approval:approve');
   }
  }
- return {stations,spine,edges,travelled,shortOf:s=>s.display.short||s.label,entry:stations.get(flow.start)};
+ return {stations,spine,edges,travelled,shortOf:floorLabel,entry:stations.get(flow.start)};
 }
 // A line card is a single link. Keep the original geometry without nested
 // station controls, motion or the status of an arbitrary run.
