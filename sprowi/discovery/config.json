@@ -1,0 +1,17 @@
+{
+  "timezone": "Europe/Berlin",
+  "language": "English",
+  "rounds": 2,
+  "preferences": [],
+  "excludedIdeas": [],
+  "publish": {
+    "enabled": false,
+    "repository": ""
+  },
+  "research": {
+    "hackerNews": true,
+    "storyLimit": 8,
+    "commentsPerStory": 2,
+    "urls": []
+  }
+}

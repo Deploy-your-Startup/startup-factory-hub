@@ -310,5 +310,11 @@
     "path": "/project-registry/sync",
     "action": "sync_project_registry",
     "body": "RegistrySync"
+  },
+  {
+    "method": "POST",
+    "path": "/discovery",
+    "action": "discovery",
+    "body": null
   }
 ]

@@ -144,16 +144,16 @@ benötigst du einen verbundenen Modellanbieter. Unter **Liniendetails**
 ### Sprowi für das Planreview verbinden
 
 Verbinde beim Start den lokalen Portfolio-Checkout mit Sprowi. Er benötigt
-die Planreview-Module, Docker Sandboxes, das konfigurierte Modellkonto und für
+Docker Sandboxes, das konfigurierte Modellkonto und für
 jedes Startup einen sauberen Checkout unter `projects/startups/<name>` am
 vorbereiteten Commit. Die Produktionslinie und der Auftrag stammen aus dem
 ausgewählten Startup. Die Verbindung gilt für alle importierten Fabriken.
 
 ```sh
-python3 scripts/start-compose.py --sprowi-hub "$HUB"
+python3 scripts/start-compose.py --portfolio "$HUB"
 ```
 
-Der Start speichert die Auswahl privat unter `.local/`. Für eine Installation mit einem anderen Modellkonto lassen sich `--review-engine` und `--review-model` beim Start festlegen. Zugangsdaten verwaltet der vorhandene Sprowi-Hub. Während eines laufenden Reviews bleibt der Host-Worker aktiv.
+Der Start speichert die Auswahl privat unter `.local/`. Für eine Installation mit einem anderen Modellkonto lassen sich `--review-engine` und `--review-model` beim Start festlegen. Die Zugangsdaten bleiben auf dem Host. Siehe [Migration](sprowi.md). Während eines laufenden Reviews bleibt der Host-Worker aktiv.
 
 **Lauf starten** legt einen Windmill-Flow an. Nach der Eingangsprüfung fordert dieser genau das Planreview an. Sprowi liest den gepinnten Auftrag und nutzt seine Agent-Sandbox. Windmill wartet auf das Urteil, folgt dem im Playbook benannten Ausgang und speichert das Ergebnis unter derselben Job-ID. Bei fehlender Verbindung oder ungültigem Urteil sieht der Owner den Fehler im Lauf.
 

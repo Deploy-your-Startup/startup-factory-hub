@@ -15,15 +15,16 @@ root = Path(__file__).resolve().parents[1]
 data = root / ".local/compose"
 data.mkdir(parents=True, mode=0o700, exist_ok=True)
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument("--sprowi-hub", type=Path, help="Local hub with the Sprowi plan-review runtime")
+parser.add_argument("--portfolio", "--sprowi-hub", dest="sprowi_hub", type=Path, help="Trusted portfolio workspace")
 parser.add_argument("--review-engine", default="")
 parser.add_argument("--review-model", default="")
 options = parser.parse_args()
 review_config = root / ".local/portfolio-review.json"
 if options.sprowi_hub:
     hub = options.sprowi_hub.resolve()
-    if not (hub / "sprowi/factory-feature.mjs").is_file():
-        parser.error("Sprowi-Hub mit Factory-Planreview erforderlich.")
+    subprocess.run([sys.executable, str(root / "scripts/migrate-sprowi.py"), str(hub), "--apply"], check=True)
+    if review_config.exists() and json.loads(review_config.read_text())["hub"] != str(hub):
+        parser.error("Der lokale Worker gehört zu einem anderen Portfolio.")
     review_config.write_text(
         json.dumps({"hub": str(hub), "engine": options.review_engine, "model": options.review_model})
     )

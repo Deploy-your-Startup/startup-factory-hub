@@ -1,0 +1,15 @@
+schemaVersion: "1"
+kits:
+  - ../../sandbox/kits/boundary
+  - ../../sandbox/kits/github-subdomains
+  - ../../sandbox/kits/mise
+  - ../../sandbox/kits/images
+  - source: ./kits/sprowi-claude
+secrets:
+  sprowi-claude:
+    command: ${{ env.args.secretCommand }}
+bindings:
+  sprowi-claude:
+    apiKey:
+      domains:
+        - api.anthropic.com

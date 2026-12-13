@@ -117,21 +117,12 @@ def portfolio(hub, fallback):
                 "line": line_view(playbook(source)["feature"]),
             }
         )
-    ideas = []
-    for file in sorted((hub / "ideas").glob("[0-9]*-*.md")):
-        markdown = file.read_text()
-        title = next((s[2:] for s in markdown.splitlines() if s.startswith("# ")), None)
-        target = re.search(r"^## Ziel[ \t]*\n\s*([^#\n]+)", markdown, re.MULTILINE)
-        destination = target.group(1).strip() if target else None
-        if title:
-            ideas.append(
-                {
-                    "file": file.name,
-                    "title": title,
-                    "target": destination if destination in [*names, "new-startup"] else None,
-                }
-            )
+    from windmill_factory.ideas import portfolio_ideas
+
+    ideas = portfolio_ideas(hub.resolve(), names)
     return {"halls": halls, "ideas": ideas, "discovery": line_view(default["discovery"])}
+
+
 
 
 def inputs(repo, revision, fallback, brief):

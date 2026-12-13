@@ -127,6 +127,8 @@ die Zuordnung, die Adressen und die Browsernavigation.
 
 ### Mit Sprowi durch den Factory Hub
 
+[Alte Factory migrieren und die tägliche Ideenrecherche verbinden](docs/sprowi.md)
+
 Über **Gelände** siehst du alle Fabriken auf einem durchgehenden Fabrikboden.
 Mit dem Mausrad, zwei Fingern oder **+** und **−** zoomst du. Ziehen oder
 die Pfeiltasten verschieben das gesamte Gelände. **Alle einpassen** oder
