@@ -270,6 +270,21 @@ const server=http.createServer((req,res)=>{
  await page.reload();await page.locator('#attention-open').click();assert.ok(await page.locator('#chat-request').isVisible());assert.ok((await page.locator('#chat-request').innerText()).includes('Nur den Einstieg gestalten.'));assert.ok((await page.locator('#chat-request').textContent()).includes('Tastaturbedienung berücksichtigen.'));assert.ok(!(await page.locator('#chat-request').innerText()).includes('Bitte den Plan prüfen.'));await page.getByRole('button',{name:'Chat schließen'}).click();
  // Polling replaces the action card with a static status once help is no longer needed.
  await page.locator('#factory-hall a[aria-label="Freigabe"]').click();detail.run={...detail.run,state:'queued',stage:'implement',human_request:null};await page.locator('#process-human').waitFor({state:'hidden'});assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Prozessmenü schließen'}).click();
+ // GIVEN a redelivery WHEN the native job fails THEN offer the safe action without raw output.
+ detail.steps.push({...step('9','implement','failed','SECRET_FIXTURE'),state:'failed'});
+ detail.run={...detail.run,state:'stopped',error:'Abweichender Git-Stand.',failure:{redeliveries:1,next:'Prüfe den Laufbranch.'}};
+ const notice=page.locator('#run-notice');
+ await notice.filter({hasText:'Prüfe den Laufbranch.'}).waitFor();
+ if(!await page.locator('#run-details').evaluate(el=>el.open))await page.locator('#run-summary-title').click();
+ assert.match(await notice.innerText(),/Lauf gestoppt · Umsetzen/);
+ assert.match(await notice.innerText(),/erneut zugestellt/);
+ assert.match(await notice.innerText(),/Abweichender Git-Stand/);
+ assert.doesNotMatch(await notice.innerText(),/SECRET_FIXTURE|ab der Planung/);
+ await page.locator('#run-notice-open').click();
+ await page.locator('#chat-status').filter({hasText:'Prüfe den Laufbranch.'}).waitFor();
+ await page.getByRole('button',{name:'Chat schließen'}).click();
+ await page.locator('#run-summary-title').click();
+ delete detail.run.failure; detail.steps.pop();
  // Resolved earlier findings must not be presented as the cause of a later manual stop.
  detail.steps.push(step('3','specify','pass','Befund behoben.'),step('4','stop','pass','Vom Menschen gestoppt.'));
  detail.run={...detail.run,state:'stopped',stage:'implement',error:'Vom Menschen gestoppt.',human_request:null};

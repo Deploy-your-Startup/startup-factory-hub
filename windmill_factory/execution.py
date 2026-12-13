@@ -310,20 +310,30 @@ def _execute_stage(run_id, stage, job_id):
             not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
         ):
             raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
+        # A budget grant creates a new native job for the same logical step.
+        # Its redelivery must still find that step after budget_step was cleared.
+        native_job = job_id
         resuming = run.get("budget_step")
-        if resuming:
+        if run.get("stage_job_id") == native_job:
+            if resuming and run["stage"] == stage:
+                return {"run_id": run_id, "status": "budget_pause"}
+            job_id = run["history"][-1]
+        elif resuming:
             if run["stage"] != stage or run["state"] != "running" or run["step"] != resuming:
                 raise ValueError("Ungültige Budgetfortsetzung.")
             job_id = resuming
         prior = core.get("steps", job_id)
         if prior and (prior["run_id"] != run_id or prior["stage"] != stage):
             raise ValueError("Dieser Job gehört zu einem anderen Schritt.")
-        if prior and prior.get("result"):
-            return {"run_id": run_id, **prior["result"]}
         recorded = run["history"][-1:] == [job_id]
+        if prior and prior["state"] == "completed" and run["sha"] == prior.get("output_sha") and recorded:
+            return stage_response(run, prior)
+        if run["state"] == "completed":
+            raise ValueError("Auftrag bereits abgeschlossen.")
         if prior and (
             prior["input_sha"] != run["sha"]
-            or prior["state"] != "running"
+            or prior["state"] not in ("running", "completed")
+            or (not recorded and (prior.get("pending") or prior["state"] == "completed"))
             or (recorded and (run["step"] != job_id or run["state"] != "running" or run["stage"] != stage))
             or (not recorded and job_id in run["history"])
         ):
@@ -331,6 +341,11 @@ def _execute_stage(run_id, stage, job_id):
         evidence = None
         if stage in {"review", "second_review", "result"}:
             evidence = verified_evidence({**run, "history": run["history"][:-1]} if recorded else run, stage)
+        if prior and not resuming:
+            prior["redeliveries"] = prior.get("redeliveries", 0) + 1
+            if prior.get("pending") or prior["state"] == "completed":
+                core.put("steps", job_id, prior)
+                return finish_stage(run, prior, evidence)
         step = {
             "id": job_id,
             "run_id": run_id,
@@ -347,7 +362,7 @@ def _execute_stage(run_id, stage, job_id):
 
             provider = run.get("station_providers", {}).get(stage, run["provider"])
             step["model_settings"] = public_model(provider)
-        run.update(stage=stage, step=job_id, state="running")
+        run.update(stage=stage, step=job_id, stage_job_id=native_job, state="running")
         if prior:
             step = prior
         if resuming:
@@ -417,8 +432,11 @@ def _execute_stage(run_id, stage, job_id):
             },
         }
         for key in station.get("skills", []):
-            body = (local_skills.read(core.DATA, key) if key.startswith(local_skills.PREFIX)
-                    else harness["skills"][key])
+            body = (
+                local_skills.read(core.DATA, key)
+                if key.startswith(local_skills.PREFIX)
+                else harness["skills"][key]
+            )
             config["prompt"] += "\nStation skill " + key + ":\n" + body
         config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
         if station.get("crew") == "pair":
@@ -549,66 +567,173 @@ def _execute_stage(run_id, stage, job_id):
         core.git(work, "commit", "-m", "factory: " + stage + " (" + run_id + ")")
         sha = core.git(work, "rev-parse", "HEAD")
         with core.LOCK:
-            latest = require_run(run_id)
-            if latest.get("step") != job_id or latest["state"] == "stopped":
+            latest = require_flow(run_id)
+            if (
+                latest.get("step") != job_id
+                or latest["state"] != "running"
+                or latest["sha"] != step["input_sha"]
+            ):
                 raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
-            core.git(work, "push", "origin", "HEAD:refs/heads/runs/" + run_id)
-            step.update(state="completed", result=result, output_sha=sha, finished=time.time())
-            latest.update(sha=sha, previous=result)
-            latest["messages"].append(
-                {"station": stage, "text": result.get("summary", ""), "time": time.time()}
-            )
-            if stage == "specify" and result["status"] != "questions":
-                latest["revision"] += 1
-            if stage == "rework":
-                latest["rework"] += 1
-                if "frontend" in latest["flow"]["stations"]:
-                    latest["rework_step"] = job_id
-            if stage == "result" and result["status"] == "pass":
-                latest["branch"] = result["branch"]
-                latest["delivery"] = evidence["delivery"]
-                core.git(
-                    core.mirror(project),
-                    "update-ref",
-                    "refs/heads/" + latest["branch"],
-                    result["candidate_sha"],
-                )
-                latest.update(state="completed", step=None, finished=time.time())
+            # Persist the validated result before making its commit visible in the mirror.
+            step["pending"] = {"sha": sha, "result": result}
             core.put("steps", job_id, step)
-            core.put("runs", run_id, latest)
-        if (
-            stage == "result"
-            and latest["state"] == "completed"
-            and latest.get("branch")
-            and latest["flow"]["publish"]["automatic"]
-        ):
-            from windmill_factory import publication
-
-            publication.publish(run_id, automatic=True)
-        return {"run_id": run_id, **result, "rework": latest["rework"]}
+            return finish_stage(latest, step, evidence)
     except Exception as error:
         with core.LOCK:
-            step.update(
-                state="failed", result={"status": "failed", "summary": str(error)}, finished=time.time()
-            )
-            core.put("steps", job_id, step)
+            if "pending" not in step and step["state"] == "running":
+                current = core.get("steps", job_id)
+                if current and current["state"] == "running":
+                    record_failure(current, failure_code(error))
         raise
     finally:
         worker.clean_children()
 
 
+def finish_stage(latest, step, evidence):
+    """Under core.LOCK, reconcile the mirror, step and run in that order."""
+    run_id, job_id, stage = latest["id"], step["id"], step["stage"]
+    project = core.get("projects", latest["project_id"])
+    mirror = core.mirror(project)
+    ref = "refs/heads/runs/" + run_id
+    pending = step.get("pending")
+    sha = pending["sha"] if pending else step["output_sha"]
+    result = pending["result"] if pending else step["result"]
+    current = core.git(mirror, "for-each-ref", "--format=%(objectname)", ref)
+    if current != sha:
+        if not pending or current not in ("", step["input_sha"]):
+            raise ValueError("Abweichender Git-Stand im Lauf.")
+        work = core.DATA / "jobs" / job_id / "repo"
+        core.git(work, "push", str(mirror), sha + ":" + ref)
+    if pending:
+        step = {**step, "state": "completed", "result": result, "output_sha": sha, "finished": time.time()}
+        del step["pending"]
+        core.put("steps", job_id, step)
+    latest.update(sha=sha, previous=result)
+    latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
+    if stage == "specify" and result["status"] != "questions":
+        latest["revision"] += 1
+    if stage == "rework":
+        latest["rework"] += 1
+        if "frontend" in latest["flow"]["stations"]:
+            latest["rework_step"] = job_id
+    if stage == "result" and result["status"] == "pass":
+        latest["branch"] = result["branch"]
+        latest["delivery"] = evidence["delivery"]
+        branch_ref = "refs/heads/" + latest["branch"]
+        existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
+        if existing != result["candidate_sha"]:
+            if existing:
+                raise ValueError("Abweichender Git-Stand im Ergebnis.")
+            core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], "")
+        latest.update(state="completed", step=None, finished=time.time())
+    core.put("runs", run_id, latest)
+    return stage_response(latest, step)
+
+
+def stage_response(run, step):
+    if (
+        step["stage"] == "result"
+        and run["state"] == "completed"
+        and run.get("branch")
+        and run["flow"]["publish"]["automatic"]
+    ):
+        from windmill_factory import publication
+
+        publication.publish(run["id"], automatic=True)
+    return {"run_id": run["id"], **step["result"], "rework": run["rework"]}
+
+
+# Only these messages cross the job boundary. Exception text, paths and native
+# error payloads can contain credentials, model responses or shell commands.
+FAILURES = {
+    "paths": (
+        "Eine Änderung liegt außerhalb des erlaubten Schreibbereichs.",
+        "Prüfe Auftrag und erlaubte Pfade vor einem neuen Versuch.",
+    ),
+    "git": (
+        "Der Git-Stand konnte nicht sicher übernommen werden.",
+        "Vergleiche den letzten gespeicherten Commit mit dem Laufbranch. Überschreibe keine Änderungen.",
+    ),
+    "timeout": (
+        "Die verfügbare Zeit ist abgelaufen.",
+        "Prüfe Stationsdauer und Zeitlimit vor einem neuen Versuch.",
+    ),
+    "worker": (
+        "Windmill hat den Kontakt zum Worker verloren.",
+        "Prüfe den Worker und ob noch ein Job aktiv ist, bevor du den Auftrag erneut versuchst.",
+    ),
+    "cancel": (
+        "Windmill hat den Auftrag abgebrochen.",
+        "Prüfe den Abbruchgrund und starte nur bei Bedarf einen neuen Versuch.",
+    ),
+    "model": (
+        "Die Modellantwort konnte nicht verarbeitet werden.",
+        "Prüfe die Modellkonfiguration und teste die Verbindung vor einem neuen Versuch.",
+    ),
+    "station": (
+        "Die Station konnte ihre Arbeit nicht abschließen.",
+        "Prüfe das Jobprotokoll in Windmill und behebe die Ursache vor einem neuen Versuch.",
+    ),
+    "flow": (
+        "Windmill hat den Ablauf ohne verwertbares Ergebnis beendet.",
+        "Prüfe den letzten Flow-Schritt in Windmill und ob noch Jobs aktiv sind.",
+    ),
+}
+
+
+def failure_code(error):
+    text = str(error).lower()
+    if "unerlaubte dateiänderung" in text or "unzulässige datei" in text:
+        return "paths"
+    if "timeout" in text or "timed out" in text or "duration limit" in text:
+        return "timeout"
+    if "heartbeat" in text or "zombie" in text or "last ping" in text:
+        return "worker"
+    if "cancel" in text:
+        return "cancel"
+    if "git failed" in text or "abweichender git-stand" in text:
+        return "git"
+    if "invalid status" in text or "prozessergebnis" in text or isinstance(error, json.JSONDecodeError):
+        return "model"
+    return "station" if isinstance(error, Exception) else "flow"
+
+
+def record_failure(step, code):
+    step.update(
+        state="failed",
+        failure_code=code,
+        finished=time.time(),
+        result={"status": "failed", "summary": FAILURES[code][0]},
+    )
+    core.put("steps", step["id"], step)
+
+
+def stop_failed(run, error):
+    if run["state"] in {"completed", "stopped"}:
+        return
+    step = core.get("steps", run.get("step"))
+    code = failure_code(error)
+    if step and step["stage"] == run["stage"]:
+        if step.get("pending"):
+            code = "git"
+        elif step.get("failure_code") and code == "flow":
+            code = step["failure_code"]
+        if step["state"] == "running":
+            record_failure(step, code)
+    reason, action = FAILURES[code]
+    run.update(
+        state="stopped",
+        stopped=True,
+        finished=time.time(),
+        error=reason,
+        failure={"code": code, "next": action, "redeliveries": (step or {}).get("redeliveries", 0)},
+    )
+    core.put("runs", run["id"], run)
+
+
 def fail_run(run_id, error=None):
     with core.LOCK:
-        run = require_flow(run_id)
-        if run["state"] == "stopped":
-            return {"run_id": run_id, "status": "failed"}
-        run.update(
-            state="stopped",
-            stopped=True,
-            finished=time.time(),
-            error="Windmill-Job fehlgeschlagen. Jobprotokoll prüfen.",
-        )
-        core.put("runs", run_id, run)
+        stop_failed(require_flow(run_id), error)
     return {"run_id": run_id, "status": "failed"}
 
 
@@ -620,17 +745,5 @@ def reconcile(run):
     if job and "success" in job and (job.get("canceled") or not job["success"]):
         with core.LOCK:
             run = require_run(run["id"])
-            if run["state"] not in {"completed", "stopped"}:
-                run.update(
-                    state="stopped",
-                    stopped=True,
-                    finished=time.time(),
-                    error="Windmill hat den Lauf abgebrochen oder wegen eines Fehlers beendet.",
-                )
-                if run.get("step"):
-                    step = core.get("steps", run["step"])
-                    if step and step["state"] == "running":
-                        step.update(state="failed", finished=time.time())
-                        core.put("steps", step["id"], step)
-                core.put("runs", run["id"], run)
+            stop_failed(run, "canceled" if job.get("canceled") else job.get("result"))
     return run

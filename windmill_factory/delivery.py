@@ -54,4 +54,6 @@ def record(work, checkout, candidate, job_id):
         checkout, "status", "--porcelain", "--untracked-files=all"
     ):
         raise ValueError("Die Projektprüfung hat den Lieferstand verändert.")
-    core.git(work, "push", "origin", candidate["sha"] + ":refs/heads/candidates/" + job_id)
+    core.git(
+        work, "push", "origin", candidate["sha"] + ":refs/heads/candidates/" + job_id + "-" + candidate["sha"]
+    )
