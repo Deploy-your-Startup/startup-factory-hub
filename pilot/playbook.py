@@ -103,13 +103,17 @@ def portfolio(hub, fallback):
     research = research_settings(yaml.load(fallback, Loader=Loader))
     fallback = pilot_source(fallback, Path(__file__).with_name("portfolio.yaml").read_bytes())
     default = playbook(fallback)
-    names = [row["name"] for row in yaml.safe_load((hub / "projects.yaml").read_bytes())["projects"]]
+    from windmill_factory.local_catalog import fingerprint
+
+    entries = yaml.safe_load((hub / "projects.yaml").read_bytes())["projects"]
+    names = [row["name"] for row in entries]
     if not all(isinstance(name, str) and ID.fullmatch(name) for name in names) or len(set(names)) != len(
         names
     ):
         raise ValueError("Expected unique project names")
     halls = []
-    for name in names:
+    for entry in entries:
+        name = entry["name"]
         local = hub / "projects" / "startups" / name / "factory.yaml"
         raw = local.read_bytes() if local.is_file() else None
         source = pilot_source(raw, fallback)
@@ -117,6 +121,7 @@ def portfolio(hub, fallback):
         halls.append(
             {
                 "name": name,
+                **({"repo_hash": fingerprint(entry["repo"])} if entry.get("repo") else {}),
                 "research": options,
                 "source": "Startup" if source != fallback else "Portfolio",
                 "digest": digest(source),

@@ -1,3 +1,4 @@
+import {lifecycleButtons} from './factory-lifecycle.js';
 import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
@@ -147,6 +148,8 @@ async function openContract(panel){
 }
 function renderProperties(){
  const c=comparison(),stage=propertiesStage,station=stage?c.after.stations[stage]:null;
+ $('factory-actions').hidden=!!station;
+ if(!station)lifecycleButtons($('factory-actions'),c.factory);
  $('designer-properties-title').textContent=station?station.label:'Fabrik-Eigenschaften';
  $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
  $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Bearbeite die Einstellungen direkt oder besprich Änderungen im Chat.';

@@ -108,6 +108,39 @@ def main():
             "save_project_registry", value={"source": str(source), "ref": "main", "clear_git_token": True}
         )
         assert not cleared["has_git_token"]
+        # GIVEN a connected catalog WHEN a draft gets a repository THEN the YAML gains one record.
+        draft = call("create_factory", value={"name": "Fresh"})
+        linked = call("project", value={"factory_id": draft["id"], "name": "Fresh", "source": str(source)})
+        assert linked["factory_id"] == draft["id"]
+
+        def names():
+            return [r["name"] for r in yaml.safe_load((source / "projects.yaml").read_text())["projects"]]
+
+        def change(op, name="Fresh", **kwargs):
+            return call("change_factory", value={"op": op, "id": draft["id"], "name": name}, **kwargs)
+
+        assert names()[-1] == "Fresh"
+        call("sync_project_registry", value={"force": True})
+        assert names().count("Fresh") == 1
+        assert "error" in change("delete", "wrong", allow_error=True)
+        assert names()[-1] == "Fresh"
+        change("archive")
+        assert "Fresh" not in names()
+        assert draft["id"] in [a["id"] for a in call("state")["archives"]]
+        change("restore")
+        assert names()[-1] == "Fresh"
+        # GIVEN a concurrently updated branch WHEN deleting THEN neither record disappears.
+        git("commit", "--allow-empty", "-m", "Concurrent writer")
+        assert "error" in change("delete", allow_error=True)
+        assert names()[-1] == "Fresh"
+        call("sync_project_registry", value={"force": True})
+        change("delete")
+        call("sync_project_registry", value={"force": True})
+        assert "Fresh" not in names()
+        assert draft["id"] not in [f["id"] for f in call("state")["factories"]]
+        assert git("status", "--porcelain") == ""
+        # The temporary catalog expires here. Do not retain it across isolated suite runs.
+        store.delete("settings", "project_registry")
         print(
             "PASS registry: real Git updates, deduplication, preserved factories, removal/reappearance, failed reads, secret storage"
         )

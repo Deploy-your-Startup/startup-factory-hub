@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'../..');
  const live=process.env.FACTORY_LIVE_URL;
  const base=live||'http://127.0.0.1:8879';
  const server=live?null:spawn('node',['scripts/serve-ui.mjs'],{cwd:root,env:{...process.env,PORT:'8879',WM_WORKSPACE:'factory-native-test'},stdio:'ignore'});
- const token=fs.readFileSync(path.join(root,live?'.local/native-ui-token':'.local/native-test/native-ui-token'),'utf8').trim();
+ const token=fs.readFileSync(process.env.FACTORY_TEST_TOKEN_FILE||path.join(root,live?'.local/native-ui-token':'.local/native-test/native-ui-token'),'utf8').trim();
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],requests=[];
@@ -32,6 +32,35 @@ const root=path.resolve(__dirname,'../..');
   },token);
   assert.equal(jobs,401,'UI token must not grant direct secret management');
   await page.screenshot({path:path.join(root,live?'.local/native-live-home.png':'.local/native-test/browser.png'),fullPage:true});
+  if (!live) {
+   // GIVEN a new draft WHEN archived, restored and deleted THEN it stays absent after reload.
+   const name='Lifecycle-'+Date.now();
+   const click=async selector=>page.locator(selector).click();
+   await click('#drawer-toggle');
+   await click('#new-factory');
+   await page.getByLabel('Name der Fabrik',{exact:true}).fill(name);
+   await click('#factory-settings-save');
+   await click('#designer-rules');
+   await page.locator('#factory-actions').getByText('Archivieren',{exact:true}).click();
+   await click('#factory-change-confirm');
+   await page.getByText('Fabrik archiviert.',{exact:true}).waitFor();
+   await click('#home-registry-settings');
+   await page.getByText('Fabriken verwalten und Archiv öffnen').click();
+   const row=page.locator('#factory-management > div').filter({hasText:name});
+   await row.getByRole('button',{name:'Wiederherstellen'}).click();
+   await click('#factory-change-confirm');
+   await row.getByRole('button',{name:'Endgültig löschen'}).click();
+   await page.locator('#factory-change-name').fill('wrong');
+   assert.ok(await page.locator('#factory-change-confirm').isDisabled());
+   await click('#factory-change-cancel');
+   await row.getByRole('button',{name:'Endgültig löschen'}).click();
+   await page.locator('#factory-change-name').fill(name);
+   await click('#factory-change-confirm');
+   await page.getByText('Fabrik gelöscht.',{exact:true}).waitFor();
+   await page.reload();
+   await page.locator('#health').filter({hasText:'Windmill verbunden'}).waitFor({state:'attached'});
+   assert.equal(await row.count(),0);
+  }
   assert.deepEqual(errors,[]);
   console.log('PASS real browser → scoped Windmill token → native state/health jobs');
  }catch(error){const page=browser.contexts()[0]?.pages()[0];if(page)console.error(await page.evaluate(()=>({health:document.getElementById('health')?.textContent,toast:document.getElementById('toast')?.textContent,auth:document.getElementById('auth-wall')?.hidden})));throw error;}finally{await browser.close();if(server)server.kill();}

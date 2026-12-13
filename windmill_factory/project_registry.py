@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 import yaml
 
 from windmill_factory import core, factories, store
+from .catalog_edit import https
 
 
 MAX_BYTES = 262144
@@ -55,7 +56,7 @@ def parse_projects(content):
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
             raise ValueError("Jedes Projekt benötigt einen Namen mit höchstens 80 Zeichen.")
         name = name.strip()
-        source = validate_source(entry.get("repo"))
+        source = validate_source(https(entry.get("repo")))
         ref = validate_ref(entry.get("ref", "HEAD"))
         key = (source_key(source), ref)
         if name.casefold() in names or key in repositories:
@@ -167,6 +168,8 @@ def apply_projects(connection, projects):
 
 
 def save(source, ref="HEAD", git_token="", clear_git_token=False):
+    if (core.DATA / "portfolio.json").exists():
+        raise ValueError("Das lokale Portfolio verwaltet bereits die projects.yaml.")
     source, ref = validate_source(source), validate_ref(ref)
     with store.FileLock(core.DATA / "project-registry.lock"):
         store.invalidate()

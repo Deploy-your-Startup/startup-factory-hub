@@ -173,3 +173,16 @@ class FileLock:
             fcntl.flock(self.handle, fcntl.LOCK_UN)
             self.handle.close()
         self.lock.release()
+
+
+def delete(table, key):
+    request("DELETE", api("/resources/delete/" + record_path(table, key)), missing=True)
+    _cache[(table, key)] = None
+
+
+def delete_project(key):
+    path = record_path("projects", key)
+    secret = "f/factory/secret_" + hashlib.sha256((path + "/git_token").encode()).hexdigest()
+    delete("projects", key)
+    if request("GET", api("/variables/exists/" + secret)):
+        request("DELETE", api("/variables/delete/" + secret))

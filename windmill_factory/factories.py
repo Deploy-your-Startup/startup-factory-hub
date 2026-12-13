@@ -24,6 +24,7 @@ def migrate():
     if core.get("settings", "factories_migrated"):
         return
     linked = {f.get("project_id") for f in core.all_items("factories")}
+    linked.update((a.get("factory") or {}).get("project_id") for a in core.all_items("archives"))
     for project in core.all_items("projects"):
         if project["id"] not in linked and not core.get("factories", project["id"]):
             legacy_factory(project)
@@ -58,7 +59,7 @@ def require(factory_id):
     return value
 
 
-def create(name, project_id=None):
+def create(name, project_id=None, *, registry=None):
     if not name.strip() or len(name.strip()) > 80:
         raise ValueError("Gib der Fabrik einen Namen mit höchstens 80 Zeichen.")
     if project_id and not core.get("projects", project_id):
@@ -73,6 +74,8 @@ def create(name, project_id=None):
             "created": time.time(),
             "config": yaml.safe_dump(flow, sort_keys=False, allow_unicode=True),
         }
+        if registry:
+            value["registry"] = registry
         core.put("factories", value["id"], value)
     return public(value)
 

@@ -115,7 +115,8 @@ def report(factory_id=None):
     runs = core.all_items("runs")
     steps = core.all_items("steps")
     chosen = [f for f in all_factories if not factory_id or f["id"] == factory_id]
-    selected_runs = [r for r in runs if not factory_id or factories.for_run(r) == factory_id]
+    ids = {f["id"] for f in chosen}
+    selected_runs = [r for r in runs if factories.for_run(r) in ids]
     flow = yaml.safe_load(factory_config.read(factory_id)["content"])
     labels = {key: value["label"] for key, value in flow["stations"].items()}
     return {

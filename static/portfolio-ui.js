@@ -1,3 +1,4 @@
+import {lifecycleButtons} from './factory-lifecycle.js';
 import {money} from './run-usage.js';
 import {renderHallScene} from './vendor/dys/hall.mjs';
 import {bindHallZoom} from './factory-view.js';
@@ -243,6 +244,7 @@ function showLine(title, line, source, receipt) {
   activeStation = null;
   sceneSignature = '';
   element('portfolio-line-title').textContent = title;
+  element('portfolio-settings').hidden = !activeHall;
   element('portfolio-factory-link').hidden = !activeHall;
   element('portfolio-line-kind').textContent = (activeHall ? 'Portfoliolinie' : 'Ideenlinie')+' · '+Object.keys(line.stations).length+' Stationen';
   element('portfolio-source').textContent = source;
@@ -304,6 +306,11 @@ export function openPortfolioHall(name, startOrder, openOrder, openDesigner) {
   activeHall = name;
   const hall = current.halls.find(item => item.name === name);
   showLine(name, hall.line, hall.source + ' · factory.yaml · feature', hall.receipt);
+  element('portfolio-settings').onclick = openDesigner || (() => {
+    element('portfolio-properties-title').textContent = name;
+    lifecycleButtons(element('portfolio-actions'), {name,id:'portfolio:'+name});
+    element('portfolio-properties').showModal();
+  });
   orderStatus(hall);
   const standard = element('portfolio-standard-order');
   standard.hidden = !openOrder;
