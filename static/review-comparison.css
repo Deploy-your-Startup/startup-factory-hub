@@ -1,0 +1,44 @@
+.review-comparison {
+  width: min(58rem, calc(100vw - 2rem));
+}
+.review-comparison .requirement-report-header { z-index: 1; }
+.review-comparison .comparison-arms {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
+  margin-top: .75rem;
+}
+.review-comparison .comparison-arm {
+  padding: .75rem;
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  margin: 0;
+}
+.review-comparison .comparison-pair {
+  border: 1px solid var(--border);
+  border-radius: .5rem;
+  padding: .65rem;
+}
+.review-comparison .comparison-pair > summary { font-weight: 650; }
+.review-comparison .comparison-metrics {
+  margin: .55rem 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .22rem .6rem;
+}
+.review-comparison dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.review-comparison [data-result="true"] { color: var(--mint); }
+.review-comparison [data-result="false"] { color: var(--orange); }
+.review-comparison ul { padding-inline-start: 1.15rem; }
+.review-comparison pre {
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 580px) {
+  .review-comparison .comparison-arms { grid-template-columns: 1fr; }
+}

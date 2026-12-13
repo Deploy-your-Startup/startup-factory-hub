@@ -99,7 +99,7 @@ class Boundary(BaseHTTPRequestHandler):
             self.send_json({}, 401)
             return None
         url = urlsplit(self.path)
-        prefix = "/api/w/requirement-demo"
+        prefix = "/api/w/" + self.server.workspace
         assert url.path.startswith(prefix + "/"), url.path
         return url.path[len(prefix) :], parse_qs(url.query)
 
@@ -148,9 +148,10 @@ class Boundary(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def local_boundary():
-    with ThreadingHTTPServer(("127.0.0.1", 0), Boundary) as server:
+def local_boundary(*, handler=Boundary, workspace="requirement-demo"):
+    with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         server.records, server.jobs = {}, {}
+        server.workspace = workspace
         running = threading.Thread(target=server.serve_forever)
         running.start()
         try:
