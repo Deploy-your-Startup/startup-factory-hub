@@ -6,6 +6,7 @@ import json
 import os
 import sys
 import time
+from uuid import UUID
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -24,7 +25,8 @@ def main():
     parser.add_argument("--playbook", type=Path, help="Portfolio default (default: HUB/factory.yaml)")
     parser.add_argument("--data", type=Path, default=ROOT / ".local/compose")
     sub = parser.add_subparsers(dest="action", required=True)
-    sub.add_parser("import")
+    importer = sub.add_parser("import")
+    importer.add_argument("--reviewed", nargs=2, metavar=("JOB", "MERGE_SHA"))
     stage = sub.add_parser("stage", help="Prepare a pinned order for the hall")
     stage.add_argument("--title", required=True)
     run = sub.add_parser("run")
@@ -37,6 +39,14 @@ def main():
     default = (args.playbook or args.hub / "factory.yaml").read_bytes()
     catalog = source.portfolio(args.hub, default)
     if args.action == "import":
+        if args.reviewed:
+            job, merge = args.reviewed
+            filename = str(UUID(job)) + ".json"
+            run = json.loads((args.data / "discovery-runs" / filename).read_text())
+            if run["job"] != job:
+                parser.error("Discovery job mismatch")
+            review = source.reviewed_cards(args.hub, catalog, run, merge)
+            save(args.data / "discovery-reviews" / filename, review)
         save(args.data / "portfolio.json", catalog)
         print(f"Imported {len(catalog['halls'])} halls and {len(catalog['ideas'])} ideas.")
         return 0

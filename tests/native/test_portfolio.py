@@ -106,3 +106,53 @@ def test_research_options(tmp_path):
     config.write_text(base + "    outputs: {ideas: ../outside}")
     with pytest.raises(ValueError):
         source.portfolio(tmp_path, raw)
+
+
+def test_reviewed_import(tmp_path):
+    # GIVEN an original delivery and a reviewer edit on a Git branch
+    from uuid import uuid4
+
+    from windmill_factory.ideas import history
+
+    hub, data = tmp_path / "hub", tmp_path / "data"
+    (hub / "ideas").mkdir(parents=True)
+    (hub / "factory.yaml").write_text(PLAYBOOK)
+    (hub / "projects.yaml").write_text("projects: []")
+
+    def git(*args):
+        return source.git(hub, *args).decode().strip()
+
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "Reviewer")
+    git("config", "user.email", "review@example.invalid")
+    git("config", "commit.gpgsign", "false")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("switch", "-c", "cards")
+    card = hub / "ideas/001-demo.md"
+    card.write_text("# First version\n")
+    git("add", ".")
+    git("commit", "-qm", "discovery")
+    job = str(uuid4())
+    run = dict(job=job, outcome="passed", commit=git("rev-parse", "HEAD"),
+               outputs=[{"file": card.name, "digest": source.digest(card.read_bytes())}])
+    (data / "discovery-runs").mkdir(parents=True)
+    receipt = data / "discovery-runs" / (job + ".json")
+    receipt.write_text(json.dumps(run))
+    card.write_text("# Reviewed version\n")
+    git("commit", "-qam", "review")
+    git("switch", "main")
+    git("merge", "--no-ff", "cards", "-m", "accept")
+    merge = git("rev-parse", "HEAD")
+    cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", hub, "--data", data,
+           "import", "--reviewed", job, merge]
+    # WHEN a dirty card or a non-merge is submitted THEN leave the receipt alone.
+    card.write_text("# Local change\n")
+    assert subprocess.run(cli, capture_output=True).returncode
+    git("restore", "ideas/001-demo.md")
+    assert subprocess.run(cli[:-1]+[run["commit"]], capture_output=True).returncode
+    assert "review" not in history(data)[0]
+    # WHEN the matching merge is imported THEN retain both immutable identities.
+    subprocess.run(cli, check=True)
+    assert history(data)[0]["review"]["outputs"][0]["digest"] == source.digest(card.read_bytes())
+    assert json.loads(receipt.read_text()) == run

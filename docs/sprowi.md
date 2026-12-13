@@ -141,3 +141,10 @@ Der mobile Windmill-Test in `sprowi/discovery.integration.test.mjs` benötigt
 ein frisches `LINE_TEST_DATA` mit dem Workspace `factory-native-test` und dem
 gleichen Datenverzeichnis als `/factory-data` im Worker. Er prüft Recherche,
 Neuladen, Zuordnung und Gründung mit lokalen Modellgegenstellen.
+
+Wenn sich die Karten im PR ändern, verbinde nach dem normalen Merge die
+geprüften Fassungen mit ihrem Ursprung. Verwende beim Portfolio-Import
+`import --reviewed <Windmill-Job-ID> <vollständige-Merge-SHA>`.
+Der Import prüft beide Git-Stände und alle Karten gegen den Checkout.
+Die Werkstatt zeigt den Merge und öffnet die geprüften Fassungen.
+Der ursprüngliche Laufbeleg bleibt unverändert.

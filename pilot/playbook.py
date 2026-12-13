@@ -153,3 +153,31 @@ def inputs(repo, revision, fallback, brief):
         "interface": interface.decode() if interface is not None else None,
         "resources": resources,
     }
+
+
+def reviewed_cards(hub, catalog, run, merge):
+    """Match only the unchanged result of a normal merge containing this delivery."""
+    original = run.get("commit", "")
+    if run["outcome"] != "passed" or not all(
+        re.fullmatch("[0-9a-f]{40}", sha or "") for sha in (original, merge)
+    ):
+        raise ValueError("Expected a successful discovery and a merge SHA")
+    parents = git(hub, "show", "-s", "--format=%P", merge).decode().split()
+    if len(parents) != 2:
+        raise ValueError("Expected a two-parent merge")
+    git(hub, "merge-base", "--is-ancestor", merge, "HEAD")
+    git(hub, "merge-base", "--is-ancestor", original, parents[1])
+    if original not in git(hub, "rev-list", parents[0] + ".." + parents[1]).decode().split():
+        raise ValueError("Discovery must enter through this merge")
+    current = {i["file"]: i for i in catalog["ideas"]}
+    outputs = []
+    for output in run["outputs"]:
+        name = output["file"]
+        if name not in current:
+            raise ValueError("Missing card")
+        path = "ideas/" + name
+        before, after = blob(hub, original, path), blob(hub, merge, path)
+        if not before or digest(before) != output["digest"] or not after or digest(after) != current[name]["digest"]:
+            raise ValueError("Card does not match the recorded discovery or the merged revision")
+        outputs.append({"file": name, "digest": digest(after)})
+    return {"job": run["job"], "merge": merge, "outputs": outputs}
