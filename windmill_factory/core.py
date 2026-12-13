@@ -325,7 +325,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_ses
         sha = git(mirror(project), "rev-parse", "FETCH_HEAD^{commit}")
         run_id = uuid.uuid4().hex[:12]
         provider = get("settings", "provider")
-        from windmill_factory import contracts, factory_config, model_registry
+        from windmill_factory import contracts, factory_config, model_registry, usage
 
         base = factory_config.validate(factory_config.read(factory["id"])["content"])
         if coach_session is not None or proposal_id is not None:
@@ -364,6 +364,7 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_ses
             factory_id=factory["id"],
             order_id=run_id,
             metrics_version=1,
+            pricing=usage.CATALOG,
             human_events=[],
             human_wait_seconds=0,
             project_paths=list(project["allowed_paths"]),
@@ -445,7 +446,7 @@ def retry_run(run_id, *, allow_waiting=False):
 def public_run(run):
     from windmill_factory import model_registry
 
-    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers")} | {
+    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing")} | {
         "factory_id": factories.for_run(run),
         "order_id": factories.order_id(run),
         "human_request": human_request(run),

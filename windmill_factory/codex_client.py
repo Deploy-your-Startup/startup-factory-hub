@@ -242,11 +242,18 @@ def completion(provider, payload, *, write_workspace=None):
                 "input": [{"type": "text", "text": json.dumps(history, ensure_ascii=False)}],
             },
         )["turn"]["id"]
+        usage = None
         deadline, content = time.monotonic() + provider.get("timeout", 180), []
         while True:
             event = client.event(deadline - time.monotonic())
             params = event.get("params", {})
             method = event.get("method")
+            if (
+                method == "thread/tokenUsage/updated"
+                and params.get("threadId") == thread
+                and params.get("turnId") == turn
+            ):
+                usage = (params.get("tokenUsage") or {}).get("total")
             if "id" in event and method:
                 if (
                     method == "item/tool/call"
@@ -257,6 +264,7 @@ def completion(provider, payload, *, write_workspace=None):
                 ):
                     # Return control to the existing Factory tool loop without executing anything here.
                     return {
+                        "usage": usage,
                         "choices": [
                             {
                                 "message": {
@@ -274,7 +282,7 @@ def completion(provider, payload, *, write_workspace=None):
                                     ],
                                 }
                             }
-                        ]
+                        ],
                     }
                 client.reject(event)
                 raise ValueError("Codex hat ein nicht freigegebenes Werkzeug angefordert.")
@@ -289,4 +297,7 @@ def completion(provider, payload, *, write_workspace=None):
                     raise ValueError(
                         "Codex konnte die Modellantwort nicht abschließen. Bitte erneut versuchen."
                     )
-                return {"choices": [{"message": {"role": "assistant", "content": "\n".join(content)}}]}
+                return {
+                    "usage": usage,
+                    "choices": [{"message": {"role": "assistant", "content": "\n".join(content)}}],
+                }

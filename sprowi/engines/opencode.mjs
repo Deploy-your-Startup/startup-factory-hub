@@ -137,7 +137,8 @@ export async function run({ config, engine, prompt, workspace, outputDirectory }
       (tokens.input ?? 0) +
         (tokens.output ?? 0) +
         (tokens.reasoning ?? 0) +
-        (tokens.cache?.read ?? 0);
+        (tokens.cache?.read ?? 0) +
+        (tokens.cache?.write ?? 0);
     usage.costUsd += event.part.cost ?? 0;
 
     if (

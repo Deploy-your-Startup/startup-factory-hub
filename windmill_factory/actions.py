@@ -423,9 +423,14 @@ def run(run_id: str):
     result = core.get("runs", run_id)
     if not result:
         raise HTTPException(404)
+    from windmill_factory import usage
+
+    result = execution.reconcile(result)
+    steps = core.run_steps(run_id)
     return {
-        "run": core.public_run(execution.reconcile(result)),
-        "steps": [core.public_step(s) for s in core.run_steps(run_id)],
+        "run": core.public_run(result),
+        "usage": usage.report(core.DATA, result, steps),
+        "steps": [core.public_step(s) for s in steps],
     }
 
 
@@ -693,5 +698,7 @@ def discovery(ticket: str):
         if catalog:
             catalog["ideas"] = result["ideas"]
             catalog["discovery_job"] = job
+            if result.get("measurement"):
+                catalog["last_discovery_usage"] = result["measurement"]
             save(path, catalog)
     return {"job": job, "ideas": len(result["ideas"])}

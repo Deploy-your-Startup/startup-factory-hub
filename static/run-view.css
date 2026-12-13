@@ -50,3 +50,17 @@ body.line-fullscreen main {margin:0; max-width:none; padding:0 16px}
   .existing-run .station-strip button {gap:6px; padding-inline:4px}
   .existing-run .station-strip button b {min-width:40px}
 }
+
+#run-usage {font-size:13px; overflow-wrap:anywhere; min-width:0}
+#run-usage[open] {order:4; flex-basis:100%}
+#run-usage summary {cursor:pointer; color:var(--accent); font-weight:600}
+#run-usage div {padding:8px 14px; margin-top:8px; border:1px solid var(--border); border-radius:12px}
+#run-usage details {padding:8px 0; border-top:1px solid var(--border)}
+#run-usage p {margin:6px 0 10px; color:var(--muted); line-height:1.5}
+@media(max-width:600px) {
+  .run-bar:has(#run-usage:not([hidden])) #run-line {display:none}
+  .existing-run .run-bar {gap:4px 8px; padding-block:3px}
+  #run-usage:not([open]) {flex:1 1 80px; font-size:12px}
+  #run-usage:not([open]) > summary {overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+  #run-usage[open] {overflow:auto; max-height:60dvh}
+}

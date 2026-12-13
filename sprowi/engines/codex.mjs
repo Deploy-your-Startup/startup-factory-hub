@@ -16,11 +16,8 @@ function readTurnUsage(usage, reported) {
     reported.reasoning_output_tokens ?? usage.reasoningTokens;
   usage.cachedInputTokens =
     reported.cached_input_tokens ?? usage.cachedInputTokens;
-  usage.totalTokens =
-    usage.inputTokens +
-    usage.outputTokens +
-    usage.reasoningTokens +
-    usage.cachedInputTokens;
+  // Input includes cache reads and output includes reasoning.
+  usage.totalTokens = usage.inputTokens + usage.outputTokens;
   return true;
 }
 

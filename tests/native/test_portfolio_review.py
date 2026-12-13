@@ -84,3 +84,27 @@ def test_provider_events_do_not_double_count_cached_or_reasoning_tokens(tmp_path
     )
     usage = worker.measured_usage(tmp_path, "claude")
     assert usage == {"input": 88, "output": 12, "total": 100, "cached": 60, "cache_write": 6}
+
+
+def test_credit_report(tmp_path):
+    # GIVEN a Copilot session with separate cache, output and reasoning buckets
+    output = tmp_path / "sandbox-output"
+    output.mkdir()
+    raw = dict(
+        engine="copilot",
+        model="gpt-5.4",
+        steps=2,
+        inputTokens=28,
+        cachedInputTokens=60,
+        outputTokens=8,
+        reasoningTokens=4,
+        credits=2,
+        costUsd=0.02,
+    )
+    (output / "usage.json").write_text(json.dumps(raw))
+    # WHEN assembling the receipt THEN distinguish credits from provider-reported dollars.
+    receipt = {"engine": "copilot"}
+    worker.review_usage(tmp_path, receipt)
+    assert receipt["credits"] == 2 and receipt["usage"]["total"] == 100
+    assert receipt["costs"]["api_usd"] == 0.000265
+    assert receipt["costs"]["reported_usd"] is None

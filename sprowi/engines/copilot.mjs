@@ -40,6 +40,7 @@ export function readReportedUsage(path, engine) {
   );
 
   const credits = (reported.totalNanoAiu ?? 0) / NANO_CREDITS_PER_CREDIT;
+  if (reported.totalNanoAiu != null) usage.credits = credits;
   usage.costUsd = credits * USD_PER_CREDIT;
   usage.limitReached = credits >= engine.limits.maxAiCredits;
   return usage;

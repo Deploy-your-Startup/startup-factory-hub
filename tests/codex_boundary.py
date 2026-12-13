@@ -137,6 +137,23 @@ for line in sys.stdin:
             }
         )
         send({"id": request["id"], "result": {"turn": {"id": "fixture-turn"}}})
+        send(
+            {
+                "method": "thread/tokenUsage/updated",
+                "params": {
+                    "threadId": "fixture-thread",
+                    "turnId": "fixture-turn",
+                    "tokenUsage": {
+                        "total": {
+                            "inputTokens": 88,
+                            "cachedInputTokens": 60,
+                            "outputTokens": 12,
+                            "reasoningOutputTokens": 5,
+                        }
+                    },
+                },
+            }
+        )
         state = mode()
         if state.get("turn") == "failed":
             send(

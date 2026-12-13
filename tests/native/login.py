@@ -112,6 +112,8 @@ def main():
                     lambda payload: sessions.request(step, saved_run, payload),
                 )
                 assert result["status"] == "pass" and (work / "probe.txt").read_text() == "probe\n"
+                calls = [json.loads(f.read_text()) for f in (Path(scratch) / "usage").glob("*.json")]
+                assert calls and all(c["total"] == 100 and c["reasoning"] == 5 for c in calls)
         print(
             "PASS Codex specification and implementation write to their assigned checkout; review reads",
             flush=True,

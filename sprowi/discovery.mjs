@@ -272,6 +272,7 @@ async function runDiscovery(options) {
   } finally { rmSync(lock, { recursive: true, force: true }); }
   // Filing errors preserve the successful batch; a retry needs no model call.
   fileIdeas({ day, config, publish: publishSettings(config).enabled });
+  return readJson(join(destination, "usage.json"));
 }
 
 function recordFeedback(positionals, options) {

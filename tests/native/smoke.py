@@ -142,6 +142,13 @@ def main():
     run = until(run["id"], {"awaiting_approval", "stopped"})
     assert run["state"] == "awaiting_approval", run.get("error")
     detail = call("run", run_id=run["id"])
+    # GIVEN cached input WHEN approval pauses the flow THEN count each call once across stations.
+    usage = detail["usage"]
+    assert usage["summary"]["total"] == 100 * len(usage["calls"])
+    assert usage["stations"]["specify"]["total"] >= 100
+    assert usage["stations"]["plan_review"]["total"] >= 100
+    assert usage["summary"]["api_usd"] is None
+    assert "test-secret-never-return" not in str(usage)
     assert detail["steps"][0]["model_settings"]["effort"] == "low"
     provider = detail["run"]["configuration"]["station_models"]["implement"]
     assert provider["effort"] == "medium"

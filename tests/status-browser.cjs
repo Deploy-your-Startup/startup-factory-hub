@@ -11,6 +11,9 @@ let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
 const problem=step('2','plan_review','revise','Das benötigte Theme liegt im gesperrten Verzeichnis deployment/.');
 let detail={run:{id:runId,factory_id:'factory-a',order_id:runId,created:1,state:'stopped',stage:'plan_review',task:'Passwortseite gestalten und alle Anforderungen prüfen. '.repeat(12),configuration:{flow,provider:{model:'fixture'}},human_request:null,base_sha:'a'.repeat(40),sha:'b'.repeat(40),messages:[],spec_path:'openspec/test',previous:{summary:'Limit für Planüberarbeitungen erreicht.'}},steps:[step('1','specify','pass','Plan erstellt.'),problem]};
+const measured = {calls:1,total:100,api_usd:0.54,api_eur:0.5};
+detail.usage={summary:measured,stations:{specify:measured},pricing:{version:'test',fx_date:'test',usd_per_eur:1.08},
+ calls:[{...measured,model:'fixture',protocol:'openai',stage:'specify',input:88,output:12,cached:60,cache_write:0,reasoning:2}]};
 const server=http.createServer((req,res)=>{
  const file=req.url==='/'?'static/index.html':decodeURIComponent(req.url.split('?')[0]).slice(1);
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
@@ -52,6 +55,11 @@ const server=http.createServer((req,res)=>{
  });
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ // GIVEN a metered run WHEN opening usage THEN the station explains the inclusive counts.
+ await page.getByText(/^100 Tokens · API-Gegenwert 0,50/).click();
+ await page.locator('#run-usage details summary').click();
+ await page.getByText(/Cache gelesen 60.*davon Reasoning 2/).waitFor();
+ await page.locator('#run-usage > summary').click();
  await page.locator('#run-notice').filter({hasText:'Lauf gestoppt'}).waitFor();
  // GIVEN a long order WHEN opened THEN the line is visible without scrolling.
  const taskTitle=page.locator('#order-title');

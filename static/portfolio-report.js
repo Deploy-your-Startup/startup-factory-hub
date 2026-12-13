@@ -1,3 +1,4 @@
+import {money} from './run-usage.js';
 import {showReader} from './reader-ui.js';
 import {labelOf} from './portfolio-ui.js';
 
@@ -84,6 +85,12 @@ function render(run) {
       metric('Eingabe', number.format(usage.input));
       metric('Davon aus Cache', number.format(usage.cached));
       metric('Ausgabe', number.format(usage.output));
+    }
+    if (review.credits != null) metric('AI-Credits', number.format(review.credits));
+    if (review.costs) {
+      metric('API-Gegenwert', money(review.costs.api_eur));
+      if (review.costs.reported_usd != null) metric('Gemeldet', money(review.costs.reported_eur));
+      metric('Wechselkurs vom ' + review.pricing.fx_date, '1 € = ' + review.pricing.usd_per_eur + ' USD');
     }
     const seconds = Math.round((Date.parse(review.finished) - Date.parse(review.started)) / 1000);
     if (Number.isFinite(seconds)) metric('Review-Dauer', number.format(seconds) + ' s');
