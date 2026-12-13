@@ -323,7 +323,15 @@ Validierung. Bereits gestartete Versuche verwenden ihren gespeicherten Graph.
 
 Mit Docker Compose und den lokalen Hub-Images `startup-factory-windmill:latest`
 und `startup-factory-worker:latest` kannst du die synthetischen Beispiele
-im Workspace `engine-d` ausführen. Verwende bei anderen Image-Namen
+im Workspace `engine-d` ausführen. Falls die Images fehlen, baut dieser
+Aufruf sie aus dem Hub-Checkout:
+
+```sh
+FACTORY_DATA_DIR="$PWD/.local/demo/designer-runtime" POSTGRES_PASSWORD=build-only \
+  docker compose build windmill worker
+```
+
+Verwende bei anderen Image-Namen
 `ENGINE_D_WINDMILL_IMAGE` und `ENGINE_D_WORKER_IMAGE`. Die Compose-Datei
 verwendet eine eigene Datenbank und schreibt ihre Daten in
 `.local/demo/designer-runtime/`. Ein alternativer Datenpfad lässt sich über
