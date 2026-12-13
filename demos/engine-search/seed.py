@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
+from datetime import datetime, timedelta, timezone
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
@@ -15,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(ROOT), str(ROOT / "tests/native")]
 
 from engine_check import SearchModel, call, complete, connect, make_repo, until  # noqa: E402
+from prepare_experiment_demo import SCENARIO  # noqa: E402
+from windmill_factory import store  # noqa: E402
 from windmill_factory.factory_config import parse  # noqa: E402
 
 DATA = Path("/factory-data")
@@ -104,6 +108,50 @@ def requirements_run(factory):
     return run_id
 
 
+def observation_gate(run_id, station, previous=None):
+    for _ in range(360):
+        store.invalidate()
+        run = store.get("runs", run_id)
+        if run["state"] == "stopped":
+            raise RuntimeError(run.get("error") or "Das Produktexperiment wurde gestoppt.")
+        gate = run.get("gate_job_id")
+        if run["state"] == "awaiting_approval" and run["cursor"] == station and gate and gate != previous:
+            return gate, call("run", run_id=run_id)
+        time.sleep(0.5)
+    raise TimeoutError(f"Experiment wartet nicht auf Station {station}: {run_id}")
+
+
+def prepare_experiment(factory):
+    today = datetime.now(timezone.utc).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    plan = {key: value for key, value in SCENARIO.items() if key != "observations"}
+    plan.update(start=yesterday, end=yesterday)
+    run_id = call("start_experiment", factory_id=factory, value=plan)["id"]
+    gate, detail = observation_gate(run_id, "record")
+    for action, counts in zip(("approve", "revise"), SCENARIO["observations"], strict=True):
+        observation = {**counts, "source": SCENARIO["source"], "recordedAt": today.isoformat()}
+        call(
+            "decision",
+            run_id=run_id,
+            value={
+                "action": action,
+                "digest": detail["run"]["human_request"]["digest"],
+                "feedback": json.dumps(observation),
+            },
+        )
+        gate, detail = observation_gate(run_id, "choose", previous=gate)
+    experiment = detail["experiment"]
+    assert [row["evaluation"]["verdict"] for row in experiment["measurements"]] == [
+        "inconclusive", "supported",
+    ]
+    final = detail["run"]
+    assert experiment["decision"] is None
+    assert final["project_id"] is None and final["branch"] is None
+    assert not final.get("delivery") and not final.get("published")
+    print(f"{run_id} wartet nach zwei Messungen auf die Owner-Entscheidung.", flush=True)
+    return run_id
+
+
 def main():
     if os.environ.get("WM_BASE_URL") != "http://windmill:8000":
         raise SystemExit("Das Demo-Skript erwartet den internen Windmill-Dienst.")
@@ -118,6 +166,9 @@ def main():
         GIT_CONFIG_NOSYSTEM="1",
     )
     source = Path(tempfile.mkdtemp(prefix="synthetic-search-", dir=DATA))
+    instance_id = source.name.removeprefix("synthetic-search-")
+    repair_name = f"Beispielfabrik · Suche und Nacharbeit · {instance_id}"
+    proof_name = f"Beispielfabrik · Anforderungsnachweise · {instance_id}"
     with ThreadingHTTPServer(("127.0.0.1", 0), DemoModel) as model:
         model.calls = []
         server_thread = threading.Thread(target=model.serve_forever)
@@ -132,18 +183,27 @@ def main():
                     "api_key": "synthetic",
                 },
             )
-            repair = connect(project(source, "repair", True), "Beispielfabrik · Suche und Nacharbeit")
+            repair = connect(project(source, "repair", True), repair_name)
             run_id, _ = complete(repair, "Suchfunktion mit Nacharbeit", ["failed", "pass"])
-            proof = connect(project(source, "proof", False), "Beispielfabrik · Anforderungsnachweise")
+            proof = connect(project(source, "proof", False), proof_name)
             proof_run = requirements_run(proof)
+            experiment_run = prepare_experiment(repair)
         finally:
             model.shutdown()
             server_thread.join()
     assert {"empty_state", "verify", "rework"}.isdisjoint(model.calls)
+    experiment_test = DATA / "experiment-test" / "experiment.json"
+    experiment_test.parent.mkdir(exist_ok=True)
+    experiment_test.write_text(json.dumps({
+        "name": repair_name,
+        "url": f"/?fabrik={repair}&view=runs",
+        "scenario": SCENARIO,
+    }, ensure_ascii=False, indent=2) + "\n")
     paths = {
         "Prüfstation im Designer": f"/?fabrik={repair}&view=design",
         "Prüfstation und Nacharbeit": f"/?run={run_id}",
         "Anforderungsnachweise": f"/?run={proof_run}",
+        "Produktexperiment entscheiden": f"/?run={experiment_run}",
     }
     pending = source / "links.json"
     pending.write_text(json.dumps({"paths": paths}, ensure_ascii=False, indent=2) + "\n")

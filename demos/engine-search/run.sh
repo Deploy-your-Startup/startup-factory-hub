@@ -15,7 +15,7 @@ export FACTORY_DATA_DIR="$PWD/$local_dir/data"
 export ENGINE_SEARCH_UID="$(id -u)" ENGINE_SEARCH_GID="$(id -g)"
 export PYTHONDONTWRITEBYTECODE=1
 unset POSTGRES_PASSWORD
-mkdir -p "$FACTORY_DATA_DIR"
+mkdir -p "$FACTORY_DATA_DIR/experiment-test"
 
 python3 - "$local_dir/compose.env" <<'PY'
 import secrets
@@ -71,15 +71,23 @@ case "${1:-}" in
     worker scripts/install-windmill-native.py --workspace "$workspace" --data /factory-data \
       --password-file /factory-data/windmill-admin-password
     "${compose[@]}" exec -T worker chown "$ENGINE_SEARCH_UID:$ENGINE_SEARCH_GID" /factory-data/native-ui-token
-    "${compose[@]}" up -d "${build[@]}" ui
+    # The proxy loads the Windmill action catalog at startup.
+    "${compose[@]}" up -d "${build[@]}" --no-deps --force-recreate ui
     worker -B demos/engine-search/seed.py
-    "${compose[@]}" exec -T worker chown "$ENGINE_SEARCH_UID:$ENGINE_SEARCH_GID" /factory-data/links.json
+    "${compose[@]}" exec -T worker chown "$ENGINE_SEARCH_UID:$ENGINE_SEARCH_GID" \
+      /factory-data/links.json /factory-data/experiment-test/experiment.json
     links
     ;;
   links) links;;
   browser)
     node demos/engine-search/browser.cjs
     ;;
+  experiment-test)
+    export EXPERIMENT_DEMO_DIR="$FACTORY_DATA_DIR/experiment-test"
+    export EXPERIMENT_DEMO_URL="http://127.0.0.1:${ENGINE_SEARCH_PORT:-18863}"
+    node tests/experiment-browser.cjs
+    worker -B tests/native/verify_experiment_demo.py --data /factory-data --output /factory-data/experiment-test
+    ;;
   stop) "${compose[@]}" stop;;
-  *) printf 'Verwendung: %s {seed|links|browser|stop}\n' "$0" >&2; exit 2;;
+  *) printf 'Verwendung: %s {seed|links|browser|experiment-test|stop}\n' "$0" >&2; exit 2;;
 esac

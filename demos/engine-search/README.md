@@ -1,7 +1,7 @@
 # Suche mit echten Windmill-Läufen vorführen
 
-Die Beispielfabriken führen eine zusätzliche Prüfstation, eine Nacharbeit und
-die Auswertung von Anforderungsnachweisen vor. Git-Projekte, Plan und
+Die Beispielfabriken führen eine zusätzliche Prüfstation, eine Nacharbeit,
+die Auswertung von Anforderungsnachweisen und ein Produktexperiment vor. Git-Projekte, Plan und
 Modellantworten sind synthetisch. Windmill führt die Flows und Worker-Jobs aus.
 Der Browser verwendet den normalen Hub und dessen lokale Anmeldung.
 
@@ -22,10 +22,10 @@ Die Oberfläche ist auf [127.0.0.1:18863](http://127.0.0.1:18863/) erreichbar.
 Der Hub liest den eingeschränkten UI-Schlüssel serverseitig. Die ausgegebenen
 Links enthalten lokale Lauf- und Fabrik-IDs der Demo.
 
-`seed` erzeugt pro Aufruf zwei neue Läufe und gibt nach ihrem Abschluss Links zu
+`seed` erzeugt pro Aufruf zwei abgeschlossene Suchläufe und ein Experiment,
+das auf die Entscheidung des Owners wartet. Danach gibt es die Links zu
 diesem Durchgang aus. Die Auswahl älterer Läufe bleibt in der Oberfläche
-verfügbar. Der Modellendpunkt läuft im Projektworker, bis beide Läufe fertig
-sind. Die Git-Repositories haben keine Remote-Verbindung und verwenden lokale
+verfügbar. Der Modellendpunkt läuft im Projektworker, bis die Suchläufe fertig und das Experiment vorbereitet sind. Die Git-Repositories haben keine Remote-Verbindung und verwenden lokale
 Übergabe. Der separate Test-Workspace und das Kundenportfolio liegen außerhalb
 des Demo-Projekts.
 
@@ -61,6 +61,11 @@ verfügbare Images kann `ENGINE_SEARCH_PREBUILT=1` mit
    dem bestandenen JUnit-Test belegt, **SEARCH-EMPTY** bleibt offen.
    **Laufdaten** zeigt den ausgewerteten Prüfbesuch, den freigegebenen
    Planstand und `checks.test · Exit-Code 0`.
+4. **Produktexperiment entscheiden** öffnet die Produktlinie derselben
+   Beispielfabrik wie die Nacharbeit. Die erste Beobachtung zeigt **0 von 2**
+   und **Zu wenige Daten**, die zweite **3 von 10** und **Ziel erreicht**.
+   **Weitermachen und Lauf abschließen** bleibt für den Owner anklickbar.
+   Über **Messung auswerten** sind beide Stationsbesuche sichtbar.
 
 ## Browserprüfung
 
@@ -75,3 +80,9 @@ Datei setzen. Der Browsertest klickt beide Besuche und den Bericht über die
 laufende Oberfläche an. Er speichert die Ansichten unter
 `.local/engine-search/screenshots/`. Laufdaten und Links liegen unter
 `.local/engine-search/data/`.
+
+`demos/engine-search/run.sh experiment-test` erzeugt eigene Läufe über die
+gleiche Oberfläche. Der Test prüft ungültige Eingaben, Abbruch, erneute
+Beobachtung, die Owner-Entscheidung und die gespeicherten Windmill-Besuche.
+Er lässt den vorbereiteten Demo-Lauf zur Entscheidung offen. Die Bilder und
+Nachweise liegen unter `.local/engine-search/data/experiment-test/`.

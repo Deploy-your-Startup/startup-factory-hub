@@ -85,12 +85,23 @@ async function main() {
     assert.match(await match.innerText(), /results\.xml/);
     await report.screenshot({ path: path.join(screenshots, 'requirements.png') });
 
+    if (paths['Produktexperiment entscheiden']) {
+      await page.goto(new URL(paths['Produktexperiment entscheiden'], base).href);
+      const experiment = page.getByRole('region', { name: 'Produktexperiment' });
+      const observations = experiment.locator('#experiment-measurements li');
+      await observations.nth(1).waitFor({ timeout: 30000 });
+      assert.match(await observations.nth(0).innerText(), /0 von 2 Versuchen mit Aktion · Zu wenige Daten/);
+      assert.match(await observations.nth(1).innerText(), /3 von 10 Versuchen mit Aktion · Ziel erreicht/);
+      await experiment.getByRole('button', { name: /Weitermachen und Lauf abschließen/ }).waitFor();
+      await page.screenshot({ path: path.join(screenshots, 'experiment-decision.png') });
+    }
+
     assert.equal(await page.evaluate(() => sessionStorage.getItem('factory-windmill-token')), null);
     assert.ok(jobs.some(url => url.pathname.endsWith('/run_evaluations')));
     assert.ok(jobs.every(url => url.origin === base.origin &&
       url.pathname.startsWith('/api/w/factory-engine-search/')));
     assert.deepEqual(errors, []);
-    console.log('PASS real Windmill UI: designer, failed/passed visits and requirement report');
+    console.log('PASS real Windmill UI: designer, failed/passed visits requirement report and available experiment decision');
   } finally {
     await browser.close();
   }
