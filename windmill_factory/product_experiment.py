@@ -65,8 +65,6 @@ class Plan(BaseModel):
     def consistent(self) -> Self:
         if self.start > self.end:
             raise ValueError("Das Ende des Messzeitraums liegt vor dem Beginn.")
-        if self.target > self.minimum:
-            raise ValueError("Das Ziel darf die vereinbarte Mindestzahl der Versuche nicht überschreiten.")
         return self
 
     def sprowi(self):
