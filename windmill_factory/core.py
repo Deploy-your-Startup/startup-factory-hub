@@ -557,7 +557,7 @@ def run_steps(run_id):
 
 
 def public_step(step):
-    return {k: v for k, v in step.items() if k not in ("job_token",)}
+    return {k: v for k, v in step.items() if k not in ("job_token", "pending")}
 
 
 def plan_digest(run):
