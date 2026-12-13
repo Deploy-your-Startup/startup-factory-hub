@@ -422,6 +422,12 @@ Abgeschlossene Läufe können lokal gegen ihren freigegebenen Plan ausgewertet w
 Die [Anleitung zur Auswertung](docs/requirement-evaluation.md) beschreibt den
 Bericht in der Fabrik und das reproduzierbare Suchbeispiel.
 
+## Review-Varianten vergleichen
+
+Die [lokale Vergleichsdemo](docs/review-comparison.md) zeigt gepaarte
+Review-Versuche für dieselbe Suche in der Factory. Sie zeigt den Score
+neben einem zurückgehaltenen Verhaltenstest, Fehlalarmen und Abbrüchen.
+
 ## Verbrauch eines Laufs
 
 Bei neuen Läufen der Standardlinie zeigt die Kopfzeile Tokens und API-Gegenwert.
