@@ -243,6 +243,7 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
     # A raw YAML edit cannot substitute a different action for the project-assigned check.
     raw = factory_config.editable_flow(reviewer, project, "empty_state")
     raw["stations"]["empty_state"].pop("inherit_checks")
+    raw["stations"]["empty_state"].pop("inherit_position")
     raw["stations"]["empty_state"]["checks"] = ["checks.test"]
     factory_config.validate_flow(raw)
     with pytest.raises(ValueError, match="Prüfaktionen aus dem Projektvertrag"):
