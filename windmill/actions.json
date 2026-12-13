@@ -313,6 +313,12 @@
   },
   {
     "method": "POST",
+    "path": "/line-orders",
+    "action": "line_order",
+    "body": "LineOrder"
+  },
+  {
+    "method": "POST",
     "path": "/discovery",
     "action": "discovery",
     "body": null

@@ -137,6 +137,7 @@ for operation in operations:
         "tag": "factory-work"
         if operation
         in {
+            "line_order",
             "discovery",
             "execute_stage",
             "device_login_wait",
@@ -150,7 +151,7 @@ for operation in operations:
             "sync_project_registry",
         }
         else "factory-control",
-        "timeout": 3600 if operation in {"discovery", "execute_stage", "device_login_wait", "coach_message"} else 300,
+        "timeout": 3600 if operation in {"line_order", "discovery", "execute_stage", "device_login_wait", "coach_message"} else 300,
     }
     if old:
         body["parent_hash"] = old["hash"]

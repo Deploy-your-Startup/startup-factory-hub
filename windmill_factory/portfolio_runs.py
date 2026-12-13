@@ -19,6 +19,16 @@ def order_for(hall):
     return None
 
 
+def current_order(hall, receipt):
+    staged = order_for(hall)
+    if receipt and receipt.get("direct"):
+        direct = core.DATA / "portfolio-job-orders" / (receipt["job"] + ".json")
+        path = core.DATA / "portfolio-orders" / (hall["name"] + ".json")
+        if direct.exists() and (not staged or path.stat().st_mtime_ns < direct.stat().st_mtime_ns):
+            return read(direct)
+    return staged
+
+
 def latest(hall):
     path = core.DATA / "portfolio-latest" / (hall["name"] + ".json")
     entry = read(path)
@@ -149,14 +159,14 @@ def snapshot():
             recent = history()
             for hall in catalog["halls"]:
                 hall["runs"] = recent.get(hall["name"], [])
-                order = order_for(hall)
+                receipt = latest(hall)
+                order = current_order(hall, receipt)
                 if order:
                     hall["order"] = {
                         "title": order["title"],
                         "revision": order["inputs"]["revision"],
                         "key": order_key(order),
                     }
-                receipt = latest(hall)
                 if receipt and order and receipt.get("outcome") != "running":
                     brief = order["inputs"]["brief"].encode()
                     if (
@@ -168,22 +178,29 @@ def snapshot():
     return catalog
 
 
-def start(project, key):
+def start(project, key, *, prepared=None):
     with core.LOCK:
         catalog = read(core.DATA / "portfolio.json") or {}
         hall = next((h for h in catalog.get("halls", []) if h["name"] == project), None)
-        order = order_for(hall) if hall else None
+        if not hall or (prepared and prepared["inputs"]["playbook_sha256"] != hall["digest"]):
+            raise ActionError(409, "Die Linie hat sich geändert. Bitte neu laden.")
+        previous = latest(hall)
+        order = prepared or current_order(hall, previous)
+        if not prepared and order and order != order_for(hall):
+            prepared = order
         if not order or order_key(order) != key:
             raise ActionError(
                 409, "Der vorbereitete Auftrag hat sich geändert. Bitte öffne die Fabrik erneut."
             )
-        previous = latest(hall)
         if previous and previous.get("outcome") == "running":
             if previous.get("order_key", key) != key:
                 raise ActionError(409, "Auf dieser Produktionslinie läuft bereits ein anderer Auftrag.")
             return previous
         job = str(uuid.uuid4())
         request = {"job": job, "project": project, "order_key": key, "revision": order["inputs"]["revision"]}
+        if prepared:
+            save(core.DATA / "portfolio-job-orders" / (job + ".json"), order)
+            request["direct"] = True
         definition = portfolio_flow.preview(order["line"], order["inputs"], request)
         try:
             store.request("POST", store.api("/jobs/run/preview_flow?job_id=" + job), definition)
@@ -194,6 +211,7 @@ def start(project, key):
             "job": job,
             "project": project,
             "title": order["title"],
+            "direct": bool(prepared),
             "order_key": key,
             "started": datetime.now(timezone.utc).isoformat(),
             "revision": order["inputs"]["revision"],

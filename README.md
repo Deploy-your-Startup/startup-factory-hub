@@ -121,8 +121,10 @@ und gibt es noch keinen Lauf, kannst du in der Übersicht die Linie wählen.
 Über **Zur Fabrik** kommst du aus dem Auftrag, dem Designer oder der
 Portfoliolinie zur Übersicht. **Standardlinie** öffnet den Designer,
 **Neuer Auftrag** das zugehörige Formular. Bei einem Portfolioimport kann
-dieselbe Fabrik zusätzlich eine **Portfoliolinie** für vorbereitete Aufträge
-anbieten. Die [Anleitung zum Portfolio](docs/portfolio-pilot.md) beschreibt
+dieselbe Fabrik zusätzlich eine **Portfoliolinie** anbieten. Dort prüfst du
+über **Neuer Auftrag** einen Feature-Plan am lokalen Git-Stand. Unter
+**Ideenlinie ansehen** startest du mit **Neuer Auftrag** eine Recherche für
+das Portfolio oder ein bestimmtes Projekt. Beide benötigen den lokalen Sprowi-Worker. Die [Anleitung zum Portfolio](docs/portfolio-pilot.md) beschreibt
 die Zuordnung, die Adressen und die Browsernavigation.
 
 ### Mit Sprowi durch den Factory Hub

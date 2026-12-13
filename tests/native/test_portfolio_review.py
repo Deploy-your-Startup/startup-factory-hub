@@ -108,3 +108,23 @@ def test_credit_report(tmp_path):
     assert receipt["credits"] == 2 and receipt["usage"]["total"] == 100
     assert receipt["costs"]["api_usd"] == 0.000265
     assert receipt["costs"]["reported_usd"] is None
+
+
+def test_direct_orders_require_local_worker_permission_and_registered_project(tmp_path):
+    import time
+    from argparse import Namespace
+
+    # GIVEN a local worker with only its original CLI authority
+    args = Namespace(hub=tmp_path, line_orders=False)
+    (tmp_path / "projects.yaml").write_text("projects: [{name: garden}]")
+    request = {"kind": "discovery", "project": "garden", "brief": "", "expires": time.time() + 60}
+    # WHEN a browser requests discovery THEN no model or ticket runs.
+    assert worker.handle(args, request, tmp_path, None)["outcome"] == "failed"
+    args.line_orders = True
+    for name in ("other", "../garden"):
+        with pytest.raises(ValueError, match="Unknown project"):
+            worker.handle(args, dict(request, project=name), tmp_path, None)
+    # A missing repository may never fall back to the portfolio checkout.
+    result = worker.handle(args, dict(request, kind="portfolio"), tmp_path, None)
+    assert result["outcome"] == "failed" and "Git-Checkout" in result["error"]
+    assert not (tmp_path / "admission.json").exists()

@@ -12,6 +12,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from windmill_factory.portfolio_storage import order_key, read, save  # noqa: E402
@@ -103,14 +105,16 @@ def execute(command, args, directory, heartbeat):
 def discover(args, request, directory, heartbeat):
     from windmill_factory.ideas import portfolio_ideas
 
-    ticket = str(UUID(request["ticket"]))
-    source = ROOT / ".local/discovery-requests" / (ticket + ".json")
-    admission = read(source)
-    if not admission or admission["hub"] != str(args.hub) or time.time() * 1000 >= admission["expires"]:
-        raise ValueError("Invalid local discovery request")
+    if "ticket" not in request:
+        # The local worker admits only fresh, local research with a known focus.
+        project = request["project"]
+        admission = {"options": {"fresh": True}, "localBrief": request["brief"]}
+        if project:
+            admission["options"]["for"] = project
+    else:
+        admission = claim_ticket(args, request)
     claimed = directory / "admission.json"
     save(claimed, admission)
-    source.unlink()
     execute(["node", str(ROOT / "sprowi/station.mjs"), str(claimed)], args, directory, heartbeat)
     catalog = read(args.data / "portfolio.json") or {}
     names = [hall["name"] for hall in catalog.get("halls", [])]
@@ -123,15 +127,55 @@ def discover(args, request, directory, heartbeat):
     return result
 
 
-def handle(args, request, directory, heartbeat):
-    if request.get("kind") == "discovery" and time.time() < request["expires"]:
+def claim_ticket(args, request):
+    ticket = str(UUID(request["ticket"]))
+    source = ROOT / ".local/discovery-requests" / (ticket + ".json")
+    admission = read(source)
+    if not admission or admission["hub"] != str(args.hub) or time.time() * 1000 >= admission["expires"]:
+        raise ValueError("Invalid local discovery request")
+    source.unlink()
+    return admission
+
+
+def admit_order(args, request, directory, heartbeat):
+    from pilot import playbook
+
+    if not args.line_orders:
+        return {"outcome": "failed", "error": "Lokalen Worker mit --line-orders verbinden."}
+    project = request["project"]
+    names = {row["name"] for row in yaml.safe_load((args.hub / "projects.yaml").read_bytes())["projects"]}
+    if project and (not playbook.ID.fullmatch(project) or project not in names):
+        raise ValueError("Unknown project")
+    if request["kind"] == "discovery":
         return discover(args, request, directory, heartbeat)
+    repo = args.hub / "projects/startups" / project
+    if not project or repo.resolve() != repo or not (repo / ".git").exists():
+        return {"outcome": "failed", "error": "Lokaler Git-Checkout des Projekts fehlt."}
+    if playbook.git(repo, "status", "--porcelain").strip():
+        return {"outcome": "failed", "error": "Bitte lokale Projektänderungen zuerst sichern und committen."}
+    fallback = args.hub / "factory.yaml"
+    if not fallback.is_file():
+        fallback = ROOT / "pilot/portfolio.yaml"
+    line, inputs = playbook.inputs(repo, "HEAD", fallback.read_bytes(), request["brief"])
+    if inputs["playbook_sha256"] != request["digest"]:
+        return {"outcome": "failed", "error": "Das Playbook hat sich geändert. Bitte neu importieren."}
+    order = {"title": request["title"], "line": line, "inputs": inputs}
+    return {"outcome": "passed", "order": order, "key": order_key(order)}
+
+
+def handle(args, request, directory, heartbeat):
+    if time.time() >= request["expires"]:
+        raise ValueError("Der Windmill-Auftrag ist abgelaufen.")
+    if request.get("kind") == "discovery" and "ticket" in request:
+        return discover(args, request, directory, heartbeat)
+    if request.get("kind") in {"portfolio", "discovery"}:
+        return admit_order(args, request, directory, heartbeat)
     project, job = request["project"], request["job"]
     if str(UUID(job)) != job or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", project):
         raise ValueError("Ungültiger Auftrag.")
-    if time.time() >= request["expires"]:
-        raise ValueError("Der Windmill-Auftrag ist abgelaufen.")
-    order = read(args.data / "portfolio-orders" / (project + ".json"))
+    path = (args.data / "portfolio-job-orders" / (job + ".json") if request.get("direct")
+            else args.data / "portfolio-orders" / (project + ".json"))
+    order = read(path)
     if (
         not order
         or order_key(order) != request["order_key"]
@@ -164,6 +208,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hub", type=Path, required=True)
     parser.add_argument("--data", type=Path, default=ROOT / ".local/compose")
+    parser.add_argument("--line-orders", action="store_true", help="Accept authenticated Hub briefs")
     parser.add_argument("--engine", default="")
     parser.add_argument("--model", default="")
     args = parser.parse_args()
@@ -196,7 +241,7 @@ def main():
                             "outcome": "failed",
                             "error": "Unterbrochener Review-Auftrag. Bitte den Lauf prüfen.",
                         }
-                    except (ValueError, KeyError, OSError, TypeError):
+                    except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError, yaml.YAMLError):
                         result = {
                             "outcome": "failed",
                             "error": "Sprowi konnte den gepinnten Auftrag nicht ausführen. Worker-Protokoll prüfen.",

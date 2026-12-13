@@ -12,7 +12,7 @@ Bei mehreren Läufen führt ein Klick im Factory Hub zur Fabrikübersicht.
 Im Auftrag erreichst du sie über **Zur Fabrik**. Wähle **Standardlinie**
 und im Designer **Linie bearbeiten**. Bei einem eindeutig zugeordneten
 Portfolioimport kann die Fabrik zusätzlich eine
-[Portfoliolinie](portfolio-pilot.md) für vorbereitete Aufträge anzeigen.
+[Portfoliolinie](portfolio-pilot.md) für direkte oder vorbereitete Aufträge anzeigen.
 Sie verwendet das importierte Playbook.
 
 Die Vorschau löst die Projektfunktionen auf, ohne einen Modellaufruf oder

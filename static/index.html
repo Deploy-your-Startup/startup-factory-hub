@@ -63,8 +63,21 @@
     <a id="portfolio-factory-link" class="line-parent" data-runs-link hidden></a>
     <div id="portfolio-line-kind" class="eyebrow"></div>
     <h1 id="portfolio-line-title" tabindex="-1"></h1></div>
-    <div class="designer-heading-actions"><button id="portfolio-standard-order" class="quiet" type="button" hidden>Neuer Auftrag auf der Standardlinie</button></div>
+    <div class="designer-heading-actions"><button id="line-new" class="primary" type="button">Neuer Auftrag</button><button id="portfolio-standard-order" class="quiet" type="button" hidden>Neuer Auftrag auf der Standardlinie</button></div>
   </div>
+  <p id="order-feedback" role="status" class="hint" hidden></p>
+  <button id="line-results" class="quiet" type="button" hidden>Ideen ansehen</button>
+  <dialog id="line-dialog" aria-labelledby="line-heading">
+    <form id="line-form">
+      <div class="dialog-head"><h2 id="line-heading"></h2><button class="quiet" type="button" data-close="line-dialog" aria-label="Schließen">✕</button></div>
+      <p class="hint" id="line-info"></p>
+      <label id="line-focus-label">Projektfokus<select id="line-focus"></select></label>
+      <label id="brief-title-label">Titel<input id="brief-title" maxlength="160" pattern=".*\S.*"></label>
+      <label><span id="line-prompt"></span><textarea rows="5" id="line-brief"></textarea></label>
+      <p id="line-error" role="alert"></p>
+      <button class="primary" type="submit">Auftrag starten</button>
+    </form>
+  </dialog>
   <div id="portfolio-order" class="factory-repository" hidden><div><strong id="portfolio-order-title"></strong><p id="portfolio-receipt" class="hint" role="status"></p></div><button id="portfolio-start" type="button" class="primary">Lauf starten</button></div>
   <div class="report-links"><button id="portfolio-native-run" class="quiet" hidden>Lauf auf der Standardlinie öffnen</button><a id="portfolio-latest-link" hidden>Aktuellen Lauf ansehen →</a><details id="portfolio-history" hidden><summary>Letzte Läufe</summary><ul></ul></details></div>
   <div class="designer-layout"><section class="designer-canvas" aria-label="Produktionslinie">

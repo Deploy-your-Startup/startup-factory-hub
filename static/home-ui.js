@@ -53,7 +53,7 @@ function updatePortfolioShortcut(){
 export function updateHomeUi(){
  const {state,activeFactoryId}=hooks.getContext();if(!state)return;
  const visibleFactories = state.factories.filter(f => !f.registry?.imported || f.registry.active);
- const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView), linked = new Set();
+ const imported = portfolioPlots(state.portfolio, hooks.openPortfolioView, hooks.startLineOrder), linked = new Set();
  const halls = new Map(state.portfolio?.halls.map(hall=>[hall.name,hall]));
  for (const plot of imported) {
   const hall = halls.get(plot.label);

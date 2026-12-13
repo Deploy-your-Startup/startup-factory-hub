@@ -69,6 +69,7 @@ if review_config.exists():
                 [
                     sys.executable,
                     str(root / "scripts/portfolio-review-worker.py"),
+                    "--line-orders",
                     "--data",
                     str(data),
                     "--hub",

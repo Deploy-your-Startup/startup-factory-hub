@@ -9,7 +9,7 @@ import { join } from "node:path";
 // Real CLI, Git, persistence, patch policy, agent adapters, reviewer and verifier.
 // Only Docker Sandboxes and paid model executables are local external stand-ins;
 // this does not establish VM isolation, live credentials or model quality.
-function fixture(engine = "claude") {
+function fixture(engine = "claude", citation = "https://example.invalid/evidence") {
   const root = mkdtempSync(join(tmpdir(), "factory-discovery-test-"));
   const factory = join(root, "factory"); mkdirSync(factory);
   const bin = join(root, "bin"); mkdirSync(bin);
@@ -86,7 +86,7 @@ if(prompt.startsWith('Review')){
   const headings=['Problem','Evidence','Distribution','Smallest test','Assumption','If validated','Why it might fail','Rationale'];
   if(!existsSync(${JSON.stringify(join(root, "paper-only"))}))headings.push('Web experiment');
   for(const h of headings){
-   text+='\\n## '+h+'\\n\\n'+(h==='Web experiment'?'A small web app takes one input and returns a useful result. Use the supported Factory template and deploy with startup after owner approval, then share the URL through a permitted audience channel. Record core_action_completed for eligible visitors.':'If at least five of ten eligible visitors complete the core action in the web app within three days, test customer problem '+i+'. Source: https://example.invalid/evidence')+'\\n';
+   text+='\\n## '+h+'\\n\\n'+(h==='Web experiment'?'A small web app takes one input and returns a useful result. Use the supported Factory template and deploy with startup after owner approval, then share the URL through a permitted audience channel. Record core_action_completed for eligible visitors.':'If at least five of ten eligible visitors complete the core action in the web app within three days, test customer problem '+i+'. Source: '+${JSON.stringify(citation)})+'\\n';
   }
   if(!existsSync(${JSON.stringify(join(root, "no-personas"))}))text+='\\n## Personas\\n\\n- **User:** Operators who copy data by hand — today: spreadsheets — no because: habit — find them: a public operators forum\\n- **Buyer:** same as user — today: spreadsheets — no because: time — find them: the same forum\\n- **Payer:** nobody yet — today: free tools — no because: no budget — find them: not applicable\\n- **Verdict:** '+(existsSync(${JSON.stringify(join(root, "drop-verdict"))})?'drop':'test')+' — the user is reachable; the incumbent spreadsheet is the objection to test\\n';
   text+='\\n## Rank\\n\\n'+(duplicate?1:i)+'\\n';
@@ -114,7 +114,7 @@ else{
     child.on("close", (status) => { clearTimeout(timeout); resolve({ status, stdout, stderr }); });
   });
   const run = (args, extra) => invoke(["discover", ...args], extra);
-  return { root, factory, research, run, ideas: (args = []) => invoke(["ideas", ...args]), git, close: () => rmSync(root, { recursive: true, force: true }) };
+  return { root, factory, research, env, run, ideas: (args = []) => invoke(["ideas", ...args]), git, close: () => rmSync(root, { recursive: true, force: true }) };
 }
 
 test("GIVEN a completed day WHEN asking for ideas for one startup THEN a fresh focused batch is filed into ideas/ beside the daily one", async () => {
@@ -338,4 +338,78 @@ process.exit(95);\n`, { mode: 0o755 });
     assert.equal(conflict.status, 1); assert.match(conflict.stderr, /different schedule exists/);
     assert.match(readFileSync(installed, "utf8"), /<integer>8<\/integer>/);
   } finally { f.close(); }
+});
+
+// Set only for the disposable native test workspace, alongside the browser suite.
+if (process.env.LINE_TEST_DATA) test("GIVEN a connected portfolio WHEN ordering on both lines THEN Windmill pins Git and Sprowi files focused ideas locally", async () => {
+  const { chromium } = await import("playwright");
+  const { once } = await import("node:events");
+  const data = process.env.LINE_TEST_DATA;
+  assert.ok(data.endsWith("/native-test") && !existsSync(join(data, "portfolio.json")));
+  const source = createServer((_, res) => res.end("Club owners waste time repeatedly copying the same information between incompatible tools."));
+  source.listen(0, "127.0.0.1");
+  await once(source, "listening");
+  const url = "http://127.0.0.1:" + source.address().port + "/complaint";
+  const f = fixture("claude", url);
+  const config = join(f.factory, ".factory-hub/sprowi/discovery/config.json");
+  const settings = JSON.parse(readFileSync(config));
+  settings.research.urls = [url];
+  settings.publish = {enabled:true,repository:"example-owner/private"};
+  writeFileSync(config, JSON.stringify(settings));
+  writeFileSync(join(f.factory,"factory.yaml"), readFileSync("pilot/portfolio.yaml"));
+  f.git("add","-A"); f.git("commit","-qm","Source");
+  const repo = join(f.factory,"projects/startups/board-club");
+  const git = (...args) => f.git("-C",repo,...args);
+  git("init","-q"); git("add","-A"); git("commit","-qm","Project");
+  const python = ".venv/bin/python", params = ["--hub", f.factory, "--data", data];
+  const imported = spawnSync(python, ["scripts/portfolio-pilot.py", ...params, "import"], {encoding:"utf8"});
+  assert.equal(imported.status,0,imported.stderr);
+  const worker = spawn(python, ["scripts/portfolio-review-worker.py", ...params, "--line-orders"],
+    {env:f.env,stdio:"inherit"});
+  const ui = spawn(process.execPath, ["scripts/serve-ui.mjs"], {env:{...process.env,PORT:"8894",WM_WORKSPACE:"factory-native-test"}});
+  await once(ui.stdout, "data");
+  const browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
+  try {
+    const page = await browser.newPage({viewport:{width:390,height:844}});
+    page.on("pageerror", e => console.error(e.message));
+    const token = readFileSync(join(data,"native-ui-token"),"utf8").trim();
+    await page.addInitScript(t => sessionStorage.setItem("factory-windmill-token",t),token);
+    const open = async path => {
+      await page.goto("http://127.0.0.1:8894/?" + path);
+      await page.locator("#line-new").click();
+    };
+    const start = () => page.getByRole("button",{name:"Auftrag starten"}).click();
+    await open("fabrik=board-club&linie=portfolio");
+    await page.getByRole("textbox",{name:"Titel",exact:true}).fill("Calendar");
+    await page.getByLabel("Was soll sich ändern?").fill("   ");
+    await start();
+    assert.match(await page.locator("#line-error").innerText(),/ausfüllen/);
+    await page.getByLabel("Was soll sich ändern?").fill("Show upcoming events");
+    await start();
+    await page.locator("#portfolio-receipt").filter({hasText:"Eingangsprüfung gestoppt"}).waitFor();
+    const receipt = JSON.parse(readFileSync(join(data,"portfolio-latest/board-club.json")));
+    assert.equal(receipt.revision,git("rev-parse","HEAD").trim());
+    assert.match(receipt.findings.join(" "),/startup-interface/);
+    // A second order runs against a new commit with a valid interface.
+    writeFileSync(join(repo,"startup-interface.yaml"),"version: 1\nactions: {checks.test: {argv: [test]}}\nresources: {testing.review-policy: {path: policy.md}}\n");
+    writeFileSync(join(repo,"policy.md"),"Check the calendar.");
+    git("add","-A"); git("commit","-qm","Add checks");
+    await page.locator("#line-new").click();
+    await page.getByRole("textbox",{name:"Titel",exact:true}).fill("Calendar review");
+    await page.getByLabel("Was soll sich ändern?").fill("Show upcoming events");
+    await start();
+    await page.locator("#portfolio-receipt").filter({hasText:"Planreview abgeschlossen"}).waitFor();
+    await open("view=discovery");
+    await page.getByLabel("Projektfokus").selectOption("board-club");
+    await page.getByLabel(/Recherchewunsch/).fill("Find scheduling problems");
+    await start();
+    await page.getByRole("button",{name:"Ideen ansehen",exact:true}).click({timeout:60000});
+    assert.equal(await page.locator("#portfolio-idea-list li").count(),3);
+    const prompts = readFileSync(join(f.root,"prompts.log"),"utf8");
+    assert.match(prompts,/Find scheduling problems/);
+    assert.match(prompts,/Focus: ideas for the existing startup board-club/);
+    assert.match(f.git("log","-1","--format=%s"),/Add startup discovery ideas/);
+  } finally {
+    await browser.close(); worker.kill(); ui.kill(); source.close(); f.close();
+  }
 });
