@@ -1,0 +1,40 @@
+services:
+  windmill:
+    image: ${ENGINE_SEARCH_WINDMILL_IMAGE:-factory-engine-search-windmill:local}
+  worker:
+    image: ${ENGINE_SEARCH_WORKER_IMAGE:-factory-engine-search-worker:local}
+    volumes: &demo_sources
+      - ./factory.yaml:/opt/factory/factory.yaml:ro
+      - ./scripts:/opt/factory/scripts:ro
+      - ./windmill:/opt/factory/windmill:ro
+      - ./windmill_factory:/opt/factory/windmill_factory:ro
+      - ./tests:/opt/factory/tests:ro
+      - ./demos/engine-search:/opt/factory/demos/engine-search:ro
+  control:
+    image: ${ENGINE_SEARCH_CONTROL_IMAGE:-factory-engine-search-control:local}
+    volumes: *demo_sources
+  ui:
+    image: ${ENGINE_SEARCH_UI_IMAGE:-factory-engine-search-ui:local}
+    user: "${ENGINE_SEARCH_UID}:${ENGINE_SEARCH_GID}"
+    environment:
+      PORT: "${ENGINE_SEARCH_PORT:-18863}"
+      WM_WORKSPACE: factory-engine-search
+      FACTORY_LOCAL_UI_KEY_FILE: /run/factory-preview-token
+    ports: !override
+      - "127.0.0.1:${ENGINE_SEARCH_PORT:-18863}:${ENGINE_SEARCH_PORT:-18863}"
+    networks: [default, ui]
+    volumes:
+      - ./static:/opt/factory/static:ro
+      - ./scripts:/opt/factory/scripts:ro
+      - ./windmill:/opt/factory/windmill:ro
+      - ./.local/engine-search/data/native-ui-token:/run/factory-preview-token:ro
+networks:
+  default:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${ENGINE_SEARCH_WORKER_SUBNET:-10.231.97.80/28}
+  ui:
+    ipam:
+      config:
+        - subnet: ${ENGINE_SEARCH_UI_SUBNET:-10.231.97.96/28}

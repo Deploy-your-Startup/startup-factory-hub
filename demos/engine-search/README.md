@@ -1,0 +1,69 @@
+# Suche mit echten Windmill-Läufen vorführen
+
+Die Beispielfabriken führen eine zusätzliche Prüfstation, eine Nacharbeit und
+die Auswertung von Anforderungsnachweisen vor. Git-Projekte, Plan und
+Modellantworten sind synthetisch. Windmill führt die Flows und Worker-Jobs aus.
+Der Browser verwendet den normalen Hub und dessen lokale Anmeldung.
+
+## Starten
+
+Docker Compose mit Unterstützung für `!override` und Python 3 müssen verfügbar
+sein. Aus dem Factory-Hub-Checkout ausführen:
+
+```sh
+demos/engine-search/run.sh seed
+demos/engine-search/run.sh links
+```
+
+Der erste Aufruf baut die Images mit den Dockerfiles des Hubs, startet das
+Compose-Projekt `factory-engine-search` und installiert den gleichnamigen
+Windmill-Workspace. Beide Worker und PostgreSQL verwenden ein internes Netz.
+Die Oberfläche ist auf [127.0.0.1:18863](http://127.0.0.1:18863/) erreichbar.
+Der Hub liest den eingeschränkten UI-Schlüssel serverseitig. Die ausgegebenen
+Links enthalten öffentliche Lauf- und Fabrik-IDs aus der lokalen Demo.
+
+`seed` erzeugt pro Aufruf zwei neue Läufe und gibt nach ihrem Abschluss Links zu
+diesem Durchgang aus. Die Auswahl älterer Läufe bleibt in der Oberfläche
+verfügbar. Der Modellendpunkt läuft im Projektworker, bis beide Läufe fertig
+sind. Die Git-Repositories haben keine Remote-Verbindung und verwenden lokale
+Übergabe. Der separate Test-Workspace und das Kundenportfolio liegen außerhalb
+des Demo-Projekts.
+
+`ENGINE_SEARCH_PORT` ändert den Loopback-Port. Bei einem Konflikt mit bereits
+vergebenen Docker-Subnetzen können `ENGINE_SEARCH_WORKER_SUBNET` und
+`ENGINE_SEARCH_UI_SUBNET` auf freie IPv4-Subnetze gesetzt werden. Für bereits
+verfügbare Images kann `ENGINE_SEARCH_PREBUILT=1` mit
+`ENGINE_SEARCH_WINDMILL_IMAGE`, `ENGINE_SEARCH_WORKER_IMAGE`,
+`ENGINE_SEARCH_CONTROL_IMAGE` und `ENGINE_SEARCH_UI_IMAGE` verwendet werden.
+`demos/engine-search/run.sh stop` stoppt die Demo und erhält ihre Daten.
+
+## Rundgang
+
+1. **Prüfstation im Designer** führt zur editierbaren Linie von
+   **Beispielfabrik · Suche und Nacharbeit**. **Leeren Zustand prüfen** liegt
+   zwischen Umsetzung und abschließender Prüfung.
+2. **Prüfstation und Nacharbeit** öffnet den abgeschlossenen Lauf in der
+   animierten Fabrik. **Leeren Zustand prüfen** und anschließend
+   **Prozess anschauen** wählen. Über **Stationsbesuch auswählen** lassen
+   sich die erste fehlgeschlagene Prüfung und die bestandene Wiederholung
+   öffnen. **Prüfnachweise** zeigt für `checks.empty_state` die Exit-Codes
+   1 und 0 sowie den jeweils geprüften Git-Stand.
+3. **Anforderungsnachweise** öffnet den Lauf der zweiten Beispielfabrik.
+   Im Lauf auf **Anforderungsnachweise** klicken. **SEARCH-MATCH** ist mit
+   dem bestandenen JUnit-Test belegt, **SEARCH-EMPTY** bleibt offen.
+   **Laufdaten** zeigt den ausgewerteten Prüfbesuch, den freigegebenen
+   Planstand und `checks.test · Exit-Code 0`.
+
+## Browserprüfung
+
+```sh
+npm ci
+npx playwright install chromium
+demos/engine-search/run.sh browser
+```
+
+Mit installiertem Chrome lässt sich `CHROMIUM_PATH` auf dessen ausführbare
+Datei setzen. Der Browsertest klickt beide Besuche und den Bericht über die
+laufende Oberfläche an. Er speichert die Ansichten unter
+`.local/engine-search/screenshots/`. Laufdaten und Links liegen unter
+`.local/engine-search/data/`.
