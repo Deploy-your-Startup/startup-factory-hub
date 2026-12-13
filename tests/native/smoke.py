@@ -30,6 +30,9 @@ def call(name, allow_error=False, **payload):
         if "success" in value:
             assert value["success"], value.get("result")
             result = value.get("result")
+            # Long-lived test workspaces can exceed the inline job response limit.
+            if result == "WINDMILL_TOO_BIG":
+                result = store.request("GET", store.api("/jobs_u/completed/get_result/" + job))
             assert allow_error or not isinstance(result, dict) or "error" not in result, result
             return result.get("data", result) if isinstance(result, dict) else result
         time.sleep(0.25)
