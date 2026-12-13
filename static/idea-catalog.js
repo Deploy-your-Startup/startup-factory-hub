@@ -4,7 +4,7 @@ import {money} from './run-usage.js';
 
 const $ = id => document.getElementById(id);
 let lastHistory;
-const contains = (run, idea) => run.outputs?.some(out => out.file === idea.file && out.digest === idea.digest);
+const contains = (run, idea) => (run.review?.outputs || run.outputs)?.some(out => out.file === idea.file && out.digest === idea.digest);
 
 export function openIdeas(portfolio, run) {
   const list = $('portfolio-idea-list');
@@ -57,7 +57,8 @@ export function showResearch(portfolio) {
     const info = document.createElement('small');
     const duration = run.finished && Math.round((Date.parse(run.finished)-Date.parse(run.started))/1000)+' s';
     info.textContent = [duration,run.measurement?.usage && run.measurement.usage.total.toLocaleString('de-DE')+' Tokens',
-      money(run.measurement?.costs?.api_eur),run.commit?.slice(0,8),run.error].filter(Boolean).join(' · ');
+      run.measurement?.costs && money(run.measurement.costs.api_eur),run.commit?.slice(0,8),
+      run.review && 'Gemergt · '+run.review.merge.slice(0,8),run.error].filter(Boolean).join(' · ');
     info.title = run.job;
     row.append(info);
     const action = document.createElement('button');
@@ -72,7 +73,7 @@ export function showResearch(portfolio) {
       action.onclick = () => startResearch(run.project);
     }
     if (run.outcome !== 'running') row.append(action);
-    if (run.outputs?.length && /^[a-f0-9]{40}$/.test(run.commit)) {
+    if (!run.review && run.outputs?.length && /^[a-f0-9]{40}$/.test(run.commit)) {
       const review = document.createElement('details');
       const summary = document.createElement('summary');
       summary.textContent = 'Privaten PR vorbereiten';

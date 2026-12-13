@@ -69,6 +69,9 @@ def history(data):
     files = (data / "discovery-runs").glob("*.json")
     rows = [read(path) for path in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:50]]
     for row in rows:
+        review = read(data / "discovery-reviews" / (row["job"] + ".json"))
+        if review and review["job"] == row["job"]:
+            row["review"] = review
         if row["outcome"] == "running" and (
             datetime.now(timezone.utc) - datetime.fromisoformat(row["started"])
         ).total_seconds() > 1860:
