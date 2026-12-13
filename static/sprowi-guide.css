@@ -9,6 +9,8 @@
 .sprowi-dock { flex:none; height:82px; aspect-ratio:72/100 }
 #home-page .sprowi-guide .sprowi-avatar {
   position:relative; z-index:2; height:100%; width:100%; transform-origin:50% 100%;
+  /* Camera updates and walking frames already supply the exact transform. */
+  transition:none;
   background:none; padding:0; border:none; border-radius:40%;
 }
 .sprowi-avatar:is(:hover,:focus-visible)::before {

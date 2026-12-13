@@ -133,7 +133,8 @@ export function createCampus({open,onMove}) {
     const entrance = svg.querySelector('.sprowi-floor');
     const start = entrance.getScreenCTM();
     const origin = dock.getBoundingClientRect();
-    const scale = clamp(camera.scale,host.offsetTop ? .46 : .68,1.14);
+    // The guide is a screen-sized control anchored to a floor coordinate.
+    const scale = host.offsetTop ? .65 : 1;
     let x = start.e + 12*camera.scale, y = start.f + 5*camera.scale, facing='right';
     if (link) {
       const plate = link.querySelector('.plate');
@@ -153,8 +154,8 @@ export function createCampus({open,onMove}) {
     const inset = origin.width*(scale-1)/2;
     const localX = px => clamp(px-origin.x-origin.width/2,inset,host.clientWidth-origin.width-inset);
     const localY = py => clamp(py-origin.bottom,host.offsetTop, dock.parentElement.clientHeight-origin.height);
-    const turn = {x:localX(x+dx), y:localY(y-slope*dx), scale:scale*.82};
-    return {x:localX(x), y:localY(y), scale:link ? scale*.82 : scale, facing, turn};
+    const turn = {x:localX(x+dx), y:localY(y-slope*dx), scale};
+    return {x:localX(x), y:localY(y), scale, facing, turn};
   }
 
   return {

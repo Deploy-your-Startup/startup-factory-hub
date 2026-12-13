@@ -120,9 +120,25 @@ async function assertInView(scene,plots) {
     // WHEN zooming by button or wheel THEN the floor changes size. The roof
     // under the pointer stays anchored while zooming with the wheel.
     const away = factories[6], target = plot(away.id), peer = plot('f4');
+    // GIVEN normal motion, camera changes must reach the avatar in the same
+    // frame as the floor, without resizing it or starting a trailing animation.
+    await page.emulateMedia({reducedMotion:'no-preference'});
+    const avatar = button('Mit Sprowi sprechen');
+    const stableGuide = async before => {
+      const after = await avatar.boundingBox();
+      assert.deepEqual(await avatar.evaluate(el=>el.getAnimations().map(a=>a.transitionProperty)),[]);
+      assert.ok(Math.abs(after.height-before.height)<.1 && Math.abs(after.width-before.width)<.1);
+    };
+    const entrance = await avatar.boundingBox();
+    await scene.press('ArrowLeft');
+    await assertMoved(avatar,entrance,60,0);
+    await scene.press('ArrowRight');
+    await assertMoved(avatar,entrance,0,0);
+    await button('Alle einpassen').click();
     const fittedZoom = await zoom(), fitted = await target.boundingBox();
     await button('Hineinzoomen').click();
     assert.ok(await zoom()>fittedZoom && (await target.boundingBox()).width>fitted.width);
+    await stableGuide(entrance);
     await button('Herauszoomen').click();
     assert.equal(await zoom(),fittedZoom);
     await button('Alle einpassen').click();
@@ -143,6 +159,8 @@ async function assertInView(scene,plots) {
     await page.mouse.up();
     await assertMoved(target,scaled,-36,17);
     await assertMoved(peer,neighbor,-36,17);
+    await stableGuide(entrance);
+    await page.emulateMedia({reducedMotion:'reduce'});
     assert.equal(new URL(page.url()).search,'');
     assert.ok(await scene.isVisible());
 
@@ -206,6 +224,7 @@ async function assertInView(scene,plots) {
     await page.setViewportSize({width:320,height:780});
     await button('Alle einpassen').click();
     await assertInView(scene,plots);
+    const mobileGuide = await avatar.boundingBox();
     const compact = await target.boundingBox();
     // Keep both touches on the floor, clear of the visiting Sprowi button.
     const yard = await scene.boundingBox();
@@ -217,6 +236,7 @@ async function assertInView(scene,plots) {
     await session.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await session.detach();
     assert.ok((await target.boundingBox()).width>compact.width);
+    await stableGuide(mobileGuide);
     assert.equal(await page.evaluate(()=>visualViewport.scale),1);
     await button('Alle einpassen').click();
     await assertInView(scene,plots);

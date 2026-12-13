@@ -143,13 +143,13 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
     if (!target || host.hidden) return home;
     const plate = link.querySelector('.plate').getBoundingClientRect();
     const board = host.getBoundingClientRect(), origin = dock.getBoundingClientRect();
-    const scale = clamp(plate.width / 185, .42, .94);
+    const scale = .8;
     const height = origin.height * scale, margin = origin.width * scale / 2;
-    const left = plate.left - board.left > margin || plate.right > board.right - margin;
+    // Keep the same side when the plate crosses the viewport edge.
     return {
-      x:clamp(left ? plate.left : plate.right, board.left+margin, board.right-margin) - origin.left - origin.width/2,
+      x:clamp(plate.left, board.left+margin, board.right-margin) - origin.left - origin.width/2,
       y:clamp(plate.bottom - plate.height*.24, board.top+height, board.bottom) - origin.bottom,
-      facing:left ? 'right' : 'left', scale
+      facing:'right', scale
     };
   }
 
