@@ -673,3 +673,25 @@ def browser_login_models(attempt_id: str):
 
 def connect_browser_login(attempt_id: str, value: BrowserLoginConnect):
     return browser_login.connect(attempt_id, value.model)
+
+
+def discovery(ticket: str):
+    """Run one locally authorized discovery job. No workspace paths cross the API."""
+    from uuid import UUID
+
+    from windmill_factory.portfolio_review import review
+    from windmill_factory.portfolio_storage import read, save
+
+    job = str(UUID(os.environ["WM_JOB_ID"]))
+    request = {"job": job, "ticket": str(UUID(ticket)), "kind": "discovery"}
+    result = review(request, core.DATA)
+    if result["outcome"] != "passed":
+        raise HTTPException(409, result.get("error", "Discovery fehlgeschlagen."))
+    with core.LOCK:
+        path = core.DATA / "portfolio.json"
+        catalog = read(path)
+        if catalog:
+            catalog["ideas"] = result["ideas"]
+            catalog["discovery_job"] = job
+            save(path, catalog)
+    return {"job": job, "ideas": len(result["ideas"])}

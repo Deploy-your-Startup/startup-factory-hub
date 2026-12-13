@@ -1,0 +1,25 @@
+name: Hub discovery
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Check host stations and native contracts
+        run: |
+          uv venv --python 3.12
+          uv pip install -r requirements-dev.txt
+          .venv/bin/ruff check windmill_factory tests/native
+          .venv/bin/python -m pytest -q tests/native/test_portfolio*.py
+          node --test sprowi/*.test.mjs

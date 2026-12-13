@@ -1,0 +1,48 @@
+# syntax=docker/sandbox-kit:3
+# Codex authenticates with the ChatGPT subscription login, not an API key: the
+# token in ~/.codex/auth.json is a bearer the ChatGPT backend accepts, while the
+# public API rejects it for missing scopes. The host proxy swaps the placeholder
+# into the Authorization header, so the token never enters the sandbox.
+#
+# The backend also requires the account id as a header. That is not a secret,
+# so it travels as a plain environment variable and is read by the generated
+# provider configuration.
+schemaVersion: '3'
+kind: mixin
+displayName: sprowi-codex
+capabilities:
+- type: com.docker.sandbox/credential@1
+  config:
+    service: sprowi-codex
+    apiKey:
+      name: OPENAI_API_KEY
+      proxyManaged: true
+      inject:
+      - domain: chatgpt.com
+        header: Authorization
+        format: Bearer %s
+    phase: runtime
+- type: com.docker.sandbox/network-policy@1
+  config:
+    install:
+      allow:
+      - registry.npmjs.org
+      deny:
+      - api.anthropic.com
+      - github.com
+      - api.github.com
+      - raw.githubusercontent.com
+      - gist.githubusercontent.com
+      - objects.githubusercontent.com
+      - avatars.githubusercontent.com
+    runtime:
+      deny:
+      - api.anthropic.com
+      - github.com
+      - api.github.com
+      - raw.githubusercontent.com
+      - gist.githubusercontent.com
+      - objects.githubusercontent.com
+      - avatars.githubusercontent.com
+      allow:
+      - chatgpt.com

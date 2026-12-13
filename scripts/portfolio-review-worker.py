@@ -24,6 +24,8 @@ def timestamp():
 def measured_usage(directory, engine):
     """Use provider totals. Cache reads and reasoning are already included in Codex totals."""
     path = directory / "sandbox-output/review/events.ndjson"
+    if not path.exists():
+        path = directory / "sandbox-output/round-1-review/events.ndjson"
     if path.resolve() != path or not path.is_file():
         return None
     samples = []
@@ -62,7 +64,36 @@ def measured_usage(directory, engine):
     return dict(input=inputs, output=outputs, cached=cached, cache_write=written, total=inputs + outputs)
 
 
+def execute(command, args, directory, heartbeat):
+    with (directory / "worker.log").open("w") as log:
+        with subprocess.Popen(command, cwd=args.hub, stdout=log, stderr=log) as process:
+            while process.poll() is None:
+                heartbeat.touch()
+                time.sleep(1)
+            if process.returncode:
+                raise ValueError("Station failed")
+
+
+def discover(args, request, directory, heartbeat):
+    from windmill_factory.ideas import portfolio_ideas
+
+    ticket = str(UUID(request["ticket"]))
+    source = ROOT / ".local/discovery-requests" / (ticket + ".json")
+    admission = read(source)
+    if not admission or admission["hub"] != str(args.hub) or time.time() * 1000 >= admission["expires"]:
+        raise ValueError("Invalid local discovery request")
+    claimed = directory / "admission.json"
+    save(claimed, admission)
+    source.unlink()
+    execute(["node", str(ROOT / "sprowi/station.mjs"), str(claimed)], args, directory, heartbeat)
+    catalog = read(args.data / "portfolio.json") or {}
+    names = [hall["name"] for hall in catalog.get("halls", [])]
+    return {"outcome": "passed", "ideas": portfolio_ideas(args.hub, names)}
+
+
 def handle(args, request, directory, heartbeat):
+    if request.get("kind") == "discovery" and time.time() < request["expires"]:
+        return discover(args, request, directory, heartbeat)
     project, job = request["project"], request["job"]
     if str(UUID(job)) != job or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", project):
         raise ValueError("Ungültiger Auftrag.")
@@ -89,11 +120,7 @@ def handle(args, request, directory, heartbeat):
         args.engine,
         args.model,
     ]
-    with (directory / "worker.log").open("w") as log:
-        with subprocess.Popen(command, cwd=args.hub, stdout=log, stderr=log) as process:
-            while process.poll() is None:
-                heartbeat.touch()
-                time.sleep(1)
+    execute(command, args, directory, heartbeat)
     report = read(directory / "assessment.json")
     if not report:
         raise ValueError("Sprowi konnte die Review-Sandbox oder das Modell nicht starten.")
@@ -109,8 +136,8 @@ def main():
     parser.add_argument("--model", default="")
     args = parser.parse_args()
     args.hub, args.data = args.hub.resolve(), args.data.resolve()
-    if not (args.hub / "sprowi/factory-feature.mjs").is_file():
-        parser.error("Sprowi-Hub mit Factory-Planreview erforderlich.")
+    if not (args.hub / ".factory-hub/sprowi/config.default.json").is_file():
+        parser.error("Bitte zuerst scripts/migrate-sprowi.py ausführen.")
     os.umask(0o077)
     queue = args.data / "portfolio-review"
     pending = queue / "requests"
@@ -124,7 +151,7 @@ def main():
                 job = str(UUID(path.stem))
                 output = queue / "results" / path.name
                 if not output.exists():
-                    directory = args.hub / "sprowi/runs/_windmill" / job
+                    directory = args.hub / ".factory-hub/sprowi/runs/_windmill" / job
                     started = timestamp()
                     try:
                         directory.mkdir(parents=True, exist_ok=False)

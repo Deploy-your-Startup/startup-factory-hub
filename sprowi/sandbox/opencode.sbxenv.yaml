@@ -1,0 +1,23 @@
+schemaVersion: "1"
+args:
+  modelHost:
+    required: true
+  cli:
+    required: true
+kits:
+  - ../../sandbox/kits/boundary
+  - ../../sandbox/kits/github-subdomains
+  - ../../sandbox/kits/mise
+  - ../../sandbox/kits/images
+  - source: ./kits/sprowi-opencode
+    args:
+      cli: ${{ env.args.cli }}
+      modelHost: ${{ env.args.modelHost }}
+secrets:
+  sprowi-openrouter:
+    command: ${{ env.args.secretCommand }}
+bindings:
+  sprowi-openrouter:
+    apiKey:
+      domains:
+        - ${{ env.args.modelHost }}

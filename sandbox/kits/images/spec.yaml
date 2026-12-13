@@ -1,0 +1,18 @@
+# syntax=docker/sandbox-kit:3
+# Public container registries serve image layers from CDN hosts that are not
+# the registry's own name. E2E suites pull their helper images (a mock OIDC
+# provider, oauth2-proxy) into the sandbox's own Docker daemon, so the layer
+# hosts have to be reachable too. Pull-only: no sandbox holds a registry token.
+schemaVersion: '3'
+kind: mixin
+displayName: sprowi-images
+capabilities:
+- type: com.docker.sandbox/network-policy@1
+  config:
+    install:
+      allow:
+      - registry.npmjs.org
+    runtime:
+      allow:
+      - '*.quay.io'
+      - playwright.download.prss.microsoft.com
