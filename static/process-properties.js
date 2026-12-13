@@ -1,3 +1,4 @@
+import {skillName} from './station-skills.js';
 // A configuration block: real configured routes, no invented visit metrics.
 const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
 const kinds={agent:'KI-Agent',script:'Skript',human:'Mensch'};
@@ -21,6 +22,16 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   for(const {id,s,outcome} of incoming){const line=node('span',s.label+' · '+(outcomes[outcome]||outcome));line.dataset.changed=String(c.before.stations[id]?.next?.[outcome]!==stage);card.append(line);}
   input.append(card);
  }
+ if(station.kind==='agent'){
+  for(const [key,title] of [['skills','Skills'],['inputs','Projektdateien'],['before','Skripte davor'],['after','Skripte danach']]){
+   const ids=station[key]||[],prior=old[key]||[];
+   if(key!=='skills'&&!ids.length&&!prior.length)continue;
+   const card=routeCard(title,ids.map(skillName).join(' · ')||'Keine ausgewählt',JSON.stringify(prior)!==JSON.stringify(ids));
+   const edit=node('button',c.pending?'Vorschlag ansehen →':title+' auswählen →','skill-link');edit.type='button';
+   edit.onclick=()=>document.getElementById('property-tab-skills').click();
+   card.append(edit);(key==='after'?output:input).append(card);
+  }
+ }
  const block=node('section','','station-block');block.dataset.changed=String(JSON.stringify(old)!==JSON.stringify(station));
  const head=node('div','','station-block-head');
  head.append(node('span',String(station.number).padStart(2,'0')+' / '+kinds[station.kind],'block-caption'),node('h3',station.label),node('span',c.pending?'Konfigurationsvorschau':'Gespeicherte Konfiguration','block-state'));
@@ -41,7 +52,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  }else body.append(node('p','Hier entscheidet ein Mensch über den Plan. Freigeben, überarbeiten oder ablehnen — die Entscheidung erfolgt am jeweiligen Auftrag.','hint'));
  const details=node('button',station.kind==='agent'?'Auftrag & Modell ansehen →':station.kind==='script'?'Skript ansehen →':'Entscheidungen ansehen →','block-details');details.type='button';details.onclick=()=>document.getElementById('property-tab-execution').click();body.append(details);block.append(body);
  const bottom=node('div','','station-block-foot');bottom.append(node('span',station.kind==='human'?'Freigabe durch einen Menschen':'Dauerhafter Windmill-Worker'),node('span','Konfiguration · keine Laufdaten'));block.append(bottom);
- output.append(node('h3','Out'),node('p','Nächste Stationen','block-caption'));
+ output.prepend(node('h3','Out'),node('p','Nächste Stationen','block-caption'));
  for(const [outcome,target] of Object.entries(station.next||{}))output.append(routeCard(outcomes[outcome]||outcome,c.after.stations[target]?.label||target,old.next?.[outcome]!==target));
  if(!Object.keys(station.next||{}).length)output.append(routeCard('Ende der Linie','Keine weitere Station konfiguriert'));
  layout.append(input,block,output);host.append(layout);
@@ -71,7 +82,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  const scroll=host.scrollTop;host.replaceChildren();
  host.onscroll=()=>{for(const tip of host.querySelectorAll('.resource-origin:popover-open'))tip.hidePopover();};
  const tabs=document.getElementById('designer-property-tabs');tabs.replaceChildren();
- const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['contract','Projekt & YAML'],['rules','Fabrik-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['contract','Projekt & YAML'],['rules','Regeln & Zugriff']];
+ const definitions=stage?[['overview','Übersicht'],['execution',c.after.stations[stage].kind==='agent'?'Auftrag & Modell':c.after.stations[stage].kind==='script'?'Skript':'Entscheidung'],...(c.after.stations[stage].kind==='agent'?[['skills','Skills & Eingaben']]:[]),...(c.after.stations[stage].kind!=='human'?[['resources','Ressourcen']]:[]),['contract','Projekt & YAML'],['rules','Fabrik-Regeln']]:[['overview','Übersicht'],['resources','Ressourcen'],['contract','Projekt & YAML'],['rules','Regeln & Zugriff']];
  if(!stage||c.after.stations[stage].kind==='agent')definitions.splice(-2,0,['budget','Budget']);
  const panels=new Map(),buttons=[];
  for(const [id,title] of definitions){
@@ -83,6 +94,8 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  if(stage){
   blockOverview(panels.get('overview'),c,stage,projects,rows,appendRows);
   if(c.after.stations[stage].kind==='agent'){
+   const skills=panels.get('skills');
+   if(c.pending)appendRows(skills,rows.filter(([title])=>['Skills','Projektdateien','Skripte davor','Skripte danach'].includes(title)));
    execution.append(modelForm);appendRows(execution,rows.filter(([title])=>['Modell','Anweisungen'].includes(title)));
    execution.append(node('p','Anweisungen ergänzen den eingebauten Stationsauftrag. Änderungen besprichst du im Fabrik-Chat.','hint'));
   }else if(c.after.stations[stage].kind==='script')appendScriptProperties(execution,c,stage);
@@ -99,6 +112,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  function activate(id,focus=false){
   active=id;
   for(const b of buttons){const selected=b.dataset.tab===id;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;panels.get(b.dataset.tab).hidden=!selected;if(selected&&focus)b.focus();}
+  if(id==='skills'&&!c.pending)host.dispatchEvent(new CustomEvent('skills-open',{detail:panels.get(id)}));
   if(id==='contract'||id==='budget')host.dispatchEvent(new CustomEvent('contract-open',{detail:panels.get(id)}));
   host.scrollTop=0;
  }

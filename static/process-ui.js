@@ -1,3 +1,4 @@
+import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
 import {openCoach} from './coach-ui.js';
 import {runStatus,processStatus} from './run-status.js';
@@ -73,6 +74,9 @@ export function updateProcessUi(){
   renderStatus('process-status',needs?null:status);
   renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Plan prüfen →':'Frage beantworten →'}:null,menuStage);
   renderRunModel(hooks,menuStage);
+  const station=run?.configuration?.flow?.stations?.[menuStage];
+  $('process-skills').hidden=station?.kind!=='agent';
+  $('process-skills').textContent='Skills in diesem Versuch · '+((station?.skills||[]).map(skillName).join(', ')||'Keine');
   $('process-coach').hidden=false;
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&menuStage==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;

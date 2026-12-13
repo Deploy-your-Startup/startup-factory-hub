@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config, line as layout
+from windmill_factory import core, factory_config, line as layout, local_skills
 
 INTERFACE = "startup-interface.yaml"
 PLAYBOOK = "factory.yaml"
@@ -211,7 +211,13 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: fehlendes Skript {key}.")
+        total = 0
         for key in station.get("skills", []):
+            if key.startswith(local_skills.PREFIX):
+                if key not in base["stations"].get(stage, {}).get("skills", []):
+                    raise ValueError("Lokale Skills müssen im Hub an der Station ausgewählt werden.")
+                total += len(local_skills.read(core.DATA, key))
+                continue
             if key == "skills.grilling":
                 body = GRILLING
             elif key in harness["resources"]:
@@ -219,8 +225,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
             else:
                 raise ValueError(f"{stage}: fehlender Skill {key}.")
             harness["skills"][key] = body
-        if sum(len(harness["skills"][k]) for k in station.get("skills", [])) > 24000:
-            raise ValueError(f"{stage}: Skills sind auf 24000 Zeichen begrenzt.")
+            total += len(body)
+        if total > local_skills.LIMIT:
+            raise ValueError(f"{stage}: Skills sind auf {local_skills.LIMIT} Zeichen begrenzt.")
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
                 raise ValueError(f"{stage} benötigt die fehlende Ressource {key}.")

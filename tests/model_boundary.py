@@ -12,6 +12,7 @@ def split_greeting(context, messages, model, authorization):
     assert model == ("fixture-alternative" if alternate else "fixture")
     assert authorization == ("Bearer line-alternate" if alternate else "Bearer line-fixture")
     assert "PROOF_" + stage in messages[0]["content"]
+    assert ("PRIVATE_UI_GUIDE" in messages[0]["content"]) == (stage == "frontend")
     if messages[-1]["role"] == "tool":
         assert json.loads(messages[-1]["content"])["exit_code"] == 0
     result = {"status": "pass", "summary": stage + " geprüft."}

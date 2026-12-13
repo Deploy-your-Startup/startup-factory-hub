@@ -1,4 +1,5 @@
 import {designLimits} from './budgets.js';
+import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
 import {initResourceEditor,openResourceEditor,closeResourceEditor} from './resource-editor.js';
 import {renderProcessProperties} from './process-properties.js';
@@ -42,7 +43,7 @@ function stationRows(c,stage){
  const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
  const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Modellstandard');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
- return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',old.skills||[],next.skills||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
+ return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
 }
 function display(value){if(value===null||value===undefined||value==='')return 'Nicht festgelegt';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'Keine zusätzlichen Einträge';return String(value);}
 function appendRows(host,rows){
@@ -148,7 +149,7 @@ function renderProperties(){
  const c=comparison(),stage=propertiesStage,station=stage?c.after.stations[stage]:null;
  $('designer-properties-title').textContent=station?station.label:'Fabrik-Eigenschaften';
  $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
- $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Hier siehst du die gespeicherten Eigenschaften. Beschreibe im Chat, was du verändern möchtest.';
+ $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Bearbeite die Einstellungen direkt oder besprich Änderungen im Chat.';
  syncStationModelAvailability(stage,c.pending);
  const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
  if(next===propertiesSignature)return;propertiesSignature=next;
@@ -203,6 +204,13 @@ function setConversation(value){
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
  hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ $('designer-properties-values').addEventListener('skills-open',event=>{
+  const stage=propertiesStage,owner=factoryId;
+  openSkills(event.detail,comparison(),stage,{...hooks,refresh:async()=>{
+   await hooks.refresh();
+   if(owner===factoryId&&stage===propertiesStage&&$('designer-properties').open)await openStationModel(stage,comparison().pending);
+  }},equal);
+ });
  $('designer-properties-values').addEventListener('contract-open',event=>openContract(event.detail));
  $('designer-rules').onclick=()=>selectStation(null);
  $('designer-properties-chat').onclick=()=>{$('designer-properties').close();setConversation(true);focusChat();};
