@@ -246,3 +246,51 @@ Der Browserfall in `tests/line-browser.cjs` prüft die Auswahl im Chat.
 und prüft Rückfrage und Ablehnung. `tests/native/test_coach_contracts.py`
 prüft zusätzlich den Git-Vertrag, fehlende Skills, Skriptfehler und den Schutz
 des letzten Reviews.
+
+## Eigene Prüfstation vor der Abschlussprüfung
+
+Das [Suchbeispiel](../tests/fixtures/engine-check/factory.yaml) ergänzt
+`workflows.feature.stations` um `empty_state`. Der Builder übergibt seinen
+erfolgreichen Stand an diese Station. Ein Erfolg führt weiter zu `verify`,
+ein Prüfbefund zu `rework` oder `stop`. Weitere Prüfungen lassen sich auf
+demselben Erfolgsweg verketten. Die Reihenfolge folgt den Übergängen. Der
+Anzeigename darf sich ändern, die Stations-ID bleibt in Links und Besuchen
+eindeutig. Die zugehörige
+[Projektaktion](../tests/fixtures/engine-check/startup-interface.yaml)
+führt einen Test für eine Suche ohne Treffer aus.
+
+Der Hub löst die Projektdateien vom festgehaltenen Git-Stand auf.
+Eine fehlende Aktion oder eine Abkürzung um die Freigabe bricht den Start ab.
+Die Vorschau und neue Läufe verwenden dieselbe aufgelöste Linie. Nach einer
+Änderung behält ein laufender Versuch seine Stationen, Anzeigenamen und
+Übergänge. Bei einer Nacharbeit durchläuft der neue Kandidat beide
+Prüfstationen erneut.
+
+### Einstieg für weitere Linien
+
+Die aufgelöste Struktur enthält `start`, `limits` und nach ID geordnete
+`stations`. Jede Station gibt `role`, `kind`, `outcomes`, `next` und
+`advance` an. `display` enthält Icon, Kurzname und Animation.
+`retry` ordnet ein Ergebnis einem Limit in `limits` zu. Die beiden
+Endziele heißen `complete` und `stop`. Windmill kompiliert diese Angaben
+über `flow.definition({"flow": graph})`. Jeder gespeicherte Übergang nennt
+den Besuch, das Ergebnis und sein tatsächliches Ziel.
+
+`execution.start_record_run(factory_id, graph, actions, values, task)`
+startet aus vertrauenswürdigem Hub-Code eine Linie ohne Projekt-Checkout.
+Ein Skript erhält die Eingaben, das vorige Ergebnis und die letzte
+menschliche Rückmeldung über `input.json` in seinem Arbeitsverzeichnis.
+Der Beschluss ist an die vorgelegte Eingabe und den aktuellen Windmill-Job
+gebunden. Das [native Beispiel](../tests/native/engine_check.py) führt mit
+diesem Einstieg eine Messung mit zunächst zu wenigen Daten bis zur
+erneuten Messung und menschlichen Entscheidung.
+
+Für die Vorführung den Workspace `engine-a` in einer isolierten lokalen
+Windmill-Instanz mit `scripts/install-windmill-native.py` installieren.
+`ENGINE_DEMO_DATA` muss auf das Datenverzeichnis dieser Installation zeigen.
+`tests/native/engine_check.py` dort ausführen, wo der Worker die angelegten
+Git-Repositories und die lokale Modellgegenstelle erreichen kann. Der Test
+schreibt die IDs und den aufgelösten Graphen nach `engine-demo/` im
+Datenverzeichnis. Anschließend den Hub für `engine-a` starten und
+`ENGINE_DEMO_URL` vor `node tests/engine-browser.cjs` setzen. Der Browsertest
+prüft die Vorschau und öffnet beide Besuche derselben klickbaren Maschine.

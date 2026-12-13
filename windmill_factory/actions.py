@@ -105,15 +105,16 @@ class Decision(BaseModel):
 
 
 def factory_view(factory):
-    base = factory_config.parse(factory_config.read(factory["id"])["content"])
+    document = factory_config.read(factory["id"])
+    base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
-    details = contracts.describe(project, base) if project else {}
+    view = config_view(document, project)
     return {
         **factories.public(factory),
         "configuration": base,
-        "effective": details.get("effective", base),
-        "commands": details.get("harness", {}).get("commands", []),
-        "contract_error": details.get("contract_error"),
+        "effective": view["effective"],
+        "commands": view.get("harness", {}).get("commands", []),
+        "contract_error": view.get("contract_error"),
     }
 
 
@@ -548,7 +549,9 @@ def target_project(factory_id):
 def config_view(document, project):
     base = factory_config.parse(document["content"])
     details = contracts.describe(project, base) if project else {}
-    effective = details.get("effective", base)
+    effective = details.get("effective")
+    if effective is None:
+        effective = line.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
     return {**document, **details, "effective": effective, "line": line.choices(effective.get("line", {}))}
 
 
@@ -562,7 +565,9 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
             from windmill_factory import local_skills
 
             document["local_skills"] = local_skills.catalog(core.DATA)
-        document["station_content"] = yaml.safe_dump(station, sort_keys=False, allow_unicode=True)
+        document["station_content"] = yaml.safe_dump(
+            factory_config.editable_station(station), sort_keys=False, allow_unicode=True
+        )
     return document
 
 

@@ -146,14 +146,28 @@ def overlay(raw, base):
             # Ten-station portfolios listed this notification even when it had no settings.
             if stage in {"feedback", "stop"} and patch == {}:
                 continue
-            if stage not in flow["stations"] or set(mapping(patch, stage)) - factory_config.OPTIONS - {"on"}:
-                raise ValueError(f"{stage} ist unbekannt oder enthält unzulässige Einstellungen.")
+            patch = mapping(patch, stage)
+            if stage not in flow["stations"]:
+                if patch.get("role") != "check" or patch.get("kind") != "script":
+                    raise ValueError(f"{stage} ist keine gültige zusätzliche Prüfung.")
+                flow["stations"][stage] = {"role": "check", "kind": "script", "next": {}}
+                patch = {key: value for key, value in patch.items() if key not in {"role", "kind"}}
+            if set(patch) - factory_config.OPTIONS - {"on"}:
+                raise ValueError(f"{stage} enthält unzulässige Einstellungen.")
             station = flow["stations"][stage]
             for outcome, edge in mapping(patch.get("on", {}), "on").items():
                 if set(mapping(edge, outcome)) != {"to"}:
                     raise ValueError(f"{stage}: Übergang benötigt ein Ziel.")
                 station["next"][outcome] = edge["to"]
             merge_options(station, {k: v for k, v in patch.items() if k != "on"})
+        canonical = layout.topology(factory_config.parse(core.CONFIG_PATH.read_text()), layout.choices(flow.get("line", {})))
+        extras = layout.feature_checks(flow["stations"], canonical)
+        if extras:
+            # Numbering follows the validated execution order, independent of YAML mapping order.
+            layout.install_checks(canonical, extras)
+            flow["stations"] = {
+                key: {**flow["stations"][key], "number": station["number"]} for key, station in canonical.items()
+            }
     return factory_config.validate_flow(flow)
 
 
@@ -194,17 +208,24 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     for key, limit in base["limits"].items():
         if limit != defaults["limits"].get(key) or (key == "rework" and "line" in base):
             merge_options(flow["limits"], {key: limit})
+    base_checks = layout.feature_checks(base["stations"], canonical)
+    effective_defaults = layout.topology(defaults, layout.choices(flow.get("line", {})))
+    project_checks = layout.feature_checks(flow["stations"], effective_defaults)
+    checks = base_checks | {key: item for key, item in project_checks.items() if key not in base_checks}
+    layout.install_checks(flow["stations"], checks)
     for stage, station in base["stations"].items():
-        if stage not in flow["stations"]:
+        if stage not in canonical or stage not in flow["stations"]:
             continue
         for key, val in station.items():
-            if val != canonical[stage].get(key):
-                if key == "next":
-                    for outcome, target in val.items():
-                        if target != canonical[stage][key][outcome]:
-                            flow["stations"][stage][key][outcome] = target
-                else:
-                    merge_options(flow["stations"][stage], {key: val})
+            if key == "number" or val == canonical[stage].get(key):
+                continue
+            if key == "next":
+                for outcome, target in val.items():
+                    # Additional check edges have already been merged and reattached.
+                    if target not in base_checks and target != canonical[stage]["next"].get(outcome):
+                        flow["stations"][stage]["next"][outcome] = target
+            else:
+                merge_options(flow["stations"][stage], {key: val})
     factory_config.validate_flow(flow)
     for resource in harness["resources"].values():
         if not read_blob(repo, sha, resource["path"]).strip():
@@ -241,27 +262,29 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
         if len(harness["delivery_notes"]) > 8000:
             raise ValueError("PR-Hinweise sind auf 8000 Zeichen begrenzt.")
-    if flow["publish"]["mode"] == "none":
-        del flow["stations"]["result"]
-        for station in flow["stations"].values():
-            if station["next"].get("pass") == "result":
-                del station["next"]["pass"]
     verify = flow["stations"]["verify"]
     verify.setdefault("checks", ["checks.test"])
-    ids = verify.get("setup", []) + verify["checks"]
-    for key in ids:
-        if key not in harness["actions"]:
-            raise ValueError(f"verify benötigt die fehlende Aktion {key} in {INTERFACE}.")
+    station_actions = {
+        stage: station.get("setup", []) + station["checks"]
+        for stage, station in flow["stations"].items() if "checks" in station
+    }
+    ids = list(dict.fromkeys(action for actions in station_actions.values() for action in actions))
+    for stage, actions in station_actions.items():
+        for key in actions:
+            if key not in harness["actions"]:
+                raise ValueError(f"{stage} benötigt die fehlende Aktion {key} in {INTERFACE}.")
     unused = [k for k in harness["actions"] if k.startswith("checks.") and k not in ids]
     if unused:
         raise ValueError("Keiner Station zugewiesene Checks: " + ", ".join(unused))
-    return flow, {
+    return layout.resolve_feature(flow, defaults), {
         **harness,
         "sha": ref,
         "base_sha": sha,
-        "selected": ids,
+        "selected": station_actions["verify"],
+        **({"station_actions": station_actions} if len(station_actions) > 1 else {}),
         "commands": [shlex.join(harness["actions"][key]["argv"]) for key in ids],
     }
+
 
 
 def snapshot(project, sha, base):
@@ -284,7 +307,7 @@ def validate_target(project, base):
         or core.git(core.mirror(project), "ls-tree", project["sha"], "--", INTERFACE)
     ):
         return snapshot(project, project["sha"], base)
-    return base, None
+    return layout.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text())), None
 
 
 def describe(project, base):

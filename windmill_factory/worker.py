@@ -128,11 +128,12 @@ def main(config, model_request):
 
 
 def execute(config, model_request):
-    stage = config["stage"]
-    if stage == "verify":
+    stage = config.get("role", config["stage"])
+    kind = config.get("kind")
+    if stage == "verify" or (kind == "script" and config.get("actions")):
         results = []
         harness = config["harness"]
-        for key in harness["selected"]:
+        for key in config.get("actions") or harness["selected"]:
             results.append(run_action(key, harness["actions"][key]))
             if key.startswith("setup.") and results[-1]["exit_code"] != 0:
                 break
@@ -166,6 +167,8 @@ def execute(config, model_request):
         }
     if stage == "result":
         return {"status": "pass", "summary": config["message"]}
+    if kind == "script":
+        raise ValueError("Keine ausführbare Aktion für diese Skriptstation.")
     tools = [
         {
             "type": "function",

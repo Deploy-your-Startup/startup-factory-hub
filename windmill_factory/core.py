@@ -451,6 +451,8 @@ def retry_run(run_id, *, allow_waiting=False):
         source = get("runs", run_id)
         if not source:
             raise ValueError("Auftrag nicht gefunden.")
+        if source["flow"].get("storage") == "records":
+            raise ValueError("Starte einen neuen Versuch über den ursprünglichen Auftrag.")
         factory_id = factories.for_run(source)
         order_id = factories.order_id(source)
         attempts = [
@@ -504,10 +506,18 @@ def question_context(project_id, sha, spec_path, question):
 def human_request(run):
     if run["state"] == "awaiting_approval":
         return {
-            "station": "approval",
-            "kind": "approval",
+            "station": run["stage"] if run["flow"].get("engine") else "approval",
+            "kind": run.get("gate_kind") if run.get("gate_kind") == "decision" else "approval",
+            **({
+                "step_id": run["gate_job_id"],
+                "digest": run["gate_digest"],
+                "outcomes": run["flow"]["stations"][run["stage"]]["outcomes"],
+            } if run.get("gate_kind") == "decision" else {}),
             "questions": [],
-            "summary": "Prüfe den Plan und entscheide, ob die Umsetzung starten darf.",
+            "summary": (
+                run["flow"]["stations"][run["stage"]]["label"] if run.get("gate_kind") == "decision"
+                else "Prüfe den Plan und entscheide, ob die Umsetzung starten darf."
+            ),
         }
     if run["state"] != "needs_input":
         return None

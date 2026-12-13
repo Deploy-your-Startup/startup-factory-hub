@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from copy import deepcopy
 
 import yaml
 
@@ -123,7 +124,31 @@ def editable_flow(document, project, stage=None):
     if effective.get("line") != base.get("line"):
         base = line.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
         base["limits"]["rework"] = effective["limits"]["rework"]
+    if stage is not None and stage not in base["stations"]:
+        template = parse(core.CONFIG_PATH.read_text())
+        expected = line.topology(template, line.choices(base.get("line", {})))
+        ordered = {
+            key: editable_station(station)
+            for key, station in sorted(effective["stations"].items(), key=lambda item: item[1]["number"])
+            if station.get("role") == "check"
+        }
+        line.install_checks(base["stations"], line.feature_checks(base["stations"], expected) | ordered)
     return base
+
+
+def editable_station(station):
+    result = {
+        key: value for key, value in deepcopy(station).items()
+        if key not in {"display", "advance", "requires_approval", "retry", "outcomes", "ask_human"}
+    }
+    if result.get("role") != "check":
+        result.pop("role", None)
+    if result["next"].get("pass") == "complete":
+        if station.get("role") == "result":
+            del result["next"]["pass"]
+        else:
+            result["next"]["pass"] = "result"
+    return result
 
 
 OPTIONS = {
@@ -215,14 +240,23 @@ def validate_flow(value):
     if not isinstance(inactive, dict) or set(inactive) - (line.OPTIONAL - expected.keys()):
         raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
     stations = value["stations"]
-    if not isinstance(stations, dict) or set(stations) != set(expected):
-        raise ValueError(
-            "Die Stationen müssen zur ausgewählten Linie passen. Freigabe, Prüfung und Review sind Pflicht."
-        )
+    if not isinstance(stations, dict) or len(stations) > 64 or any(
+        not isinstance(station, dict) or not isinstance(station.get("next"), dict)
+        for station in stations.values()
+    ):
+        raise ValueError("Die Linie braucht gültige Stationen und Übergänge.")
+    extra = line.feature_checks(stations, expected)
+    for key in extra:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_") or key in {
+            *line.OPTIONAL, *line.TERMINALS, "feedback", "specification_question",
+        }:
+            raise ValueError(f"Ungültige ID für eine zusätzliche Station: {key}")
+    line.install_checks(expected, extra)
     for key, station in stations.items():
         old = expected[key]
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
+            "role",
             "kind",
             "next",
             "label",
@@ -239,6 +273,8 @@ def validate_flow(value):
         outcome = line.RETRY_OUTCOMES.get(key)
         if outcome:
             allowed_routes.append({**old["next"], outcome: "stop"})
+        if station.get("role") != ("check" if key in extra else None):
+            raise ValueError(f"{key}: Ungültige Stationsrolle.")
         if station.get("next") not in allowed_routes or any(
             type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
             for field in ("number", "kind")
@@ -291,7 +327,7 @@ def validate_flow(value):
                 continue
             ids = station[field]
             if (
-                (field != "inputs" and key != "verify")
+                (field != "inputs" and key != "verify" and key not in extra)
                 or (field == "inputs" and station["kind"] != "agent" and key != "rework")
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)

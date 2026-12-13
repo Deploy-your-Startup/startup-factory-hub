@@ -1,7 +1,9 @@
 """Build a project-only commit before verification. Internal history never becomes its parent."""
 
 import fnmatch
+import os
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
 
 from windmill_factory import core, write_policy
@@ -43,7 +45,16 @@ def prepare(work, run, project):
             raise ValueError("Unzulässige Datei im Ergebnis: " + name)
     tree = core.git(work, "write-tree")
     core.git(work, "restore", "--staged", "--source", "HEAD", "--", ".")
-    sha = core.git(work, "commit-tree", tree, "-p", base, "-m", policy["commit_prefix"] + title)
+    command = ["commit-tree", tree, "-p", base, "-m", policy["commit_prefix"] + title]
+    if run["flow"].get("engine"):
+        # Every check of an unchanged tree must observe the same delivery commit.
+        date = datetime.fromtimestamp(run["created"], timezone.utc).isoformat()
+        sha = core.command(
+            ["git", "-C", str(work), *command],
+            env={**os.environ, "GIT_AUTHOR_DATE": date, "GIT_COMMITTER_DATE": date},
+        )
+    else:
+        sha = core.git(work, *command)
     checkout = Path(work).parent / "candidate"
     core.git(work, "worktree", "add", "--detach", str(checkout), sha)
     return checkout, {"sha": sha, "title": title, "summary": summary, "files": len(names)}

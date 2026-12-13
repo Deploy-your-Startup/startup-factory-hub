@@ -122,7 +122,7 @@ def exercise(factory_id, revision):
     call("decision", run_id=run_id, value={"action": "reply", "feedback": "Ticket entwerfen"})
     pending = until(run_id, {"awaiting_approval", "stopped"})
     assert pending["state"] == "awaiting_approval"
-    assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify"]
+    assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify", "approval"]
     changed = call(
         "edit_factory_config",
         factory_id=factory_id,
@@ -136,7 +136,7 @@ def exercise(factory_id, revision):
     assert final["flow"]["line"] == SPLIT and final["flow"]["limits"]["rework"] == 1
     steps = call("run", run_id=run_id)["steps"]
     cycle = ["implement", "frontend", "verify", "review", "second_review"]
-    assert [s["stage"] for s in steps] == ["specify", "specify", *cycle, "rework", *cycle, "result"]
+    assert [s["stage"] for s in steps] == ["specify", "specify", "approval", *cycle, "rework", *cycle, "result"]
     assert [s["result"]["status"] for s in steps if s["stage"] == "second_review"] == ["revise", "pass"]
     proofs = [s["result"]["checks"][0] for s in steps if s["stage"] == "verify"]
     assert [proof["output"].strip() for proof in proofs] == ["verified Hello", "verified Hello!"]

@@ -1,0 +1,49 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const {chromium} = require('playwright');
+
+async function main() {
+  const output = process.env.ENGINE_DEMO_DIR || '.local/demo';
+  const data = process.env.ENGINE_DEMO_DATA || path.join(output, 'runtime');
+  const {factory, repair} = JSON.parse(await fs.readFile(path.join(data, 'engine-demo/routes.json'), 'utf8'));
+  const base = process.env.ENGINE_DEMO_URL || 'http://127.0.0.1:8892';
+  const browser = await chromium.launch({executablePath: process.env.CHROMIUM_PATH || undefined});
+  try {
+    const page = await browser.newPage({viewport: {width: 1440, height: 1100}});
+    const errors = [];
+    page.on('pageerror', error => errors.push(String(error)));
+
+    // GIVEN the real factory WHEN opening its designer THEN the declared machine is clickable.
+    await page.goto(base + '/?fabrik=' + factory + '&view=design');
+    const machine = page.locator('#designer-hall').getByRole('link', {name: 'Leeren Zustand prüfen bearbeiten'});
+    await machine.waitFor({timeout: 30000});
+    assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
+    await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
+    await machine.click();
+    await page.getByText('Leeren Zustand prüfen', {exact: true}).first().waitFor();
+
+    // WHEN opening the completed real run THEN both visits belong to the same machine.
+    await page.goto(base + '/?run=' + repair);
+    const visited = page.locator('#factory-hall').getByRole('link', {name: 'Leeren Zustand prüfen'});
+    await visited.waitFor({timeout: 30000});
+    await page.screenshot({path: path.join(output, 'run.png'), fullPage: true});
+    await visited.click();
+    const menu = page.locator('#process-menu');
+    await menu.getByRole('button', {name: /Prozess anschauen/}).click();
+    const visits = page.locator('#chat-visit-select');
+    await visits.waitFor();
+    assert.match(await visits.locator('option').first().textContent(), /Besuch 1 · Fehlgeschlagen/);
+    assert.match(await visits.locator('option').last().textContent(), /Besuch 2 · Bestanden|Besuch 2 · Erledigt/);
+    await visits.selectOption({index: 0});
+    await page.locator('#chat-result').click();
+    await page.locator('#reader-body').filter({hasText: '"action": "checks.empty_state"'}).waitFor();
+    await page.screenshot({path: path.join(output, 'failed-visit.png'), fullPage: true});
+    assert.deepEqual(errors, []);
+    console.log('PASS real browser designer, clickable machine and failed/passed visits');
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
