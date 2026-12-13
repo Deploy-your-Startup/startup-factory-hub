@@ -262,7 +262,30 @@ class Model(BaseHTTPRequestHandler):
                 assert "CONFIGURED_INSTRUCTION_PROOF" in messages[0]["content"]
             result = {"status": "pass", "summary": stage + " geprüft."}
             cmd = None
-            if task == "split greeting proof":
+            if task == "rough greeting":
+                answers = context["answers"]
+                if not answers:
+                    result.update(status="questions", questions=["Welche Begrüßung?", "Noch eine Frage?"])
+                elif context.get("phase") == "explore":
+                    result["summary"] = "Hallo" if len(answers) == 1 else "Hallo auf der Startseite"
+                elif stage == "plan_review":
+                    if len(answers) == 3:
+                        result.update(status="questions", questions=["Mit Ausrufezeichen?"])
+                elif (
+                    context["previous"].get("status") == "questions"
+                    and len(answers) == 3
+                    and not context["previous"].get("draft_offer")
+                ):
+                    result.update(status="questions", questions=["Mit Ausrufezeichen?"])
+                else:
+                    assert context["discussion"][0]["questions"][0]["question"] == "Welche Begrüßung?"
+                    assert answers[:2] == ["Hallo", "Nur auf der Startseite."]
+                    result["documents"] = {
+                        "proposal.md": "Hallo auf der Startseite",
+                        "tasks.md": "Test the home page.",
+                        "specs/feature/spec.md": "GIVEN a visitor WHEN opening home THEN show Hallo",
+                    }
+            elif task == "split greeting proof":
                 result, cmd = split_greeting(
                     context, messages, payload["model"], self.headers.get("Authorization")
                 )
