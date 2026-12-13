@@ -1,4 +1,4 @@
-"""Windmill step implementations. Branches and loops live exclusively in flow.py."""
+"""Execute pinned Windmill steps and validate transitions against the saved graph."""
 
 import fnmatch
 import hashlib
