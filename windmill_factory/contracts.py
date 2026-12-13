@@ -64,7 +64,8 @@ def interface(raw):
         mapping(action, name)
         argv = action.get("argv")
         if (
-            not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
+            not isinstance(name, str)
+            or not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
             or set(action) - {"argv", "report"}
             or not isinstance(argv, list)
             or not argv
@@ -76,7 +77,11 @@ def interface(raw):
         if "report" in action:
             file_path(action["report"])
     for name, resource in resources.items():
-        if not IDENTIFIER.fullmatch(name) or set(mapping(resource, name)) != {"path"}:
+        if (
+            not isinstance(name, str)
+            or not IDENTIFIER.fullmatch(name)
+            or set(mapping(resource, name)) != {"path"}
+        ):
             raise ValueError(f"Ungültige Ressource {name}.")
         file_path(resource["path"])
     return {"actions": actions, "resources": resources}

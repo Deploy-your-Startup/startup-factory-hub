@@ -43,7 +43,22 @@ def main():
         )
 
         # GIVEN an incomplete idea WHEN the owner answers THEN the brief offers a draft.
-        run_id = call("new_run", value={"factory_id": factory_id, "task": "rough greeting"})["id"]
+        baseline = call("read_factory_config", factory_id=factory_id)
+        session = call(
+            "coach_message",
+            value={"message": "Use Grill me once", "factory_id": factory_id, "connection_id": provider["id"]},
+        )
+        assert not session["proposal"]["error"], session["proposal"]["error"]
+        run_id = call(
+            "new_run",
+            value={
+                "factory_id": factory_id,
+                "task": "rough greeting",
+                "coach_session": session["id"],
+                "proposal_id": session["proposal"]["id"],
+            },
+        )["id"]
+        assert call("read_factory_config", factory_id=factory_id) == baseline
         run = until(run_id, {"needs_input", "stopped"})
         assert len(run["flow"]["stations"]) == 9
         assert len(run["previous"]["questions"]) == 1

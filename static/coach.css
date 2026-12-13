@@ -13,3 +13,21 @@
 
 .coach-hall-viewport{max-height:52vh;overflow:auto;scrollbar-width:thin;margin-bottom:16px}#coach-hall{margin:0}.coach-hall-properties{margin:16px 0}.coach-hall-properties>.property-card{margin-top:12px}.coach-hall-properties pre{white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.7 ui-monospace,monospace}.coach-hall-properties .property-card[data-changed=true]{border-color:#64dba0;background:#64dba009}
 #factory-hall .sign{cursor:pointer}#factory-hall .sign:is(:hover,:focus-visible) rect{stroke:#a7c7e2;stroke-width:3}#factory-hall .sign:focus-visible{outline:2px solid #a7c7e2;outline-offset:4px}
+
+#coach-once:not([hidden]) {
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+#coach-once > summary { color: #b6d8ef; font-size: 15px; font-weight: 550; }
+#coach-once label { display: block; margin-top: 16px; }
+#coach-task { display: block; width: 100%; min-height: 7em; margin: 8px 0 12px; }
+#coach-proposal a[download]:not([hidden]) {
+  display: block;
+  width: fit-content;
+  margin: 8px 0;
+  color: #b6d8ef;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}

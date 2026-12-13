@@ -42,6 +42,11 @@ container limits. Existing resources fields are historical metadata and do not c
 Configure step_seconds per station, agent_turns and inputs (resource IDs) on agents,
 acceptance (plan or local) globally or on agents. verify.setup and verify.checks contain action IDs
 from startup-interface.yaml, never commands. Inspect the interface before assigning IDs.
+Prefer a compact JSON patch instead of regenerating the entire file. Return configuration:null and
+patch: {"stations":{"plan_review":{"skills":["skills.grilling"]}},"limits":{"rework":2},
+"interface_additions":{"actions":{"scripts.lint":{"argv":["./lint"]}}}}. Include ONLY requested changes.
+The Hub merges each station field, each limit and each action/resource ID, and supplies project_id.
+Use null for patch if no change. A patch starts from the saved configuration. When refining an open proposal, include every still wanted change from previous_proposal. Optional stations are configured via line_changes before patch.
 For agent stations use skills, before, after as ordered lists of IDs ([] disables).
 skills.grilling is built in for specify or plan_review. Other skills.* IDs reference project resources.
 before/after reference scripts.* actions. To extend startup-interface.yaml, put interface_additions
@@ -62,7 +67,7 @@ Existing runs are immutable: applying a proposal does not resume a run or perfor
 A separate new planning attempt can reuse the feature request and human answers, with a new plan approval.
 Do not claim repository-specific restrictions have disappeared. If they block the work, explain the remaining
 constraint and ask a focused question rather than inventing authorization or a separate completed job.
-A question or advice-only reply should have configuration: null. If proposing a change, return the COMPLETE
+A question or advice-only reply should have configuration: null. For changes outside patch fields, return the COMPLETE
 valid factory.yaml as a string, without markdown fences inside that string.
 You may also propose Factory metadata via factory: {name: string, project_id: existing ID or null}.
 Omitted metadata fields stay unchanged. Choose repository IDs only from available_projects; never invent IDs.
@@ -72,7 +77,7 @@ The readable change summary is derived from your actual configuration, not from 
 Feature planning documents in a frozen run are read-only context; never claim to have edited them.
 After an applied proposal, the operator can keep discussing changes against the updated configuration.
 Return ONLY JSON: {"reply": "explanation and next step", "configuration": "full YAML" or null,
-"line_changes": {"second_review": true} or null (only requested switches), "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
+"patch": object or null, "line_changes": object or null (only requested switches), "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
 """
 
 
@@ -465,6 +470,30 @@ def context(run, stage, config):
     }
 
 
+def patch_settings(value, patch, project_id):
+    """Apply a narrow model response to a copy. Graph and permissions have separate validation."""
+    from copy import deepcopy
+
+    value = deepcopy(value)
+    fields = contracts.mapping(patch, "patch")
+    if set(fields) - {"limits", "stations", "interface_additions"}:
+        raise ValueError("Unbekannte Änderung an der Linie.")
+    value["limits"].update(contracts.mapping(fields.get("limits", {}), "limits"))
+    for key, edits in contracts.mapping(fields.get("stations", {}), "stations").items():
+        if key not in value["stations"] or set(contracts.mapping(edits, key)) - factory_config.OPTIONS - {
+            "effort"
+        }:
+            raise ValueError(f"{key}: Station oder Einstellung nicht verfügbar.")
+        value["stations"][key].update(edits)
+    if "interface_additions" in fields:
+        extra = value.setdefault("interface_additions", {"project_id": project_id})
+        for group, items in contracts.mapping(fields["interface_additions"], "interface_additions").items():
+            if group not in ("actions", "resources"):
+                raise ValueError("Nur Aktionen und Ressourcen ergänzen.")
+            extra.setdefault(group, {}).update(contracts.mapping(items, group))
+    return factory_config.validate_flow(value)
+
+
 def discuss(
     message,
     run_id=None,
@@ -546,7 +575,7 @@ def discuss(
             ],
             available_projects=[{k: p[k] for k in ("id", "name")} for p in core.all_items("projects")],
             recent_orders=[{k: r.get(k) for k in ("id", "task", "state", "previous")} for r in related[:3]],
-            previous_proposal=session.get("proposal"),
+            previous_proposal=None if session.get("applied_revision") else session.get("proposal"),
         )
     payload = {
         "messages": [
@@ -650,7 +679,13 @@ def discuss(
     proposal = None
     effective_preview = {}
     switches = answer.get("line_changes")
-    if switches is not None or answer.get("configuration") is not None or answer.get("factory") is not None:
+    patch = answer.get("patch")
+    if (
+        patch is not None
+        or switches is not None
+        or answer.get("configuration") is not None
+        or answer.get("factory") is not None
+    ):
         candidate = (
             answer.get("configuration") if answer.get("configuration") is not None else config["content"]
         )
@@ -664,6 +699,12 @@ def discuss(
         try:
             next_meta = metadata(answer.get("factory"), factory)
             value = factory_config.validate(candidate)
+            if patch is not None:
+                if answer.get("configuration") is not None:
+                    raise ValueError(
+                        "Bitte entweder einzelne Änderungen oder das vollständige YAML vorschlagen."
+                    )
+                value = editable
             if switches is not None:
                 if not isinstance(switches, dict) or not switches:
                     raise ValueError("Bitte die gewünschten Linienoptionen nennen.")
@@ -676,7 +717,12 @@ def discuss(
                 ):
                     raise ValueError("Linienoptionen separat angeben.")
                 value = line.configure(value, {**editable.get("line", {}), **switches}, core.FLOW)
+            if patch is not None:
+                value = patch_settings(value, patch, next_meta["project_id"])
+            if switches is not None or patch is not None:
                 candidate = yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
+                if len(candidate) > 60000:
+                    raise ValueError("Vorschlag zu groß.")
                 factory_config.validate(candidate)
             elif value == editable and editable != before:
                 candidate, value = config["content"], before
@@ -689,6 +735,16 @@ def discuss(
                 project = core.get("projects", factory["project_id"])
                 previous = contracts.describe(project, before) if project else {}
                 effective, harness = validate_proposal(before, editable, value, next_meta, switches)
+                if (
+                    switches is not None
+                    and value["limits"]["rework"] == editable["limits"]["rework"]
+                    and "line" not in editable
+                    and "rework" not in (patch or {}).get("limits", {})
+                    and previous.get("effective")
+                ):
+                    value["limits"]["rework"] = previous["effective"]["limits"]["rework"]
+                    candidate = yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
+                    effective, harness = validate_proposal(before, editable, value, next_meta, switches)
                 if value.get("interface_additions") != before.get("interface_additions"):
                     if (
                         not harness

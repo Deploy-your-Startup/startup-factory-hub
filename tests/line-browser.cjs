@@ -69,7 +69,8 @@ print(json.dumps(flow))
       }
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
         messages.push(request.postDataJSON());
-        return send({id:'consultation',messages:[{role:'assistant',content:'Antwort '+messages.length}]});
+        const proposal=messages.length===2?{id:'trial',content:'version: 1',diff:'+ skills: [skills.grilling]',interface_yaml:'version: 1',write_paths:[]}:null;
+        return send({id:'consultation',proposal,messages:[{role:'assistant',content:'Antwort '+messages.length}]});
       }
       if (url.pathname === '/api/factories/studio/stations/frontend/model') {
         const value = request.postDataJSON();
@@ -214,6 +215,13 @@ print(json.dumps(flow))
       await page.locator('#coach-messages').getByText('Antwort '+n).waitFor();
       assert.equal(messages[n-1].factory_id,'studio');
       assert.equal(messages[n-1].stage,null);
+      if(n===2){
+        await page.getByText('Nur für einen Auftrag',{exact:true}).click();
+        await page.locator('#coach-task').fill('Einen Entwurf erarbeiten');
+        assert.ok(await button('Mit Vorschlag starten').isEnabled());
+        assert.equal(await page.locator('#coach-interface').getAttribute('download'),'startup-interface.yaml');
+        assert.ok(await button('Änderungen übernehmen').isEnabled());
+      }
     }
 
     // GIVEN another Factory without a repository WHEN a concurrent editor

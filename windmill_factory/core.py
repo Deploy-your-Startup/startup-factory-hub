@@ -335,8 +335,9 @@ def start_run(project_id, task, factory_id=None, *, retry_source=None, coach_ses
                 raise ValueError("Projektstand geändert. Bitte den Vorschlag aktualisieren.")
             base = coach.for_order(factory, coach_session, proposal_id)
         flow, harness = contracts.snapshot(project, sha, base)
-        project.update(sha=sha, commands=harness["commands"], contract_error=None)
-        put("projects", project_id, project)
+        if not coach_session:
+            project.update(sha=sha, commands=harness["commands"], contract_error=None)
+            put("projects", project_id, project)
         run = dict(
             id=run_id,
             project_id=project_id,

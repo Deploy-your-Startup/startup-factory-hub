@@ -167,3 +167,60 @@ Auftrag, Ausgangscommit, Freigabe, Spezifikation, Schreibrechte und
 Anwendungsdateien. Frühere Nachweise sind als solche gekennzeichnet.
 Der neue Versuch braucht eigene erfolgreiche Checks und ein neues Review.
 Ein manueller Stopp wird respektiert.
+
+## Die Linie im Gespräch ändern
+
+Im Designer die ganze Fabrik oder eine Station wählen. Zum Beispiel
+„Nutze Grill me im Planreview, ergänze eine zweite Meinung und erlaube zwei
+Nacharbeiten.“ Der Agent schlägt Änderungen vor. Der Hub erzeugt daraus die
+Linie und zeigt den Unterschied zum gespeicherten Stand.
+
+- **Nur für einen Auftrag** öffnet die Auftragsbeschreibung. Beim Start gelten
+  die geprüften Einstellungen für diesen Lauf. Ein neuer Versuch nutzt wieder
+  den dann gültigen Standard. Ein veralteter Vorschlag muss erneuert werden.
+- **Änderungen übernehmen** speichert im Hub. Das verändert keine Git-Datei.
+  Der Download der Hub-Konfiguration enthält die vollständige Designer-Datei.
+  Ein Startup verwendet dagegen die kurze Form mit `extends: hub` wie unten.
+- Für neue Projektfunktionen ergänzt der Chat `interface_additions` in der
+  Hub-Konfiguration. Der Diff zeigt auch die aufgelöste `startup-interface.yaml`.
+  Der Download enthält bestehende und ergänzte Einträge. Bei Konflikten bleibt
+  die Definition aus Git geschützt. Vor der Übernahme die Argumente prüfen.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    limits: {plan_revisions: 3, rework: 2}
+    line: {second_review: true}
+    stations:
+      plan_review:
+        skills: [skills.grilling, skills.scope]
+        before: [scripts.scope]
+        after: []
+```
+
+Dazu gehört im Projekt zum Beispiel diese `startup-interface.yaml`.
+
+```yaml
+version: 1
+resources:
+  skills.scope: {path: skills/scope/SKILL.md}
+actions:
+  scripts.scope: {argv: [./scripts/check-scope]}
+  checks.test: {argv: [./test]}
+```
+
+`skills.grilling` ist die eingebaute Variante für Spezifikation und Planreview.
+Sie nutzt den Rückfrageweg des Hubs. Eigene Skills sind Text aus dem
+Basiscommit. Der Hub lädt keine persönlichen Skills vom Rechner. Eine leere
+Liste schaltet die jeweilige Auswahl aus. Die Skripte laufen in Listenfolge
+vor und nach einem regulären Agentenergebnis, auch bei Rückfragen.
+Der erste Skriptfehler beendet die Station mit Fehler. Das Ergebnis enthält
+die Ausgaben unter `hooks`. Prüfungen an der Prüfstation bleiben verbindlich.
+
+Der Browserfall in `tests/line-browser.cjs` prüft die Auswahl im Chat.
+`tests/native/refinement.py` führt einen einmaligen Vorschlag über Windmill aus
+und prüft Rückfrage und Ablehnung. `tests/native/test_coach_contracts.py`
+prüft zusätzlich den Git-Vertrag, fehlende Skills, Skriptfehler und den Schutz
+des letzten Reviews.
