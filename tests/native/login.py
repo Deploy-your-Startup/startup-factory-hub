@@ -79,7 +79,7 @@ def main():
         assert result["oauth_id"] == authorized["account_id"] and result["verified"]
         assert "fixture-access-secret" not in json.dumps(result)
         print("PASS native device-code login, model catalog and account connection", flush=True)
-        from windmill_factory import browser_login, core, sessions, worker
+        from windmill_factory import browser_login, core, execution, sessions, worker
         from unittest.mock import patch
 
         saved_run = core.get("runs", (data / "last-test-run").read_text())
@@ -93,8 +93,15 @@ def main():
         ):
             work = Path(scratch) / "repo"
             work.mkdir()
-            for station in ("specify", "implement", "review"):
-                can_write = station != "review"
+            for station, role in (
+                ("specify", "specify"), ("implement", "implement"), ("review", "review"),
+                ("brief", "specify"), ("build_it", "implement"), ("inspect", "review"),
+            ):
+                # A renamed station inherits the same write scope from the trusted snapshot.
+                saved_run["flow"]["stations"][station] = {
+                    **saved_run["flow"]["stations"][role], "role": role,
+                }
+                can_write = role != "review"
                 if can_write:
                     (work / "probe.txt").unlink(missing_ok=True)
                 control_state({"station_probe": True, "write_workspace": str(work) if can_write else None})
@@ -109,7 +116,10 @@ def main():
                         "prompt": "Check the probe",
                         "context": {"task": "Check the probe"},
                     },
-                    lambda payload: sessions.request(step, saved_run, payload),
+                    lambda payload: sessions.request(
+                        step, saved_run, payload,
+                        write_workspace=execution.backend_for(saved_run["flow"]).model_write_workspace(saved_run, station, work),
+                    ),
                 )
                 assert result["status"] == "pass" and (work / "probe.txt").read_text() == "probe\n"
                 calls = [json.loads(f.read_text()) for f in (Path(scratch) / "usage").glob("*.json")]

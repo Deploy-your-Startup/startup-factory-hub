@@ -69,7 +69,7 @@ def record(step, run, messages):
     os.replace(temporary, path)
 
 
-def request(step, run, payload):
+def request(step, run, payload, *, write_workspace=None):
     messages = payload.get("messages", [])
     record(step, run, messages)
     station = run["flow"]["stations"][step["stage"]]
@@ -83,9 +83,7 @@ def request(step, run, payload):
         lambda: core.model_request(
             payload,
             {**provider, "timeout": seconds},
-            write_workspace=core.DATA / "jobs" / step["id"] / "repo"
-            if step["stage"] in {"specify", "implement", "frontend"}
-            else None,
+            write_workspace=write_workspace,
         ),
     )
     record(step, run, messages + [response["choices"][0]["message"]])

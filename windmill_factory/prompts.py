@@ -22,7 +22,11 @@ You may deliver the documents in the final pass JSON as "documents" with exactly
 Prefer this delivery method. The Factory worker writes them into context.spec_path in the assigned checkout.
 Use the shell for repository research. A read-only model environment does not prevent document delivery.
 Include scope, exclusions, concrete GIVEN/WHEN/THEN scenarios, exact project check commands,
-and vertical implementation tasks including tests. If a necessary product decision is unresolved,
+and vertical implementation tasks including tests. In specs/feature/spec.md give every scenario
+a heading of the form "#### Scenario: SEARCH-EMPTY — Clear notice with zero matches". Use a unique
+ID of at most 64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter
+or digit. Preserve the ID of each existing scenario across revisions and cite it in tasks.md.
+If a necessary product decision is unresolved,
 return questions and ask one focused question; do not invent a decision. Otherwise return pass.""",
     "plan_review": """Read the plan in context.spec_path and trace it against the repository.
 Check scope, concrete testable acceptance criteria, project rules and executable checks.
@@ -30,6 +34,14 @@ Do not edit files. Return pass if implementable, revise with specific findings i
 or questions to return an unresolved product decision to the brief for clarification.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
+Use the approved scenario IDs exactly as written. For each automated test that actually asserts
+the behavior of an approved scenario, use the project's test runner to include a testcase-level
+JUnit property named factory.scenario with that ID in the configured report. For pytest, use
+record_property("factory.scenario", "SEARCH-EMPTY") with the actual scenario ID. Follow the
+project's existing check and reporting setup. The pytest xunit1 JUnit format also includes
+test source coordinates when the project chooses that format. If the runner cannot emit the property, record
+which test covers the ID in your summary. Do not manufacture test reports or attach an ID to a
+test that does not assert its behavior.
 In a repair, read the findings and check evidence in context.previous or context.rework.
 Use the action, checked revision, outcome and report status to locate the failure. A zero exit code can accompany a failed report.
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.

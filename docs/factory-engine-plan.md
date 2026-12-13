@@ -208,3 +208,25 @@ deaktivierte Veröffentlichung. Registriere neue Tests und dokumentiere die
 Demo. Erst nach dieser Prüfung eine Landingpage-Vorschau aus den belegten
 Funktionen ableiten.
 ```
+
+## Nachprüfung nach v2026.12.13.19
+
+Die erste Abnahme hat einzelne Demonstrationen zusammengezählt. Dabei fiel
+weder die Lücke zwischen zusätzlicher Pflichtprüfung und Auswertung noch
+der Wechsel der Testumgebung beim Review-Vergleich auf. Für die nächste
+Abnahme muss derselbe Lauf die folgenden Grenzen durchlaufen.
+
+| Bereich | Nachweis für die Abnahme | Gegenprobe |
+| --- | --- | --- |
+| Linie und Anzeige | Geänderte Stations-ID durch Konfiguration, Vorschau, Windmill, tatsächlicher Besuch und Verlauf | Eine fremde ID darf weder Freigabe noch Pflichtprüfung ersetzen. Ein alter Versuch behält seine Linie. |
+| Prüfen und ausliefern | Zusatzprüfung und Endprüfung liefern getrennte Nachweise für den ausgelieferten Stand | Fehlgeschlagene, übersprungene und veraltete Prüfungen sperren die Übergabe. Nacharbeit macht alte Belege ungültig. |
+| Auswertung | Der Owner kann aus einem abgeschlossenen Lauf lokal einen neuen Bericht mit Quellen für beide Prüfungen erzeugen. Frühere Berichte bleiben lesbar. | Ein Testmarker allein belegt kein Produktverhalten. Fehlende Daten und andere Revisionen bleiben erkennbar. Kein Modellaufruf oder Schreibzugriff auf das Projekt. |
+| Tatsächliche Änderungen | Im Monitoring führen die Versuche desselben Auftrags zu ihren Läufen. Verlauf, Nacharbeit und gemessene Zeit bleiben überprüfbar. | Verschiedene Aufträge, fehlende Zeitwerte und offene Versuche dürfen keine scheinbare Verbesserung erzeugen. |
+| Gemeinsame Vorführung | Eine lokale Hub-Adresse für eigene Prüfung, Nacharbeit, Experiment, Auswertung und Vergleich mit unabhängigem Verhaltenstest | Ein höherer Score allein ändert weder Linie noch Freigabe. Daten aus der Vorführung bleiben von echten Aufträgen getrennt. |
+
+Vor der Veröffentlichung prüfen wir den integrierten Stand nochmals gegen
+[ADR 0004](adr/0004-factory-engine.md) und die Gegenproben. Zum Abschluss
+gehören auch der Versionsabgleich des laufenden Hubs und ein separat
+autorisierter Wiederholungslauf. Eine offene Freigabe bleibt als solche
+sichtbar. Ein neuer Versuch sagt erst nach Messung etwas über sein Ergebnis
+aus. Benchmark und Beobachtung eines einzelnen Auftrags bleiben getrennt.

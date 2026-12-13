@@ -64,7 +64,7 @@ def run_action(key, action, revision=None):
     return verification.run_action(WORKDIR, key, action, shell, revision)
 
 
-def main(config, model_request):
+def main(config, model_request, *, script=None):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]
@@ -79,7 +79,7 @@ def main(config, model_request):
 
             def run_hook(command):
                 result = shell(command)
-                if phase == "before" and config["stage"] != "verify":
+                if phase == "before" and config.get("kind", "agent") == "agent":
                     # Agent setup can provide context. Keep it out of the visit's evidence.
                     record["output"] = result["output"]
                 return result
@@ -93,71 +93,73 @@ def main(config, model_request):
         if phase == "before":
             if before:
                 config["context"]["before"] = before.copy()
-            result = execute(config, model_request)
+            result = execute(config, model_request, script)
     if records:
         result["hooks"] = records
     return result
 
 
-def execute(config, model_request):
-    stage = config.get("role", config["stage"])
-    kind = config.get("kind")
-    if stage == "verify" or (kind == "script" and config.get("actions")):
-        results = []
-        harness = config["harness"]
-        revision = config.get("verification_sha")
-        for key in config.get("actions") or harness["selected"]:
-            if config.get("record_line"):
-                # Server-owned measurement scripts return the observation to the human gate.
-                observation = {}
-                def measure(command):
-                    response = shell(command)
-                    observation["output"] = response["output"]
-                    return response
-                record = verification.run_action(WORKDIR, key, harness["actions"][key], measure, None)
-                record.update(observation)
-            else:
-                record = run_action(key, harness["actions"][key], revision)
-            results.append(record)
-            if record["outcome"] == "revision_changed" or (
-                key.startswith("setup.") and record["outcome"] != "passed"
-            ):
-                break
-        failures = [r["action"] for r in results if r["outcome"] != "passed"]
-        passed = any(r["action"].startswith("checks.") for r in results) and not failures
-        return {
-            "status": "pass" if passed else "failed",
-            "summary": (
-                "Projektchecks bestanden."
-                if passed
-                else "Prüfung fehlgeschlagen: " + ", ".join(failures)
-                if failures
-                else "Keine Pflichtprüfung ausgeführt."
-            ),
-            "checks": results,
-            "error_kind": "environment"
-            if any(
-                (r["action"].startswith("setup.") and r["outcome"] != "passed")
-                or r["outcome"] in {"command_unavailable", "timeout"}
-                or r["exit_code"] in {124, 126, 127}
-                or r.get("environment_error")
-                for r in results
-            )
-            else None,
-        }
-    if stage == "rework":
-        previous = config["context"]["previous"]
-        return {
-            "status": "pass",
-            "summary": previous["summary"],
-            "findings": previous.get("findings", []),
-            "checks": [verification.historical(check) for check in previous.get("checks", [])],
-            "source_status": previous["status"],
-        }
-    if stage == "result":
-        return {"status": "pass", "summary": config["message"]}
+def execute(config, model_request, script):
+    # Old direct worker clients omitted kind. Flow jobs always pin it in the snapshot.
+    kind = config.get("kind", "script" if model_request is None else "agent")
     if kind == "script":
+        return script(config) if script else execute_actions(config)
+    if kind != "agent":
+        raise ValueError("Dieser Worker führt nur Agenten und Skripte aus.")
+    return execute_agent(config, model_request)
+
+
+def execute_actions(config):
+    harness = config["harness"]
+    selected = config.get("actions", harness.get("selected"))
+    if not selected:
         raise ValueError("Keine ausführbare Aktion für diese Skriptstation.")
+    capture = config.get("capture_output", selected if config.get("record_line") else [])
+    revision = config.get("verification_sha")
+    results = []
+    for key in selected:
+        observation = {}
+
+        def run_command(command):
+            response = shell(command)
+            if key in capture:
+                observation["output"] = response["output"]
+            return response
+
+        record = verification.run_action(WORKDIR, key, harness["actions"][key], run_command, revision)
+        results.append(record | observation)
+        if record["outcome"] == "revision_changed" or (
+            key.startswith("setup.") and record["outcome"] != "passed"
+        ):
+            break
+    failures = [r["action"] for r in results if r["outcome"] != "passed"]
+    missing_check = config.get("require_checks", True) and not any(
+        result["action"].startswith("checks.") for result in results
+    )
+    passed = not failures and not missing_check
+    return {
+        "status": "pass" if passed else "failed",
+        "summary": (
+            "Projektchecks bestanden."
+            if passed
+            else "Prüfung fehlgeschlagen: " + ", ".join(failures)
+            if failures
+            else "Keine Pflichtprüfung ausgeführt."
+        ),
+        "checks": results,
+        "error_kind": "environment"
+        if any(
+            (r["action"].startswith("setup.") and r["outcome"] != "passed")
+            or r["outcome"] in {"command_unavailable", "timeout"}
+            or r["exit_code"] in {124, 126, 127}
+            or r.get("environment_error")
+            for r in results
+        )
+        else None,
+    }
+
+
+def execute_agent(config, model_request):
     tools = [
         {
             "type": "function",
@@ -199,7 +201,13 @@ def execute(config, model_request):
             if content.startswith("```"):
                 content = "\n".join(content.splitlines()[1:-1])
             result = json.loads(content)
-            result.pop("checks", None)
+            if not isinstance(result, dict):
+                raise ValueError("Model returned an invalid status")
+            for field in (
+                "checks", "hooks", "verification_sha", "verification_block", "delivery",
+                "candidate_sha", "branch", "error_kind",
+            ):
+                result.pop(field, None)
             if result.get("status") not in ("pass", "failed", "revise", "questions"):
                 raise ValueError("Model returned an invalid status")
             if result["status"] == "questions":

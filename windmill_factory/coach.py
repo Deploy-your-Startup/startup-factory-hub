@@ -12,7 +12,7 @@ import yaml
 
 from windmill_factory import (
     contracts,
-    line,
+    feature_layout,
     core,
     factory_config,
     write_policy,
@@ -258,12 +258,14 @@ def validate_proposal(before, editable, after, target, switches=None, additional
     if after != before:
         before = editable
     if switches is not None:
-        before = line.configure(editable, {**editable.get("line", {}), **switches}, core.FLOW)
+        before = feature_layout.configure(editable, {**editable.get("line", {}), **switches}, core.FLOW)
     project = core.get("projects", target["project_id"])
     if additional_checks is not None:
         before = factory_config.edit_checks(before, project, additional_checks)
-        mandatory = before["stations"]["verify"]
-        if any(mandatory.get(key) != after["stations"]["verify"].get(key) for key in ("setup", "checks")):
+        role = feature_layout.BUILTIN["primary_check"]
+        mandatory = feature_layout.canonical(before["stations"])[role]
+        candidate = feature_layout.canonical(after["stations"])[role]
+        if any(mandatory.get(key) != candidate.get(key) for key in ("setup", "checks")):
             raise ValueError("Die abschließende Pflichtprüfung kann separat konfiguriert werden.")
     for key, station in after["stations"].items():
         if station.get("role") != "check" or key not in before["stations"]:
@@ -754,7 +756,7 @@ def discuss(
                     or value["stations"].keys() != editable["stations"].keys()
                 ):
                     raise ValueError("Linienoptionen separat angeben.")
-                value = line.configure(value, {**editable.get("line", {}), **switches}, core.FLOW)
+                value = feature_layout.configure(value, {**editable.get("line", {}), **switches}, core.FLOW)
             if additional_checks is not None:
                 project = core.get("projects", next_meta["project_id"])
                 value = factory_config.edit_checks(value, project, additional_checks)

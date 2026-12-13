@@ -438,9 +438,23 @@ Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/S
 
 ## Anforderungsnachweise
 
-Abgeschlossene Läufe können lokal gegen ihren freigegebenen Plan ausgewertet werden.
-Die [Anleitung zur Auswertung](docs/requirement-evaluation.md) beschreibt den
-Bericht in der Fabrik und das reproduzierbare Suchbeispiel.
+Öffne einen abgeschlossenen Lauf und wähle **Anforderungsnachweise → Jetzt
+lokal auswerten**. Die Factory liest Plan, Git-Stand und die letzte gültige
+Prüfkette. Sie speichert einen eigenen Bericht im Hub, ohne ein Modell zu
+starten oder eine Freigabe zu verändern. **Test zugeordnet** führt zur
+Quelle des Tests. Das Urteil über das tatsächliche Verhalten bleibt separat.
+[Anleitung und Grenzen der Auswertung](docs/requirement-evaluation.md)
+
+### Frühere Versuche vergleichen
+
+Unter **Monitoring** kannst du eine Fabrik auswählen. Die Tabelle
+**Versuche desselben Auftrags** verlinkt den unmittelbaren Vorgänger und
+seinen Nachfolger. Vergleiche Nacharbeit, Dauer, Eingriffe und Git-Basis.
+Achte auf den Einstieg unter der Lauf-ID. Wer mit einem geprüften Kandidaten
+wieder einsteigt, spart die Planungszeit. Eine einzelne schnellere
+Wiederholung belegt noch keine Verbesserung der Linie. Bei fehlenden
+Messwerten siehst du einen Strich. Offene Versuche sind gekennzeichnet.
+Ohne verknüpfte Versuche entfällt die Tabelle.
 
 ## Review-Varianten vergleichen
 

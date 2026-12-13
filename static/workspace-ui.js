@@ -1,3 +1,4 @@
+import {navigateMonitoring,navigatePlot,navigateHome} from './board-navigation.js';
 import {activeDestination} from './home-ui.js';
 import {checkIdea, prepareIdeaOrder} from './idea-handoff.js';
 const $=id=>document.getElementById(id);
@@ -50,21 +51,70 @@ export function updateWorkspace(){
   }
  $('workspace-drawer').scrollTop=scroll;
  }
- const scopes=JSON.stringify(state.factories.map(f=>[f.id,f.name]));if(scopes!==scopeSignature){scopeSignature=scopes;const old=$('monitor-scope').value;$('monitor-scope').replaceChildren(new Option('Alle Fabriken',''),...state.factories.map(f=>new Option(f.name,f.id)));if(state.factories.some(f=>f.id===old))$('monitor-scope').value=old;}
+ const scopes=JSON.stringify(state.factories.map(f=>[f.id,f.name]));if(scopes!==scopeSignature){scopeSignature=scopes;const old=$('monitor-scope').value;$('monitor-scope').replaceChildren(new Option('Alle Fabriken',''),...state.factories.map(f=>new Option(f.name,f.id)));if(state.factories.some(f=>f.id===old))$('monitor-scope').value=old;
+ else if(old){clearMonitoring();if(monitoring)loadMonitoring();}}
  if(monitoring&&Date.now()-lastReport>5000&&!monitorBusy)loadMonitoring();
 }
 function duration(value){if(value===null)return '—';if(value<60)return Math.round(value)+' s';if(value<3600)return (value/60).toLocaleString('de-DE',{maximumFractionDigits:1})+' min';return (value/3600).toLocaleString('de-DE',{maximumFractionDigits:1})+' h';}
 function average(m,format=duration){return m.mean===null?'Keine Messung':format(m.mean);}
 function card(title,value,note){const e=node('article','','metric-card');e.append(node('span',title),node('strong',value),node('small',note));return e;}
+function compareAttempts(pairs){
+ const body=$('monitor-attempts');
+ const signature=JSON.stringify(pairs);
+ if(body.dataset.signature===signature)return;
+ body.dataset.signature=signature;
+ $('attempt-comparisons').hidden=!pairs.length;
+ function link(attempt){
+  const cell=node('td',''), a=node('a',attempt.id+' · '+(states[attempt.state]||attempt.state));
+  a.href='?run='+encodeURIComponent(attempt.id);
+  const entry={start:'Ab Planung',implementation:'Ab Umsetzung',verification:'Ab Prüfung'};
+  cell.append(a,node('small',entry[attempt.entry]||'Einstieg unbekannt'));
+  return cell;
+ }
+ const rows=pairs.map(({before,after,same_base})=>{
+  const tr=node('tr','');
+  function change(key,format=String){
+   function value(r){
+    if(!['completed','stopped'].includes(r.state))return 'noch offen';
+    return r[key]==null?'—':format(r[key]);
+   }
+   return node('td',value(before)+' → '+value(after));
+  }
+  tr.append(link(before),link(after),node('td',same_base?'Identisch':'Abweichend oder unbekannt'),
+   change('rework'),change('duration',duration),change('interventions'));
+  return tr;
+ });
+ body.replaceChildren(...rows);
+}
+export function showMonitoring(scope){
+ factoryView('monitoring');
+ $('monitor-scope').value=scope;
+ $('monitor-back').textContent=scope?'Zur Fabrik →':'← Factory Hub';
+ clearMonitoring();
+ $('drawer-home').removeAttribute('aria-current');
+ monitoring=true;
+ $('drawer-monitoring').setAttribute('aria-current','page');
+ $('monitoring-page').hidden=false;
+ closeMobile();
+ return loadMonitoring();
+}
+function clearMonitoring(){
+ $('attempt-comparisons').hidden=true;
+ delete $('monitor-attempts').dataset.signature;
+ for(const id of ['monitor-cards','monitor-attempts','monitor-processes','monitor-factories','monitor-definitions']){
+  $(id).replaceChildren();
+ }
+}
 async function loadMonitoring(){
  const generation=++reportGeneration;monitorBusy=true;$('monitor-error').textContent='';$('monitoring-page').setAttribute('aria-busy','true');
  try{const scope=$('monitor-scope').value;const data=await hooks.api('/monitoring'+(scope?'?factory_id='+encodeURIComponent(scope):''));if(generation!==reportGeneration||!monitoring)return;lastReport=Date.now();const s=data.summary;
   $('monitor-cards').replaceChildren(card('Aufträge',s.orders,s.attempts+' Versuche insgesamt'),card('Ergebnisse',s.completed,s.stopped+' gestoppt · '+s.working+' aktiv · '+s.waiting+' warten auf Menschen'),card('Ø bis zum Ergebnis',average(s.lead_time),'Erfolgreiche Versuche · n = '+s.lead_time.samples),card('Ø menschliche Eingriffe',average(s.human_interventions,v=>v.toLocaleString('de-DE',{maximumFractionDigits:1})),'Pro erfolgreichem Versuch · n = '+s.human_interventions.samples),card('Erfolgsquote',s.success_rate===null?'—':Math.round(s.success_rate*100)+' %','Erfolgreich / abgeschlossene Versuche'),card('Ø Warten auf Menschen',average(s.human_wait),'Erfolgreiche Versuche · n = '+s.human_wait.samples));
+  compareAttempts(data.comparisons||[]);
   const body=$('monitor-processes');body.replaceChildren();const max=Math.max(1,...s.processes.map(p=>p.duration.mean||0));
   for(const p of s.processes){const tr=document.createElement('tr');tr.append(node('th',p.label));const cell=node('td','');cell.append(node('span',average(p.duration)));const bar=node('i','','duration-bar');bar.style.width=(100*(p.duration.mean||0)/max)+'%';cell.append(bar);tr.append(cell,node('td',String(p.duration.samples)),node('td',String(p.visits)),node('td',String(p.failures)),node('td',String(p.revisions)),node('td',average(p.queue)));body.append(tr);}
   const comparisons=$('monitor-factories');comparisons.replaceChildren();for(const f of data.factories){const tr=document.createElement('tr');tr.append(node('th',f.name),node('td',String(f.orders)),node('td',String(f.completed)),node('td',String(f.stopped)),node('td',average(f.lead_time)),node('td',average(f.human_interventions,v=>v.toLocaleString('de-DE',{maximumFractionDigits:1}))));comparisons.append(tr);}
   $('monitor-definitions').replaceChildren(...Object.values(data.definitions).map(text=>node('p',text)));
- }catch(e){if(generation===reportGeneration)$('monitor-error').textContent=e.message;}finally{monitorBusy=false;$('monitoring-page').setAttribute('aria-busy','false');}
+ }catch(e){if(generation===reportGeneration)$('monitor-error').textContent=e.message;}finally{if(generation===reportGeneration){monitorBusy=false;$('monitoring-page').setAttribute('aria-busy','false');}}
 }
 function openFactorySettings(isNew,idea){
  const {state,activeFactoryId}=hooks.getContext();editing=isNew?null:state.factories.find(f=>f.id===activeFactoryId);$('factory-settings-title').textContent=isNew?'Neue Fabrik':'Fabrik anpassen';$('factory-settings-name').value=editing?.name||'';
@@ -129,7 +179,11 @@ export function initWorkspaceUi(value){
  $('drawer-home').onclick=hooks.openHome;$('drawer-toggle').onclick=()=>drawer(!$('workspace-drawer').open);$('drawer-close').onclick=()=>drawer(false);$('workspace-drawer').addEventListener('cancel',e=>{e.preventDefault();drawer(false);});$('workspace-drawer').addEventListener('close',()=>{if($('workspace-drawer').open)return;document.body.classList.remove('drawer-open');$('drawer-toggle').setAttribute('aria-expanded','false');});
  let wasWide=wide();addEventListener('resize',()=>{if(wide()!==wasWide){wasWide=wide();if($('workspace-drawer').open){const otherModal=[...document.querySelectorAll('dialog[open]')].some(d=>d.id!=='workspace-drawer');$('workspace-drawer').close();if(!otherModal)drawer(true);}}});
  $('new-factory').onclick=()=>openFactorySettings(true);
- $('drawer-monitoring').onclick=()=>{$('portfolio-line').hidden=true;$('home-page').hidden=true;$('factory-runs').hidden=true;$('drawer-home').removeAttribute('aria-current');$('configuration-page').hidden=true;monitoring=true;$('drawer-monitoring').setAttribute('aria-current','page');$('factory-page').hidden=true;$('factory-designer').hidden=true;$('monitoring-page').hidden=false;closeMobile();loadMonitoring();};
- $('monitor-scope').onchange=loadMonitoring;$('monitor-refresh').onclick=loadMonitoring;$('monitor-back').onclick=hooks.showSelectedView;
+ $('drawer-monitoring').onclick=$('monitor-scope').onchange=()=>navigateMonitoring($('monitor-scope').value);
+ $('monitor-refresh').onclick=loadMonitoring;
+ $('monitor-back').onclick=()=>{
+  const id=$('monitor-scope').value;
+  return id?navigatePlot({overview:true,factoryId:id}):navigateHome();
+ };
  $('factory-yaml-edit').onclick=()=>{$('factory-settings').close();hooks.openEditor();};
 }

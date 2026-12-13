@@ -83,3 +83,6 @@
 .station-script{padding:16px;border:1px solid #a7c7e245;background:#a7c7e208;border-radius:10px;margin-bottom:20px}.station-script>h3{margin-top:0}.station-script .hint{font-size:12px;line-height:1.6}.station-script .property-values pre{font-size:12px;line-height:1.6;overflow-wrap:anywhere;white-space:pre-wrap}.station-script-source{margin-top:12px}.script-empty{color:#e3bb7b;font-size:13px}
 
 .drawer-factory-links{display:flex;align-items:center}.drawer-factory-links .factory-link{flex:1;min-width:0}.drawer-edit-factory{color:var(--accent);background:transparent;border-color:transparent}
+
+#monitor-attempts td{white-space:nowrap}#monitor-attempts a{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+#monitor-attempts small{display:block;color:var(--muted);margin-top:4px}

@@ -1,7 +1,12 @@
 # Review-Varianten am Suchbeispiel vergleichen
 
-Starte die lokale Demo aus dem Hub-Checkout. Sie braucht Python 3.12, Git, Node
-und die Entwicklungsabhängigkeiten.
+Im [integrierten Suchrundgang](../demos/engine-search/README.md) öffnest du
+den Vergleich direkt im abgeschlossenen Suchlauf. Der Versuchsrunner verwendet
+dessen freigegebenen Plan und lokalen Lieferstand. Windmill bedient beide
+Berichte über den gleichen Hub wie Designer, Nacharbeit und Produktexperiment.
+
+Die eigenständige Demo braucht Python 3.12, Git, Node und die
+Entwicklungsabhängigkeiten.
 
 ```sh
 uv venv --python 3.12
@@ -28,13 +33,14 @@ geprüft. Pro Versuch wird ein Git-Klon ohne Remote verwendet. A enthält die
 bestehende Review-Anweisung. B ergänzt die Forderung nach einem Testbeleg oder
 einem konkreten Befund je freigegebener Szenario-ID. Beide Arme schicken ihre
 Anweisungen mit demselben Antwortformat an dieselbe Modellgegenstelle. Limits,
-Startaufgabe und Scorer `requirement-evidence` v1 sind identisch. Jede Aufgabe
+Startaufgabe und Scorer `requirement-evidence` v2 sind identisch. Jede Aufgabe
 läuft zweimal je Arm, erst A/B und dann B/A. Die modellgesteuerte Review-Antwort
 entscheidet, ob eine vorgegebene lokale Nacharbeit ausgeführt wird. Das Modell
 kann dabei weder Befehle ausführen noch eine Änderung erfinden.
 
 Die Projektprüfung erzeugt einen frischen, revisionsgebundenen JUnit-Beleg.
-Der Score zählt belegte Szenario-IDs. Den zurückgehaltenen Verhaltenstest
+Der Score zählt markierte Szenario-IDs aus bestandenen Tests. Der Bericht
+zeigt das Urteil der Bewertungsregel daneben. Den zurückgehaltenen Verhaltenstest
 führt die Versuchsanordnung separat aus, nachdem Review und Nacharbeit
 abgeschlossen sind. Nur die beiden Abnahmekriterien aus dem freigegebenen
 Plan gehen an das Review. Ein behaupteter Verhaltensfehler zählt als
@@ -44,7 +50,7 @@ Review gesehenen Revision bestätigt.
 | Aufgabe | Beobachtung bei der lokalen Gegenstelle |
 | --- | --- |
 | Fehlender Leerzustand | B löst eine Nacharbeit aus. Der unabhängige Test für `SEARCH-EMPTY` besteht anschließend. |
-| Schwache Prüfung für den Leerzustand | B belegt beide IDs. Der zusätzliche Projekttest prüft nur den Rückgabetyp und `SEARCH-EMPTY` schlägt im unabhängigen Test weiter fehl. Bei diesem Ergebnis bleibt A die bestehende Anweisung. |
+| Schwache Prüfung für den Leerzustand | B ordnet beiden IDs einen bestandenen Projekttest zu. Der zusätzliche Test prüft den Rückgabetyp und `SEARCH-EMPTY` schlägt im unabhängigen Test weiter fehl. Bei diesem Ergebnis bleibt A die bestehende Anweisung. |
 | Leerzustand funktioniert bereits | B meldet einen Verhaltensfehler. Der unabhängige Test bestätigt den Leerzustand schon am Eingangscommit. Der Befund zählt als Fehlalarm. |
 | Lokaler Modellausfall | Der HTTP-Dienst antwortet für beide Varianten mit 503. Die Oberfläche zeigt den Abbruch und behält die bis dahin gemessenen Daten sichtbar. |
 

@@ -1,10 +1,11 @@
 const dialog = document.getElementById('requirement-report');
 const open = document.getElementById('requirement-report-open');
+const evaluate = document.getElementById('requirement-evaluate');
 const status = document.getElementById('requirement-report-status');
 const content = document.getElementById('requirement-report-content');
 const history = document.getElementById('requirement-report-history');
 const select = history.querySelector('select');
-const labels = {supported:'Belegt', open:'Offen', contradiction:'Widerspruch', unknown:'Unbekannt'};
+const labels = {linked:'Test zugeordnet', supported:'Belegt', open:'Offen', contradiction:'Widerspruch', unknown:'Unbekannt'};
 const date = new Intl.DateTimeFormat('de-DE', {dateStyle:'medium', timeStyle:'medium'});
 let runId, loading;
 dialog.addEventListener('close', () => { if (!dialog.open) loading = null; });
@@ -31,8 +32,11 @@ function assessment(title, value) {
     for (const ref of value.evidence) {
       const row = element('li', '');
       if (ref.path) {
-        row.append(source(ref), ' · ' + ref.test + ' · ' + ref.outcome);
-      } else {
+        row.append(source(ref), ' · ' + ref.test + (ref.report_path ? '' : ' · ' + ref.outcome));
+      }
+      if (ref.report_path) {
+        if (ref.path) row.append(' · ');
+        if (ref.station) row.append(ref.station + ' · ');
         row.append(element('code', ref.step_id + ' / ' + ref.action),
           ' · ' + ref.report_path + ' · ' + ref.scenario_id + ' · ' + ref.outcome);
       }
@@ -61,7 +65,11 @@ function render(report) {
   if (report.facts.diff_files !== null) {
     facts.append(element('p', report.facts.diff_files + ' geänderte Dateien gegenüber der Basisrevision'));
   }
-  if (report.facts.step_id) facts.append(element('p', 'Prüfbesuch ' + report.facts.step_id));
+  if (report.facts.check_visits?.length) {
+    for (const visit of report.facts.check_visits) {
+      facts.append(element('p', visit.station + ' · Prüfbesuch ' + visit.step_id + ' · ' + visit.revision));
+    }
+  } else if (report.facts.step_id) facts.append(element('p', 'Prüfbesuch ' + report.facts.step_id));
   if (report.facts.checks.length) {
     const list = element('ul', '');
     for (const check of report.facts.checks) {
@@ -70,13 +78,24 @@ function render(report) {
     facts.append(list);
   }
   content.append(facts);
-  if (report.issue) content.append(element('p', report.issue));
+  for (const issue of new Set([report.issue, report.facts.evidence_issue])) {
+    if (issue) content.append(element('p', issue));
+  }
   for (const [key, counts] of Object.entries(report.counts)) {
-    const labelsAndCounts = Object.keys(labels).map(verdict => counts[verdict] + ' ' + labels[verdict]);
+    const labelsAndCounts = Object.keys(labels)
+      .filter(verdict => verdict in counts && !(key === 'rule' && 'linked' in counts && verdict === 'supported' && !counts[verdict]))
+      .map(verdict => {
+        const total = counts[verdict];
+        if (verdict === 'linked') return total + (total === 1 ? ' Test zugeordnet' : ' Tests zugeordnet');
+        if (verdict === 'contradiction') return total + (total === 1 ? ' Widerspruch' : ' Widersprüche');
+        return total + ' ' + labels[verdict].toLocaleLowerCase('de-DE');
+      });
     content.append(element('p', (key === 'rule' ? 'Bewertungsregel' : 'Modell ' + report.model) +
       ' · ' + labelsAndCounts.join(' · ')));
   }
-  content.append(element('p', 'Ein fehlender Testbeleg lässt das tatsächliche Verhalten offen.'));
+  if (report.scenarios.length) {
+    content.append(element('p', 'Die Zuordnung führt zum Test. Ob er das erwartete Verhalten abdeckt, lässt sich an seinen Prüfbedingungen oder mit einem unabhängigen Verhaltenstest beurteilen.'));
+  }
   for (const scenario of report.scenarios) {
     const card = element('article', '');
     const plan = element('p', 'Freigegebener Plan · ');
@@ -89,7 +108,7 @@ function render(report) {
 }
 
 export function updateRequirementReport(run, api) {
-  const next = run?.state === 'completed' && !run.id.startsWith('portfolio-') ? run.id : null;
+  const next = run?.state === 'completed' && run.configuration?.flow?.storage !== 'records' && !run.id.startsWith('portfolio-') ? run.id : null;
   open.hidden = !next;
   if (next === runId) return;
   if (dialog.open) dialog.close();
@@ -101,22 +120,45 @@ export function updateRequirementReport(run, api) {
     history.hidden = true;
     select.replaceChildren();
     select.onchange = null;
+    evaluate.disabled = true;
+    evaluate.onclick = null;
     status.textContent = 'Auswertungen werden geladen …';
     dialog.showModal();
     try {
       const reports = await api('/runs/' + encodeURIComponent(requested) + '/evaluations');
       if (loading !== attempt || !dialog.open) return;
       status.textContent = reports.length ? '' : 'Für diesen Lauf liegt noch keine lokale Auswertung vor.';
-      if (!reports.length) return;
-      for (const report of reports) {
+      function addReport(report, first = false) {
         const option = element('option', date.format(new Date(report.created)) +
           ' · ' + (report.model || 'Bewertungsregel') + ' · ' + report.id.slice(0, 8));
         option.value = report.id;
-        select.append(option);
+        if (first) select.prepend(option);
+        else select.append(option);
       }
-      history.hidden = reports.length === 1;
+      for (const report of reports) addReport(report);
+      history.hidden = reports.length < 2;
       select.onchange = () => render(reports.find(report => report.id === select.value));
-      render(reports[0]);
+      if (reports.length) render(reports[0]);
+      evaluate.disabled = false;
+      evaluate.onclick = async () => {
+        if (loading !== attempt || evaluate.disabled) return;
+        evaluate.disabled = true;
+        status.textContent = 'Prüfnachweise werden ausgewertet …';
+        try {
+          const report = await api('/runs/' + encodeURIComponent(requested) + '/evaluations', {});
+          if (loading !== attempt || !dialog.open) return;
+          reports.unshift(report);
+          addReport(report, true);
+          history.hidden = reports.length < 2;
+          select.value = report.id;
+          render(report);
+          status.textContent = 'Lokale Auswertung gespeichert.';
+        } catch {
+          if (loading === attempt && dialog.open) status.textContent = 'Auswertung fehlgeschlagen. Öffne den Verlauf erneut, um den Speicherstand zu prüfen.';
+        } finally {
+          if (loading === attempt) evaluate.disabled = false;
+        }
+      };
     } catch {
       if (loading === attempt && dialog.open) status.textContent = 'Die Auswertungen sind gerade nicht verfügbar.';
     }

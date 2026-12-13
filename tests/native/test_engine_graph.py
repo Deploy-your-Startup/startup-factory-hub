@@ -120,3 +120,187 @@ def test_compile_rejects_incomplete_handoff(source, outcome, target):
     graph["stations"][source]["next"][outcome] = target
     with pytest.raises(ValueError, match="Pflicht"):
         flow.definition({"flow": graph})
+
+
+def test_renamed_stations_keep_approved_candidate_recovery(tmp_path, monkeypatch):
+    from copy import deepcopy
+
+    from requirement_demo import WORKFLOW, environment, local_boundary, seed
+    from windmill_factory import execution, store
+
+    # GIVEN a project that names its human gate, checks and handoff independently.
+    playbook = WORKFLOW + """    stations:
+      owner_confirmation: {role: approval, label: Eigentümer entscheidet}
+      regression_audit: {role: verify, label: Regression prüfen}
+      checked_commit: {role: result, label: Geprüften Commit übernehmen}
+"""
+    with local_boundary() as (_, endpoint):
+        for key, value in environment(tmp_path, endpoint).items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setattr(core, "DATA", tmp_path)
+        monkeypatch.setattr(core, "LOCK", store.FileLock(tmp_path / "state.lock"))
+        store.invalidate()
+        try:
+            # WHEN the real workers run THEN approval and evidence are pinned to their real IDs.
+            run = seed(tmp_path, endpoint, workflow=playbook)
+            history = {visit["stage"]: visit for visit in core.run_steps(run["id"])}
+            assert run["state"] == "completed" and not run["published"]
+            assert history["owner_confirmation"]["result"]["digest"] == run["approval_digest"]
+            check = history["regression_audit"]
+            assert check["result"]["checks"][0]["revision"] == run["delivery"]["sha"]
+            assert history["checked_commit"]["result"]["candidate_sha"] == run["delivery"]["sha"]
+
+            # A retry starts at the renamed verifier. Stale approval cannot resume there.
+            source = {**run, "project_paths": ["search.py", "test_search.py"]}
+            retry = {**deepcopy(source), "id": "engine-retry", "messages": []}
+            core.recover_verified_candidate(retry, source)
+            assert retry["resume_verify"] and retry["prior_verification"]["step_id"] == check["id"]
+            assert retry["messages"][0]["station"] == "owner_confirmation"
+            execution.start_flow(retry)
+            assert core.get("runs", retry["id"])["cursor"] == "regression_audit"
+            stale = {**deepcopy(source), "messages": []}
+            core.recover_verified_candidate(stale, {**source, "approval_digest": "stale"})
+            assert not stale.get("resume_verify")
+        finally:
+            store.invalidate()
+
+
+@pytest.fixture
+def isolated_workspace(tmp_path, monkeypatch):
+    from requirement_demo import environment, local_boundary
+    from windmill_factory import store
+
+    with local_boundary() as (_, endpoint):
+        for key, value in environment(tmp_path, endpoint).items():
+            monkeypatch.setenv(key, value)
+        monkeypatch.setattr(core, "DATA", tmp_path)
+        monkeypatch.setattr(core, "LOCK", store.FileLock(tmp_path / "state.lock"))
+        store.invalidate()
+        try:
+            yield endpoint
+        finally:
+            store.invalidate()
+
+
+def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_workspace):
+    # GIVEN Git assigns a check, exposes it in the catalog, and disables publication.
+    project = {"id": "search"}
+    repo = core.mirror(project)
+    shutil.copytree(core.ROOT / "tests/fixtures/engine-check", repo)
+    interface = repo / "startup-interface.yaml"
+    spec = factory_config.parse(interface.read_text())
+    spec["actions"]["checks.empty_state"]["selectable"] = True
+    interface.write_text(yaml.safe_dump(spec))
+    playbook = repo / "factory.yaml"
+    document = factory_config.parse(playbook.read_text())
+    feature = document["workflows"]["feature"]
+    feature["publish"]["mode"] = "none"
+    feature["stations"].update({"review_it": {"role": "review"}, "ship_it": {"role": "result"}})
+    playbook.write_text(yaml.safe_dump(document))
+    for args in (
+        ("init", "-b", "main"),
+        ("add", "."),
+        ("-c", "user.name=Engine", "-c", "user.email=engine@example.invalid", "commit", "-m", "Pinned checks"),
+    ):
+        core.git(repo, *args)
+    project["sha"] = core.git(repo, "rev-parse", "HEAD")
+    builder = {"content": core.CONFIG_PATH.read_text()}
+
+    # WHEN an inherited station is opened for editing THEN its raw YAML round-trips with the real ID.
+    effective, _ = contracts.snapshot(project, project["sha"], core.FLOW)
+    raw = factory_config.editable_flow(builder, project, "review_it")
+    raw["stations"]["review_it"] = factory_config.editable_station(effective["stations"]["review_it"], "review_it", effective)
+    assert raw["stations"]["review_it"]["next"]["pass"] == "ship_it"
+    factory_config.validate_flow(raw)
+    reloaded, _ = contracts.snapshot(project, project["sha"], raw)
+    assert "ship_it" not in reloaded["stations"] and reloaded["stations"]["review_it"]["next"]["pass"] == "complete"
+
+    # A raw YAML edit cannot substitute a different action for the project-assigned check.
+    raw["stations"]["empty_state"].pop("inherit_checks")
+    raw["stations"]["empty_state"]["checks"] = ["checks.test"]
+    factory_config.validate_flow(raw)
+    with pytest.raises(ValueError, match="Prüfaktionen aus dem Projektvertrag"):
+        contracts.snapshot(project, project["sha"], raw)
+
+
+    # An unrelated structured budget edit must retain a reference, so a later pinned project revision can change its action.
+    from windmill_factory import actions
+
+    core.put("projects", project["id"], project)
+    core.put("factories", "search", {"id": "search", "name": "Search", "project_id": project["id"]})
+    current = actions.read_factory_config("search")
+    saved = actions.edit_factory_config(
+        actions.FactoryEdit(revision=current["revision"], stage="review_it", budget={"max_tokens": 2000}), "search"
+    )
+    stored = factory_config.parse(saved["content"])["stations"]["empty_state"]
+    assert stored["inherit_checks"] is True and "checks" not in stored
+    spec["actions"]["checks.empty_again"] = spec["actions"].pop("checks.empty_state")
+    interface.write_text(yaml.safe_dump(spec))
+    feature["stations"]["empty_state"]["checks"] = ["checks.empty_again"]
+    playbook.write_text(yaml.safe_dump(document))
+    core.git(repo, "add", ".")
+    core.git(repo, "-c", "user.name=Engine", "-c", "user.email=engine@example.invalid", "commit", "-m", "Update project check")
+    project["sha"] = core.git(repo, "rev-parse", "HEAD")
+    core.put("projects", project["id"], project)
+    current = actions.read_factory_config("search")
+    assert "contract_error" not in current
+    assert current["effective"]["stations"]["review_it"]["budget"] == {"max_tokens": 2000}
+    assert current["harness"]["station_actions"]["empty_state"] == ["checks.empty_again"]
+
+
+def test_native_record_gate_revalidates_measurement_before_accepting(isolated_workspace, monkeypatch):
+    from windmill_factory import execution, product_experiment
+    from windmill_factory.errors import ActionError
+
+    # GIVEN a server-owned experiment and too few observations for a conclusion.
+    project = {"id": "experiment", "name": "Experiment", "project_id": None}
+    core.put("factories", project["id"], project)
+    plan = product_experiment.Plan(
+        hypothesis="Show an empty hint", audience="Search users", distribution="Search results",
+        event="Refine the search", source="Local count", start="2026-01-01", end="2026-01-03",
+        minimum=10, target=3,
+    )
+    run = product_experiment.start(project["id"], plan)
+    rid = run["id"]
+    monkeypatch.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+    monkeypatch.setenv("WM_JOB_ID", "observations-gate")
+    gate = execution.prepare_gate(rid, "station", "record")
+    with pytest.raises(ActionError, match="Anzahl"):
+        execution.consume_gate(rid, {"action": "approve", "digest": gate["digest"], "feedback": "invalid"}, gate["gate_job_id"])
+    observation = product_experiment.Observation(
+        eventCount=1, sampleSize=2, source="Local count", recordedAt="2026-01-03",
+    ).model_dump_json()
+    execution.consume_gate(rid, {"action": "approve", "digest": gate["digest"], "feedback": observation}, gate["gate_job_id"])
+    monkeypatch.setenv("WM_JOB_ID", "record-next")
+    assert execution.advance(rid, "record")["target"] == "measure"
+    monkeypatch.setenv("WM_JOB_ID", "measurement-job")
+    assert execution.execute_stage(rid, "measure")["status"] == "pass"
+    monkeypatch.setenv("WM_JOB_ID", "measurement-next")
+    assert execution.advance(rid, "measure")["target"] == "choose"
+    monkeypatch.setenv("WM_JOB_ID", "continuation-gate")
+    later = execution.prepare_gate(rid, "station", "choose")
+
+    # WHEN a native resume bypasses the Hub API THEN the fresh digest still cannot authorize continuation.
+    with pytest.raises(ActionError, match="auswertbare Beobachtung"):
+        execution.consume_gate(rid, {"action": "approve", "digest": later["digest"]}, later["gate_job_id"])
+    assert core.get("runs", rid)["state"] == "awaiting_approval"
+
+
+def test_legacy_opted_out_snapshot_keeps_effective_approval_authority():
+    from copy import deepcopy
+
+    # GIVEN a v1 attempt with publication disabled, created before execution capability metadata.
+    raw = deepcopy(core.FLOW)
+    raw["publish"]["mode"] = "none"
+    current = line.resolve_feature(raw, core.FLOW)
+    old = deepcopy(current)
+    for key in ("policy", "retry_labels", "inactive_handoff"):
+        del old[key]
+    for station in old["stations"].values():
+        station.pop("operation")
+        station.pop("grants_approval", None)
+
+    # WHEN comparing the exact same policy THEN the extra metadata alone cannot force a new plan.
+    assert core.approval_configuration(current) == core.approval_configuration(old)
+    current["stations"]["verify"]["operation"] = "relay_feedback"
+    assert core.approval_configuration(current) != core.approval_configuration(old)

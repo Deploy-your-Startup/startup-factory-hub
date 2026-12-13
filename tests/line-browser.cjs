@@ -110,6 +110,27 @@ print(json.dumps(flow))
     await page.goto('http://line.test/?factory=studio&view=design');
     await page.locator('#designer-line:enabled').waitFor();
     assert.deepEqual(Object.fromEntries(new URL(page.url()).searchParams), {fabrik:'studio',view:'design'});
+    // GIVEN a renamed planning station WHEN opening its skills THEN the role controls Grilling.
+    const original = factory.effective;
+    factory.effective = structuredClone(original);
+    const renamed = factory.effective;
+    renamed.stations.brief = {...renamed.stations.specify,role:'specify'};
+    delete renamed.stations.specify;
+    renamed.start='brief';
+    for (const station of Object.values(renamed.stations)) {
+      for (const [outcome,to] of Object.entries(station.next||{})) {
+        if (to==='specify') station.next[outcome]='brief';
+      }
+    }
+    await designer('studio');
+    await page.locator('#designer-line:enabled').waitFor();
+    await hall.locator('a[href="#configure-brief"]').click();
+    await page.locator('#property-tab-skills').click();
+    await page.getByRole('checkbox',{name:/Grilling/}).waitFor();
+    await page.keyboard.press('Escape');
+    factory.effective = original;
+    await designer('studio');
+    await page.locator('#designer-line:enabled').waitFor();
     const frontend = async () => {
       await hall.getByRole('link',{name:'Frontend umsetzen bearbeiten'}).click();
       await page.getByRole('tab',{name:'Auftrag & Modell'}).click();

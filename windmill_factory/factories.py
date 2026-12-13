@@ -32,7 +32,7 @@ def migrate():
 
 
 def for_run(run):
-    return run.get("factory_id", run["project_id"])
+    return run.get("factory_id") or run["project_id"]
 
 
 def order_id(run):

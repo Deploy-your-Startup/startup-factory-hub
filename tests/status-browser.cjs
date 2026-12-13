@@ -264,6 +264,10 @@ const server=http.createServer((req,res)=>{
  await page.locator('#factory-hall a[aria-label="Freigabe"]').click();await humanCard.focus();await page.keyboard.press('Space');assert.ok(await page.locator('#chat-approve').isVisible());assert.ok(await page.locator('#chat-revise').isVisible());assert.ok(await page.locator('#chat-events').isHidden());
  assert.ok(await page.locator('#chat-request').isHidden());assert.equal((await page.locator('#process-chat').innerText()).split('Bitte den Plan prüfen.').length-1,1);assert.equal(await page.locator('#chat-status .status-next').count(),0);
  await page.locator('#process-chat').screenshot({path:path.join(root,'.local/approval-without-duplicate.png')});
+ // A poll replaced the plan under the same station. Only a reopened dialog may approve it.
+ detail.run.approval_digest='plan-v2';
+ await page.locator('#chat-error').getByText(/Plan wurde geändert/).waitFor();
+ assert.ok(await page.locator('#chat-approval').isHidden());
  await page.getByRole('button',{name:'Chat schließen'}).click();
  // Distinct approval context remains available even without the duplicate summary.
  detail.run.human_request={...detail.run.human_request,plan_context:'Nur den Einstieg gestalten.',findings:['Tastaturbedienung berücksichtigen.']};

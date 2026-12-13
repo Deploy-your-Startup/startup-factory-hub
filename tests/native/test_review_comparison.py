@@ -2,6 +2,8 @@
 
 import json
 
+import pytest
+
 from review_comparison_demo import ComparisonBoundary, MODEL, WORKSPACE, compare
 from requirement_demo import RUN, environment, local_boundary, seed
 from windmill_factory import core, entry, review_comparison, store
@@ -25,7 +27,16 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
 
         # WHEN the same model receives each instruction twice at each fixed input commit
         report = compare(tmp_path, endpoint, run, 2)
+        # A matching approval must not let another base or candidate into history.
+        for key in ("base_revision", "candidate_revision", "approved_revision"):
+            foreign = report | {key: "0" * 40}
+            with pytest.raises(ValueError, match="Kandidat"):
+                review_comparison.save(RUN, foreign)
         first = json.loads(review_comparison.save(RUN, report).read_text())
+        folder = tmp_path / "review-comparisons" / RUN
+        for key in ("base_revision", "candidate_revision"):
+            (folder / (key + ".json")).write_text(json.dumps(first | {key: "0" * 40}))
+        assert review_comparison.reports_for_run(RUN) == [first]
         second = json.loads(review_comparison.save(RUN, report).read_text())
 
         # THEN the separate action returns measured evidence, with history and no change to the run.
@@ -33,7 +44,9 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
         assert entry.call("run_review_comparisons", {"run_id": "../search"})["error"]["status"] == 404
         assert first["id"] != second["id"]
         assert first["source"] == "synthetic-loopback" and first["model"] == MODEL
-        assert first["rule"] == {"id": "requirement-evidence", "version": 1}
+        assert first["rule"] == {"id": "requirement-evidence", "version": 2}
+        assert first["score_metric"] == "passed-junit-scenario-ids"
+        assert first["candidate_revision"] == run["delivery"]["sha"]
         assert first["approved_revision"] == run["approved_sha"]
         assert first["base_revision"] == run["base_sha"]
         assert json.dumps(boundary.records, sort_keys=True) == before
@@ -66,6 +79,7 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
                 assert a["rework_rounds"] == 0 and b["rework_rounds"] == 1
                 assert b["judgments"]["SEARCH-EMPTY"]["evidence"][0]["revision"] == b["final_revision"]
                 assert a["judgments"]["SEARCH-EMPTY"]["verdict"] == "open"
+                assert b["judgments"]["SEARCH-EMPTY"]["verdict"] == "linked"
                 assert a["behavior"]["SEARCH-MATCH"] and b["behavior"]["SEARCH-MATCH"]
                 if task["id"] == "behavior":
                     assert pair["result"] == "behavior_improved"
@@ -81,6 +95,13 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
                     assert b["confirmed_gaps"] == 0 and b["false_alarms"] == 1
 
         # A report is read only for a completed run with its original approval.
+        # v1 examples lacked a candidate. Keep them readable without permitting new unbound writes.
+        legacy = first | {"id": "historic", "rule": {"id": "requirement-evidence", "version": 1}}
+        del legacy["candidate_revision"]
+        (folder / "legacy.json").write_text(json.dumps(legacy))
+        assert legacy in review_comparison.reports_for_run(RUN)
+        with pytest.raises(ValueError, match="Kandidat"):
+            review_comparison.save(RUN, legacy)
         core.put("runs", RUN, {**run, "approved_sha": None})
         assert entry.call("run_review_comparisons", {"run_id": RUN}) == {"data": []}
         core.put("runs", RUN, {**run, "state": "running"})

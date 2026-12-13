@@ -44,8 +44,8 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   const instructions=station.instructions||'Stationsauftrag der Fabrik. Keine zusätzlichen Anweisungen hinterlegt.';
   body.append(node('pre',instructions.length>360?instructions.slice(0,360)+' …':instructions,'block-code'));
  }else if(station.kind==='script'){
-  const isCheck=!!station.checks?.length||stage==='verify';
-  const actions=c.stationCommands?.[stage]||(stage==='verify'?c.commands??project?.commands:station.checks)||[];
+  const isCheck=!!station.checks?.length||(station.role||stage)==='verify';
+  const actions=c.stationCommands?.[stage]||((station.role||stage)==='verify'?c.commands??project?.commands:station.checks)||[];
   body.append(node('h4',isCheck?'Prüfaktionen':'Runner-Schritt'));
   const code=isCheck?(actions.slice(0,3).join('\n')||'Keine Prüfaktionen konfiguriert.'):'Interner Schritt: '+stage;
   body.append(node('pre',code,'block-code'));

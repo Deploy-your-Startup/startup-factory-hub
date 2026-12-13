@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import yaml
 
-from windmill_factory import core, line, write_policy
+from windmill_factory import core, feature_layout as layout, write_policy
 
 
 class Conflict(ValueError):
@@ -122,17 +122,28 @@ def editable_flow(document, project, stage=None):
     if stage is not None and stage not in effective["stations"]:
         raise ValueError("Die Station ist in dieser Linie nicht aktiv.")
     if effective.get("line") != base.get("line"):
-        base = line.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
+        base = layout.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
         base["limits"]["rework"] = effective["limits"]["rework"]
-    if stage is not None and stage not in base["stations"]:
+    if stage is not None:
         template = parse(core.CONFIG_PATH.read_text())
-        expected = line.topology(template, line.choices(base.get("line", {})))
+        expected = layout.topology(template, layout.choices(base.get("line", {})))
+        previous = layout.canonical(base["stations"])
+        resolved = layout.canonical(effective["stations"])
+        inherited = set((details.get("harness") or {}).get("inherited_checks", []))
         ordered = {
-            key: editable_station(station)
-            for key, station in sorted(effective["stations"].items(), key=lambda item: item[1]["number"])
+            key: editable_station(station, inherited=key in inherited)
+            for key, station in sorted(resolved.items(), key=lambda item: item[1]["number"])
             if station.get("role") == "check"
         }
-        line.install_checks(base["stations"], line.feature_checks(base["stations"], expected) | ordered)
+        layout.install_checks(base["stations"], layout.feature_checks(previous, expected) | ordered)
+        base_names = layout.aliases(base["stations"])
+        aliases = layout.aliases(effective["stations"])
+        if handoff := effective.get("inactive_handoff"):
+            aliases[layout.BUILTIN["handoff"]] = handoff
+        layout.replace_aliases(base, {
+            role: key for role, key in aliases.items()
+            if role in base_names and key != base_names[role]
+        })
     return base
 
 
@@ -147,14 +158,11 @@ def edit_checks(base, project, edits):
     if harness is None:
         raise ValueError("Verbinde ein Repository mit freigegebenen Prüfaktionen.")
     existing = {
-        key: editable_station(station) for key, station in effective["stations"].items()
+        key: editable_station(station) for key, station in layout.canonical(effective["stations"]).items()
         if station.get("role") == "check"
     }
     inherited = set(harness["inherited_checks"])
-    template = parse(core.CONFIG_PATH.read_text())
-    reserved = template["stations"].keys() | line.OPTIONAL | line.TERMINALS | {
-        "feedback", "failure", "specification_question",
-    }
+    reserved = layout.RESERVED | set(base["stations"]) - existing.keys()
     base = deepcopy(base)
     stations = {}
     for entry in edits:
@@ -179,25 +187,31 @@ def edit_checks(base, project, edits):
             for action in checks:
                 if action not in harness["check_catalog"]:
                     raise ValueError(f"{key}: {action} ist keine freigegebene Prüfaktion aus dem Projektvertrag.")
-        station = prior or {"role": "check", "kind": "script", "next": {"failed": "rework"}}
+        station = prior or {"role": "check", "kind": "script", "next": {"failed": layout.BUILTIN["rework"]}}
         stations[key] = {**station, "label": label.strip(), "checks": list(checks)}
+        if key in inherited:
+            stations[key] = editable_station(stations[key], inherited=True)
     if inherited - stations.keys():
         raise ValueError("Prüfstationen aus dem Projektvertrag bleiben erforderlich.")
-    line.install_checks(base["stations"], stations)
+    layout.install_checks(base["stations"], stations)
     return validate_flow(base)
 
-def editable_station(station):
+def editable_station(station, key=None, graph=None, *, inherited=False):
     result = {
         key: value for key, value in deepcopy(station).items()
-        if key not in {"display", "advance", "requires_approval", "retry", "outcomes", "ask_human"}
+        if key not in {"display", "advance", "requires_approval", "grants_approval", "operation", "retry", "outcomes", "ask_human"}
     }
-    if result.get("role") != "check":
+    if inherited:
+        result.pop("setup", None)
+        result.pop("checks", None)
+        result["inherit_checks"] = True
+    if result.get("role") != "check" and key in (None, result.get("role")):
         result.pop("role", None)
     if result["next"].get("pass") == "complete":
         if station.get("role") == "result":
             del result["next"]["pass"]
         else:
-            result["next"]["pass"] = "result"
+            result["next"]["pass"] = (graph or {}).get("inactive_handoff", layout.BUILTIN["handoff"])
     return result
 
 
@@ -243,12 +257,15 @@ def validate_flow(value):
             "line",
             "inactive_stations",
             "interface_additions",
+            "workflow",
         }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
         raise ValueError("version, name, start, limits und stations müssen erhalten bleiben.")
-    if type(value["version"]) is not int or value["version"] != 1 or value["start"] != baseline["start"]:
+    if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("Die Linie benötigt Version 1 und beginnt mit der Spezifikation.")
+    if "workflow" in value and value["workflow"] != layout.BUILTIN:
+        raise ValueError("Die verbindliche Feature-Vorlage kann hier nicht geändert werden.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 100:
         raise ValueError("Der Name muss zwischen 1 und 100 Zeichen haben.")
     if "resources" in value:
@@ -284,10 +301,10 @@ def validate_flow(value):
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
             raise ValueError(f"{key} muss eine ganze Zahl zwischen {low} und {high} sein.")
-    options = line.choices(value.get("line", {}))
-    expected = line.topology(baseline, options)
+    options = layout.choices(value.get("line", {}))
+    expected = layout.topology(baseline, options)
     inactive = value.get("inactive_stations", {})
-    if not isinstance(inactive, dict) or set(inactive) - (line.OPTIONAL - expected.keys()):
+    if not isinstance(inactive, dict):
         raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
     stations = value["stations"]
     if not isinstance(stations, dict) or len(stations) > 64 or any(
@@ -295,17 +312,24 @@ def validate_flow(value):
         for station in stations.values()
     ):
         raise ValueError("Die Linie braucht gültige Stationen und Übergänge.")
-    extra = line.feature_checks(stations, expected)
-    for key in extra:
-        if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_") or key in {
-            *line.OPTIONAL, *line.TERMINALS, "feedback", "specification_question",
-        }:
+    names = layout.aliases(stations)
+    if value["start"] != names.get(baseline["start"]):
+        raise ValueError("Die Linie beginnt mit der Spezifikation.")
+    if any(not isinstance(item, dict) for item in inactive.values()) or (
+        layout.aliases(inactive).keys() - (layout.OPTIONAL - expected.keys())
+    ) or inactive.keys() & stations.keys():
+        raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
+    stations = layout.canonical(stations)
+    extra = layout.feature_checks(stations, expected)
+    for key in value["stations"] | inactive:
+        if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_"):
             raise ValueError(f"Ungültige ID für eine zusätzliche Station: {key}")
-    line.install_checks(expected, extra)
+    layout.install_checks(expected, extra)
     for key, station in stations.items():
         old = expected[key]
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
+            "inherit_checks",
             "role",
             "kind",
             "next",
@@ -319,10 +343,15 @@ def validate_flow(value):
             raise ValueError(
                 f"{key}: Unterstützt sind label, instructions, resources und Modellwahl sowie die vorhandenen Ablaufangaben."
             )
+        if "inherit_checks" in station and (
+            key not in extra or station["inherit_checks"] is not True or {"checks", "setup"} & station.keys()
+        ):
+            raise ValueError(f"{key}: Eine geerbte Prüfung übernimmt die Aktionen aus dem Projektvertrag.")
         allowed_routes = [old["next"]]
-        outcome = line.RETRY_OUTCOMES.get(key)
-        if outcome:
-            allowed_routes.append({**old["next"], outcome: "stop"})
+        allowed_routes.extend(
+            {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
+            if layout.retryable(outcome, target, old)
+        )
         if station.get("role") != ("check" if key in extra else None):
             raise ValueError(f"{key}: Ungültige Stationsrolle.")
         if station.get("next") not in allowed_routes or any(
@@ -335,7 +364,7 @@ def validate_flow(value):
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
         if "wait_seconds" in station and (
-            key != "approval"
+            station["kind"] != "human"
             or type(station["wait_seconds"]) is not int
             or not 60 <= station["wait_seconds"] <= 2592000
         ):
@@ -377,7 +406,7 @@ def validate_flow(value):
                 continue
             ids = station[field]
             if (
-                (field != "inputs" and key != "verify" and key not in extra)
+                (field != "inputs" and key != layout.BUILTIN["primary_check"] and key not in extra)
                 or (field == "inputs" and station["kind"] != "agent" and key != "rework")
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
@@ -437,7 +466,7 @@ def validate_flow(value):
         for key, prior in inactive.items():
             if not isinstance(prior, dict) or not isinstance(prior.get("next"), dict):
                 raise ValueError(f"{key}: Ungültige gespeicherte Station.")
-        check = line.configure(value, dict.fromkeys(line.DEFAULTS, True), baseline)
+        check = layout.configure(value, dict.fromkeys(layout.DEFAULTS, True), baseline)
         validate_flow(check)
     return value
 

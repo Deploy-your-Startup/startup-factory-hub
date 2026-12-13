@@ -20,7 +20,7 @@ from windmill_factory import (
     connections,
     factory_config,
     contracts,
-    line,
+    feature_layout,
     resource_config,
     sessions,
     write_policy,
@@ -467,6 +467,13 @@ def run(run_id: str):
     }
 
 
+def create_run_evaluation(run_id: str):
+    """Write a separate local report. This action never accepts model settings."""
+    from windmill_factory.requirement_evaluation import create_report_for_run
+
+    return create_report_for_run(run_id)
+
+
 def run_evaluations(run_id: str):
     from windmill_factory.requirement_evaluation import reports_for_run
 
@@ -480,9 +487,6 @@ def run_review_comparisons(run_id: str):
 
 
 def decision(run_id: str, value: Decision):
-    result = core.get("runs", run_id)
-    if product_experiment.matches(result) and value.action != "stop":
-        value.feedback = product_experiment.decision_feedback(result, value.action, value.digest, value.feedback)
     return core.decide(run_id, **value.model_dump())
 
 
@@ -575,8 +579,8 @@ def config_view(document, project):
     details = contracts.describe(project, base) if project else {}
     effective = details.get("effective")
     if effective is None:
-        effective = line.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
-    return {**document, **details, "effective": effective, "line": line.choices(effective.get("line", {}))}
+        effective = feature_layout.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
+    return {**document, **details, "effective": effective, "line": feature_layout.choices(effective.get("line", {}))}
 
 
 def read_factory_config(factory_id: str | None = None, stage: str | None = None):
@@ -589,8 +593,10 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
             from windmill_factory import local_skills
 
             document["local_skills"] = local_skills.catalog(core.DATA)
+        inherited = (document.get("harness") or {}).get("inherited_checks", [])
         document["station_content"] = yaml.safe_dump(
-            factory_config.editable_station(station), sort_keys=False, allow_unicode=True
+            factory_config.editable_station(station, stage, document["effective"], inherited=stage in inherited),
+            sort_keys=False, allow_unicode=True,
         )
     return document
 
@@ -621,9 +627,9 @@ def edited_yaml(value, current, project, factory_id):
             raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
         base = factory_config.parse(current["content"])
         if value.line is not None:
-            if set(value.line) != set(line.DEFAULTS) or value.rework is None:
+            if set(value.line) != set(feature_layout.DEFAULTS) or value.rework is None:
                 raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
-            base = line.configure(base, value.line, factory_config.parse(core.CONFIG_PATH.read_text()))
+            base = feature_layout.configure(base, value.line, factory_config.parse(core.CONFIG_PATH.read_text()))
             base["limits"]["rework"] = value.rework
         elif value.rework is not None:
             raise ValueError("Das Nacharbeitslimit gehört zu den Linienoptionen.")

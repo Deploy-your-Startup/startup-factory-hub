@@ -6,8 +6,8 @@ export function stoppedAt(detail){
  if(!['stop','feedback'].includes(run.stage))return run.stage;
  // Older runs visited a notification job after the actual work.
  const work=detail.steps.filter(step=>!['stop','feedback'].includes(step.stage)).at(-1);
- const decision=run.messages?.filter(m=>m.station==='approval'&&m.digest).at(-1);
- if(decision?.text?.startsWith('Plan abgelehnt')&&(!work||decision.time>=work.created))return 'approval';
+ const decision=run.messages?.filter(m=>(run.configuration?.flow?.stations?.[m.station]?.role||m.station)==='approval'&&m.digest).at(-1);
+ if(decision?.text?.startsWith('Plan abgelehnt')&&(!work||decision.time>=work.created))return decision.station;
  return work?.stage||run.stage;
 }
 export function stationStatus(key,detail){

@@ -1,10 +1,8 @@
 """Execute pinned Windmill steps and validate transitions against the saved graph."""
 
-import fnmatch
 import hashlib
 import json
 import os
-import tempfile
 import time
 import uuid
 
@@ -12,40 +10,41 @@ from windmill_factory import (
     budgets,
     portfolio_storage,
     core,
-    delivery,
+    feature_execution,
     flow,
     line,
-    local_skills,
+    record_execution,
     sessions,
     store,
-    verification,
     worker,
-    write_policy,
 )
 from windmill_factory.errors import ActionError
-from windmill_factory.prompts import BASE, station_prompt
+
+
+def backend_for(graph):
+    if graph.get("storage") == "records":
+        return record_execution
+    return feature_execution
 
 
 def start_flow(run):
     graph = run["flow"]
+    backend = backend_for(graph)
     if graph.get("engine"):
         actions = run["harness"].get("actions", {})
         for key, station in graph["stations"].items():
-            if station["kind"] != "script" or station["role"] in {"rework", "result"}:
+            if station["kind"] != "script":
                 continue
-            selected = station.get("setup", []) + station.get("checks", [])
-            if not selected or any(action not in actions for action in selected):
+            selected = backend.actions(run, key)
+            if selected is not None and (not selected or any(action not in actions for action in selected)):
                 raise ValueError(f"{key}: Keine vollständige Zuordnung zu ausführbaren Aktionen.")
+    start = backend.start_station(run)
+    if start not in graph["stations"]:
+        raise ValueError("Ungültiger Einstieg in die gespeicherte Linie.")
     definition = flow.for_run(run)
     path = "f/factory/order_" + run["id"]
     store.request("POST", store.api("/flows/create"), {"path": path, **definition})
     job_id = str(uuid.uuid4())
-    resume = graph.get("resume", {})
-    start = (
-        resume.get("verification", "verify") if run.get("resume_verify")
-        else resume.get("implementation", "implement") if run.get("resume_implementation")
-        else graph.get("start", "specify")
-    )
     run.update(windmill_job_id=job_id, windmill_flow_path=path, execution="windmill", stage=start)
     if graph.get("engine"):
         run.update(cursor=start, transitions=[], transition_limits={})
@@ -66,7 +65,7 @@ def start_flow(run):
             raise
 
 
-def start_record_run(factory_id, graph, actions, values, task, *, provider=None):
+def start_record_run(factory_id, graph, actions, values, task, *, provider=None, capture_output=()):
     """Start a server-owned line whose visits persist as records without a Git checkout."""
     from windmill_factory import factories, model_registry
 
@@ -75,10 +74,12 @@ def start_record_run(factory_id, graph, actions, values, task, *, provider=None)
         "limits": {"agent_turns": 30, "step_seconds": 900, **graph["limits"]},
     })
     if snapshot.get("publish", {}).get("mode", "none") != "none" or any(
-        station.get("requires_approval") or station["role"] in line.FEATURE_ROLES.values()
+        station.get("requires_approval") or line.grants_approval(station)
         for station in snapshot["stations"].values()
     ):
         raise ValueError("Diese Stationen benötigen einen Git-basierten Lauf.")
+    if set(capture_output) - actions.keys():
+        raise ValueError("Aufzeichnung benötigt eine bekannte Aktion.")
     factories.require(factory_id)
     if provider is None and any(station["kind"] == "agent" for station in snapshot["stations"].values()):
         raise ValueError("Für die Agentenstation wird ein Modell benötigt.")
@@ -86,7 +87,7 @@ def start_record_run(factory_id, graph, actions, values, task, *, provider=None)
     sha = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
     run = {
         "id": run_id, "project_id": None, "factory_id": factory_id, "order_id": run_id, "task": task,
-        "flow": snapshot, "harness": {"actions": actions}, "record_input": values,
+        "flow": snapshot, "harness": {"actions": actions, "capture_output": list(capture_output)}, "record_input": values,
         "provider": provider or {}, "station_providers": model_registry.snapshot(snapshot, provider) if provider else {},
         "base_sha": sha, "sha": sha, "created": time.time(), "state": "queued", "stage": graph["start"],
         "history": [], "messages": [], "previous": {}, "feedback": "", "step": None, "revision": 0, "rework": 0,
@@ -122,43 +123,14 @@ def checkpoint(run_id, status, stage=None):
     if status == "budget_result":
         run = require_flow(run_id)
         return {"run_id": run_id, **run["previous"], "rework": run["rework"]}
-    if status == "stopped":
+    if status in {"stopped", "completed"}:
         with core.LOCK:
             run = require_flow(run_id)
-            if run["state"] != "stopped":
-                previous = run.get("previous") or {}
-                reason = previous.get("summary") or "Der Lauf wurde beendet."
-                if run["stage"] == "approval":
-                    reason = run["messages"][-1]["text"]
-                elif previous.get("status") in {"revise", "questions"} and run["stage"] in {
-                    "specify",
-                    "plan_review",
-                }:
-                    reason = "Limit für Planüberarbeitungen erreicht."
-                elif (
-                    run["stage"] in {"verify", "review", "second_review"}
-                    and previous.get("error_kind") != "environment"
-                ):
-                    routes = run["flow"]["stations"][run["stage"]]["next"]
-                    if (
-                        routes.get(previous.get("status")) == "rework"
-                        and run["rework"] >= run["flow"]["limits"]["rework"]
-                    ):
-                        reason = "Limit für Nacharbeit erreicht."
-                run.update(state="stopped", stopped=True, finished=time.time(), error=reason)
-                core.put("runs", run_id, run)
-    if status == "completed":
-        with core.LOCK:
-            run = require_flow(run_id)
-            if (
-                run["state"] != "running"
-                or "result" in run["flow"]["stations"]
-                or run["stage"] not in {"review", "second_review"}
-                or run["previous"]["status"] != "pass"
-            ):
-                raise ValueError("Abschluss ohne erfolgreiche Prüfung nicht möglich.")
-            run.update(state="completed", step=None, finished=time.time())
-            core.put("runs", run_id, run)
+            graph = run["flow"]
+            operation = getattr(backend_for(graph), "legacy_checkpoint", None)
+            if graph.get("engine") or operation is None:
+                raise ValueError("Nur ein gültiger Übergang kann diese Linie abschließen.")
+            operation(run, status)
     run = require_flow(run_id)
     return {"run_id": run_id, "status": status, "revision": run["revision"], "rework": run["rework"]}
 
@@ -173,12 +145,15 @@ def advance(run_id, stage):
         if transitions and transitions[-1]["job_id"] == job_id:
             transition = transitions[-1]
             if transition["target"] == "complete":
-                stage_response(run, core.get("steps", transition["visit_id"]))
+                backend_for(graph).on_complete(run, core.get("steps", transition["visit_id"]))
             return transition
         if stage != run["cursor"] or run["state"] not in {"running", "completed"}:
             raise ValueError("Veralteter Stationsübergang.")
-        visit = core.get("steps", run["history"][-1])
-        if visit["stage"] != stage or visit["state"] != "completed" or visit["output_sha"] != run["sha"]:
+        visit = core.get("steps", run["history"][-1]) if run["history"] else None
+        if (
+            not visit or visit["run_id"] != run_id or visit["stage"] != stage
+            or visit["state"] != "completed" or visit["output_sha"] != run["sha"]
+        ):
             raise ValueError("Für den Übergang fehlt ein gültiger Stationsbesuch.")
         result = visit["result"]
         status = result["status"]
@@ -196,11 +171,7 @@ def advance(run_id, stage):
             counter = graph.get("retry_counters", {}).get(quota)
             if used >= limit or (counter and run[counter] >= limit):
                 target = "stop"
-                reason = {
-                    "plan_revisions": "Limit für Planüberarbeitungen erreicht.",
-                    "rework": "Limit für Nacharbeit erreicht.",
-                    "clarifications": "Limit für Rückfragen erreicht.",
-                }.get(quota, "Limit für den Rückweg erreicht.")
+                reason = graph.get("retry_labels", {}).get(quota, "Limit für den Rückweg erreicht.")
             else:
                 run["transition_limits"][quota] = used + 1
         transition = {
@@ -222,16 +193,8 @@ def advance(run_id, stage):
         transitions.append(transition)
         core.put("runs", run_id, run)
         if target == "complete":
-            stage_response(run, visit)
+            backend_for(graph).on_complete(run, visit)
         return transition
-
-
-def decision_digest(run):
-    if run.get("gate_kind", "approval") == "approval":
-        return core.plan_digest(run)
-    return hashlib.sha256(
-        json.dumps([run["id"], run["stage"], run["gate_job_id"], run["sha"]]).encode()
-    ).hexdigest()
 
 
 def prepare_gate(run_id, kind, station=None):
@@ -241,14 +204,20 @@ def prepare_gate(run_id, kind, station=None):
         if run["state"] == "stopped":
             raise ValueError("Der Lauf ist bereits beendet.")
         graph = run["flow"]
+        backend = backend_for(graph)
         human_visit = kind == "station"
-        if graph.get("engine") and station != run["cursor"]:
-            raise ValueError("Diese Station erwartet keine menschliche Entscheidung.")
+        if graph.get("engine"):
+            if station != run["cursor"] or kind not in {"station", "questions", "budget"}:
+                raise ValueError("Diese Station erwartet keine menschliche Entscheidung.")
+            if run.get("gate_job_id") not in (None, job_id):
+                raise ValueError("Für diese Station ist bereits eine Entscheidung offen.")
+            if kind == "questions" and (run["stage"] != station or run["previous"].get("status") != "questions"):
+                raise ValueError("Diese Station hat keine offene Rückfrage.")
         if human_visit:
             definition = graph["stations"][station]
             if definition["kind"] != "human":
                 raise ValueError("Keine menschliche Station.")
-            kind = "approval" if definition["role"] == "approval" else "decision"
+            kind = backend.human_gate_kind(graph, station)
             if run.get("gate_job_id") == job_id:
                 return {"run_id": run_id, "gate_job_id": job_id, "digest": run["gate_digest"]}
         run.update(
@@ -262,10 +231,8 @@ def prepare_gate(run_id, kind, station=None):
                 raise ValueError("Keine offene Budgetentscheidung.")
             run["state"] = "budget_paused"
         if kind in {"approval", "decision"}:
-            run.update(stage=station or "approval", step=job_id if human_visit else None)
-            run["gate_digest"] = decision_digest(run)
-            if kind == "approval":
-                run["approval_digest"] = run["gate_digest"]
+            run["step"] = job_id if human_visit else None
+            backend.open_gate(run, station)
         if human_visit:
             visit = {
                 "id": job_id, "run_id": run_id, "stage": station, "state": "running",
@@ -286,10 +253,12 @@ def validate_decision(run, action, digest=None, feedback="", question_id=None, *
     if run["state"] == "awaiting_approval" and action in {"approve", "revise", "reject"}:
         if run["flow"].get("engine") and action not in run["flow"]["stations"][run["stage"]]["outcomes"]:
             raise ActionError(409, "Diese Entscheidung ist für diese Station nicht möglich.")
-        if digest != run.get("gate_digest", run.get("approval_digest")) or digest != decision_digest(run):
-            raise ActionError(409, "Der Planstand hat sich geändert. Bitte neu laden.")
+        backend = backend_for(run["flow"])
+        if digest != backend.recorded_digest(run) or digest != backend.decision_digest(run):
+            raise ActionError(409, backend.stale_decision_message(run))
         if action == "revise" and not feedback.strip():
             raise ValueError("Bitte den Änderungswunsch beschreiben.")
+        return backend.validate_human_input(run, action, digest, feedback)
     elif run["state"] == "needs_input" and action == "reply":
         if not feedback.strip():
             raise ValueError("Bitte die offene Frage beantworten.")
@@ -345,18 +314,16 @@ def consume_gate(run_id, decision, gate_job_id):
             raise ActionError(409, "Diese Entscheidung wurde bereits verarbeitet.")
         if not isinstance(decision, dict):
             raise ValueError("Ungültige Entscheidung.")
-        extended = validate_decision(run, **decision)
+        validated = validate_decision(run, **decision)
+        backend = backend_for(run["flow"])
         action, feedback = decision["action"], decision.get("feedback", "")
         if action == "extend_budget":
-            run["budgets"] = extended
+            run["budgets"] = validated
             run.setdefault("budget_history", []).append({"time": time.time(), "changes": decision["budgets"]})
             feedback = run["feedback"]
         elif action == "reply":
             request = core.human_request(run)
-            if run["previous"].get("draft_offer") and line.role(run["flow"], request["station"]) == "specify":
-                action_label = run["flow"]["stations"][request["station"]]["draft_action"]
-                if feedback.strip() == action_label:
-                    run["draft_requested"] = True
+            backend.accept_reply(run, request["station"], feedback)
             run["messages"].append(
                 {
                     "station": request["station"],
@@ -368,16 +335,8 @@ def consume_gate(run_id, decision, gate_job_id):
                 }
             )
         else:
-            text = {
-                "approve": "Plan freigegeben.",
-                "revise": "Plan zur Überarbeitung zurückgegeben: " + feedback,
-                "reject": "Plan abgelehnt.",
-            }[action]
-            if run["gate_kind"] == "approval" and action == "approve":
-                run["approved_sha"] = run["sha"]
-            elif run["gate_kind"] == "decision":
-                text = {"approve": "Angenommen.", "revise": "Überarbeitung angefordert: " + feedback,
-                        "reject": "Abgelehnt."}[action]
+            feedback = validated
+            text = backend.apply_decision(run, action, feedback)
             run["messages"].append(
                 {"station": run["stage"], "text": text, "time": time.time(), "digest": decision["digest"]}
             )
@@ -399,84 +358,6 @@ def consume_gate(run_id, decision, gate_job_id):
         return checkpoint(run_id, status)
 
 
-PLAN_FILES = ("proposal.md", "tasks.md", "specs/feature/spec.md")
-
-
-def save_plan_documents(work, spec_path, documents):
-    if not isinstance(documents, dict) or set(documents) != set(PLAN_FILES):
-        raise ValueError("Spezifikation benötigt proposal.md, tasks.md und specs/feature/spec.md.")
-    for name in PLAN_FILES:
-        target = work / spec_path / name
-        if (
-            not target.is_relative_to(work)
-            or target.resolve() != target
-            or not isinstance(documents[name], str)
-            or not documents[name].strip()
-        ):
-            raise ValueError("Ungültiges Spezifikationsdokument: " + name)
-    for name in PLAN_FILES:
-        target = work / spec_path / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=target.parent, delete=False
-        ) as pending:
-            pending.write(documents[name])
-        os.replace(pending.name, target)
-
-
-def verified_evidence(run, stage):
-    """Require a continuous, passing chain from this round's checks through each earlier review."""
-    graph = run["flow"]
-    if graph.get("engine"):
-        key = graph["resume"]["verification"]
-        required = []
-        while key != stage and key not in line.TERMINALS:
-            required.append(key)
-            station = graph["stations"][key]
-            key = station["next"][station["advance"]]
-        if key != stage:
-            raise ValueError("Für die Übergabe fehlt die durchgehende Prüfkette.")
-    else:
-        required = ["verify", *flow.review_stages(graph["stations"]), "result"]
-        required = required[: required.index(stage)]
-    if len(run["history"]) < len(required):
-        raise ValueError(f"{stage}: Für die Übergabe fehlen Prüfungen oder Reviews.")
-    visits = [core.get("steps", step_id) for step_id in run["history"][-len(required) :]]
-    candidate = run["sha"]
-    for name, visit in zip(reversed(required), reversed(visits), strict=True):
-        if (
-            not visit
-            or visit["run_id"] != run["id"]
-            or visit["stage"] != name
-            or visit["state"] != "completed"
-            or visit.get("output_sha") != candidate
-            or (visit.get("result") or {}).get("status") != "pass"
-        ):
-            raise ValueError(f"{stage}: Erfolgreicher Schritt {name} für den aktuellen Stand fehlt.")
-        candidate = visit["input_sha"]
-    evidence = None
-    harness = run["harness"]
-    for name, visit in zip(required, visits, strict=True):
-        role = line.role(graph, name)
-        if role == "verify":
-            evidence = delivery.verified_visit(run, visit)
-        elif role == "check":
-            selected = harness["station_actions"][name]
-            revision = visit["result"].get("verification_sha")
-            if not revision:
-                raise ValueError(f"{name}: Für die Prüfung fehlt der geprüfte Stand.")
-            verification.require_passing(visit["result"], harness | {"selected": selected}, revision)
-    if evidence is None:
-        raise ValueError("Für den aktuellen Stand fehlt die abschließende Prüfung.")
-    delivered = (evidence.get("delivery") or {}).get("sha")
-    if graph.get("engine") and delivered and any(
-        visit["result"].get("verification_sha") != delivered
-        for visit in visits if line.role(graph, visit["stage"]) == "check"
-    ):
-        raise ValueError("Die zusätzliche Prüfung belegt einen anderen Lieferstand.")
-    return evidence
-
-
 def execute_stage(run_id, stage):
     # Windmill can redeliver the same job after a lost worker heartbeat.
     # Serialize that job only. Human decisions and other runs stay independent.
@@ -492,16 +373,9 @@ def _execute_stage(run_id, stage, job_id):
             raise ValueError("Auftrag gestoppt oder Prozess unbekannt.")
         graph = run["flow"]
         station = graph["stations"][stage]
-        role = line.role(graph, stage)
+        backend = backend_for(graph)
         if graph.get("engine") and (run["cursor"] != stage or station["kind"] == "human"):
             raise ValueError("Diese Station ist im gespeicherten Graph noch nicht an der Reihe.")
-        required_approval = station.get(
-            "requires_approval", role in {"implement", "frontend", "verify", "review", "second_review", "rework", "result"}
-        )
-        if required_approval and (
-            not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")
-        ):
-            raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
         # A budget grant creates a new native job for the same logical step.
         # Its redelivery must still find that step after budget_step was cleared.
         native_job = job_id
@@ -519,7 +393,8 @@ def _execute_stage(run_id, stage, job_id):
             raise ValueError("Dieser Job gehört zu einem anderen Schritt.")
         recorded = run["history"][-1:] == [job_id]
         if prior and prior["state"] == "completed" and run["sha"] == prior.get("output_sha") and recorded:
-            return stage_response(run, prior)
+            backend.on_complete(run, prior)
+            return line.stage_response(run, prior)
         if run["state"] == "completed":
             raise ValueError("Auftrag bereits abgeschlossen.")
         if prior and (
@@ -530,16 +405,12 @@ def _execute_stage(run_id, stage, job_id):
             or (not recorded and job_id in run["history"])
         ):
             raise ValueError("Der unterbrochene Schritt ist veraltet.")
-        evidence = None
-        if role in {"review", "second_review", "result"}:
-            evidence = verified_evidence({**run, "history": run["history"][:-1]} if recorded else run, stage)
+        evidence = backend.authorize({**run, "history": run["history"][:-1]} if recorded else run, stage)
         if prior and not resuming:
             prior["redeliveries"] = prior.get("redeliveries", 0) + 1
             if prior.get("pending") or prior["state"] == "completed":
                 core.put("steps", job_id, prior)
-                if graph.get("storage") == "records":
-                    return finish_record(run, prior, prior["result"])
-                return finish_stage(run, prior, evidence)
+                return backend.finish(run, prior, evidence)
         step = {
             "id": job_id,
             "run_id": run_id,
@@ -551,7 +422,7 @@ def _execute_stage(run_id, stage, job_id):
             "result": None,
             "execution": "windmill",
         }
-        if role in {"verify", "check"} and graph.get("storage") != "records":
+        if backend.is_verification(graph, stage):
             step["verification"] = True
         if run["flow"]["stations"][stage]["kind"] == "agent":
             from windmill_factory.model_registry import public_model
@@ -570,328 +441,48 @@ def _execute_stage(run_id, stage, job_id):
     work = core.DATA / "jobs" / job_id / "repo"
     work.parent.mkdir(parents=True, exist_ok=True)
     saved = work.parent / "budget-resume.json"
-    try:
-        if graph.get("storage") == "records":
-            return execute_record(run, step, station, work.parent / ("record-" + uuid.uuid4().hex))
-        project = core.get("projects", run["project_id"])
-        if prior and not resuming:
-            # Keep the interrupted files for diagnosis, never reuse unverified edits.
-            # Usage stays in place so retries still count against the same budget.
-            archive = work.parent / ("interrupted-" + uuid.uuid4().hex)
-            for name in ("repo", "candidate", "session.json", "budget-resume.json"):
-                source = work.parent / name
-                if source.exists() or source.is_symlink():
-                    archive.mkdir(exist_ok=True)
-                    source.rename(archive / name)
-        if not resuming:
-            core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
-            core.git(work, "checkout", "--detach", step["input_sha"])
-        core.git(work, "config", "user.name", "Startup Factory")
-        core.git(work, "config", "user.email", "factory@localhost")
-        station = run["flow"]["stations"][stage]
-        seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
-        harness = run["harness"]
-        acceptance = station.get("acceptance", run["flow"].get("acceptance", "plan"))
-        scope = (
-            "\nAcceptance scope for this result branch: LOCAL. Check the approved functionality and "
-            "local evidence. Real deployment, production content and launch checks are separate operator "
-            "tasks. Do not request production access or send a correct implementation back for those tasks."
-            if acceptance == "local"
-            else ""
-        )
-        draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
-        exploring = bool(draft_action and not run.get("draft_requested"))
-        config = {
-            "stage": stage,
-            "role": role,
-            "kind": station["kind"],
-            "actions": station.get("setup", []) + station.get("checks", []),
-            "workdir": str(work),
-            "harness": harness,
-            "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),
-            "command_timeout": seconds,
-            "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
-            "prompt": BASE
-            + write_policy.prompt(run)
-            + ("" if exploring else station_prompt(role, {line.role(graph, key) for key in graph["stations"]}))
-            + "\n"
-            + station.get("instructions", "")
-            + scope,
-            "context": {
-                "station": stage,
-                "task": run["task"],
-                "spec_path": run["spec_path"],
-                "base_sha": run["base_sha"],
-                "candidate_sha": step["input_sha"],
-                "checks": harness.get("commands", []),
-                "acceptance": acceptance,
-                "inputs": {name: harness["resources"][name]["path"] for name in station.get("inputs", [])},
-                "allowed_paths": write_policy.allowed_paths(run, project),
-                "previous": run["previous"],
-                "feedback": run["feedback"],
-                "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
-            },
-        }
-        for key in station.get("skills", []):
-            body = (
-                local_skills.read(core.DATA, key)
-                if key.startswith(local_skills.PREFIX)
-                else harness["skills"][key]
-            )
-            config["prompt"] += "\nStation skill " + key + ":\n" + body
-        config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
-        if station.get("crew") == "pair":
-            config["context"]["phase"] = "explore" if exploring else "specify"
-            config["prompt"] += "\n" + station["refinement"]
-        if role in {"specify", "plan_review"}:
-            config["context"]["discussion"] = [
-                {"questions": m.get("questions", []), "answer": m["text"]}
-                for m in run["messages"]
-                if m.get("role") == "user"
-            ]
-        if role in {"implement", "frontend"} and run["rework"]:
-            for name in run["flow"]["stations"]["rework"].get("inputs", []):
-                config["context"]["inputs"][name] = harness["resources"][name]["path"]
-        if config["context"]["inputs"]:
-            config["prompt"] += "\nRead the project documents identified by context.inputs."
-        if role == "frontend" and run.get("rework_step"):
-            # The backend summary alone cannot carry all feedback for the frontend.
-            config["context"]["rework"] = core.get("steps", run["rework_step"])["result"]
-        if role in {"review", "second_review"}:
-            # Give both reviewers fresh checks rather than the previous reviewer's verdict.
-            config["context"]["previous"] = evidence
-            if evidence.get("delivery"):
-                config["context"]["candidate_sha"] = evidence["delivery"]["sha"]
-                config["prompt"] += (
-                    "\nReview git diff between context.base_sha and context.candidate_sha. "
-                    "HEAD also contains internal evidence and the approved plan for reference. "
-                    "Only the checked candidate commit will be delivered."
-                )
-        if role in {"review", "second_review"} and run.get("prior_verification") and not run["rework"]:
-            ref = run["prior_verification"]
-            previous = core.get("steps", ref["step_id"])["result"]
-            config["context"]["prior_verification"] = {
-                **ref,
-                "note": "Additional historical local evidence on identical application files.",
-                "checks": [verification.historical(check) for check in previous["checks"]],
-            }
-        candidate = None
-        if role in {"check", "verify"} and graph.get("publish", {}).get("mode", "none") != "none":
-            checkout, candidate = delivery.prepare(work, run, project)
-            config.update(workdir=str(checkout), verification_sha=candidate["sha"])
-        elif graph.get("engine") and station["kind"] == "script" and config["actions"]:
-            # Generated reports and other transient files belong only to the check checkout.
-            checkout = work.parent / "candidate"
-            core.git(work, "worktree", "add", "--detach", str(checkout), step["input_sha"])
-            config.update(workdir=str(checkout), verification_sha=step["input_sha"])
-        elif role == "verify":
-            config["verification_sha"] = step["input_sha"]
+    def current():
+        latest = require_flow(run_id)
+        if latest["state"] != "running" or latest.get("step") != job_id or latest["sha"] != step["input_sha"]:
+            raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
+        return latest
+
+    def execute_worker(config, script=None):
         if resuming:
             config["resume"] = portfolio_storage.read(saved)
-            if not config["resume"] or step["input_sha"] != run["sha"]:
+            if not config["resume"]:
                 raise ValueError("Gesicherter Arbeitsstand fehlt oder ist veraltet.")
         try:
-            result = worker.main(config, lambda payload: sessions.request(step, run, payload))
+            write_workspace = backend.model_write_workspace(run, stage, work)
+            result = worker.main(
+                config,
+                lambda payload: sessions.request(step, run, payload, write_workspace=write_workspace),
+                script=script,
+            )
         except budgets.Pause:
             portfolio_storage.save(saved, config["resume"])
-            with core.LOCK:
-                latest = require_flow(run_id)
-                if latest["state"] != "running" or latest["step"] != job_id:
-                    raise ValueError("Lauf wurde inzwischen beendet.")
-                latest["budget_step"] = job_id
-                core.put("runs", run_id, latest)
-            return {"run_id": run_id, "status": "budget_pause"}
+            raise
         if resuming:
             saved.unlink(missing_ok=True)
-        if role in {"check", "verify"}:
-            result["verification_sha"] = config["verification_sha"]
-        if candidate and role == "verify" and result["status"] == "pass":
-            try:
-                delivery.record(work, checkout, candidate, job_id, result, harness)
-            except delivery.ChangedCheckout as error:
-                result.update(status="failed", summary=str(error), verification_block="checkout_changed")
-        if result.get("status") not in {"pass", "failed", "revise", "questions"}:
-            raise ValueError("Ungültiges Prozessergebnis.")
-        # Only the worker can issue a draft offer. Its reply never authorizes a build.
-        result.pop("draft_offer", None)
-        if exploring and result["status"] == "pass":
-            scope_summary = result.get("summary")
-            if not isinstance(scope_summary, str) or not scope_summary.strip():
-                raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
-            result = {
-                "status": "questions",
-                "draft_offer": True,
-                "summary": scope_summary,
-                "questions": [
-                    {
-                        "question": "Passt dieser Arbeitsauftrag? Du kannst ihn noch ändern.",
-                        "context": scope_summary,
-                        "options": [draft_action],
-                    }
-                ],
-            }
-        if graph.get("engine") and result["status"] not in station["outcomes"]:
-            raise ValueError("Ungültiges Prozessergebnis für diese Station.")
-        if station.get("crew") == "pair" and result["status"] == "questions":
-            result["questions"] = result["questions"][:1]
-            result.pop("documents", None)
-        if role == "specify" and result["status"] == "pass" and "documents" in result:
-            save_plan_documents(work, run["spec_path"], result.pop("documents"))
-        core.git(work, "add", "--all")
-        for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
-            allowed = (
-                role == "specify" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
-            ) or (
-                role in {"implement", "frontend"}
-                and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
-            )
-            if (
-                write_policy.protected(path, run)
-                or (role != "specify" and path.startswith(run["spec_path"] + "/"))
-                or not allowed
-            ):
-                raise ValueError("Unerlaubte Dateiänderung: " + path)
-        if role == "specify" and result["status"] == "pass":
-            for path in PLAN_FILES:
-                if not core.safe_read(work / run["spec_path"] / path, work).strip():
-                    raise ValueError("Spezifikation unvollständig.")
-        artifact = work / ".factory" / run_id / job_id
-        if not artifact.resolve().is_relative_to(work.resolve()):
-            raise ValueError("Ungültiges Artefaktverzeichnis.")
-        artifact.mkdir(parents=True, exist_ok=True)
-        if role == "result":
-            result.update(
-                branch=run["flow"]["publish"]["branch_prefix"] + run_id,
-                candidate_sha=evidence["delivery"]["sha"],
-                acceptance=acceptance,
-            )
-            patch = core.git(
-                work,
-                "diff",
-                "--binary",
-                run["base_sha"],
-                evidence["delivery"]["sha"],
-            )
-            (artifact / "result.patch").write_text(patch + "\n")
-        (artifact / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
-        core.git(work, "add", "--all")
-        core.git(work, "commit", "-m", "factory: " + stage + " (" + run_id + ")")
-        sha = core.git(work, "rev-parse", "HEAD")
+        return result
+
+    try:
+        return backend.execute(run, step, station, work, prior, resuming, evidence, current, execute_worker)
+    except budgets.Pause:
         with core.LOCK:
-            latest = require_flow(run_id)
-            if (
-                latest.get("step") != job_id
-                or latest["state"] != "running"
-                or latest["sha"] != step["input_sha"]
-            ):
-                raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
-            # Persist the validated result before making its commit visible in the mirror.
-            step["pending"] = {"sha": sha, "result": result}
-            core.put("steps", job_id, step)
-            return finish_stage(latest, step, evidence)
+            latest = current()
+            latest["budget_step"] = job_id
+            core.put("runs", run_id, latest)
+        return {"run_id": run_id, "status": "budget_pause"}
     except Exception as error:
         with core.LOCK:
             if "pending" not in step and step["state"] == "running":
-                current = core.get("steps", job_id)
-                if current and current["state"] == "running":
-                    record_failure(current, failure_code(error))
+                failed = core.get("steps", job_id)
+                if failed and failed["state"] == "running":
+                    record_failure(failed, failure_code(error))
         raise
     finally:
         worker.clean_children()
-
-
-def execute_record(run, step, station, work):
-    work.mkdir(parents=True, exist_ok=True)
-    context = {
-        "station": step["stage"], "task": run["task"], "values": run["record_input"],
-        "previous": run["previous"], "feedback": run["feedback"],
-    }
-    portfolio_storage.save(work / "input.json", context)
-    result = worker.main(
-        {
-            "stage": step["stage"], "role": station["role"], "kind": station["kind"],
-            "actions": station.get("setup", []) + station.get("checks", []),
-            "record_line": True, "workdir": str(work), "context": context, "harness": run["harness"],
-            "prompt": BASE + "\n" + station.get("instructions", ""),
-            "message": run["previous"].get("summary", ""),
-            "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),
-            "command_timeout": station.get("step_seconds", run["flow"]["limits"]["step_seconds"]),
-        },
-        lambda payload: sessions.request(step, run, payload),
-    )
-    if result.get("status") not in station["outcomes"]:
-        raise ValueError("Ungültiges Prozessergebnis für diese Station.")
-    with core.LOCK:
-        latest = require_flow(run["id"])
-        if latest["state"] != "running" or latest["step"] != step["id"]:
-            raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
-        return finish_record(latest, step, result)
-
-
-def finish_record(run, step, result):
-    sha = hashlib.sha256(json.dumps([step["input_sha"], step["id"], result], sort_keys=True).encode()).hexdigest()
-    step.update(state="completed", result=result, output_sha=sha, finished=time.time())
-    core.put("steps", step["id"], step)
-    run.update(sha=sha, previous=result)
-    run["messages"].append({"station": step["stage"], "text": result["summary"], "time": time.time()})
-    core.put("runs", run["id"], run)
-    return stage_response(run, step)
-
-
-def finish_stage(latest, step, evidence):
-    """Under core.LOCK, reconcile the mirror, step and run in that order."""
-    run_id, job_id, stage = latest["id"], step["id"], step["stage"]
-    role = line.role(latest["flow"], stage)
-    project = core.get("projects", latest["project_id"])
-    mirror = core.mirror(project)
-    ref = "refs/heads/runs/" + run_id
-    pending = step.get("pending")
-    sha = pending["sha"] if pending else step["output_sha"]
-    result = pending["result"] if pending else step["result"]
-    current = core.git(mirror, "for-each-ref", "--format=%(objectname)", ref)
-    if current != sha:
-        if not pending or current not in ("", step["input_sha"]):
-            raise ValueError("Abweichender Git-Stand im Lauf.")
-        work = core.DATA / "jobs" / job_id / "repo"
-        core.git(work, "push", str(mirror), sha + ":" + ref)
-    if pending:
-        step = {**step, "state": "completed", "result": result, "output_sha": sha, "finished": time.time()}
-        del step["pending"]
-        core.put("steps", job_id, step)
-    latest.update(sha=sha, previous=result)
-    latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
-    if role == "specify" and result["status"] != "questions":
-        latest["revision"] += 1
-    if role == "rework":
-        latest["rework"] += 1
-        if "frontend" in latest["flow"]["stations"]:
-            latest["rework_step"] = job_id
-    if role == "result" and result["status"] == "pass":
-        latest["branch"] = result["branch"]
-        latest["delivery"] = evidence["delivery"]
-        branch_ref = "refs/heads/" + latest["branch"]
-        existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
-        if existing != result["candidate_sha"]:
-            if existing:
-                raise ValueError("Abweichender Git-Stand im Ergebnis.")
-            core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], "")
-        if not latest["flow"].get("engine"):
-            latest.update(state="completed", step=None, finished=time.time())
-    core.put("runs", run_id, latest)
-    return stage_response(latest, step)
-
-
-def stage_response(run, step):
-    if (
-        line.role(run["flow"], step["stage"]) == "result"
-        and run["state"] == "completed"
-        and run.get("branch")
-        and run["flow"]["publish"]["automatic"]
-    ):
-        from windmill_factory import publication
-
-        publication.publish(run["id"], automatic=True)
-    return {"run_id": run["id"], **step["result"], "rework": run["rework"]}
 
 
 # Only these messages cross the job boundary. Exception text, paths and native

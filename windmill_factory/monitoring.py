@@ -17,9 +17,59 @@ def metric(values):
     return {"mean": sum(values) / len(values) if values else None, "samples": len(values)}
 
 
+def role(run, key):
+    return ((run.get("flow") or {}).get("stations", {}).get(key) or {}).get("role", key)
+
+
+def attempt_metrics(run, visits):
+    terminal = [
+        step["finished"] for step in visits
+        if role(run, step["stage"]) == "result"
+        and (step.get("result") or {}).get("status") == "pass"
+        and number(step.get("finished"))
+    ]
+    return {
+        "id": run["id"],
+        "state": run["state"],
+        "duration": elapsed(run.get("created"), max(terminal, default=run.get("finished")))
+        if run["state"] == "completed" else None,
+        "rework": run.get("rework") if number(run.get("rework")) else None,
+        "interventions": human_count(run, visits),
+        "entry": "verification" if run.get("resume_verify") else
+        "implementation" if run.get("resume_implementation") else "start",
+    }
+
+
+def comparisons(runs, steps):
+    """Compare only recorded predecessor links within one factory and order."""
+    from windmill_factory.factories import for_run
+
+    by_id = {run["id"]: run for run in runs}
+    groups = defaultdict(list)
+    for step in steps:
+        groups[step["run_id"]].append(step)
+    pairs = []
+    for run in sorted(runs, key=lambda r: (r.get("created", 0), r["id"]), reverse=True):
+        prior = by_id.get(run.get("parent_run_id"))
+        if not prior or prior is run:
+            continue
+        if for_run(prior) != for_run(run):
+            continue
+        if root_order(prior, by_id) != root_order(run, by_id):
+            continue
+        if any((r.get("flow") or {}).get("storage") == "records" for r in (run, prior)):
+            continue
+        pairs.append({
+            "before": attempt_metrics(prior, groups[prior["id"]]),
+            "after": attempt_metrics(run, groups[run["id"]]),
+            "same_base": bool(run.get("base_sha")) and run["base_sha"] == prior.get("base_sha"),
+        })
+    return pairs
+
+
 def human_count(run, steps):
     if run.get("metrics_version") == 1:
-        return len(run.get("human_events", []))
+        return len(run["human_events"]) if isinstance(run.get("human_events"), list) else None
     replies = [
         m
         for m in run.get("messages", [])
@@ -28,7 +78,7 @@ def human_count(run, steps):
     decisions = [
         m
         for m in run.get("messages", [])
-        if m.get("station") == "approval" and m.get("digest") and number(m.get("time"))
+        if role(run, m.get("station")) == "approval" and m.get("digest") and number(m.get("time"))
     ]
     questions = sum((s.get("result") or {}).get("status") == "questions" for s in steps)
     if questions > len(replies) or not decisions:
@@ -55,16 +105,9 @@ def summarize(runs, steps, labels):
     lead_times, interventions, waits = [], [], []
     for run in successful:
         visits = groups[run["id"]]
-        results = [
-            s
-            for s in visits
-            if s["stage"] == "result"
-            and (s.get("result") or {}).get("status") == "pass"
-            and number(s.get("finished"))
-        ]
-        end = max((s["finished"] for s in results), default=None)
-        lead_times.append(elapsed(run.get("created"), end))
-        interventions.append(human_count(run, visits))
+        metrics = attempt_metrics(run, visits)
+        lead_times.append(metrics["duration"])
+        interventions.append(metrics["interventions"])
         waits.append(run.get("human_wait_seconds") if run.get("metrics_version") == 1 else None)
     # A project's pinned stations can differ from today's line. Extend only this
     # selection so the portfolio summary cannot add rows to an unrelated hall.
@@ -122,6 +165,7 @@ def report(factory_id=None):
     return {
         "factory_id": factory_id,
         "summary": summarize(selected_runs, steps, labels),
+        "comparisons": comparisons(selected_runs, steps),
         "factories": [
             {
                 "id": f["id"],
@@ -131,7 +175,7 @@ def report(factory_id=None):
             for f in chosen
         ],
         "definitions": {
-            "lead_time": "Auftragseingang bis zum erzeugten Ergebnisbranch, einschließlich Warteschlange und menschlicher Wartezeit. Nur erfolgreiche Versuche.",
+            "lead_time": "Auftragseingang bis zum Ergebnisbranch oder zum Abschluss ohne Auslieferung, einschließlich Warteschlange und menschlicher Wartezeit. Nur erfolgreiche Versuche.",
             "process": "Ausführungsdauer abgeschlossener Stationsbesuche; Warteschlange und menschliche Wartezeit sind nicht enthalten.",
             "human": "Antworten, Freigaben und Änderungswünsche pro erfolgreichem Versuch. Übernommene Antworten aus früheren Versuchen zählen nicht erneut.",
             "coverage": "Fehlende historische Messwerte werden ausgelassen. n zeigt die Zahl der verfügbaren Messungen. Ein Auftrag kann mehrere Versuche haben; die Kennzahlen vergleichen Versuche.",

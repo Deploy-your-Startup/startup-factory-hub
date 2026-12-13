@@ -44,16 +44,17 @@ async function exercise(browser, url, evidence, width) {
     await dialog.getByText('Laufdaten', {exact:true}).click();
     assert.equal(await dialog.getByText('checks.test · Exit-Code 0', {exact:true}).isVisible(), true);
     await dialog.getByText('Laufdaten', {exact:true}).click();
-    assert.equal(await dialog.getByText('Bewertungsregel · 1 Belegt · 1 Offen · 0 Widerspruch · 0 Unbekannt',
+    assert.equal(await dialog.getByText('Bewertungsregel · 1 Test zugeordnet · 1 offen · 0 Widersprüche · 0 unbekannt',
       {exact:true}).count(), 1);
     const match = dialog.getByRole('article').filter({hasText:'SEARCH-MATCH'});
     const empty = dialog.getByRole('article').filter({hasText:'SEARCH-EMPTY'});
-    assert.equal(await match.getByText('Bewertungsregel · Belegt', {exact:true}).count(), 1);
-    assert.equal(await match.getByText('fixture-verify / checks.test', {exact:true}).count(), 1);
+    assert.equal(await match.getByText('Bewertungsregel · Test zugeordnet', {exact:true}).count(), 1);
+    assert.equal(await match.getByText('fixture-verify / checks.test', {exact:true}).count(), 2);
     assert.match(await match.innerText(), /results\.xml · SEARCH-MATCH · PASSED/);
     assert.equal(await empty.getByText('Bewertungsregel · Offen', {exact:true}).count(), 1);
     assert.match(await empty.innerText(), /spec\.md:10/);
-    const modelVerdict = match.getByText('Modellurteil · Unbekannt', {exact:true});
+    assert.match(await match.innerText(), /test_search\.py:\d+/);
+    const modelVerdict = match.getByText('Modellurteil · Belegt', {exact:true});
     assert.equal(await modelVerdict.count(), 1);
     assert.equal(await empty.getByText('Modellurteil · Offen', {exact:true}).count(), 1);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -65,6 +66,14 @@ async function exercise(browser, url, evidence, width) {
     assert.equal(await dialog.isVisible(), false);
     assert.equal(await open.evaluate(el => el === document.activeElement), true);
     if (width > 500) {
+      // A fresh model-free report is an independent write. Reopening retains earlier reports.
+      await open.click();
+      const calculate = dialog.getByRole('button', {name:'Jetzt lokal auswerten'});
+      await calculate.click();
+      await dialog.getByText('Lokale Auswertung gespeichert.').waitFor();
+      assert.equal(await dialog.getByRole('option').count(), 3);
+      assert.equal(await modelVerdict.isVisible(), false);
+      await dialog.getByRole('button', {name:'Schließen'}).click();
       const endpoint = '**/jobs/run/p/f/factory/run_evaluations';
       const denied = await page.request.post(new URL('/api/w/requirement-demo/jobs/run/p/f/factory/run_evaluations', url).href,
         {data:{payload:JSON.stringify({run_id:'demo-search'})}});
@@ -90,8 +99,8 @@ async function exercise(browser, url, evidence, width) {
     browser = await chromium.launch({executablePath:process.env.CHROMIUM_PATH || undefined});
     const report = JSON.parse(await fs.readFile(file,'utf8'));
     assert.equal(report.facts.inventory_source, 'junit-scenario-ids');
-    await exercise(browser, url, evidence, 1440);
     await exercise(browser, url, evidence, 390);
+    await exercise(browser, url, evidence, 1440);
     console.log('PASS report entry, real saved judgments and provenance, history, focus, desktop and mobile');
   } finally {
     await browser?.close();

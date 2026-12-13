@@ -12,10 +12,12 @@ from windmill_factory.errors import ActionError
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
 Count = Annotated[int, Field(strict=True, ge=0, le=1_000_000_000)]
 MEASURE = "checks.experiment_measurement"
+DECISION_RULE = "experiment_observation"
 GRAPH = line.validate_graph({
     "engine": 1,
     "purpose": "product_experiment",
     "storage": "records",
+    "decision_rule": DECISION_RULE,
     "name": "Produktexperiment",
     "line_label": "Produktexperiment",
     "start": "record",
@@ -98,7 +100,7 @@ def start(factory_id, plan):
     script = core.ROOT / "sprowi/measure-experiment.mjs"
     return execution.start_record_run(
         factory_id, GRAPH, {MEASURE: {"argv": ["node", str(script)]}},
-        {"spec": plan.sprowi()}, plan.hypothesis,
+        {"spec": plan.sprowi()}, plan.hypothesis, capture_output=(MEASURE,),
     )
 
 

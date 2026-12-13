@@ -12,17 +12,17 @@ import uuid
 
 import httpx
 
-from requirement_demo import APP, PROJECT, RUN, Boundary, environment, local_boundary, seed, serve
+from requirement_demo import APP, FIXTURE_DATE, RUN, Boundary, environment, local_boundary, seed, serve
 from windmill_factory import core, prompts, review_comparison, store, worker
 from windmill_factory import requirement_evaluation as scorer
 
 WORKSPACE = "review-comparison-demo"
 MODEL = "fixture-search-review-v1"
 # The synthetic deck is built from source and checked against the fixed trial inputs.
-BASE = "6cec7d1cf01106bf2f39503252fb965462094595"
-APPROVED = "d40f99f455822abde578e25e1a5ed801b22cc4db"
-CANDIDATE = "5969e69ede2b2ae1de494b6c4d9eb5ac6115b8c7"
-WORKING = "049b43c5a7f77f2f2beda6c3a507ac9cc1cadd97"
+BASE = "9a335629bce3b517fe4fdd235ff360fd39065d25"
+APPROVED = "75f5bc99875d3b40ce45955fa2622d505fba878c"
+CANDIDATE = "67428dcca8354de65ce6e5679e2b66a7d2bf1c2b"
+WORKING = "ebd7063708e6d8e0be8c392243232887b12025ba"
 ACTION = "checks.test"
 REPORT = "results.xml"
 HELDOUT = Path(__file__).with_name("heldout_search_behavior.py").resolve()
@@ -33,6 +33,7 @@ LIMITS = {
     "review_timeout_s": 5,
     "check_timeout_s": 15,
 }
+SCORE_METRIC = "passed-junit-scenario-ids"
 BASE_PROMPT = prompts.STAGES["review"]
 SCENARIO_INSTRUCTION = (
     "For every approved scenario ID, cite a matching executed test or report a concrete finding. "
@@ -97,7 +98,8 @@ class ComparisonBoundary(Boundary):
 
 def commit(repo, message):
     core.git(repo, "add", "search.py", "test_search.py")
-    core.git(repo, "commit", "-m", message)
+    env = dict(os.environ, GIT_AUTHOR_DATE=FIXTURE_DATE, GIT_COMMITTER_DATE=FIXTURE_DATE)
+    core.command(["git", "-C", str(repo), "commit", "-m", message], env=env)
     return core.git(repo, "rev-parse", "HEAD")
 
 
@@ -109,10 +111,7 @@ def clone(source, checkout, revision):
     core.git(checkout, "config", "user.email", "fixture@example.invalid")
 
 
-def verification(repo, revision):
-    command = [sys.executable, "-I", "-m", "pytest", "-c", "pytest.ini", "test_search.py"]
-    # With Python isolation enabled, pytest's default prepend import mode imports the checkout.
-    command += ["-q", "--junitxml=" + REPORT]
+def verification(repo, revision, command):
     (repo / REPORT).unlink(missing_ok=True)
     started = time.monotonic()
     (check,) = worker.main(
@@ -188,19 +187,27 @@ def heldout(repo):
     return dict.fromkeys(SCENARIOS)
 
 
-def score(run, rows, check, step):
-    complete, references = scorer.structured_inventory(run, [check], check["revision"], step)
-    return {item["id"]: item["rule"] for item, _, _ in scorer.structured_rows(rows, complete, references)}
+def score(run, rows, check, checkout):
+    complete, references = (False, {})
+    if check["outcome"] == "passed":
+        complete, references = scorer.structured_inventory(
+            run, [check], check["revision"], checkout.name, "verify",
+        )
+    judgments = {
+        item["id"]: item["rule"]
+        for item, _, _ in scorer.evaluate_rows(rows, checkout, complete, [], references)
+    }
+    return judgments, sum(key in references for key in judgments)
 
 
-def trial(client, source, checkout, start, run, rows, task, arm, repeat):
+def trial(client, source, checkout, start, run, rows, task, arm, repeat, command):
     started = time.monotonic()
     clone(source, checkout, start)
     review_history, checks = [], []
     revision = start
     abort = "review_limit"
     for visit in range(LIMITS["review_calls"]):
-        check = verification(checkout, revision)
+        check = verification(checkout, revision, command)
         checks.append(check)
         if check["outcome"] != "passed":
             abort = "check_failed"
@@ -248,9 +255,8 @@ def trial(client, source, checkout, start, run, rows, task, arm, repeat):
             file.write(EMPTY_TEST.replace("ACTUAL", assertion))
         revision = commit(checkout, "Apply bounded synthetic search repair")
 
-    step = checkout.name
     scored_at = time.monotonic()
-    judgments = score(run, rows, checks[-1], step)
+    judgments, marker_count = score(run, rows, checks[-1], checkout)
     scorer_s = time.monotonic() - scored_at
 
     # Measure after review, including the candidate at input even when rework changed it.
@@ -275,7 +281,7 @@ def trial(client, source, checkout, start, run, rows, task, arm, repeat):
         "checks": checks,
         "review": review_history,
         "judgments": judgments,
-        "score": sum(row["verdict"] == "supported" for row in judgments.values()),
+        "score": marker_count,
         "behavior": behavior[revision],
         "behavior_at_start": behavior[start],
         "confirmed_gaps": findings.count(False),
@@ -298,21 +304,39 @@ def paired_result(a, b):
     return "no_improvement"
 
 
-def compare(data, endpoint, run, repeats):
-    rows, issue = scorer.approved_scenarios(run, core.mirror({"id": PROJECT}))
+def compare(data, endpoint, run, repeats, *, native=False):
+    source = core.mirror({"id": run["project_id"]})
+    rows, issue = scorer.approved_scenarios(run, source)
     if issue or tuple(row["id"] for row in rows) != SCENARIOS:
         raise ValueError("The fixed search plan could not be verified.")
     # The real handoff keeps the approved plan in internal history. The delivery
     # commit contains only project files and descends directly from the base.
-    source = core.mirror({"id": PROJECT})
     candidate = run["delivery"]["sha"]
-    if (run["base_sha"], run["approved_sha"], candidate) != (BASE, APPROVED, CANDIDATE):
+    check = run["harness"]["actions"][ACTION]
+    if check.get("report") != REPORT or run["flow"]["publish"]["mode"] != "local" or run.get("published"):
+        raise ValueError("The synthetic search run must be local and use the expected JUnit report.")
+    if native:
+        # Verify the inputs from the local run before pinning them for every paired trial.
+        if (
+            run["harness"]["selected"] != [ACTION]
+            or core.git(source, "rev-parse", candidate + "^") != run["base_sha"]
+            or scorer.git_text(source, "cat-file", "blob", candidate + ":search.py") != APP
+        ):
+            raise ValueError("The native run does not match the synthetic comparison fixture.")
+        command = check["argv"]
+    else:
+        # Python isolation leaves pytest's default prepend import mode to import the checkout.
+        command = [
+            sys.executable, "-I", "-m", "pytest", "-c", "pytest.ini", "test_search.py",
+            "-q", "--junitxml=" + REPORT,
+        ]
+    if not native and (run["base_sha"], run["approved_sha"], candidate) != (BASE, APPROVED, CANDIDATE):
         raise ValueError("The generated search project does not match the fixed trial inputs.")
     deck = data / "candidate-deck"
     clone(source, deck, candidate)
     (deck / "search.py").write_text(FIXED_APP, encoding="utf-8")
     working = commit(deck, "Establish the working search candidate")
-    if working != WORKING:
+    if not native and working != WORKING:
         raise ValueError("The working search candidate does not match the fixed trial input.")
     # Keep both candidate objects reachable for local clones.
     core.git(deck, "branch", "comparison-working", working)
@@ -329,7 +353,7 @@ def compare(data, endpoint, run, repeats):
                 results = {}
                 for arm in order:
                     checkout = trials / f"{task}-{repeat}-{arm}"
-                    results[arm] = trial(client, deck, checkout, start, run, rows, task, arm, repeat)
+                    results[arm] = trial(client, deck, checkout, start, run, rows, task, arm, repeat, command)
                 pairs.append(
                     {
                         "repeat": repeat,
@@ -343,10 +367,12 @@ def compare(data, endpoint, run, repeats):
         "source": "synthetic-loopback",
         "model": MODEL,
         "rule": scorer.RULE,
+        "score_metric": SCORE_METRIC,
         "limits": LIMITS,
         "repeats": repeats,
         "base_revision": run["base_sha"],
         "approved_revision": run["approved_sha"],
+        "candidate_revision": candidate,
         "scenarios": list(SCENARIOS),
         "prompts": PROMPTS,
         "review_contract": REVIEW_CONTRACT,

@@ -15,7 +15,7 @@ import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
 import {initRepositoryUi} from './repository-ui.js';
 import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
 import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
-import {initWorkspaceUi,updateWorkspace,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
+import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
 import {initCoachUi,openFactoryCoach,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
 import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
@@ -262,7 +262,12 @@ async function refresh(force=false){
   main.hidden=false;
   document.querySelector('header').inert=false;
   updateHomeUi();
-  initBoardNavigation({getContext,canNavigate,afterDesignerLoad,showHome,selectFactory,selectRun,toast,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory,report:initPortfolioReport(api)});
+  initBoardNavigation({getContext,canNavigate,afterDesignerLoad,showHome,selectFactory,selectRun,toast,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory,
+   showMonitoring(scope){
+    closeEntry();viewMode='monitoring';activeId='';detail=null;
+    main.dataset.runId='';
+    updateDesignerUi(false);showMonitoring(scope);
+   },report:initPortfolioReport(api)});
   sessionStorage.removeItem('factory-view');
  }else if(!entry.hidden){
   closeEntry();
@@ -393,4 +398,10 @@ config().then(settings => {
   });
  } else {closeEntry();$('auth-wall').hidden=false;}
 }).catch(() => {entryStatus('Die Verbindung zum Factory Hub konnte nicht hergestellt werden.',true);});
-setInterval(()=>{if(!main.hidden&&(token||localAccess)&&!busy)refresh();},5000);setInterval(checkHealth,30000);
+// Background tabs otherwise enqueue full workspace snapshots on every tick.
+function refreshVisible(){
+ if(!document.hidden&&!main.hidden&&(token||localAccess)&&!busy)refresh();
+}
+document.addEventListener('visibilitychange',refreshVisible);
+setInterval(refreshVisible,5000);
+setInterval(()=>{if(!document.hidden)checkHealth();},30000);
