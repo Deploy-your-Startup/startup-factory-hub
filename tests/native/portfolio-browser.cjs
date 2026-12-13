@@ -43,6 +43,7 @@ const root = path.resolve(__dirname, '../..');
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
     await page.getByRole('button', {name: '← Alle Fabriken'}).click();
     assert.equal(await page.locator('#home-campus .campus-plot[data-project]').count(), catalog.halls.length);
+    let lineAccessVerified = false;
     async function selectHall(name) {
       const plot = page.locator('#home-campus a.campus-plot[data-project=' + JSON.stringify(name) + ']');
       const target = await plot.getAttribute('href');
@@ -51,10 +52,29 @@ const root = path.resolve(__dirname, '../..');
         const overview = page.locator('#factory-runs');
         await overview.waitFor();
         assert.equal(await overview.locator('#runs-title').innerText(), name);
-        const total = await overview.locator('.run-link').count();
-        if (total===0) assert.equal(await overview.locator('#production-lines a:visible').count(),2);
-        else assert.ok(total>1);
-        await overview.locator('#runs-hall').click();
+        const standard = overview.getByRole('link', {name: /^Standardlinie/});
+        const experiment = overview.getByRole('link', {name: /^Produktexperiment/});
+        const portfolio = overview.getByRole('link', {name: /^Portfoliolinie/});
+        const research = overview.getByRole('link', {name: /^Ideenentwicklung/});
+        const offersResearch = await research.isVisible();
+        const lines = await overview.locator('#production-lines a:visible strong').allTextContents();
+        assert.deepEqual(lines.sort(), [
+          offersResearch ? 'Ideenentwicklung' : 'Portfoliolinie', 'Produktexperiment', 'Standardlinie',
+        ].sort());
+        if (!lineAccessVerified) {
+          await standard.click();
+          await page.locator('#designer-title').filter({hasText: name}).waitFor();
+          await page.goBack();
+          await overview.waitFor();
+          await experiment.click();
+          await page.getByRole('region', {name: 'Produktexperiment'})
+            .getByRole('button', {name: /^Produktexperiment starten/}).waitFor();
+          await page.goBack();
+          await overview.waitFor();
+          lineAccessVerified = true;
+        }
+        await (offersResearch ? overview.getByRole('button', {name: 'Auftrag prüfen', exact: true}) : portfolio)
+          .click();
         return new URL(page.url()).search;
       }
       return target;
@@ -142,6 +162,7 @@ const root = path.resolve(__dirname, '../..');
       await page.locator('#reader').press('Escape');
       assert.ok((await page.locator('#report-identity').textContent()).includes(job));
     }
+    assert.ok(lineAccessVerified, 'A linked factory must expose all production lines');
     assert.deepEqual(errors, []);
     console.log('PASS portfolio discovery, ideas and all imported production lines');
   } finally { await browser.close(); }
