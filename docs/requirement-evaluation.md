@@ -78,17 +78,21 @@ PYTHONPATH=. .venv/bin/python tests/native/requirement_demo.py
 npm run test:requirements
 ```
 
-Der erste Aufruf erzeugt ein neues synthetisches Git-Projekt, führt Freigabe,
-Projektprüfung, Review gegen die lokale Modellgegenstelle und lokalen Abschluss
-aus. Anschließend öffnest du die ausgegebene Loopback-Adresse. Der zweite
+Der erste Aufruf erzeugt ein neues synthetisches Git-Projekt und führt den
+aufgelösten Graph von der Spezifikation über Freigabe, Umsetzung und
+Projektprüfung bis zum Review und lokalen Abschluss aus. Modellstationen
+verwenden eine lokale Gegenstelle. Anschließend öffnest du die ausgegebene Loopback-Adresse. Der zweite
 Aufruf prüft dieselbe Factory-Oberfläche mit Chromium und legt
 `example-result.json`, `report-desktop.png` und `report-mobile.png` unter
 `.local/demo/` ab. Die Demo nutzt eine lokale Windmill-Transportgegenstelle
 und echte Factory-Aktionshandler. Sie verwendet einen eigenen Datenordner.
+Der Browserlauf verwendet die aktive virtuelle Python-Umgebung oder die
+`.venv` des Checkouts. `FACTORY_TEST_PYTHON` kann einen abweichenden Interpreter
+angeben.
 
 | Szenario | Regelurteil | Fundstelle |
 | --- | --- | --- |
-| `SEARCH-MATCH` | Belegt | `test_search.py:4` am geprüften Ergebniscommit |
+| `SEARCH-MATCH` | Belegt | `fixture-verify / checks.test`, `results.xml` am geprüften Ergebniscommit |
 | `SEARCH-EMPTY` | Offen | Freigegebener Plan, `specs/feature/spec.md:10` |
 
 F kann das JSON-Schema `1` über den ausgegebenen Dateipfad lesen. Für denselben
