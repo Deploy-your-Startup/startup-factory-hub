@@ -19,6 +19,7 @@ import {initWorkspaceUi,updateWorkspace,showFactoryView,showConfigurationView,op
 import {initCoachUi,openFactoryCoach,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
 import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
+import {initExperimentUi,updateExperimentUi,focusExperimentGate,experimentStatus,isExperimentRun} from './product-experiment.js';
 import {renderFactoryView,stationStatus} from './factory-view.js';
 'use strict';
 const $ = id => document.getElementById(id);
@@ -178,8 +179,8 @@ async function selectFactory(id,newOrder=false,mode='order'){
  const reuseComposer=viewMode==='design'&&mode==='order'&&newOrder&&!activeId&&!detail&&
   id===activeFactoryId&&id===renderedFactoryId&&!$('factory-designer').hidden&&
   !$('designer-new-order').disabled&&!$('composer').hidden;
- activeFactoryId=id;const runs=state?.runs.filter(r=>r.factory_id===id)||[];const stored=sessionStorage.getItem('factory-run:'+id);
- activeId=(newOrder||mode==='design')?'':(runs.find(r=>r.id===stored)||runs.find(r=>r.human_request)||runs.slice().sort((a,b)=>b.created-a.created)[0])?.id||'';
+ activeFactoryId=id;const runs=state?.runs.filter(r=>r.factory_id===id&&!isExperimentRun(r))||[];const stored=sessionStorage.getItem('factory-run:'+id);
+ activeId=(newOrder||mode==='design'||mode==='experiment')?'':(runs.find(r=>r.id===stored)||runs.find(r=>r.human_request)||runs.slice().sort((a,b)=>b.created-a.created)[0])?.id||'';
  visit(activeId?plotHref({runId:activeId}):factoryHref(id,mode));
  viewMode=mode;
  selectedStation='';lastDetail='';sessionStorage.setItem('factory-selected',id);sessionStorage.setItem('factory-run',activeId);
@@ -243,7 +244,11 @@ async function refresh(force=false){
  else detail=null;
  if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
- $('composer').hidden=!!activeId;$('order-eyebrow').textContent=activeId?'AUFTRAG · '+(labels[detail.run.state]||detail.run.state):'NEUER AUFTRAG';$('order-title').textContent=detail?.run.task||'Was möchtest du bauen?';
+ const experiment=experimentContext();
+ const status=experimentStatus(detail)||labels[detail?.run.state];
+ $('composer').hidden=!!activeId||experiment.preview;
+ $('order-eyebrow').textContent=activeId?'AUFTRAG · '+(status||detail.run.state):'NEUER AUFTRAG';
+ $('order-title').textContent=detail?.run.task||(experiment.preview?'Produktexperiment planen':'Was möchtest du bauen?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(activeId);
  updateRequirementReport(detail?.run, api);
@@ -276,9 +281,10 @@ async function refresh(force=false){
   $('health').textContent='Verbindung unterbrochen';
  }finally{if(sequence===refreshSequence)refreshing=false;}
 }
+function experimentContext(){return {preview:viewMode==='experiment'&&!activeId&&!!state?.experiment_line,detail,factoryId:activeFactoryId};}
 function renderStations(){
  if(!state)return;
- const flow=detail?.run.configuration?.flow||state.factory;
+ const flow=detail?.run.configuration?.flow||(experimentContext().preview?state.experiment_line:state.factory);
  if(selectedStation&&!flow.stations[selectedStation])selectedStation='';
  const priorFocus=$('stations').contains(document.activeElement)?document.activeElement?.dataset.station:null;
  $('stations').replaceChildren();
@@ -295,11 +301,12 @@ function renderStations(){
   button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Mensch benötigt');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
  });
  if(priorFocus)[...$('stations').children].find(b=>b.dataset.station===priorFocus)?.focus();
- renderFactoryView({state,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>selectFactory(activeFactoryId,false,'design')});
+ renderFactoryView({state,flow,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>selectFactory(activeFactoryId,false,'design')});
 }
 async function selectStation(key){selectedStation=key;await renderDetail();}
 async function renderDetail(){
- renderStations();updateProcessUi();$('run-state').textContent=detail?(labels[detail.run.state]||detail.run.state):'Bereit, wenn du es bist.';
+ renderStations();updateProcessUi();updateExperimentUi(experimentContext());
+ $('run-state').textContent=detail?(experimentStatus(detail)||labels[detail.run.state]||detail.run.state):'Bereit, wenn du es bist.';
 }
 $('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$('scan-providers').onclick=scanProviders;
 $('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
@@ -337,7 +344,7 @@ $('provider-form').onsubmit=e=>{e.preventDefault();action(async()=>{$('provider-
 $('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent='Aktiver Zugang wird geprüft …';await api('/provider/test',{});$('provider-result').textContent='Verbindung geprüft ✓';});
 $('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' Modelle geladen. Wähle dein Modell im Feld oben.';$('provider-form').elements.model.focus();});
 $('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
-$('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||state.factory.start);
+$('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||(experimentContext().preview?state.experiment_line.start:state.factory.start));
 $('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Daten werden geladen …');refresh(true).then(checkHealth);};
 async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
@@ -361,6 +368,7 @@ initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",v
  },
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
+ openExperiment:async id=>{if(canNavigate()){await selectFactory(id,true,'experiment');$('order-title').focus();}},
  startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;
 $('designer-new-order').onclick=()=>openOrder(activeFactoryId);
@@ -372,7 +380,8 @@ initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCo
 showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
-initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader});
+initExperimentUi({api,selectRun,refresh:()=>refresh(true)});
+initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader,focusExperimentGate});
 entryStatus('Factory Hub wird geöffnet …');
 config().then(settings => {
  localAccess = settings.localAccess === true;

@@ -19,6 +19,12 @@
   },
   {
     "method": "POST",
+    "path": "/factories/{factory_id}/experiments",
+    "action": "start_experiment",
+    "body": "ExperimentPlan"
+  },
+  {
+    "method": "POST",
     "path": "/factories/{factory_id}",
     "action": "update_factory",
     "body": "FactoryDetails"

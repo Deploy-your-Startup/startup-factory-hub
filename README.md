@@ -435,6 +435,11 @@ Die [lokale Vergleichsdemo](docs/review-comparison.md) zeigt gepaarte
 Review-Versuche für dieselbe Suche in der Factory. Sie zeigt den Score
 neben einem zurückgehaltenen Verhaltenstest, Fehlalarmen und Abbrüchen.
 
+## Produktexperimente
+
+Das [Produktexperiment](docs/product-experiment.md) hat einen eigenen reproduzierbaren
+Browsertest mit echten Windmill-Jobs und einer lokalen Vorführung.
+
 ## Verbrauch eines Laufs
 
 Bei neuen Läufen der Standardlinie zeigt die Kopfzeile Tokens und API-Gegenwert.

@@ -103,10 +103,12 @@ export function linePreview(scene) {
  return svg;
 }
 
-export function renderFactoryView({state,detail,selectedStation,onStation,onFactory}){
- const run=detail?.run,flow=run?.configuration?.flow||state.factory;
+export function renderFactoryView({state,detail,flow=detail?.run.configuration?.flow||state.factory,selectedStation,onStation,onFactory}){
+ const run=detail?.run;
  if(!flow)return;
- const project=state.projects.find(p=>p.id===(run?.project_id||state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId)?.project_id));
+ const factory=state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId);
+ const project=state.projects.find(p=>p.id===(run?.project_id||factory?.project_id));
+ const name=project?.name||(flow.storage==='records'?factory?.name:null)||'Dein nächstes Startup';
  const active=selectedStation||stoppedAt(detail)||run?.human_request?.station||run?.stage;
  const stage=flow.stations[active]?active:flow.start;
  put('line-title',(flow.line_label||'Standardlinie')+' · '+Object.keys(flow.stations).length+' Stationen.');
@@ -114,7 +116,7 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
  put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
  const scene=standardScene(flow,detail);
  const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
- const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,project?.name]);
+ const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
   const requirements=new Map();
@@ -123,9 +125,10 @@ export function renderFactoryView({state,detail,selectedStation,onStation,onFact
    requirements.get(part).push(s.id);
   }
   const parts=[...requirements].filter(([,ids])=>ids.every(id=>stationStatus(id,detail)==='passed')).map(([part])=>part);
-  const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>s.display?.work||'none',selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name:project?.name||'Dein nächstes Startup',sign:'Startup Factory'});
+  const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>s.display?.work||'none',selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name,sign:'Startup Factory'});
   $('factory-hall').style.setProperty('--scene-ratio',rendered.ratio);
   $('factory-hall').innerHTML=rendered.markup;
+  if(flow.storage==='records')$('factory-hall').querySelector('.pallet')?.remove();
   showCrew($('factory-hall'),scene);
   const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Fabrik-Konfiguration öffnen');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
   for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.station=key;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Mensch benötigt');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}

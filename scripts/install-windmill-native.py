@@ -89,6 +89,8 @@ source_files = sorted((ROOT / "windmill_factory").glob("*.py")) + [
     ROOT / "factory.yaml",
     ROOT / "windmill/actions.json",
     ROOT / "scripts/git-askpass.py",
+    ROOT / "sprowi/experiment-metrics.mjs",
+    ROOT / "sprowi/measure-experiment.mjs",
 ]
 digest = hashlib.sha256()
 for file in source_files:
