@@ -188,7 +188,18 @@ menschliche Freigabe, die Projektprüfungen und mindestens ein Code-Review bleib
 Pflicht. Erst nach der Übernahme gilt die Linie für neue Aufträge und neue Versuche.
 Laufende Aufträge behalten ihre bisherige Linie.
 
-Im Designer wählst du pro KI-Station unter **Auftrag & Modell** einen Modellzugang.
+Im Designer wählst du pro KI-Station unter **Auftrag & Modell** den Zugang,
+das Modell und **Thinking**. Neue Aufträge und Versuche verwenden ohne eigene
+Vorgabe `medium`. Wähle **Standard des Modells**, wenn der Anbieter die Stufe
+selbst bestimmen soll oder das Modell keine Thinking-Stufen unterstützt.
+
+Im Lauf zeigt die Stationsliste Modell und Thinking. Klicke auf eine KI-Station
+und dann auf **Ändern**, um beide Werte nur für diesen Lauf zu speichern.
+Die Änderung greift beim nächsten Besuch dieser Station. Unter **Prozess
+anschauen → Ergebnis & Besuchsdetails** bleiben die Werte jedes Besuchs sichtbar.
+Bei älteren und beendeten Läufen öffnet **Vorgabe ändern** die Einstellungen
+für neue Aufträge und Versuche dieser Fabrik.
+
 Unter **Projekt & YAML** findest du Anweisungen, Nachweise und Limits. Die
 [Konfigurationsanleitung](docs/station-contracts.md) erklärt, wie du die Linie
 im Portfolio oder im Startup versionierst und wie die Einstellungen zusammenwirken.

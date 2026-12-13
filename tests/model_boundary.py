@@ -245,6 +245,10 @@ class Model(BaseHTTPRequestHandler):
                 self.respond(answer, responses, anthropic)
                 return
             stage, task = context["station"], context["task"]
+            if task == "Add a greeting" and stage == "review":
+                assert payload["reasoning_effort"] == "medium"
+            if task == "Add a greeting" and stage == "implement":
+                assert payload["model"] == "fixture-next" and payload["reasoning_effort"] == "high"
             if "station models proof" in task:
                 alternate = stage in ("specify", "implement")
                 assert payload["model"] == ("fixture-alternative" if alternate else "fixture")

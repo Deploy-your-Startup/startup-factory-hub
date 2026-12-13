@@ -1,3 +1,4 @@
+import {runModel,modelLabel} from './run-model.js';
 import {initPortfolioReport} from './portfolio-report.js';
 import {initIdeaHandoff} from './idea-handoff.js';
 import {nativeApi,config} from './windmill-api.js';
@@ -272,6 +273,13 @@ function renderStations(){
  Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).forEach(([key,s])=>{
   const status=stationStatus(key,detail),active=detail?.run.stage===key;
   const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+({agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
+  const model=runModel(detail?.run,key);
+  if(model){
+   const last=detail.steps.filter(step=>step.stage===key).at(-1)?.model_settings;
+   const line=modelLabel(last||model);
+   button.querySelector('.station-name').append(text('small',line,'station-model-label'));
+   if(last&&!['completed','stopped','failed','cancelled'].includes(detail.run.state)&&line!==modelLabel(model))button.querySelector('.station-name').append(text('small','Nächster Besuch · '+modelLabel(model),'station-model-label'));
+  }
   button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Mensch benötigt');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
  });
  if(priorFocus)[...$('stations').children].find(b=>b.dataset.station===priorFocus)?.focus();

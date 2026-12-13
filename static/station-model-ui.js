@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let hooks,target=null,generation=0,saving=false;
 export function resetStationModel(){
- generation++;target=null;$('station-model-choice').disabled=true;$('station-model-choice').replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
+ generation++;target=null;$('station-effort').disabled=true;$('station-effort').replaceChildren();$('station-model-choice').disabled=true;$('station-model-choice').replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
 }
 function isCurrent(selection){
  const factory=hooks.getContext().factory;
@@ -24,7 +24,7 @@ export function syncStationModelAvailability(stage,pending){
 export async function openStationModel(stage,pending=false){
  const factory=hooks.getContext().factory,opened=(factory?.effective||factory?.configuration)?.stations[stage];const request=++generation;
  target=null;syncStationModelAvailability(stage,pending);if(opened?.kind!=='agent')return;
- const select=$('station-model-choice');select.disabled=true;select.replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
+ const select=$('station-model-choice');$('station-effort').disabled=true;select.disabled=true;select.replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
  try{
  const providers=hooks.getContext().state.model_providers||[];
  const [config,...catalogs]=await Promise.all([hooks.api('/factory/config?factory_id='+encodeURIComponent(factory.id)),...providers.map(p=>hooks.api('/model-providers/'+p.id+'/models'))]);
@@ -35,11 +35,8 @@ export async function openStationModel(stage,pending=false){
  if(!isCurrent(target))return staleModel();
  pending=hooks.pending();
  const current=hooks.getContext().state.provider;
- select.replaceChildren(new Option('Standard übernehmen'+(current?' · '+current.model:''),''));
- for(const c of catalogs){const group=document.createElement('optgroup');group.label=c.provider_name+(c.warning?' · Liste eingeschränkt':'');for(const model of c.models)group.append(new Option(model,JSON.stringify([c.provider_id,model])));select.append(group);}
- const selected=station.provider_id?JSON.stringify([station.provider_id,station.model]):'';
- if(selected&&![...select.options].some(o=>o.value===selected))select.append(new Option(station.model+' · gespeicherte Auswahl',selected));
- select.value=selected;select.disabled=false;$('station-model-save').disabled=pending||saving;
+ fillModels(select,$('station-effort'),catalogs,station,current||null);
+ select.disabled=false;$('station-model-save').disabled=pending||saving;
  $('station-model-message').textContent=catalogs.some(c=>c.warning)?'Mindestens eine Modellliste ist nicht erreichbar. Gespeicherte Modelle bleiben sichtbar.':'';
  syncStationModelAvailability(stage,pending);
  }catch(e){if(request===generation)$('station-model-message').textContent=e.message;}
@@ -47,14 +44,15 @@ export async function openStationModel(stage,pending=false){
 export function initStationModelUi(value){hooks=value;
  $('station-model-form').onsubmit=async e=>{e.preventDefault();if(!target||target.pending||saving)return;
  if(!isCurrent(target))return staleModel();
- const selected=target;const pair=$('station-model-choice').value?JSON.parse($('station-model-choice').value):[null,null];saving=true;$('station-model-save').disabled=true;
+ const selected=target;const effort=$('station-effort').value||null;const pair=$('station-model-choice').value?JSON.parse($('station-model-choice').value):[null,null];saving=true;$('station-model-save').disabled=true;
  try{
-  const saved=await hooks.api('/factories/'+selected.factoryId+'/stations/'+selected.stage+'/model',{provider_id:pair[0],model:pair[1],revision:selected.revision});
+  const saved=await hooks.api('/factories/'+selected.factoryId+'/stations/'+selected.stage+'/model',{provider_id:pair[0],model:pair[1],effort,revision:selected.revision});
   if(target===selected){
    target.revision=saved.revision;
    const station={...selected.station};
    if(pair[0]){station.provider_id=pair[0];station.model=pair[1];}
    else{delete station.provider_id;delete station.model;}
+   station.effort=effort;
    target.station=station;
   }
   await hooks.refresh();
@@ -70,4 +68,29 @@ export function initStationModelUi(value){hooks=value;
   $('station-model-save').disabled=!target||target.pending;
  }
  };
+}
+
+// Both editors use the same provider catalog. Empty effort leaves the provider default intact.
+export function fillModels(select,effort,catalogs,station,standard){
+ select.replaceChildren();
+ if(standard!==undefined)select.append(new Option('Standard übernehmen'+(standard?' · '+standard.model:''),''));
+ for(const catalog of catalogs){
+  const group=document.createElement('optgroup');
+  group.label=catalog.provider_name+(catalog.warning?' · Liste eingeschränkt':'');
+  for(const model of catalog.models)group.append(new Option(model,JSON.stringify([catalog.provider_id,model])));
+  select.append(group);
+ }
+ const selected=station.provider_id?JSON.stringify([station.provider_id,station.model]):'';
+ if(selected&&![...select.options].some(o=>o.value===selected))select.append(new Option(station.model+' · gespeicherte Auswahl',selected));
+ select.value=selected;
+ function update(value){
+  const [id,model]=select.value?JSON.parse(select.value):[standard?.id,standard?.model];
+  const supported=catalogs.find(c=>c.provider_id===id)?.efforts?.[model];
+  const levels=['none','minimal','low','medium','high','xhigh'].filter(level=>supported?supported.includes(level):!['none','minimal'].includes(level));
+  effort.replaceChildren(new Option('Standard des Modells',''),...levels.map(level=>new Option(level,level)));
+  if(value&&levels.includes(value))effort.value=value;
+  effort.disabled=false;
+ }
+ select.onchange=()=>update(effort.value);
+ update(station.effort===undefined?'medium':station.effort);
 }

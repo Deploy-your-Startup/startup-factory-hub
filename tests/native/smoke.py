@@ -126,13 +126,53 @@ def main():
         factory_id=factory["id"],
         value={**update, "content": update["content"].replace("step_seconds: 120", "step_seconds: 140")},
     )
+    # GIVEN a station default, WHEN the run starts THEN its provider and effort are recorded.
+    config = call("read_factory_config", factory_id=factory["id"])
+    call(
+        "station_model",
+        factory_id=factory["id"],
+        stage="specify",
+        value={"revision": config["revision"], "effort": "low"},
+    )
     run = call("new_run", value={"project_id": project["id"], "task": "Add a greeting"})
     (ROOT / ".local/native-test/last-test-run").write_text(run["id"])
     run = until(run["id"], {"awaiting_approval", "stopped"})
     assert run["state"] == "awaiting_approval", run.get("error")
+    detail = call("run", run_id=run["id"])
+    assert detail["steps"][0]["model_settings"]["effort"] == "low"
+    provider = detail["run"]["configuration"]["station_models"]["implement"]
+    assert provider["effort"] == "medium"
+    change = {
+        "run_id": run["id"],
+        "revision": 0,
+        "provider_id": provider["id"],
+        "model": "fixture-next",
+        "effort": "high",
+    }
+
+    def change_model(stage, **updates):
+        return call(
+            "station_model", factory_id=factory["id"], stage=stage, value=change | updates, allow_error=True
+        )
+
+    # WHEN editing an order, THEN reject scripts, invalid effort, stale writes and finished runs.
+    assert change_model("verify")["error"]["status"] == 400
+    assert change_model("implement", effort="invalid")["error"]["status"] == 400
+    assert change_model("implement")["revision"] == 1
+    assert change_model("implement")["error"]["status"] == 409
+    assert change_model("specify", revision=1)["revision"] == 2
+    assert call("run", run_id=run["id"])["steps"][0]["model_settings"]["effort"] == "low"
+    assert (
+        call("read_factory_config", factory_id=factory["id"])["effective"]["stations"]["specify"]["effort"]
+        == "low"
+    )
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "completed", run
+    assert change_model("implement", revision=2)["error"]["status"] == 409
+    visits = call("run", run_id=run["id"])["steps"]
+    assert next(s for s in visits if s["stage"] == "implement")["model_settings"]["effort"] == "high"
+    assert "test-secret-never-return" not in json.dumps(visits)
     assert run["flow"]["acceptance"] == "local"
     assert run["harness"]["selected"] == ["checks.greeting"]
     assert run["flow"]["stations"]["verify"]["step_seconds"] == 140

@@ -50,6 +50,8 @@ def chat_completion(provider, payload, *, write_workspace=None):
             else:
                 messages.append({"role": role, "content": blocks})
         body = {"model": provider["model"], "max_tokens": 8192, "messages": messages}
+        if provider.get("effort"):
+            body.update(thinking={"type": "adaptive"}, output_config={"effort": provider["effort"]})
         if system:
             body["system"] = "\n\n".join(system)
         if payload.get("tools"):
@@ -66,6 +68,8 @@ def chat_completion(provider, payload, *, write_workspace=None):
         if provider.get("api_key"):
             headers["Authorization"] = "Bearer " + provider["api_key"]
         body = {"model": provider["model"], **payload}
+        if provider.get("effort"):
+            body["reasoning_effort"] = provider["effort"]
         endpoint = "/chat/completions"
     with httpx.Client(timeout=provider.get("timeout", 180)) as client:
         response = client.post(provider["base_url"].rstrip("/") + endpoint, headers=headers, json=body)
@@ -128,6 +132,8 @@ def responses_completion(provider, payload):
         "store": False,
         "stream": True,
     }
+    if provider.get("effort"):
+        body["reasoning"] = {"effort": provider["effort"]}
     if payload.get("tools"):
         body["tools"] = [{"type": "function", **tool["function"]} for tool in payload["tools"]]
     headers = {"Authorization": "Bearer " + provider["api_key"]}

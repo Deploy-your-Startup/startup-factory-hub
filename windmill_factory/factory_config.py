@@ -172,6 +172,7 @@ def validate_flow(value):
             "next",
             "label",
             "instructions",
+            "effort",
             "provider_id",
             "model",
             "resources",
@@ -225,6 +226,12 @@ def validate_flow(value):
                 or len(set(ids)) != len(ids)
             ):
                 raise ValueError(f"{key}: Ungültige Zuordnung für {field}.")
+        if "effort" in station:
+            from windmill_factory import model_registry
+
+            if station["kind"] != "agent":
+                raise ValueError("Thinking gibt es nur für KI-Stationen.")
+            model_registry.validate_effort(station["effort"])
         if "provider_id" in station or "model" in station:
             from windmill_factory import model_registry
 

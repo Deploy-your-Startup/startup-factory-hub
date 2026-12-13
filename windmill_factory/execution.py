@@ -244,6 +244,11 @@ def execute_stage(run_id, stage):
             "result": None,
             "execution": "windmill",
         }
+        if run["flow"]["stations"][stage]["kind"] == "agent":
+            from windmill_factory.model_registry import public_model
+
+            provider = run.get("station_providers", {}).get(stage, run["provider"])
+            step["model_settings"] = public_model(provider)
         run.update(stage=stage, step=job_id, state="running")
         run["history"].append(job_id)
         core.put("steps", job_id, step)

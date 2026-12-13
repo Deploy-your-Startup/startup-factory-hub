@@ -38,7 +38,7 @@ function globalRows(c){
 function stationRows(c,stage){
  const old=c.before.stations[stage]||{},next=c.after.stations[stage];
  const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
- const model=s=>s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard';
+ const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Modellstandard');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
  return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',kind[old.kind]||old.kind,kind[next.kind]||next.kind],...(next.kind==='agent'?[['Modell',model(old),model(next)],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
 }

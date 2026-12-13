@@ -99,7 +99,7 @@ def main():
                     (work / "probe.txt").unlink(missing_ok=True)
                 control_state({"station_probe": True, "write_workspace": str(work) if can_write else None})
                 step = {"stage": station, "id": Path(scratch).name}
-                saved_run["station_providers"][station] = provider
+                saved_run["station_providers"][station] = {**provider, "effort": "high"}
                 result = worker.main(
                     {
                         "stage": station,
