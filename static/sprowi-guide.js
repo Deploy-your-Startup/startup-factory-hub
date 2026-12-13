@@ -143,7 +143,9 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
     if (!target || host.hidden) return home;
     const plate = link.querySelector('.plate').getBoundingClientRect();
     const board = host.getBoundingClientRect(), origin = dock.getBoundingClientRect();
-    const scale = .8;
+    // The board also changes the factory SVG's aspect fit at detail levels.
+    // Sprowi is 100 drawing units tall, independent of the dock's CSS size.
+    const scale = link.querySelector('.mf-factory').getScreenCTM().a * 100 / origin.height;
     const height = origin.height * scale, margin = origin.width * scale / 2;
     // Keep the same side when the plate crosses the viewport edge.
     return {
