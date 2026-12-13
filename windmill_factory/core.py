@@ -172,17 +172,34 @@ def public_project(value):
 
 
 def approval_configuration(flow):
-    # Agent call and wall-clock budgets change execution time, not approved work.
+    # Normalize historical snapshots while retaining the effective execution authority.
+    from windmill_factory.feature_execution import operation_for
+    from windmill_factory.line import grants_approval, is_legacy_feature
+
     return {
-        **flow,
+        **{k: v for k, v in flow.items() if k not in {"policy", "retry_labels", "inactive_handoff"}},
         "stations": {
-            name: {k: v for k, v in station.items() if k not in {"agent_turns", "step_seconds", "budget"}}
+            name: {
+                **{k: v for k, v in station.items() if k not in {"agent_turns", "step_seconds", "budget"}},
+                "operation": operation_for(flow, name),
+                "grants_approval": grants_approval(station, legacy=is_legacy_feature(flow)),
+            }
             for name, station in flow["stations"].items()
         },
         "limits": {
             k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds", "budget"}
         },
     }
+
+
+def last_plan_decision(run):
+    from windmill_factory.feature_execution import station_for
+
+    station = station_for(run["flow"], "approve_plan")
+    return next(
+        (message for message in reversed(run["messages"]) if message.get("station") == station and message.get("digest")),
+        None,
+    )
 
 
 def recover_approved_plan(run, source):
@@ -201,18 +218,17 @@ def recover_approved_plan(run, source):
             break
     else:
         return
+    from windmill_factory.feature_execution import station_for
+
     approved_sha = source["approved_sha"]
     if (
-        step["stage"] != "implement"
+        step["stage"] != station_for(source["flow"], "build")
         or step["input_sha"] != source.get("resume_sha", approved_sha)
         or (step.get("result") or {}).get("status") != "failed"
     ):
         return
     digest = plan_digest({**source, "sha": approved_sha})
-    approval = next(
-        (m for m in reversed(source["messages"]) if m.get("station") == "approval" and m.get("digest")),
-        None,
-    )
+    approval = last_plan_decision(source)
     if (
         not approval
         or approval["text"] != "Plan freigegeben."
@@ -255,22 +271,18 @@ def recover_verified_candidate(run, source):
         or (source.get("harness") and source["harness"] != run["harness"])
     ):
         return
-    approval = next(
-        (
-            msg
-            for msg in reversed(source["messages"])
-            if msg.get("station") == "approval" and msg.get("digest")
-        ),
-        None,
-    )
+    approval = last_plan_decision(source)
     if not approval or approval["text"] != "Plan freigegeben.":
         return
     digest = source.get("approval_digest")
     if approval["digest"] != digest or plan_digest({**source, "sha": source["approved_sha"]}) != digest:
         return
+    from windmill_factory.feature_execution import station_for
+
+    verify = station_for(source["flow"], "verify_candidate")
     for step_id in reversed(source["history"]):
         step = get("steps", step_id)
-        if step["stage"] == "verify":
+        if step["stage"] == verify:
             break
     else:
         return
@@ -367,7 +379,7 @@ def start_run(
             budget_overrides=budget_overrides,
             project_id=project_id,
             task=task.strip(),
-            stage="specify",
+            stage=flow["start"],
             state="queued",
             base_sha=sha,
             sha=sha,
@@ -402,11 +414,14 @@ def start_run(
             published=False,
         )
         if retry_source:
+            from windmill_factory.feature_execution import station_for
+
+            approval = station_for(retry_source["flow"], "approve_plan")
             # Preserve the question behind each reply, including identical answers to different questions.
             inherited = [
                 {
                     "role": "user",
-                    "station": "specify",
+                    "station": flow["start"],
                     "text": m["text"],
                     "questions": m.get("questions", []),
                     "inherited_from": retry_source["id"],
@@ -414,7 +429,7 @@ def start_run(
                 for m in retry_source["messages"]
                 if m.get("role") == "user"
                 or (
-                    m.get("station") == "approval"
+                    m.get("station") == approval
                     and m.get("digest")
                     and m.get("text", "").startswith("Plan zur Überarbeitung zurückgegeben:")
                 )
@@ -424,7 +439,7 @@ def start_run(
                 inherited.append(
                     {
                         "role": "user",
-                        "station": "specify",
+                        "station": flow["start"],
                         "text": feedback,
                         "inherited_from": retry_source["id"],
                     }
@@ -506,7 +521,7 @@ def question_context(project_id, sha, spec_path, question):
 def human_request(run):
     if run["state"] == "awaiting_approval":
         return {
-            "station": run["stage"] if run["flow"].get("engine") else "approval",
+            "station": run["stage"],
             "kind": run.get("gate_kind") if run.get("gate_kind") == "decision" else "approval",
             **({
                 "step_id": run["gate_job_id"],
@@ -557,7 +572,7 @@ def human_request(run):
             run["spec_path"],
             questions[0]["question"],
         )
-        if questions and not questions[0]["context"]
+        if run.get("project_id") and questions and not questions[0]["context"]
         else "",
     }
 

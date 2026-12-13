@@ -69,13 +69,13 @@ function appendCommandBlock(host,commands,label,changed){
 function appendScriptProperties(host,c,stage){
  if(c.after.stations[stage].kind!=='script')return;
  const projects=hooks.getContext().state.projects,old=projects.find(p=>p.id===c.oldMeta.project_id),next=projects.find(p=>p.id===c.newMeta.project_id);
- const isCheck=!!c.after.stations[stage].checks?.length||stage==='verify';
+ const isCheck=!!c.after.stations[stage].checks?.length||(c.after.stations[stage].role||stage)==='verify';
  const section=node('section','','station-script');section.setAttribute('aria-label','Skriptausführung');section.append(node('h3',isCheck?'Prüfaktionen':'Ausgeführtes Skript'));
  const parameters=node('div','','script-parameters');
  if(isCheck){
   section.append(node('p','Die ausgewählten Aktionen laufen im eigenen Checkout. Schlägt die Einrichtung fehl, stoppen die Prüfungen.','hint'));
-  const before=c.oldStationCommands?.[stage]??(stage==='verify'?c.oldCommands??old?.commands:undefined)??[];
-  const after=c.stationCommands?.[stage]??(stage==='verify'?c.commands??next?.commands:undefined)??[];
+  const before=c.oldStationCommands?.[stage]??((c.after.stations[stage].role||stage)==='verify'?c.oldCommands??old?.commands:undefined)??[];
+  const after=c.stationCommands?.[stage]??((c.after.stations[stage].role||stage)==='verify'?c.commands??next?.commands:undefined)??[];
   if(!before.length&&!after.length)section.append(node('p',next?'Öffne „Projekt & YAML“, um die Schnittstelle zu prüfen.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
   else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
   else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
@@ -124,7 +124,10 @@ async function openContract(panel){
    }
    for(const [id,action] of Object.entries(harness.actions||{})){
     const users=Object.values(effective.stations).filter(s=>[s.setup,s.checks,s.before,s.after].some(ids=>ids?.includes(id))).map(s=>s.label);
-    if(!users.length&&harness.selected?.includes(id)&&effective.stations.verify)users.push(effective.stations.verify.label);
+    if(!users.length&&harness.selected?.includes(id)){
+     const verify=Object.entries(effective.stations).find(([key,s])=>(s.role||key)==='verify');
+     if(verify)users.push(verify[1].label);
+    }
     rows.push([id+' · '+(users.join(', ')||'ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
    }
    for(const [id,resource] of Object.entries(harness.resources||{})){

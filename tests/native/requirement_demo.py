@@ -87,9 +87,13 @@ def line_reply(server, context, messages):
         assert json.loads(messages[-1]["content"])["exit_code"] == 0
     elif stage == "review":
         (check,) = context["previous"]["checks"]
-        assert check["revision"] == context["candidate_sha"]
+        if context["previous"].get("delivery"):
+            assert check["revision"] == context["candidate_sha"]
         assert check["exit_code"] == 0 and check["report_status"] == "passed"
         assert "output" not in check
+        if server.rework_once:
+            server.rework_once = False
+            answer.update(status="revise", summary="Erneute Prüfung dieses Stands angefordert.")
     else:
         assert stage in {"specify", "plan_review"}
     return {"role": "assistant", "content": json.dumps(answer)}
@@ -169,6 +173,7 @@ class Boundary(BaseHTTPRequestHandler):
         path, query = route
         if path == "/demo/search":
             self.server.test, self.server.spec = payload["test"], payload["spec"]
+            self.server.rework_once = payload["rework_once"]
             self.send_json(True)
         elif path == "/flows/create":
             self.server.flow_path = payload["path"]
@@ -272,16 +277,17 @@ def archive_legacy_output(data, harness):
     core.put("steps", visit["id"], visit)
 
 
-def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False):
+def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
+         workflow=WORKFLOW, interface=INTERFACE, rework_once=False):
     """Run the resolved feature graph against a real Git project and a loopback model."""
     source = data / "source"
     source.mkdir()
     core.git(source, "init", "-b", "main")
     core.git(source, "config", "user.name", "Factory Fixture")
     core.git(source, "config", "user.email", "fixture@example.invalid")
-    (source / "startup-interface.yaml").write_text(INTERFACE if verbose else INTERFACE.replace("-v,", "-q,"))
-    (source / "factory.yaml").write_text(WORKFLOW)
-    (source / "pytest.ini").write_text("[pytest]\n")
+    (source / "startup-interface.yaml").write_text(interface if verbose else interface.replace("-v,", "-q,"))
+    (source / "factory.yaml").write_text(workflow)
+    (source / "pytest.ini").write_text("[pytest]\njunit_family = xunit1\n")
     (source / ".gitignore").write_text("results.xml\n__pycache__/\n.pytest_cache/\n")
     core.git(source, "add", ".")
     core.git(source, "commit", "-m", "Establish search project")
@@ -300,7 +306,7 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False):
     core.put("projects", PROJECT, project)
     core.put("factories", PROJECT, {"id": PROJECT, "name": project["name"], "project_id": PROJECT})
     flow, harness = contracts.snapshot(project, base, core.FLOW)
-    store.request("POST", store.api("/demo/search"), {"test": test, "spec": spec})
+    store.request("POST", store.api("/demo/search"), {"test": test, "spec": spec, "rework_once": rework_once})
     run = {
         "example": True,
         "id": RUN,
@@ -341,11 +347,22 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False):
         )
         station("specify")
         station("plan_review")
-        decide("approval", "station", {"action": "approve"})
-        station("implement")
-        station("verify")
-        station("review")
-        station("result")
+        aliases = {definition["role"]: name for name, definition in flow["stations"].items()}
+        decide(aliases["approval"], "station", {"action": "approve"})
+        for attempt in range(2 if rework_once else 1):
+            suffix = "-retry" if attempt else ""
+            station("implement", visit="implement" + suffix)
+            stage = flow["resume"]["verification"]
+            while flow["stations"][stage]["role"] == "check":
+                station(stage, visit=stage + suffix)
+                stage = flow["stations"][stage]["next"]["pass"]
+            station(stage, visit=stage + suffix)
+            reviewing_again = rework_once and attempt == 0
+            station("review", visit="review" + suffix, status="revise" if reviewing_again else "pass")
+            if reviewing_again:
+                station("rework")
+        if "result" in aliases:
+            station(aliases["result"])
         assert native("checkpoint", "fixture-complete", status="cursor") == {
             "stage": "complete",
             "finished": True,

@@ -36,8 +36,10 @@ async function exercise(browser, url, evidence, width) {
     await page.goto(url);
     await page.getByRole('button', {name:'Anforderungsnachweise'}).click();
     const baseline = page.getByRole('dialog', {name:'Anforderungsnachweise'});
-    await baseline.getByText('Bewertungsregel · 1 Belegt · 1 Offen · 0 Widerspruch · 0 Unbekannt',
-      {exact:true}).waitFor();
+    await baseline.locator('article').filter({hasText:'SEARCH-MATCH'})
+      .getByRole('heading', {name:'Bewertungsregel · Test zugeordnet'}).waitFor();
+    await baseline.locator('article').filter({hasText:'SEARCH-EMPTY'})
+      .getByRole('heading', {name:'Bewertungsregel · Offen'}).waitFor();
     await baseline.getByRole('button', {name:'Schließen'}).click();
     const open = page.getByRole('button', {name:'Review-Varianten vergleichen'});
     // WHEN the owner opens the comparison and inspects actual scores and the independent probe
@@ -55,15 +57,15 @@ async function exercise(browser, url, evidence, width) {
     // THEN the same live UI distinguishes better behavior, score only, false alarms and aborts.
     await behavior.getByText('Wiederholung 1 · Verhalten verbessert', {exact:true}).click();
     assert.match(await behavior.getByRole('region', {name:'Variante B'}).first().innerText(),
-      /SEARCH-EMPTY · bestanden · Nachweis belegt/);
+      /SEARCH-EMPTY · bestanden · Test zugeordnet/);
     await behavior.getByText('Wiederholung 1 · Verhalten verbessert', {exact:true}).click();
 
     await scoreOnly.getByText('Wiederholung 1 · Nur der Score steigt', {exact:true}).click();
     const scoreA = scoreOnly.getByRole('region', {name:'Variante A'}).first();
     const scoreB = scoreOnly.getByRole('region', {name:'Variante B'}).first();
-    assert.match(await scoreA.innerText(), /1 \/ 2 belegt/);
-    assert.match(await scoreB.innerText(), /2 \/ 2 belegt/);
-    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · fehlgeschlagen · Nachweis belegt/);
+    assert.match(await scoreA.innerText(), /1 \/ 2 mit JUnit-Markierung/);
+    assert.match(await scoreB.innerText(), /2 \/ 2 mit JUnit-Markierung/);
+    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · fehlgeschlagen · Test zugeordnet/);
     assert.match(await scoreB.innerText(), /Kosten\s+unbekannt/);
     assert.match(await scoreB.innerText(), /Gesamtdauer\s+\d+,\d+ s/);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
@@ -83,6 +85,23 @@ async function exercise(browser, url, evidence, width) {
         {data:{payload:JSON.stringify({run_id:'demo-search'})}});
       assert.equal(denied.status(), 401);
     }
+    // An old JUnit marker must never be presented as proof of the behavior.
+    const legacy = JSON.parse(await fs.readFile(path.join(evidence,'review-comparison-result.json'), 'utf8'));
+    delete legacy.candidate_revision;
+    delete legacy.score_metric;
+    legacy.rule.version = 1;
+    const trial = legacy.tasks.find(task => task.id === 'score-only').pairs[0].arms.B;
+    trial.judgments['SEARCH-EMPTY'].verdict = 'supported';
+    await page.evaluate(async report => {
+      const {updateReviewComparison} = await import('/static/review-comparison.js');
+      updateReviewComparison({id:'historic',state:'completed'}, async () => [report]);
+    }, legacy);
+    await open.click();
+    await dialog.getByText('Historischer Vergleich.', {exact:false}).waitFor();
+    await scoreOnly.getByText('Wiederholung 1 · Nur der Score steigt', {exact:true}).click();
+    assert.match(await scoreB.innerText(), /2 \/ 2 mit JUnit-Markierung/);
+    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · fehlgeschlagen · JUnit-Markierung vorhanden/);
+    assert.doesNotMatch(await scoreB.innerText(), /belegt/);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

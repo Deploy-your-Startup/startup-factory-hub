@@ -131,7 +131,7 @@ def test_failed_report_blocks_exit_zero(repo):
 
 def test_feature_line_uses_pinned_project_and_hub_choices(repo):
     # GIVEN a split line in Git WHEN a hall selects one reviewer THEN the exact path is executable.
-    from windmill_factory import factory_config, line
+    from windmill_factory import factory_config, feature_layout as line
 
     (repo / "factory.yaml").write_text(
         WORKFLOW.replace(
@@ -191,7 +191,7 @@ def test_bad_line_is_rejected_before_jobs(repo, options):
 
 def test_reactivating_stations_keeps_edits_but_rebuilds_the_edges():
     # GIVEN edited optional jobs WHEN disabled and restored THEN labels and stop routes survive.
-    from windmill_factory import factory_config, line
+    from windmill_factory import factory_config, feature_layout as line
 
     full = dict.fromkeys(line.DEFAULTS, True)
     modified = line.configure(core.FLOW, full, core.FLOW)

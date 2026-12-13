@@ -109,3 +109,25 @@ Die Übernahme entscheidet der Owner nach einem Vergleich. Ob ein Produkt
 Menschen hilft, messen wir separat an ihrem Verhalten.
 
 [Beispiel und Arbeitsaufteilung](../factory-engine-plan.md)
+
+## Nachprüfung der Engine
+
+Nach der ersten Auslieferung fehlte eine Verbindung zwischen zusätzlichen
+Prüfstationen und dem Bericht. Ein unabhängiger Verhaltenstest zeigte zudem,
+dass auch ein fachlich unzureichender Test das richtige Szenario nennen kann.
+Deshalb trennt die zweite Bewertungsregel die Zuordnung zur Quelle vom
+fachlichen Urteil. Sie berücksichtigt nur die letzte vollständige Folge von
+Prüfungen und Reviews für den betreffenden Stand. Eine echte Wiederholung
+bleibt ein eigener Versuch mit Vorgänger, Git-Basis und Einstiegspunkt.
+Für die Beurteilung einer Regeländerung bleibt der kontrollierte Vergleich
+mit unabhängigem Verhaltenstest erforderlich.
+
+Die mitgelieferte Linienvorlage in `factory.yaml` enthält Reihenfolge,
+Rollen, Abzweigungen, Wiederholungslimits und Anzeige der Feature-Linie.
+Die Konfiguration eines Projekts darf Stations-IDs ändern. Der Hub weist
+die zugehörigen Operationen aus der vertrauenswürdigen Vorlage zu.
+Ein Projekt erhält durch eine Umbenennung keine neuen Schreibrechte.
+Git-Zugriffe, Prüfung, Freigabe und Übergabe bleiben ausführbarer Code.
+Das Hinzufügen einer neuen Art von Operation erfordert weiterhin eine
+Implementierung im Hub. Eine vorhandene Prüfung zu verdrahten oder eine
+Station umzubenennen erfordert keine Änderung des Ausführers.

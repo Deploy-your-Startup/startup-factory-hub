@@ -6,7 +6,7 @@ const node = (tag, text) => Object.assign(document.createElement(tag), {textCont
 const additionalChecks = flow => Object.entries(flow.stations)
   .filter(([,station]) => station.role === 'check')
   .sort(([,a],[,b]) => a.number-b.number)
-  .map(([id,{label,checks}]) => ({id,label,checks}));
+  .map(([id,{label,checks}]) => ({id,label,checks:checks || []}));
 
 // Show the server's resolved graph, including inherited project settings.
 // Selecting a preview station only inspects it. Model edits use the designer.
@@ -154,7 +154,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     if (!line.review && !line.second_review) return message('Lass mindestens ein Review aktiv.',true);
     if (!rounds.validity.valid) return message('Wähle eine ganze Zahl von 0 bis 10.',true);
     const base = edit.config;
-    const checksChanged = JSON.stringify(edit.checks) !== edit.initialChecks;
+    const checksChanged = Boolean(base.stale_inherited_checks?.length) || JSON.stringify(edit.checks) !== edit.initialChecks;
     if (edit.checks.some(check => !check.label.trim() || !check.checks.length)) {
       return message('Gib jeder zusätzlichen Prüfung eine Bezeichnung und wähle eine Aktion.',true);
     }
@@ -175,7 +175,10 @@ export function initLineEditor({getContext, api, refresh, toast}) {
       showGraph(result,base,edit.name);
       edit.proposal = proposal;
       save.disabled = false;
-      message('Noch nicht gespeichert. Laufende Aufträge behalten ihre bisherige Linie.');
+      const stale = base.stale_inherited_checks || [];
+      message(stale.length
+        ? 'Beim Speichern entfallen die Verweise auf '+stale.join(', ')+' aus dem Entwurf.'
+        : 'Noch nicht gespeichert. Laufende Aufträge behalten ihre bisherige Linie.');
     } catch (error) {
       if (current(edit) && request === edit.request) failed(edit,error);
     }

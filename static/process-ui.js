@@ -15,6 +15,8 @@ const answerKey=target=>target?.runId+':'+target?.stepId;
 const context=()=>hooks.getContext();
 const label=stage=>context().detail?.run.configuration.flow.stations[stage]?.label||(context().viewMode==='experiment'?context().state?.experiment_line?.stations:context().state?.stations)?.[stage]?.label||stage;
 const pending=()=>context().detail?.run.human_request;
+const currentApproval=target=>target?.human && target.runId===context().detail?.run.id &&
+ target.stage===pending()?.station && pending()?.kind==='approval' && target.approvalDigest===context().detail?.run.approval_digest;
 const outcomes={queued:'Wartet',running:'Arbeitet',completed:'Abgeschlossen',failed:'Fehlgeschlagen',pass:'Bestanden',revise:'Befunde',questions:'Rückfrage',cancelled:'Abgebrochen'};
 const selectedVisit=()=>context().detail?.steps.find(s=>s.id===chat?.stepId);
 const verificationVisit=(run,visit)=>run?.configuration?.flow?.stations?.[visit?.stage]?.kind==='script'
@@ -39,7 +41,7 @@ function renderReviewDrafts(){
   button.classList.toggle('has-comments',count>0);button.title=count?count+' gespeicherte '+(count===1?'Anmerkung':'Anmerkungen'):'';
  }
  const notice=$('chat-comment-notice');notice.hidden=!entries.length;
- const canRevise=chat.human&&chat.stage===pending()?.station&&pending()?.kind==='approval';
+ const canRevise=currentApproval(chat);
  notice.textContent=entries.length+' '+(entries.length===1?'Anmerkung in einer Datei gespeichert.':`Anmerkungen in ${counts.size} ${counts.size===1?'Datei':'Dateien'} gespeichert.`)+(canRevise?' Noch nicht gesendet · Mit „Überarbeiten“ senden.':' Noch nicht gesendet.');
  $('chat-approve').disabled=processBusy||entries.length>0;
  $('chat-approve').title=entries.length?'Bitte Anmerkungen zur Überarbeitung senden oder in den Dateien löschen.':'';
@@ -101,7 +103,11 @@ export function updateProcessUi(){
  if(chat&&$('process-chat').open)renderVisit();
  const request=pending();$('human-attention').hidden=!request||!!context().detail?.experiment;
  if(request){$('attention-title').textContent='HUMAN benötigt · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='approval'?'Plan prüfen →':'Frage beantworten →';}
- if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!(same&&chat.human&&request?.kind==='approval'&&chat.stage===request.station);for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
+ if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!currentApproval(chat);
+ if(same&&chat.human&&request?.kind==='approval'&&chat.stage===request.station&&!currentApproval(chat)){
+  $('chat-error').textContent='Der Plan wurde geändert. Schließe diesen Dialog und öffne die aktuelle Freigabe.';
+ }
+ for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
 }
 export async function openProcessMenu(stage){
  resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
@@ -148,8 +154,9 @@ async function readArtifact(title,url){try{hooks.showReader(title,await hooks.ap
 async function openReviewFile(target,path,title,source=null){
  const content=await hooks.api('/runs/'+target.runId+'/artifact?path='+encodeURIComponent(path),undefined,true);
  if(!sameChat(target)||(source&&!$(source).open))return;
- const canRevise=target.human&&target.stage==='approval'&&context().detail?.run.state==='awaiting_approval';
+ const canRevise=currentApproval(target)&&context().detail.run.state==='awaiting_approval';
  await hooks.showReader(title,content,{...reviewTarget(target),path,onSubmit:canRevise?async feedback=>{
+  if(!currentApproval(target))throw new Error('Der Plan wurde geändert. Öffne die aktuelle Freigabe.');
   await hooks.api('/runs/'+target.runId+'/decision',{action:'revise',digest:target.approvalDigest,feedback:[feedback,$('chat-feedback').value.trim()].filter(Boolean).join('\n\n')});
   if($('run-files').open)$('run-files').close();$('process-chat').close();await hooks.refresh();
  }:null});
@@ -165,7 +172,7 @@ async function loadFiles(){
  }catch(e){if(sameChat(target))$('run-files-error').textContent=e.message;}
 }
 async function approvePlan(action){
- const target=chat;if(processBusy||!target?.human||target.stage!=='approval')return;
+ const target=chat;if(processBusy||!currentApproval(target))return;
  const inlineFeedback=reviewFeedback(reviewTarget(target)),extra=$('chat-feedback').value.trim();
  if(action==='approve'&&inlineFeedback){$('chat-error').textContent='Bitte die gespeicherten Anmerkungen zur Überarbeitung senden oder in den Dateien löschen.';return;}
  if(action==='approve'&&extra){showRevisionComment();$('chat-error').textContent='Dein Änderungswunsch ist noch nicht gesendet. Bitte zur Überarbeitung senden oder den Text leeren.';return;}

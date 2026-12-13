@@ -81,9 +81,10 @@ export function standardScene(flow,detail){
  }else{
   for(let i=1;i<steps.length;i++)for(const e of edges.values())if(e.source.id===steps[i-1].stage&&e.target.id===steps[i].stage)travelled.add(e.key);
   if(detail?.run.approved_sha){
-   const before=spine.find(s=>s.next?.pass==='approval');
-   if(before)travelled.add(before.id+':pass');
-   travelled.add('approval:approve');
+   const gate=spine.find(s=>(flow.stations[s.id].role||s.id)==='approval');
+   if(gate)for(const edge of edges.values()){
+    if(edge.target===gate || (edge.source===gate && edge.key===gate.id+':approve'))travelled.add(edge.key);
+   }
   }
  }
  return {stations,spine,edges,travelled,shortOf:floorLabel,entry:stations.get(flow.start)};

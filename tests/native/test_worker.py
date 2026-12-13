@@ -74,7 +74,7 @@ def test_failure_handler_preserves_explicit_human_cancellation(monkeypatch):
 
 def test_specification_delivery_rejects_redirected_plan_directory(tmp_path):
     import pytest
-    from windmill_factory.execution import PLAN_FILES, save_plan_documents
+    from windmill_factory.feature_execution import PLAN_FILES, save_plan_documents
 
     work = tmp_path / "repo"
     work.mkdir()

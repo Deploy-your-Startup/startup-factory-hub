@@ -88,3 +88,79 @@ stations:
     label: Nacharbeit
     kind: script
     next: {pass: implement, failed: stop}
+workflow:
+  policy: feature_delivery
+  line_label: Standardlinie
+  option_groups: [[review, second_review]]
+  approval: approval
+  approval_exempt: [specify, plan_review, approval]
+  checks_before: verify
+  rework: rework
+  implementation: implement
+  primary_check: verify
+  handoff: result
+  limits: {clarifications: 10}
+  retry_labels:
+    plan_revisions: Limit für Planüberarbeitungen erreicht.
+    rework: Limit für Nacharbeit erreicht.
+    clarifications: Limit für Rückfragen erreicht.
+  retry_counters: {plan_revisions: revision}
+  retry_targets: {specify: plan_revisions, rework: rework}
+  sequence:
+    - role: specify
+      operation: draft_plan
+      display: {icon: draft, short: Brief, work: think, parts: []}
+      retry: {questions: clarifications}
+    - role: plan_review
+      option: plan_review
+      enabled: true
+      operation: review_plan
+      display: {icon: scan, short: Planreview, work: scan, parts: []}
+      ask_human: false
+    - role: approval
+      operation: approve_plan
+      display: {icon: stamp, short: Freigabe, work: stamp, parts: []}
+    - role: implement
+      operation: build
+      display: {icon: build, short: Bauen, work: build, parts: [base, core, top]}
+      variant:
+        option: split_build
+        label: Backend umsetzen
+        display: {short: Backend, parts: [base, core]}
+    - role: frontend
+      option: split_build
+      enabled: false
+      copy: implement
+      operation: build_followup
+      label: Frontend umsetzen
+      display: {icon: build, short: Frontend, work: build, parts: [top]}
+    - role: verify
+      operation: verify_candidate
+      required_pass: true
+      display: {icon: flask, short: Prüfen, work: scan, parts: [fins]}
+    - role: review
+      option: review
+      enabled: true
+      operation: review_candidate
+      required_pass: true
+      display: {icon: lens, short: Review, work: scan, parts: [nose]}
+    - role: second_review
+      option: second_review
+      enabled: false
+      copy: review
+      operation: review_candidate
+      required_pass: true
+      label: Zweite Meinung
+      display: {icon: shield, short: 2. Meinung, work: scan, parts: [nose]}
+    - role: result
+      operation: handoff
+      required_pass: true
+      display: {icon: launch, short: Übergabe, work: none, parts: []}
+  side_stations:
+    - role: rework
+      operation: relay_feedback
+      display: {icon: wrench, short: Nacharbeit, work: inspect, parts: []}
+  added_check:
+    operation: check_candidate
+    required_pass: true
+    display: {icon: flask, work: scan, parts: []}

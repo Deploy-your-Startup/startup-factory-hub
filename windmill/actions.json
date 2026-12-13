@@ -156,6 +156,12 @@
     "body": null
   },
   {
+    "method": "POST",
+    "path": "/runs/{run_id}/evaluations",
+    "action": "create_run_evaluation",
+    "body": null
+  },
+  {
     "method": "GET",
     "path": "/runs/{run_id}/evaluations",
     "action": "run_evaluations",

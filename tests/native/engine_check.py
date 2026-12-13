@@ -238,6 +238,7 @@ def records_example():
         {"checks.measurement": {"argv": [sys.executable, "-c", script]}},
         {"minimum": 10, "target": 3, "sample": "2 0"},
         "Suchresultat messen",
+        capture_output=("checks.measurement",),
     )
     run_id = run["id"]
     first = until(run_id, {"awaiting_approval", "stopped"})

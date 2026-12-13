@@ -30,8 +30,13 @@ if mode == 'mutated':
 outcome = {'failed': '<failure>DEMO-XML-DETAIL</failure>', 'skipped': '<skipped/>'}.get(mode, '')
 report = Path('junit.xml')
 scenario = '<properties><property name="factory.scenario" value="SEARCH-EMPTY"/></properties>'
-report.write_text('<unclosed' if mode == 'invalid' else
-    f'<testsuite><testcase name="DEMO-PRIVATE-NAME">{scenario}{outcome}</testcase></testsuite>')
+case = f'<testcase name="DEMO-PRIVATE-NAME">{scenario}{outcome}</testcase>'
+report.write_text({
+    'invalid': '<unclosed',
+    'inconsistent_count': f'<testsuite tests="0">{case}</testsuite>',
+    'nested_count': f'<testsuites tests="1"><testsuite skipped="1"><testsuite>{case}</testsuite></testsuite></testsuites>',
+    'malformed_count': f'<testsuites tests="one"><testsuite>{case}</testsuite></testsuites>',
+}.get(mode, f'<testsuite>{case}</testsuite>'))
 if mode == 'stale':
     os.utime(report, (946684800, 946684800))
 """
@@ -40,6 +45,9 @@ CASES = {
     "exit": (1, "exit_nonzero", "not_checked"),
     "failed": (0, "report_failed", "failed"),
     "invalid": (0, "report_invalid", "invalid"),
+    "inconsistent_count": (0, "report_invalid", "invalid"),
+    "nested_count": (0, "report_invalid", "invalid"),
+    "malformed_count": (0, "report_invalid", "invalid"),
     "stale": (0, "report_stale", "stale"),
     "skipped": (0, "report_no_tests", "no_tests"),
     "missing": (0, "report_missing", "missing"),
@@ -325,7 +333,14 @@ def scenarios(root):
         state = actions.state()
         for item in state["projects"]:
             item["source"] = "demo/project"
-        return {"runs": details, "state": state}
+        # WHEN the owner compares the linked retry THEN both real visits remain accessible.
+        report = actions.factory_monitoring(project["factory_id"])
+        pair, = report["comparisons"]
+        assert pair["before"]["id"] == details["exit"]["run"]["id"]
+        assert pair["after"]["id"] == second["run"]["id"]
+        assert pair["before"]["duration"] is None
+        assert pair["after"]["duration"] is not None
+        return {"runs": details, "state": state, "monitoring": report}
 
 
 def test_verification_evidence_in_real_worker(tmp_path):

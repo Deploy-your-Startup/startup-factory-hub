@@ -1,10 +1,11 @@
 # Anforderungsnachweise für einen abgeschlossenen Lauf
 
 Öffne in der Fabrik einen abgeschlossenen Lauf der Standardlinie und wähle
-**Anforderungsnachweise**. Der Bericht zeigt den freigegebenen Planstand,
-die ausgewertete Revision, den Prüfbesuch, die bekannten Exit-Codes und die
-Urteile pro Szenario. Bei mehreren Auswertungen kannst du die gespeicherten
-Berichte auswählen.
+**Anforderungsnachweise**. Mit **Jetzt lokal auswerten** speicherst du einen
+Bericht ohne Modellaufruf. Der Bericht zeigt den freigegebenen Planstand,
+die ausgewertete Revision, die Prüfbesuche, die bekannten Exit-Codes und
+die Urteile pro Szenario. Bei mehreren Auswertungen kannst du zwischen den
+gespeicherten Berichten wechseln.
 
 ## Lokal auswerten
 
@@ -36,7 +37,7 @@ unbekanntes Modellurteil. Das Regelurteil bleibt sichtbar.
   --model-endpoint http://127.0.0.1:8000/ --model local-evaluator
 ```
 
-## Bewertungsregel `requirement-evidence` v1
+## Bewertungsregel `requirement-evidence` v2
 
 Die Regel liest `specs/feature/spec.md` am Commit der Freigabe und überprüft
 deren gespeicherten Digest. Eine Überschrift wie
@@ -44,33 +45,50 @@ deren gespeicherten Digest. Eine Überschrift wie
 Bei älteren Überschriften ohne explizite ID bleibt die Zeilennummer als
 Referenz sichtbar und das Urteil unbekannt.
 
-1. Bevorzugt liest die Regel die JUnit-Szenario-IDs aus dem strukturierten
-   Prüfbesuch. Der Check muss zur eingefrorenen Aktion und zur geprüften
-   Revision passen und einen gültigen, bestandenen Bericht verzeichnen.
-   Als Fundstelle dienen Besuch, Aktion, Berichtspfad und Szenario-ID.
-   Der ID-Eintrag belegt die aufgezeichnete Ausführung. Die fachliche
-   Aussagekraft der Test-Assertions bleibt bei diesem Format offen.
-2. Historische Prüfbesuche können stattdessen ein vollständiges ausführliches
-   Protokoll einer direkt konfigurierten `pytest`-Aktion enthalten. V1 ordnet
+1. Die Regel liest die aktuelle erfolgreiche Prüf- und Reviewfolge aus dem
+   gespeicherten Ablauf, einschließlich zusätzlicher Prüfstationen. Jede
+   Quittung muss zur eingefrorenen Aktion, zum Besuch und zum Liefercommit
+   passen. Bei Läufen ohne Liefercommit müssen alle Prüfungen und Reviews
+   denselben Git-Inhalt außerhalb der internen Stationsberichte geprüft
+   haben. Bei fehlenden, ungültigen oder veralteten Quittungen lautet das
+   Urteil **unbekannt**. Frühere Runden werden auch dann nicht herangezogen,
+   wenn sie denselben Liefercommit geprüft haben. Fehlt bei einer Prüfung die
+   Testfallliste, bleiben vorhandene Zuordnungen sichtbar. Szenarien ohne Fundstelle
+   erhalten in diesem Fall das Urteil **unbekannt**.
+2. Ein JUnit-Eintrag mit einer expliziten Szenario-ID belegt die aufgezeichnete
+   Testausführung. Als Fundstelle dienen Besuch, Aktion, geprüfter Commit,
+   Berichtspfad und Szenario-ID. Ohne nachprüfbare Testquelle bleibt das
+   Szenario **offen**, auch bei einem bestandenen Test. Bei vorhandenen
+   Python-Quellkoordinaten, etwa im pytest-Berichtsformat `xunit1`, prüft
+   die Regel am Git-Stand, ob der lokalisierte Test die ID über
+   `record_property("factory.scenario", "SEARCH-EMPTY")` meldet und eine
+   Assertion enthält. Das Urteil **Test zugeordnet** weist die Ausführung
+   und die ausdrücklich markierte Testquelle nach. Ob die Assertion die
+   fachliche Anforderung vollständig prüft, bleibt zu beurteilen. Ist eine
+   gemeldete Quellposition im geprüften Stand nicht nachprüfbar, lautet das
+   Urteil **unbekannt**. Der Bericht behält den belegten Prüfbesuch.
+3. Historische Prüfbesuche können ein vollständiges ausführliches
+   Protokoll einer direkt konfigurierten `pytest`-Aktion enthalten. Die Regel ordnet
    einfache, auf Modulebene definierte Testfunktionen über
    `test_scenario_search_match` zu und prüft Dateipfad und Zeile im Git-Objekt.
    Punkte und Bindestriche der ID werden zu Unterstrichen. Klassen- oder
    parametrisierte Tests, Shell-Wrapper und andere Runner benötigen für eine
    belastbare Zuordnung die strukturierten JUnit-Szenario-IDs.
-3. **Belegt** steht für einen zugeordneten bestandenen Test. Bei einem
-   vollständigen ausgewerteten Protokoll ohne passenden erfolgreichen
-   Test bleibt das Szenario **offen**. Ein zugeordneter gescheiterter Test am
-   geprüften Stand ist ein **Widerspruch**. Fehlen die Freigabe, ein lesbarer
-   Nachweis oder seine Fundstelle, lautet das Urteil **unbekannt**. Ein
-   offenes Szenario belegt keinen Fehler im Produkt.
+   Bei einem bestandenen historischen Test mit nachgewiesener Testquelle
+   und Assertion lautet das Urteil **Test zugeordnet**. Hier beruht die
+   Zuordnung auf dem Testnamen. Bei einem fehlgeschlagenen historischen
+   Test zeigt der Bericht die Fundstelle und das Ergebnis **FAILED**.
+   Das Urteil lautet **unbekannt**, weil das Protokoll nicht zeigt, ob die
+   fachliche Assertion ausgeführt wurde. Ohne zugeordneten Test bleibt
+   das Szenario **offen**.
 
-Das optionale Modell kann die Aussagekraft eines verifizierten Testausschnitts
-kommentieren. Ohne Ausschnitt ist ein JUnit-ID-Verweis allein keine Grundlage
-für ein bestätigendes Modellurteil. Das Modell kann eigene Bewertungen und
-Begründungen liefern. Positive Urteile und Widersprüche brauchen überprüfbare
-Fundstellen zum jeweiligen Szenario.
+Das optionale Modell vergleicht den verifizierten Testausschnitt mit der
+Anforderung. Ein fachliches **Belegt** braucht ein separates Modellurteil
+mit mindestens einer überprüfbaren Fundstelle aus einem zugeordneten
+bestandenen Test. Einen fehlgeschlagenen historischen Test mit unklarem
+Fehlergrund legt der Hub dem Modell nicht zur Bewertung vor.
 
-## Suchbeispiel und Übergabe an F
+## Suchbeispiel
 
 ```sh
 PYTHONPATH=. .venv/bin/python tests/native/requirement_demo.py
@@ -92,14 +110,17 @@ angeben.
 
 | Szenario | Regelurteil | Fundstelle |
 | --- | --- | --- |
-| `SEARCH-MATCH` | Belegt | `fixture-verify / checks.test`, `results.xml` am geprüften Ergebniscommit |
+| `SEARCH-MATCH` | Test zugeordnet | `fixture-verify / checks.test`, `results.xml`, `test_search.py:4` am geprüften Ergebniscommit |
 | `SEARCH-EMPTY` | Offen | Freigegebener Plan, `specs/feature/spec.md:10` |
 
 Für eigene Vergleiche enthält die JSON-Datei das Berichtsschema `1`. Für denselben
-Vergleich `rule.id` und `rule.version` festhalten, `revision` und
+Vergleich dieselbe `rule.id` und `rule.version` verwenden. Version 1
+wertete JUnit-Marker allein als **belegt**. `revision` und
 `approved_revision` je Lauf speichern und `scenarios[].id` zuordnen.
 `scenarios[].rule` und `scenarios[].model` enthalten jeweils `verdict`,
-`reason` und `evidence`. `counts.rule` und das optionale `counts.model`
-zählen `supported`, `open`, `contradiction` und `unknown`.
+`reason` und `evidence`. `counts.rule.linked` zählt die zugeordneten Tests
+pro Szenario. Das optionale `counts.model` zählt `supported`, `open`
+und `unknown`. Das Feld `contradiction` bleibt für gespeicherte Berichte
+und bestehende Auswertungen im Format erhalten.
 `example: true` kennzeichnet synthetische Daten. Der lokale
 Suchlauf misst die Aussagekraft eines echten Modells nicht.

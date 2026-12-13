@@ -71,13 +71,6 @@ def gate(id, kind, station=None):
     return [prepare, consume]
 
 
-def review_stages(stations):
-    reviews = [name for name in ("review", "second_review") if name in stations]
-    if not reviews:
-        raise ValueError("Mindestens ein Code-Review ist erforderlich.")
-    return reviews
-
-
 def definition(run=None):
     if not run or not run["flow"].get("engine"):
         from windmill_factory.legacy_flow import definition as legacy_definition
@@ -123,7 +116,7 @@ def definition(run=None):
     return {
         "summary": graph["name"],
         "description": "Ausführung der gespeicherten Linie",
-        "schema": flow_schema(),
+        "schema": flow_schema(graph["limits"]),
         "value": {
             "modules": [
                 {
@@ -144,15 +137,15 @@ def definition(run=None):
     }
 
 
-def flow_schema():
+def flow_schema(limits=None):
+    limits = limits if limits is not None else {"plan_revisions": 3, "rework": 3, "step_seconds": 900}
     return {
         "type": "object",
         "required": ["run_id"],
         "properties": {
             "run_id": {"type": "string"},
-            "plan_revisions": {"type": "integer", "default": 3},
-            "rework": {"type": "integer", "default": 3},
-            "step_seconds": {"type": "integer", "default": 900},
+            **{key: {"type": "integer", "default": value} for key, value in limits.items()
+               if type(value) is int},
         },
     }
 
@@ -200,7 +193,9 @@ def for_run(run):
                 and v.get("path") == "f/factory/execute_stage"
                 and (run.get("budgets") or {})
             ):
-                stage_key = {"repair": "implement"}.get(module["id"], module["id"])
+                from windmill_factory.legacy_flow import source_station
+
+                stage_key = source_station(module["id"])
                 if run["flow"]["stations"].get(stage_key, {}).get("kind") == "agent" and (
                     "run" in run["budgets"] or stage_key in run["budgets"]
                 ):
@@ -216,14 +211,9 @@ def for_run(run):
                     field = "stage" if v["path"].endswith("execute_stage") else "station"
                     key = json.loads(payload.rsplit("," + field + ":", 1)[1][:-2])
                 else:
-                    name = module["id"].removesuffix("_part").removesuffix("_budget")
-                    key = {
-                        "repair": "implement",
-                        "review_rework": "rework",
-                        "second_review_rework": "rework",
-                        "verification_rework": "rework",
-                        "specification_question": "specify",
-                    }.get(name, name)
+                    from windmill_factory.legacy_flow import source_station
+
+                    key = source_station(module["id"])
                 station = run["flow"]["stations"][key]
                 if "step_seconds" in station:
                     module["timeout"] = js(str(station["step_seconds"]))

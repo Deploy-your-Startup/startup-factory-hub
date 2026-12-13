@@ -7,12 +7,19 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config, line as layout, local_skills
+from windmill_factory import core, factory_config, feature_layout as layout, local_skills
 
 INTERFACE = "startup-interface.yaml"
 PLAYBOOK = "factory.yaml"
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 MAX_BYTES = 262144
+
+
+class MissingInheritedChecks(ValueError):
+    def __init__(self, checks):
+        self.checks = checks
+        names = ", ".join(checks)
+        super().__init__(f"{names}: Die referenzierte Prüfung fehlt im Projektvertrag.")
 
 
 def mapping(value, name):
@@ -145,31 +152,52 @@ def overlay(raw, base):
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
-        for stage, patch in mapping(line.get("stations", {}), "stations").items():
-            # Ten-station portfolios listed this notification even when it had no settings.
+        patches = mapping(line.get("stations", {}), "stations")
+        active = layout.aliases(flow["stations"])
+        renames = {}
+        for stage, patch in patches.items():
+            patch = mapping(patch, stage)
+            if "role" not in patch or patch["role"] == "check":
+                continue
+            role = patch["role"]
+            if not isinstance(role, str) or role not in active or role in renames:
+                raise ValueError(f"{stage}: Unbekannte oder doppelte Rolle.")
+            renames[role] = stage
+        layout.replace_aliases(flow, renames)
+        active = layout.aliases(flow["stations"])
+        patched = set()
+        for stage, patch in patches.items():
+            # Older portfolios listed these notifications with no settings.
             if stage in {"feedback", "stop"} and patch == {}:
                 continue
-            patch = mapping(patch, stage)
+            stage = active.get(stage, stage)
+            if stage in patched:
+                raise ValueError(f"{stage}: Stationsoptionen müssen eindeutig sein.")
+            patched.add(stage)
             if stage not in flow["stations"]:
                 if patch.get("role") != "check" or patch.get("kind") != "script":
                     raise ValueError(f"{stage} ist keine gültige zusätzliche Prüfung.")
                 flow["stations"][stage] = {"role": "check", "kind": "script", "next": {}}
-                patch = {key: value for key, value in patch.items() if key not in {"role", "kind"}}
-            if set(patch) - factory_config.OPTIONS - {"on"}:
-                raise ValueError(f"{stage} enthält unzulässige Einstellungen.")
             station = flow["stations"][stage]
+            if "role" in patch and patch["role"] != station.get("role", stage):
+                raise ValueError(f"{stage}: Die Stationsrolle darf sich nicht ändern.")
+            if "kind" in patch and patch["kind"] != station["kind"]:
+                raise ValueError(f"{stage}: Die Stationsart darf sich nicht ändern.")
+            if set(patch) - factory_config.OPTIONS - {"on", "role", "kind"}:
+                raise ValueError(f"{stage} enthält unzulässige Einstellungen.")
             for outcome, edge in mapping(patch.get("on", {}), "on").items():
-                if set(mapping(edge, outcome)) != {"to"}:
+                if set(mapping(edge, outcome)) != {"to"} or not isinstance(edge["to"], str):
                     raise ValueError(f"{stage}: Übergang benötigt ein Ziel.")
-                station["next"][outcome] = edge["to"]
-            merge_options(station, {k: v for k, v in patch.items() if k != "on"})
-        canonical = layout.topology(factory_config.parse(core.CONFIG_PATH.read_text()), layout.choices(flow.get("line", {})))
-        extras = layout.feature_checks(flow["stations"], canonical)
+                station["next"][outcome] = active.get(edge["to"], edge["to"])
+            merge_options(station, {k: v for k, v in patch.items() if k not in {"on", "role", "kind"}})
+        expected = layout.topology(factory_config.parse(core.CONFIG_PATH.read_text()), layout.choices(flow.get("line", {})))
+        extras = layout.feature_checks(layout.canonical(flow["stations"]), expected)
         if extras:
             # Numbering follows the validated execution order, independent of YAML mapping order.
-            layout.install_checks(canonical, extras)
+            layout.install_checks(expected, extras)
+            keys = [active.get(role, role) for role in expected]
             flow["stations"] = {
-                key: {**flow["stations"][key], "number": station["number"]} for key, station in canonical.items()
+                key: {**flow["stations"][key], "number": number} for number, key in enumerate(keys, 1)
             }
     return factory_config.validate_flow(flow)
 
@@ -212,12 +240,35 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     for key, limit in base["limits"].items():
         if limit != defaults["limits"].get(key) or (key == "rework" and "line" in base):
             merge_options(flow["limits"], {key: limit})
-    base_checks = layout.feature_checks(base["stations"], canonical)
+    base_stations = layout.canonical(base["stations"])
+    project_names = layout.aliases(flow["stations"])
+    hub_names = layout.aliases(base["stations"])
+    flow["stations"] = layout.canonical(flow["stations"])
+    flow["start"] = defaults["start"]
+    base_checks = layout.feature_checks(base_stations, canonical)
     effective_defaults = layout.topology(defaults, layout.choices(flow.get("line", {})))
     project_checks = layout.feature_checks(flow["stations"], effective_defaults)
-    checks = base_checks | {key: item for key, item in project_checks.items() if key not in base_checks}
+    missing = [key for key, station in base_checks.items() if station.get("inherit_checks") and key not in project_checks]
+    if missing:
+        raise MissingInheritedChecks(missing)
+    checks = {}
+    for key, station in base_checks.items():
+        inherited = project_checks.get(key)
+        if station.get("inherit_checks"):
+            inherit_position = station.get("inherit_position")
+            station = {field: value for field, value in station.items() if field not in {"inherit_checks", "inherit_position"}}
+            station.update({field: inherited[field] for field in ("setup", "checks") if field in inherited})
+            if inherit_position:
+                project_checks[key] = station
+                continue
+        elif inherited and any(
+            station.get(field, []) != inherited.get(field, []) for field in ("setup", "checks")
+        ):
+            raise ValueError(f"{key}: Die Prüfaktionen aus dem Projektvertrag bleiben erforderlich.")
+        checks[key] = station
+    checks.update({key: station for key, station in project_checks.items() if key not in checks})
     layout.install_checks(flow["stations"], checks)
-    for stage, station in base["stations"].items():
+    for stage, station in base_stations.items():
         if stage not in canonical or stage not in flow["stations"]:
             continue
         for key, val in station.items():
@@ -230,6 +281,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
                         flow["stations"][stage]["next"][outcome] = target
             else:
                 merge_options(flow["stations"][stage], {key: val})
+    names = {role: key for role, key in project_names.items() if key != role}
+    names.update({role: key for role, key in hub_names.items() if key != role and role in project_names})
+    layout.replace_aliases(flow, names)
     factory_config.validate_flow(flow)
     for resource in harness["resources"].values():
         if not read_blob(repo, sha, resource["path"]).strip():
@@ -242,7 +296,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         total = 0
         for key in station.get("skills", []):
             if key.startswith(local_skills.PREFIX):
-                if key not in base["stations"].get(stage, {}).get("skills", []):
+                if key not in base_stations.get(station.get("role", stage), {}).get("skills", []):
                     raise ValueError("Lokale Skills müssen im Hub an der Station ausgewählt werden.")
                 total += len(local_skills.read(core.DATA, key))
                 continue
@@ -266,7 +320,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
         if len(harness["delivery_notes"]) > 8000:
             raise ValueError("PR-Hinweise sind auf 8000 Zeichen begrenzt.")
-    verify = flow["stations"]["verify"]
+    primary_check = layout.aliases(flow["stations"])[layout.BUILTIN["primary_check"]]
+    verify = flow["stations"][primary_check]
     verify.setdefault("checks", ["checks.test"])
     station_actions = {
         stage: station.get("setup", []) + station["checks"]
@@ -287,7 +342,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         **harness,
         "sha": ref,
         "base_sha": sha,
-        "selected": station_actions["verify"],
+        "selected": station_actions[primary_check],
         "station_commands": {
             stage: [shlex.join(harness["actions"][key]["argv"]) for key in selected]
             for stage, selected in station_actions.items()
@@ -328,5 +383,7 @@ def describe(project, base):
     try:
         flow, harness = snapshot(project, project["sha"], base)
         return {"effective": flow, "harness": harness}
+    except MissingInheritedChecks as error:
+        return {"contract_error": str(error), "stale_inherited_checks": error.checks}
     except (ValueError, RuntimeError, subprocess.SubprocessError) as error:
         return {"contract_error": str(error)}

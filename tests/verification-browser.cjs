@@ -25,7 +25,7 @@ const contentTypes = {
 };
 
 async function main() {
-  const { state, runs } = JSON.parse(await fs.readFile(path.join(demo, 'verification.json'), 'utf8'));
+  const { state, runs, monitoring } = JSON.parse(await fs.readFile(path.join(demo, 'verification.json'), 'utf8'));
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const file = path.join(root, url.pathname === '/' ? 'static/index.html' : url.pathname);
@@ -51,8 +51,18 @@ async function main() {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     const details = Object.fromEntries(Object.values(runs).map(detail => [detail.run.id, detail]));
-    await install(page, route => {
+    let waiting, release;
+    const pending = new Promise(resolve => { waiting = resolve; });
+    const resume = new Promise(resolve => { release = resolve; });
+    await install(page, async route => {
       const { pathname } = new URL(route.request().url());
+      if (pathname === '/api/monitoring') {
+        if (new URL(route.request().url()).searchParams.has('factory_id')) {
+          waiting();
+          await resume;
+        }
+        return route.fulfill({ json: monitoring });
+      }
       if (pathname === '/api/state') return route.fulfill({ json: state });
       if (pathname === '/api/health') return route.fulfill({ json: { windmill: 'connected' } });
       if (pathname.startsWith('/api/runs/')) return route.fulfill({ json: details[pathname.split('/')[3]] });
@@ -90,6 +100,37 @@ async function main() {
         await dialog.screenshot({ path: path.join(demo, 'verification-failed-mobile.png') });
         await page.setViewportSize({ width: 1440, height: 1000 });
       }
+    }
+    if (!show) {
+      // GIVEN a failing validation followed by a successful retry on the same order
+      await page.goto('http://127.0.0.1:' + server.address().port + '/?run=' + runs.retry.run.id);
+      // WHEN opening monitoring THEN both attempts link back to the original evidence.
+      await page.getByRole('button', {name:/Monitoring/}).click();
+      const pairs = page.getByRole('region', {name:'Versuche desselben Auftrags'});
+      const links = pairs.getByRole('link');
+      await links.first().waitFor();
+      assert.equal(await links.count(), 2);
+      assert.equal(await links.first().getAttribute('href'), '?run=' + runs.exit.run.id);
+      assert.equal(await links.last().getAttribute('href'), '?run=' + runs.retry.run.id);
+      // A pending scoped response must not present previously selected rows as current.
+      await page.locator('#monitor-scope').selectOption({index:1});
+      await pending;
+      assert.ok(await pairs.isHidden());
+      assert.equal(await page.locator('#monitor-cards article').count(),0);
+      assert.equal(await page.locator('#monitor-processes tr').count(),0);
+      assert.equal(await page.locator('#monitoring-page').getAttribute('aria-busy'),'true');
+      release();
+      await pairs.waitFor();
+      const scope = await page.locator('#monitor-scope').inputValue();
+      assert.equal(new URL(page.url()).search, '?fabrik='+scope+'&view=monitoring');
+      await links.first().click();
+      await page.locator('main[data-run-id="'+runs.exit.run.id+'"]').waitFor();
+      await page.goBack();
+      await pairs.waitFor();
+      assert.equal(await page.locator('#monitor-scope').inputValue(), scope);
+      await page.reload();
+      await pairs.waitFor();
+      assert.equal(await page.locator('#monitor-scope').inputValue(), scope);
     }
     assert.deepEqual(errors, []);
     if (show) await new Promise(resolve => browser.once('disconnected', resolve));

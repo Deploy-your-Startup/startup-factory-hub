@@ -1,6 +1,7 @@
 """Flow definitions for the portable v1 example and pre-engine attempts."""
 
-from windmill_factory.flow import branch, gate, outcome, review_stages, stage, task
+from windmill_factory.flow import branch, gate, outcome, stage, task
+from windmill_factory.feature_execution import review_stages
 
 
 def definition(run=None):
@@ -231,3 +232,14 @@ def definition(run=None):
             "failure_module": task("failure", "fail_run", "error:error"),
         },
     }
+
+
+def source_station(job_id):
+    name = job_id.removesuffix("_part").removesuffix("_budget")
+    return {
+        "repair": "implement",
+        "review_rework": "rework",
+        "second_review_rework": "rework",
+        "verification_rework": "rework",
+        "specification_question": "specify",
+    }.get(name, name)

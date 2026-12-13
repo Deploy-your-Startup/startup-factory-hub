@@ -6,7 +6,8 @@ const history = document.getElementById('review-comparison-history');
 const select = history.querySelector('select');
 const date = new Intl.DateTimeFormat('de-DE', {dateStyle:'medium', timeStyle:'medium'});
 const number = new Intl.NumberFormat('de-DE', {minimumFractionDigits:2, maximumFractionDigits:2});
-const verdicts = {supported:'Belegt', open:'Offen', contradiction:'Widerspruch', unknown:'Unbekannt'};
+const verdicts = {supported:'Nachweis belegt', linked:'Test zugeordnet', open:'Nachweis offen',
+  contradiction:'Widerspruch', unknown:'Nachweis unbekannt'};
 const results = {
   behavior_improved:'Verhalten verbessert',
   score_only:'Nur der Score steigt',
@@ -52,6 +53,7 @@ function settings(report) {
       limits.review_timeout_s + ' s je Modellaufruf und ' + limits.check_timeout_s + ' s je Prüfung.'),
     revision('Git-Basis', report.base_revision),
     revision('Freigegebener Plan', report.approved_revision),
+    ...(report.candidate_revision ? [revision('Lieferstand des Suchlaufs', report.candidate_revision)] : []),
     revision('SHA-256 des zurückgehaltenen Tests', report.heldout_sha256),
     element('h4', 'A · Bestehende Anweisung'), element('pre', report.prompts.A),
     element('h4', 'B · Anweisung mit Szenario-IDs'), element('pre', report.prompts.B),
@@ -60,7 +62,7 @@ function settings(report) {
   return node;
 }
 
-function armResult(arm, total) {
+function armResult(arm, total, markerScore) {
   const node = element('section');
   node.className = 'comparison-arm';
   node.setAttribute('aria-label', 'Variante ' + arm.arm);
@@ -69,7 +71,7 @@ function armResult(arm, total) {
   const metrics = element('dl');
   metrics.className = 'comparison-metrics';
   for (const [label, value] of [
-    ['Score', arm.score + ' / ' + total + ' belegt'],
+    ['Score', arm.score + ' / ' + total + (markerScore ? ' mit JUnit-Markierung' : ' belegt')],
     ['Bestätigte Befunde', arm.confirmed_gaps],
     ['Fehlalarme', arm.false_alarms],
     ['Ungeklärte Befunde', arm.unknown_findings],
@@ -85,7 +87,8 @@ function armResult(arm, total) {
     const probe = element('span', behavior === null ? 'unbekannt' : behavior ? 'bestanden' : 'fehlgeschlagen');
     probe.dataset.result = String(behavior);
     const item = element('li', scenario + ' · ');
-    item.append(probe, ' · Nachweis ' + verdicts[arm.judgments[scenario].verdict].toLowerCase());
+    const verdict = arm.judgments[scenario].verdict;
+    item.append(probe, ' · ' + (markerScore && verdict === 'supported' ? 'JUnit-Markierung vorhanden' : verdicts[verdict]));
     outcomes.append(item);
   }
   node.append(metrics, element('p', 'Zurückgehaltener Verhaltenstest'), outcomes);
@@ -103,7 +106,7 @@ function armResult(arm, total) {
     checks.append(element('li', 'Review · ' + number.format(review.duration_s) + ' s · ' +
       ({pass:'bestanden', revise:'Nacharbeit', unavailable:'ohne Urteil'})[review.status] +
       (findings.length ? ' · ' + findings.join(', ') : '') +
-      (review.evidence.length ? ' · JUnit-Beleg für ' + review.evidence.join(', ') : '')));
+      (review.evidence.length ? ' · JUnit-Markierung für ' + review.evidence.join(', ') : '')));
   }
   receipts.append(checks);
   node.append(receipts);
@@ -111,13 +114,19 @@ function armResult(arm, total) {
 }
 
 function render(report) {
+  const historical = report.rule.id === 'requirement-evidence' && report.rule.version === 1;
+  const markerScore = historical || report.score_metric === 'passed-junit-scenario-ids';
   content.replaceChildren(
     element('p', 'Reproduzierbare Demo mit synthetischen Suchaufgaben und lokaler Modellgegenstelle. ' +
       'Für echte Modelle liefert dieser Versuch keine empirische Aussage.'),
     element('p', 'Modell ' + report.model + ' · Bewertungsregel ' + report.rule.id + ' v' + report.rule.version),
     element('p', 'Über die Übernahme einer Anweisung entscheidest du.'),
-    settings(report),
   );
+  if (!report.candidate_revision) content.append(element('p',
+    'Historischer Vergleich. Der Lieferstand wurde über die Startstände der regulären Versuche geprüft.'));
+  if (markerScore) content.append(element('p',
+    'Der Score zählt Szenario-IDs in bestandenen JUnit-Tests. Der separate Verhaltenstest prüft die Anforderungen.'));
+  content.append(settings(report));
   for (const task of report.tasks) {
     const card = element('article');
     const heading = element('h3', task.title);
@@ -132,7 +141,10 @@ function render(report) {
       const row = details('Wiederholung ' + pair.repeat + ' · ' + results[pair.result], 'comparison-pair');
       const arms = element('div');
       arms.className = 'comparison-arms';
-      arms.append(armResult(pair.arms.A, report.scenarios.length), armResult(pair.arms.B, report.scenarios.length));
+      arms.append(
+        armResult(pair.arms.A, report.scenarios.length, markerScore),
+        armResult(pair.arms.B, report.scenarios.length, markerScore),
+      );
       row.append(arms);
       card.append(row);
     }

@@ -1,0 +1,514 @@
+"""Feature policy for the Git-backed Hub line."""
+
+import fnmatch
+import json
+import os
+import tempfile
+import time
+import uuid
+
+from windmill_factory import core, delivery, feature_layout, human_decisions, line, local_skills, verification, write_policy
+from windmill_factory.prompts import BASE, station_prompt
+
+
+BUILDERS = {"build", "build_followup"}
+CHECKS = {"check_candidate", "verify_candidate"}
+
+
+def operation_for(graph, key):
+    station = graph["stations"][key]
+    if "operation" in station:
+        return station["operation"]
+    # Already running v1 attempts did not store their capabilities explicitly.
+    return feature_layout.SPECS.get(station.get("role", key), feature_layout.BUILTIN["added_check"])["operation"]
+
+
+def station_for(graph, operation):
+    return next((key for key in graph["stations"] if operation_for(graph, key) == operation), None)
+
+
+def human_gate_kind(graph, station):
+    definition = graph["stations"][station]
+    return "approval" if line.grants_approval(definition, legacy=line.is_legacy_feature(graph)) else "decision"
+
+
+def decision_digest(run):
+    if run.get("gate_kind", "approval") == "approval":
+        return core.plan_digest(run)
+    return human_decisions.decision_digest(run)
+
+
+def open_gate(run, station):
+    if run["gate_kind"] != "approval":
+        return human_decisions.open_gate(run, station)
+    run["stage"] = station or station_for(run["flow"], "approve_plan")
+    run["gate_digest"] = run["approval_digest"] = decision_digest(run)
+
+
+def recorded_digest(run):
+    return run.get("gate_digest", run.get("approval_digest"))
+
+
+def stale_decision_message(run):
+    if run.get("gate_kind", "approval") == "approval":
+        return "Der Planstand hat sich geändert. Bitte neu laden."
+    return human_decisions.stale_decision_message(run)
+
+
+def apply_decision(run, action, feedback):
+    if run["gate_kind"] != "approval":
+        return human_decisions.apply_decision(run, action, feedback)
+    run["approved_sha"] = run["sha"] if action == "approve" else None
+    return {
+        "approve": "Plan freigegeben.",
+        "revise": "Plan zur Überarbeitung zurückgegeben: " + feedback,
+        "reject": "Plan abgelehnt.",
+    }[action]
+
+
+def accept_reply(run, station, feedback):
+    if run["previous"].get("draft_offer"):
+        draft_action = run["flow"]["stations"][station].get("draft_action")
+        if feedback.strip() == draft_action:
+            run["draft_requested"] = True
+
+
+def model_write_workspace(run, stage, work):
+    graph = run["flow"]
+    if graph["stations"][stage]["kind"] == "agent" and operation_for(graph, stage) in BUILDERS | {"draft_plan"}:
+        return work
+    return None
+
+
+def validate_human_input(run, action, digest, feedback):
+    return feedback
+
+
+def authorize(run, station):
+    graph = run["flow"]
+    operation = operation_for(graph, station)
+    required = graph["stations"][station].get("requires_approval", operation not in {
+        "draft_plan", "review_plan", "approve_plan",
+    })
+    if required and (not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")):
+        raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
+    if operation in {"review_candidate", "handoff"}:
+        return verified_evidence(run, station)
+    return None
+
+
+def actions(run, stage):
+    graph = run["flow"]
+    operation = operation_for(graph, stage)
+    if operation in SCRIPT_OPERATIONS:
+        return None
+    if operation == "verify_candidate" and not graph.get("engine"):
+        return run["harness"]["selected"]
+    station = graph["stations"][stage]
+    return line.station_actions(station)
+
+
+def is_verification(graph, stage):
+    return operation_for(graph, stage) in CHECKS
+
+
+def start_station(run):
+    graph = run["flow"]
+    resume = graph.get("resume", {})
+    if run.get("resume_verify"):
+        return resume.get("verification") or station_for(graph, "verify_candidate")
+    if run.get("resume_implementation"):
+        return resume.get("implementation") or station_for(graph, "build")
+    return graph["start"]
+
+
+
+def relay_feedback(config):
+    previous = config["context"]["previous"]
+    return {
+        "status": "pass", "summary": previous["summary"],
+        "findings": previous.get("findings", []),
+        "checks": [verification.historical(check) for check in previous.get("checks", [])],
+        "source_status": previous["status"],
+    }
+
+
+def handoff(config):
+    return {"status": "pass", "summary": config["message"]}
+
+
+SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff}
+
+
+def review_stages(stations):
+    reviews = [name for name in ("review", "second_review") if name in stations]
+    if not reviews:
+        raise ValueError("Mindestens ein Code-Review ist erforderlich.")
+    return reviews
+
+
+PLAN_FILES = ("proposal.md", "tasks.md", "specs/feature/spec.md")
+
+
+def save_plan_documents(work, spec_path, documents):
+    if not isinstance(documents, dict) or set(documents) != set(PLAN_FILES):
+        raise ValueError("Spezifikation benötigt proposal.md, tasks.md und specs/feature/spec.md.")
+    for name in PLAN_FILES:
+        target = work / spec_path / name
+        if (
+            not target.is_relative_to(work)
+            or target.resolve() != target
+            or not isinstance(documents[name], str)
+            or not documents[name].strip()
+        ):
+            raise ValueError("Ungültiges Spezifikationsdokument: " + name)
+    for name in PLAN_FILES:
+        target = work / spec_path / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w", encoding="utf-8", dir=target.parent, delete=False
+        ) as pending:
+            pending.write(documents[name])
+        os.replace(pending.name, target)
+
+
+def verified_evidence(run, stage):
+    """Require a continuous, passing chain from this round's checks through each earlier review."""
+    graph = run["flow"]
+    if graph.get("engine"):
+        sequence = graph.get("required_passes", [])
+        if stage not in sequence:
+            raise ValueError("Für die Übergabe fehlt die durchgehende Prüfkette.")
+    else:
+        sequence = ["verify", *review_stages(graph["stations"]), "result"]
+    required = sequence[: sequence.index(stage)]
+    if len(run["history"]) < len(required):
+        raise ValueError(f"{stage}: Für die Übergabe fehlen Prüfungen oder Reviews.")
+    visits = [core.get("steps", step_id) for step_id in run["history"][-len(required) :]] if required else []
+    candidate = run["sha"]
+    for name, visit in zip(reversed(required), reversed(visits), strict=True):
+        if (
+            not visit
+            or visit["run_id"] != run["id"]
+            or visit["stage"] != name
+            or visit["state"] != "completed"
+            or visit.get("output_sha") != candidate
+            or (visit.get("result") or {}).get("status") != "pass"
+        ):
+            raise ValueError(f"{stage}: Erfolgreicher Schritt {name} für den aktuellen Stand fehlt.")
+        candidate = visit["input_sha"]
+    evidence = None
+    harness = run["harness"]
+    for name, visit in zip(required, visits, strict=True):
+        operation = operation_for(graph, name)
+        if operation == "verify_candidate":
+            evidence = delivery.verified_visit(run, visit)
+        elif operation in CHECKS:
+            selected = harness["station_actions"][name]
+            revision = visit["result"].get("verification_sha")
+            if not revision:
+                raise ValueError(f"{name}: Für die Prüfung fehlt der geprüfte Stand.")
+            verification.require_passing(visit["result"], harness | {"selected": selected}, revision)
+    if evidence is None:
+        raise ValueError("Für den aktuellen Stand fehlt die abschließende Prüfung.")
+    delivered = (evidence.get("delivery") or {}).get("sha")
+    if graph.get("engine") and delivered and any(
+        visit["result"].get("verification_sha") != delivered
+        for visit in visits if operation_for(graph, visit["stage"]) == "check_candidate"
+    ):
+        raise ValueError("Die zusätzliche Prüfung belegt einen anderen Lieferstand.")
+    return evidence
+
+
+def execute(run, step, station, work, prior, resuming, evidence, current, execute_worker):
+    run_id, job_id, stage = run["id"], step["id"], step["stage"]
+    graph = run["flow"]
+    role = line.role(graph, stage)
+    operation = operation_for(graph, stage)
+    project = core.get("projects", run["project_id"])
+    if prior and not resuming:
+        # Keep the interrupted files for diagnosis, never reuse unverified edits.
+        # Usage stays in place so retries still count against the same budget.
+        archive = work.parent / ("interrupted-" + uuid.uuid4().hex)
+        for name in ("repo", "candidate", "session.json", "budget-resume.json"):
+            source = work.parent / name
+            if source.exists() or source.is_symlink():
+                archive.mkdir(exist_ok=True)
+                source.rename(archive / name)
+    if not resuming:
+        core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
+        core.git(work, "checkout", "--detach", step["input_sha"])
+    core.git(work, "config", "user.name", "Startup Factory")
+    core.git(work, "config", "user.email", "factory@localhost")
+    seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
+    harness = run["harness"]
+    acceptance = station.get("acceptance", run["flow"].get("acceptance", "plan"))
+    scope = (
+        "\nAcceptance scope for this result branch: LOCAL. Check the approved functionality and "
+        "local evidence. Real deployment, production content and launch checks are separate operator "
+        "tasks. Do not request production access or send a correct implementation back for those tasks."
+        if acceptance == "local"
+        else ""
+    )
+    draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
+    exploring = bool(draft_action and not run.get("draft_requested"))
+    config = {
+        "stage": stage,
+        "kind": station["kind"],
+        "actions": actions(run, stage),
+        "workdir": str(work),
+        "harness": harness,
+        "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),
+        "command_timeout": seconds,
+        "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
+        "prompt": BASE
+        + write_policy.prompt(run)
+        + ("" if exploring else station_prompt(role, {line.role(graph, key) for key in graph["stations"]}))
+        + "\n"
+        + station.get("instructions", "")
+        + scope,
+        "context": {
+            "station": stage,
+            "task": run["task"],
+            "spec_path": run["spec_path"],
+            "base_sha": run["base_sha"],
+            "candidate_sha": step["input_sha"],
+            "checks": harness.get("commands", []),
+            "acceptance": acceptance,
+            "inputs": {name: harness["resources"][name]["path"] for name in station.get("inputs", [])},
+            "allowed_paths": write_policy.allowed_paths(run, project),
+            "previous": run["previous"],
+            "feedback": run["feedback"],
+            "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
+        },
+    }
+    for key in station.get("skills", []):
+        body = (
+            local_skills.read(core.DATA, key)
+            if key.startswith(local_skills.PREFIX)
+            else harness["skills"][key]
+        )
+        config["prompt"] += "\nStation skill " + key + ":\n" + body
+    config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
+    if station.get("crew") == "pair":
+        config["context"]["phase"] = "explore" if exploring else "specify"
+        config["prompt"] += "\n" + station["refinement"]
+    if operation in {"draft_plan", "review_plan"}:
+        config["context"]["discussion"] = [
+            {"questions": m.get("questions", []), "answer": m["text"]}
+            for m in run["messages"]
+            if m.get("role") == "user"
+        ]
+    if operation in BUILDERS and run["rework"]:
+        for name in graph["stations"][station_for(graph, "relay_feedback")].get("inputs", []):
+            config["context"]["inputs"][name] = harness["resources"][name]["path"]
+    if config["context"]["inputs"]:
+        config["prompt"] += "\nRead the project documents identified by context.inputs."
+    if operation == "build_followup" and run.get("rework_step"):
+        # The backend summary alone cannot carry all feedback for the frontend.
+        config["context"]["rework"] = core.get("steps", run["rework_step"])["result"]
+    if operation == "review_candidate":
+        # Give both reviewers fresh checks rather than the previous reviewer's verdict.
+        config["context"]["previous"] = evidence
+        if evidence.get("delivery"):
+            config["context"]["candidate_sha"] = evidence["delivery"]["sha"]
+            config["prompt"] += (
+                "\nReview git diff between context.base_sha and context.candidate_sha. "
+                "HEAD also contains internal evidence and the approved plan for reference. "
+                "Only the checked candidate commit will be delivered."
+            )
+    if operation == "review_candidate" and run.get("prior_verification") and not run["rework"]:
+        ref = run["prior_verification"]
+        previous = core.get("steps", ref["step_id"])["result"]
+        config["context"]["prior_verification"] = {
+            **ref,
+            "note": "Additional historical local evidence on identical application files.",
+            "checks": [verification.historical(check) for check in previous["checks"]],
+        }
+    candidate = None
+    if operation in CHECKS and graph.get("publish", {}).get("mode", "none") != "none":
+        checkout, candidate = delivery.prepare(work, run, project)
+        config.update(workdir=str(checkout), verification_sha=candidate["sha"])
+    elif graph.get("engine") and station["kind"] == "script" and config["actions"]:
+        # Generated reports and other transient files belong only to the check checkout.
+        checkout = work.parent / "candidate"
+        core.git(work, "worktree", "add", "--detach", str(checkout), step["input_sha"])
+        config.update(workdir=str(checkout), verification_sha=step["input_sha"])
+    elif operation == "verify_candidate":
+        config["verification_sha"] = step["input_sha"]
+    result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
+    if operation in CHECKS:
+        result["verification_sha"] = config["verification_sha"]
+        if candidate and operation == "verify_candidate" and result["status"] == "pass":
+            try:
+                delivery.record(work, checkout, candidate, job_id, result, harness)
+            except delivery.ChangedCheckout as error:
+                result.update(status="failed", summary=str(error), verification_block="checkout_changed")
+    # Only the worker can issue a draft offer. Its reply never authorizes a build.
+    result.pop("draft_offer", None)
+    if exploring and result["status"] == "pass":
+        scope_summary = result.get("summary")
+        if not isinstance(scope_summary, str) or not scope_summary.strip():
+            raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
+        result = {
+            "status": "questions",
+            "draft_offer": True,
+            "summary": scope_summary,
+            "questions": [
+                {
+                    "question": "Passt dieser Arbeitsauftrag? Du kannst ihn noch ändern.",
+                    "context": scope_summary,
+                    "options": [draft_action],
+                }
+            ],
+        }
+    line.validate_result(station, result)
+    if station.get("crew") == "pair" and result["status"] == "questions":
+        result["questions"] = result["questions"][:1]
+        result.pop("documents", None)
+    if operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
+        save_plan_documents(work, run["spec_path"], result.pop("documents"))
+    core.git(work, "add", "--all")
+    for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
+        allowed = (
+            operation == "draft_plan" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
+        ) or (
+            operation in BUILDERS
+            and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
+        )
+        if (
+            write_policy.protected(path, run)
+            or (operation != "draft_plan" and path.startswith(run["spec_path"] + "/"))
+            or not allowed
+        ):
+            raise ValueError("Unerlaubte Dateiänderung: " + path)
+    if operation == "draft_plan" and result["status"] == "pass":
+        for path in PLAN_FILES:
+            if not core.safe_read(work / run["spec_path"] / path, work).strip():
+                raise ValueError("Spezifikation unvollständig.")
+    artifact = work / ".factory" / run_id / job_id
+    if not artifact.resolve().is_relative_to(work.resolve()):
+        raise ValueError("Ungültiges Artefaktverzeichnis.")
+    artifact.mkdir(parents=True, exist_ok=True)
+    if operation == "handoff":
+        result.update(
+            branch=run["flow"]["publish"]["branch_prefix"] + run_id,
+            candidate_sha=evidence["delivery"]["sha"],
+            acceptance=acceptance,
+        )
+        patch = core.git(
+            work,
+            "diff",
+            "--binary",
+            run["base_sha"],
+            evidence["delivery"]["sha"],
+        )
+        (artifact / "result.patch").write_text(patch + "\n")
+    (artifact / "result.json").write_text(json.dumps(result, indent=2, ensure_ascii=False))
+    core.git(work, "add", "--all")
+    core.git(work, "commit", "-m", "factory: " + stage + " (" + run_id + ")")
+    sha = core.git(work, "rev-parse", "HEAD")
+    with core.LOCK:
+        latest = current()
+        if (
+            latest.get("step") != job_id
+            or latest["state"] != "running"
+            or latest["sha"] != step["input_sha"]
+        ):
+            raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
+        # Persist the validated result before making its commit visible in the mirror.
+        step["pending"] = {"sha": sha, "result": result}
+        core.put("steps", job_id, step)
+        return finish(latest, step, evidence)
+
+
+def finish(latest, step, evidence):
+    """Under core.LOCK, reconcile the mirror, step and run in that order."""
+    run_id, job_id, stage = latest["id"], step["id"], step["stage"]
+    operation = operation_for(latest["flow"], stage)
+    project = core.get("projects", latest["project_id"])
+    mirror = core.mirror(project)
+    ref = "refs/heads/runs/" + run_id
+    pending = step.get("pending")
+    sha = pending["sha"] if pending else step["output_sha"]
+    result = pending["result"] if pending else step["result"]
+    current = core.git(mirror, "for-each-ref", "--format=%(objectname)", ref)
+    if current != sha:
+        if not pending or current not in ("", step["input_sha"]):
+            raise ValueError("Abweichender Git-Stand im Lauf.")
+        work = core.DATA / "jobs" / job_id / "repo"
+        core.git(work, "push", str(mirror), sha + ":" + ref)
+    if pending:
+        step = {**step, "state": "completed", "result": result, "output_sha": sha, "finished": time.time()}
+        del step["pending"]
+        core.put("steps", job_id, step)
+    latest.update(sha=sha, previous=result)
+    latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
+    if operation == "draft_plan" and result["status"] != "questions":
+        latest["revision"] += 1
+    if operation == "relay_feedback":
+        latest["rework"] += 1
+        if station_for(latest["flow"], "build_followup"):
+            latest["rework_step"] = job_id
+    if operation == "handoff" and result["status"] == "pass":
+        latest["branch"] = result["branch"]
+        latest["delivery"] = evidence["delivery"]
+        branch_ref = "refs/heads/" + latest["branch"]
+        existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
+        if existing != result["candidate_sha"]:
+            if existing:
+                raise ValueError("Abweichender Git-Stand im Ergebnis.")
+            core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], "")
+        if not latest["flow"].get("engine"):
+            latest.update(state="completed", step=None, finished=time.time())
+    core.put("runs", run_id, latest)
+    on_complete(latest, step)
+    return line.stage_response(latest, step)
+
+
+def on_complete(run, step):
+    if (
+        operation_for(run["flow"], step["stage"]) == "handoff"
+        and run["state"] == "completed"
+        and run.get("branch")
+        and run["flow"]["publish"]["automatic"]
+    ):
+        from windmill_factory import publication
+
+        publication.publish(run["id"], automatic=True)
+
+
+def legacy_checkpoint(run, status):
+    graph = run["flow"]
+    stage = run["stage"]
+    operation = operation_for(graph, stage) if stage in graph["stations"] else None
+    if status == "stopped":
+        if run["state"] != "stopped":
+            previous = run.get("previous") or {}
+            reason = previous.get("summary") or "Der Lauf wurde beendet."
+            if operation == "approve_plan":
+                reason = run["messages"][-1]["text"]
+            elif previous.get("status") in {"revise", "questions"} and operation in {"draft_plan", "review_plan"}:
+                reason = "Limit für Planüberarbeitungen erreicht."
+            elif (
+                operation in {"verify_candidate", "review_candidate"}
+                and previous.get("error_kind") != "environment"
+            ):
+                routes = run["flow"]["stations"][run["stage"]]["next"]
+                if (
+                    routes.get(previous.get("status")) == station_for(graph, "relay_feedback")
+                    and run["rework"] >= run["flow"]["limits"]["rework"]
+                ):
+                    reason = "Limit für Nacharbeit erreicht."
+            run.update(state="stopped", stopped=True, finished=time.time(), error=reason)
+            core.put("runs", run["id"], run)
+    if status == "completed":
+        if (
+            run["state"] != "running"
+            or station_for(graph, "handoff")
+            or operation != "review_candidate"
+            or run["previous"]["status"] != "pass"
+        ):
+            raise ValueError("Abschluss ohne erfolgreiche Prüfung nicht möglich.")
+        run.update(state="completed", step=None, finished=time.time())
+        core.put("runs", run["id"], run)

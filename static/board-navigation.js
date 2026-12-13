@@ -54,6 +54,7 @@ function currentDestination() {
   if (params.get('lauf')) return {report:true};
   if (params.get('run')) return {run:params.get('run'), view:'order'};
   const factory = params.get('fabrik');
+  if (params.get('view') === 'monitoring') return {factory, view:'monitoring'};
   if (factory) {
     const view = params.get('view');
     if (params.get('linie') === 'ideen') return {portfolioName:factory,ideas:true};
@@ -68,7 +69,8 @@ function updateTitle(target = currentDestination()) {
   const {state} = hooks.getContext();
   const factoryId = target?.factory || (target?.run && state.runs.find(run => run.id === target.run)?.factory_id);
   const name = factoryId && state.factories.find(f => f.id === factoryId)?.name;
-  const page = target?.view === 'runs' ? [target.portfolioName,'Fabrik'].filter(Boolean).join(' · ') :
+  const page = target?.view === 'monitoring' ? 'Monitoring' :
+    target?.view === 'runs' ? [target.portfolioName,'Fabrik'].filter(Boolean).join(' · ') :
     target?.portfolioName || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
     target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.view === 'experiment' ? 'Produktexperiment' : target?.factory ? 'Neuer Auftrag' : 'Factory Hub');
   document.title = [name, page, 'Startup Factory'].filter(Boolean).join(' · ');
@@ -111,6 +113,12 @@ export async function navigatePlot(plot) {
   await hooks.enterFactory(plot);
 }
 
+export function navigateMonitoring(id) {
+  if (!hooks.canNavigate()) return;
+  visit(id ? factoryHref(id, 'monitoring') : '?view=monitoring');
+  return restoreLocation();
+}
+
 export function navigateHome() {
   visit('');
   restoreLocation();
@@ -148,6 +156,7 @@ function restoreLocation(initial = false) {
     if (initial && target?.report && history.state?.board) showBoard();
     hooks.report(new URL(location.href));
     if (target?.report || !ensureDestination(target)) return;
+    if (target?.view === 'monitoring') return hooks.showMonitoring(target.factory || '');
     if (target?.view === 'runs') return hooks.showRuns(target);
     if (target?.portfolioName) {
       const plot = hooks.findPlot('portfolio:' + target.portfolioName);

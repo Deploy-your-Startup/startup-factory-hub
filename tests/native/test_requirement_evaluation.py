@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from requirement_demo import PROJECT, RUN, TEST, environment, local_boundary, run_cli, seed
+from requirement_demo import INTERFACE, PROJECT, RUN, TEST, WORKFLOW, environment, local_boundary, run_cli, seed
 from windmill_factory import core, entry, store, worker
 
 
@@ -53,14 +53,14 @@ def test_green_search_and_open_empty_state(factory, tmp_path):
     assert second["facts"]["checks"] == [{"action": "checks.test", "exit_code": 0}]
     assert second["facts"]["diff_files"] == 2
     assert (match["id"], empty["id"]) == ("SEARCH-MATCH", "SEARCH-EMPTY")
-    assert (match["rule"]["verdict"], empty["rule"]["verdict"]) == ("supported", "open")
+    assert (match["rule"]["verdict"], empty["rule"]["verdict"]) == ("linked", "open")
     assert (match["model"]["verdict"], empty["model"]["verdict"]) == ("supported", "open")
     (proof,) = match["rule"]["evidence"]
     assert proof == match["model"]["evidence"][0]
     assert proof["path"] == "test_search.py" and proof["line"] == 4
     assert proof["outcome"] == "PASSED" and proof["revision"] == second["revision"]
     assert empty["plan"]["line"] == 10 and empty["rule"]["evidence"] == []
-    assert second["counts"]["rule"] == {"supported": 1, "open": 1, "contradiction": 0, "unknown": 0}
+    assert second["counts"]["rule"] == {"linked": 1, "supported": 0, "open": 1, "contradiction": 0, "unknown": 0}
     assert first["id"] != second["id"] and "model" not in first["scenarios"][0]
     assert entry.call("run_evaluations", {"run_id": RUN}) == {"data": [second, first]}
     assert entry.call("run_evaluations", {"run_id": "../fixture"})["error"]["status"] == 404
@@ -84,7 +84,7 @@ def test_unverifiable_model_judgment(factory, tmp_path, model, reason):
     # WHEN the model cites invented evidence, omits a citation or the service fails
     result = read(run_cli(endpoint, model))
     # THEN the model is unknown for both while the original evidence stays intact
-    assert result["counts"]["rule"]["supported"] == result["counts"]["rule"]["open"] == 1
+    assert result["counts"]["rule"]["linked"] == result["counts"]["rule"]["open"] == 1
     assert result["counts"]["model"]["unknown"] == 2
     assert all(
         reason in row["model"]["reason"] and row["model"]["evidence"] == [] for row in result["scenarios"]
@@ -172,30 +172,124 @@ def test_structured_junit_receipt_and_mismatched_revision(factory, tmp_path):
     report = read(run_cli(endpoint, "fixture-evaluator"))
     match, empty = report["scenarios"]
     assert report["facts"]["inventory_source"] == "junit-scenario-ids"
-    assert (match["rule"]["verdict"], empty["rule"]["verdict"]) == ("supported", "open")
+    assert (match["rule"]["verdict"], empty["rule"]["verdict"]) == ("linked", "open")
     assert match["rule"]["evidence"] == [
         {
+            "kind": "junit-source",
             "revision": revision,
             "step_id": step["id"],
+            "station": "verify",
             "action": "checks.test",
             "report_path": report_path,
             "scenario_id": "SEARCH-MATCH",
             "outcome": "PASSED",
+            "path": "test_search.py",
+            "line": 4,
+            "test": "test_scenario_search_match",
         }
     ]
-    assert match["model"]["verdict"] == "unknown"
+    assert match["model"]["verdict"] == "supported"
+    # WHEN an existing receipt lacks its optional source coordinates, THEN its marker
+    # remains visible and the criterion remains open without a source-backed finding.
+    markers = {key: value for key, value in check.items() if key != "scenario_sources"}
+    core.put("steps", step["id"], {**step, "result": {**step["result"], "checks": [markers]}})
+    bare, _ = read(run_cli())["scenarios"]
+    assert bare["rule"]["verdict"] == "open"
+    assert bare["rule"]["evidence"][0]["kind"] == "junit-marker"
+    assert "path" not in bare["rule"]["evidence"][0]
+    # WHEN source coordinates identify the wrong function or an unsafe path, THEN no source is linked.
+    (source,) = check["scenario_sources"]
+    for location in [{"line": 2}, {"path": "invented_test.py"}, {"path": "../test_search.py"}]:
+        invalid = {**check, "scenario_sources": [source | location]}
+        core.put("steps", step["id"], {**step, "result": {**step["result"], "checks": [invalid]}})
+        match, _ = read(run_cli(endpoint, "fixture-evaluator"))["scenarios"]
+        assert match["rule"]["verdict"] == "unknown"
+        assert "JUnit-Testfundstelle" in match["rule"]["reason"]
+        assert match["rule"]["evidence"] == bare["rule"]["evidence"]
+        assert match["model"]["verdict"] == "unknown"
     # WHEN the JUnit receipt belongs to a different commit, THEN its IDs give no positive judgment.
     check["revision"] = run["base_sha"]
     core.put("steps", step["id"], {**step, "result": {**step["result"], "checks": [check]}})
     assert read(run_cli())["counts"]["rule"]["unknown"] == 2
 
 
-def test_observed_failure_at_recorded_revision(factory, tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    ("publication", "extra_report"),
+    [("local", True), ("none", True), ("local", False)],
+)
+def test_evaluates_latest_check_stations_after_review_retry(factory, tmp_path, publication, extra_report):
+    _, endpoint = factory
+    # GIVEN each scenario is executed by a different action in the frozen line.
+    extra_action = (
+        """  checks.empty:
+    argv: [python3, -m, pytest, -v, -k, scenario_search_empty, --junitxml=empty.xml]
+    report: empty.xml
+"""
+        if extra_report
+        else """  checks.empty:
+    argv: [python3, -m, pytest, -v, -k, scenario_search_empty]
+"""
+    )
+    run = seed(
+        tmp_path, endpoint,
+        workflow=WORKFLOW.replace("mode: local", f"mode: {publication}") + """    stations:
+      acceptance_gate: {role: approval}
+      audited: {role: verify}
+      implement: {on: {pass: {to: search_browser}}}
+      search_browser:
+        role: check
+        kind: script
+        label: Andere Prüfstation
+        checks: [checks.empty]
+        on: {pass: {to: audited}, failed: {to: rework}}
+""",
+        interface=INTERFACE.replace("-v,", "-v, -k, scenario_search_match,") + extra_action,
+        test=TEST + """
+
+def test_scenario_search_empty(record_property):
+    record_property("factory.scenario", "SEARCH-EMPTY")
+    assert isinstance(search(["Birne", "Apfel"], "Pflaume"), list)
+""",
+        rework_once=True,
+    )
+    # WHEN scoring the completed run THEN only current visits are cited after the review retry.
+    report = read(run_cli())
+    match, empty = report["scenarios"]
+    assert [ref["step_id"] for ref in match["rule"]["evidence"]] == ["fixture-audited-retry"]
+    earlier = core.get("steps", "fixture-search_browser")
+    current = core.get("steps", "fixture-search_browser-retry")
+    expected = current["result"]["verification_sha"]
+    assert match["rule"]["verdict"] == "linked"
+    assert report["counts"]["rule"]["supported"] == 0
+    assert report["facts"]["complete_test_inventory"] is extra_report
+    if extra_report:
+        # A source-backed passing assertion checks a list type. The intended message stays unproven.
+        (proof,) = empty["rule"]["evidence"]
+        assert proof["step_id"] == "fixture-search_browser-retry"
+        assert proof["revision"] == expected
+        assert empty["rule"]["verdict"] == "linked"
+        assert proof["kind"] == "junit-source"
+    else:
+        assert empty["rule"]["verdict"] == "unknown"
+        assert empty["rule"]["evidence"] == []
+    if publication == "local":
+        assert report["revision"] == expected == run["delivery"]["sha"] == earlier["result"]["verification_sha"]
+    else:
+        assert not run.get("delivery") and report["revision"] != expected
+    # A missing receipt fails closed even when the previous round tested the identical Git commit.
+    core.put("steps", current["id"], {**current, "result": {**current["result"], "checks": []}})
+    unavailable = read(run_cli())
+    assert unavailable["counts"]["rule"]["unknown"] == 2
+    assert unavailable["facts"]["evidence_issue"]
+
+
+def test_historical_failure_before_assertion_is_unknown(factory, tmp_path, monkeypatch):
     # GIVEN a completed fixture with immutable approval and result, replay the identical Git tree
-    # with a synthetic environment that makes the named test fail. Save this as historical evidence.
+    # with a synthetic environment that triggers a setup exception before the behavior assertion.
     boundary, endpoint = factory
     test = "import os\n" + TEST.replace(
-        "    assert search(", '    assert not os.getenv("SEARCH_DEMO_FAIL")\n    assert search('
+        "    assert search(", '    if os.getenv("SEARCH_DEMO_FAIL"):\n        raise RuntimeError("fixture setup")\n'
+        '    assert search('
     )
     run = seed(tmp_path, endpoint, test=test)
     step = core.get("steps", "fixture-verify")
@@ -223,11 +317,14 @@ def test_observed_failure_at_recorded_revision(factory, tmp_path, monkeypatch):
             {"action": "checks.test", "exit_code": replay.returncode, "output": replay.stdout}
         ]
     core.put("steps", step["id"], {**step, "result": {**failed, "delivery": step["result"]["delivery"]}})
-    core.put("runs", RUN, {**run, "harness": harness})
+    historical_flow = {key: value for key, value in run["flow"].items() if key != "engine"}
+    core.put("runs", RUN, {**run, "flow": historical_flow, "harness": harness})
     before = json.dumps(boundary.records, sort_keys=True)
-    # WHEN scoring the recorded failure THEN it is a contradiction and the run stays untouched.
-    report = read(run_cli())
+    # WHEN scoring the recorded failure THEN the failed test is visible and the behavior remains unknown.
+    report = read(run_cli(endpoint, "fixture-evaluator"))
     match = report["scenarios"][0]
-    assert match["rule"]["verdict"] == "contradiction"
+    assert match["rule"]["verdict"] == "unknown"
     assert match["rule"]["evidence"][0]["outcome"] == "FAILED"
+    assert match["rule"]["evidence"][0]["path"] == "test_search.py"
+    assert match["model"]["verdict"] == "unknown" and match["model"]["evidence"] == []
     assert before == json.dumps(boundary.records, sort_keys=True)

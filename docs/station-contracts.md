@@ -58,6 +58,29 @@ workflows:
   ersten Befund. Ein Ergebnisbranch erfordert eine lückenlose erfolgreiche
   Prüfung und alle ausgewählten Reviews.
 
+### Stations-IDs wählen
+
+Im Playbook kann eine Station eine eigene ID und eine eigene Bezeichnung haben.
+`role` ordnet ihr die Aufgabe aus der Feature-Vorlage zu. Vorhandene Playbooks
+mit den bisherigen IDs brauchen keine `role`-Angabe.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    stations:
+      owner_confirmation: {role: approval, label: Arbeitsauftrag bestätigen}
+      regression_audit: {role: verify, label: Regression prüfen}
+```
+
+Verweise auf `approval` und `verify` in derselben Linie werden auf die gewählten
+IDs aufgelöst. Die Freigabe und die abschließende Prüfung behalten ihre Aufgaben.
+Eine durch das Projekt zugewiesene zusätzliche Prüfaktion bleibt beim Bearbeiten
+im Hub erforderlich. `inherit_checks: true` in einer gespeicherten Hub-Station
+übernimmt die Aktionen vom gewählten Projektstand. Neue IDs und Einstellungen
+gelten ab dem nächsten Versuch.
+
 Die Standardlinie verwendet Planreview, einen gemeinsamen Build und ein
 Code-Review. Die vier Optionen wählen unterstützte Windmill-Schritte aus.
 Eigene ausführbare Stationstypen, beliebige Übergänge und ein in Dollar

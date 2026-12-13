@@ -41,5 +41,6 @@
 }
 .requirement-report summary { cursor: pointer; }
 .requirement-report [data-verdict="supported"] { color: var(--mint); }
+.requirement-report [data-verdict="linked"] { color: var(--accent); }
 .requirement-report [data-verdict="open"] { color: var(--orange); }
 .requirement-report [data-verdict="contradiction"] { color: var(--red); }

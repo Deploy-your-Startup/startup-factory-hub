@@ -9,6 +9,56 @@ import uuid
 from windmill_factory import core, requirement_evaluation
 
 
+def matching_trials(report, candidate):
+    """The false-alarm control deliberately starts from the repaired candidate."""
+    if not requirement_evaluation.sha(candidate):
+        return False
+    tasks = report.get("tasks")
+    if not isinstance(tasks, list):
+        return False
+    matched = False
+    for task in tasks:
+        if not isinstance(task, dict):
+            return False
+        start = task.get("start_revision")
+        if not requirement_evaluation.sha(start):
+            return False
+        if task.get("id") != "false-alarm":
+            if start != candidate:
+                return False
+            matched = True
+        pairs = task.get("pairs")
+        if not isinstance(pairs, list) or not pairs:
+            return False
+        for pair in pairs:
+            arms = pair.get("arms") if isinstance(pair, dict) else None
+            if not isinstance(arms, dict) or any(
+                not isinstance(arms.get(key), dict) or arms[key].get("start_revision") != start
+                for key in ("A", "B")
+            ):
+                return False
+    return matched
+
+
+def same_revisions(run, report, *, reading=False):
+    expected = {
+        "base_revision": run.get("base_sha"),
+        "approved_revision": run.get("approved_sha"),
+        "candidate_revision": (run.get("delivery") or {}).get("sha"),
+    }
+    if report.get("source") == "synthetic-loopback" and not matching_trials(report, expected["candidate_revision"]):
+        return False
+    # The first synthetic comparison format never stored a candidate.
+    # Preserve it in history only. New writes always require all three revisions.
+    if (
+        reading and "candidate_revision" not in report
+        and report.get("source") == "synthetic-loopback"
+        and report.get("rule") == {"id": "requirement-evidence", "version": 1}
+    ):
+        del expected["candidate_revision"]
+    return all(requirement_evaluation.sha(value) and report.get(key) == value for key, value in expected.items())
+
+
 def reports_for_run(run_id):
     run = requirement_evaluation.require_run(run_id)
     reports = []
@@ -17,7 +67,7 @@ def reports_for_run(run_id):
         if (
             report.get("schema") == 1
             and report.get("run_id") == run_id
-            and report.get("approved_revision") == run.get("approved_sha")
+            and same_revisions(run, report, reading=True)
         ):
             reports.append(report)
     return sorted(reports, key=lambda report: (report["created"], report["id"]), reverse=True)
@@ -25,8 +75,8 @@ def reports_for_run(run_id):
 
 def save(run_id, report):
     run = requirement_evaluation.require_run(run_id)
-    if not run.get("approved_sha") or report["approved_revision"] != run["approved_sha"]:
-        raise ValueError("Der Vergleich gehört zu einem anderen freigegebenen Planstand.")
+    if report.get("run_id", run_id) != run_id or not same_revisions(run, report):
+        raise ValueError("Der Vergleich passt nicht zu Basis, Freigabe und Kandidat dieses Laufs.")
     report = report | {
         "schema": 1,
         "run_id": run_id,

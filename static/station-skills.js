@@ -10,7 +10,7 @@ function choices(config,stage){
   .map(([id,item])=>[id,id,item.argv.join(' ')]);
  const files=resources.map(([id,item])=>[id,id,item.path]);
  const skills=[];
- if(['specify','plan_review'].includes(stage))skills.push(['skills.grilling','Grilling','Hub · Offene Fragen gemeinsam klären']);
+ if(['specify','plan_review'].includes(config.effective?.stations?.[stage]?.role||stage))skills.push(['skills.grilling','Grilling','Hub · Offene Fragen gemeinsam klären']);
  for(const [id,title,path] of files)if(id.startsWith('skills.'))skills.push([id,title,'Projekt · '+path]);
  for(const item of config.local_skills||[])skills.push([item.id,item.name,
   'Codex · '+item.source+'/skills · '+item.size.toLocaleString('de-DE')+' Zeichen']);

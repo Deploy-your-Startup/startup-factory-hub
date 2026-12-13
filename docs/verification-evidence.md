@@ -8,6 +8,12 @@ in `exit_code`. Bei einem fehlenden Prozesscode ist der Wert `null`.
 `report_path` ist der relative Vertragspfad, `report` enthält, sofern lesbar,
 die Anzahl der Testfälle und der übersprungenen Fälle. Befehlsargumente,
 Konsolenausgabe, Testnamen und XML-Texte werden hier nicht gespeichert.
+Deklarierte Anzahlen aller und übersprungener Tests müssen zu den
+enthaltenen Testfällen passen, auch in verschachtelten Suites.
+Bei JUnit-Testfällen mit gültigen Python-Quellkoordinaten können zusätzlich
+der relative Git-Pfad, die Quellzeile und ein Digest des Testnamens in
+`scenario_sources` stehen. Der Scorer prüft sie vor der Verknüpfung am
+tatsächlich geprüften Git-Commit.
 
 Ein Projekt kann für den Scorer an einem JUnit-Testfall explizit eine
 freigegebene Szenario-ID hinterlegen:

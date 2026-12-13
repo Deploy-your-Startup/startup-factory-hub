@@ -43,3 +43,56 @@ def test_pinned_stations_survive_switching_lines_and_stay_scoped_to_their_hall()
     assert hall["second_review"]["visits"] == 2
     assert hall["second_review"]["failures"] == hall["second_review"]["revisions"] == 1
     assert set(processes([legacy])) == {"implement", "review"}
+
+
+def test_comparison_requires_same_order_and_terminal_times_and_follows_roles():
+    from windmill_factory.monitoring import comparisons
+
+    # GIVEN two retries, a different factory, an unrelated order and a renamed handoff
+    original = dict(id="first", state="completed", created=10, factory_id="a", base_sha="sha", rework=2)
+    retry = dict(original, id="second", created=100, parent_run_id="first", order_id="first", rework=0,
+                 flow={"stations": {"ship": {"role": "result"}}})
+    active = dict(retry, id="third", parent_run_id="second", state="running", created=200, base_sha="other")
+    steps = [
+        dict(run_id="first", stage="result", finished=81, result={"status": "pass"}),
+        dict(run_id="second", stage="ship", finished=130, result={"status": "pass"}),
+        dict(run_id="third", stage="ship", finished=201, result={"status": "pass"}),
+    ]
+    # WHEN metrics are derived from each attempt's own snapshot
+    pairs = comparisons([original, retry, active, dict(retry, id="wrong", factory_id="b"),
+                         dict(retry, id="foreign", order_id="other")], steps)
+    # THEN only real consecutive attempts are paired. Incomplete work has no duration.
+    current, previous = pairs
+    assert (previous["before"]["duration"], previous["after"]["duration"]) == (71, 30)
+    assert (previous["before"]["rework"], previous["after"]["rework"]) == (2, 0)
+    assert previous["same_base"] and not current["same_base"]
+    assert current["after"]["duration"] is None and current["after"]["interventions"] is None
+
+
+def test_comparison_names_resume_and_preserves_unknown_metrics_and_legacy_coach_attempts():
+    from windmill_factory.monitoring import comparisons
+
+    # GIVEN a legacy factory, a pending coach predecessor, and an approved candidate
+    first = dict(id="old", project_id="demo", state="awaiting_approval", metrics_version=1, base_sha="same")
+    second = dict(first, id="retry", factory_id="demo", parent_run_id="old", state="completed",
+                  resume_verify=True, human_events=[])
+    # WHEN comparing the same Git base THEN the resumed attempt remains distinguishable
+    pair, = comparisons([first, second], [])
+    assert pair["same_base"]
+    assert pair["before"]["entry"] == "start" and pair["after"]["entry"] == "verification"
+    assert pair["before"]["interventions"] is None and pair["after"]["interventions"] == 0
+    assert pair["after"]["duration"] is None
+
+
+def test_completed_runs_without_delivery_use_recorded_finish_time():
+    from windmill_factory.monitoring import comparisons
+
+    # GIVEN successful attempts without a handoff station
+    first = dict(id="old", factory_id="demo", state="completed", created=10, finished=70,
+                 flow={"publish": {"mode": "none"}})
+    retry = dict(first, id="new", parent_run_id="old", created=75, finished=120)
+    # WHEN comparing durations THEN use the recorded completion, excluding invalid intervals
+    pair, = comparisons([first, retry], [])
+    assert [pair[side]["duration"] for side in ("before", "after")] == [60, 45]
+    pair, = comparisons([first, dict(retry, finished=1)], [])
+    assert pair["after"]["duration"] is None
