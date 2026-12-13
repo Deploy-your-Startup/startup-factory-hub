@@ -12,10 +12,17 @@ const root=path.resolve(__dirname,'../..');
   const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],requests=[];
   page.on('pageerror',e=>{errors.push(String(e));console.error('Browser error:',String(e));});
   page.on('request',r=>{if(r.url().includes('/api/'))requests.push(new URL(r.url()).pathname);});
+  // GIVEN a large response WHEN Windmill omits the inline payload THEN load the same job once.
+  await page.route('**/jobs_u/get/*',async route=>{
+   const response=await route.fetch(),job=await response.json();
+   if(job.success)job.result='WINDMILL_TOO_BIG';
+   await route.fulfill({response,json:job});
+  });
   await page.goto(base+'/#token='+encodeURIComponent(token));
   await page.locator('#auth-wall').waitFor({state:'hidden'});
   await page.waitForFunction(()=>document.getElementById('health')?.textContent.includes('Windmill verbunden'),{},{timeout:15000});
   assert.ok(requests.some(p=>p.includes('/jobs/run/p/f/factory/state')));
+  assert.ok(requests.some(p=>p.includes('/jobs_u/completed/get_result/')));
   assert.ok(requests.every(p=>p.startsWith('/api/w/')),'Only native Windmill API calls');
   assert.equal(await page.locator('input[name=image]').count(),0);
   const jobs=await page.evaluate(async token=>{
