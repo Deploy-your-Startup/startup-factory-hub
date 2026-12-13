@@ -300,6 +300,9 @@ def execute_stage(run_id, stage):
                 "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
             },
         }
+        for key in station.get("skills", []):
+            config["prompt"] += "\nStation skill " + key + ":\n" + harness["skills"][key]
+        config["hooks"] = {phase: station.get(phase, []) for phase in ("before", "after")}
         if station.get("inputs"):
             config["prompt"] += "\nRead the project documents identified by context.inputs."
         if stage == "frontend" and run.get("rework_step"):

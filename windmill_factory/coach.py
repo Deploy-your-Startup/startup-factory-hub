@@ -12,6 +12,7 @@ import yaml
 
 from windmill_factory import (
     contracts,
+    line,
     core,
     factory_config,
     write_policy,
@@ -41,6 +42,16 @@ container limits. Existing resources fields are historical metadata and do not c
 Configure step_seconds per station, agent_turns and inputs (resource IDs) on agents,
 acceptance (plan or local) globally or on agents. verify.setup and verify.checks contain action IDs
 from startup-interface.yaml, never commands. Inspect the interface before assigning IDs.
+For agent stations use skills, before, after as ordered lists of IDs ([] disables).
+skills.grilling is built in for specify or plan_review. Other skills.* IDs reference project resources.
+before/after reference scripts.* actions. To extend startup-interface.yaml, put interface_additions
+at the root of configuration with project_id, actions (argv arrays) and resources (path), only new IDs.
+Only register specific project scripts requested by the operator. Inspect the repository first.
+These additions are local to the Hub. Never claim a repository write. Explain the download.
+For optional stations return a separate top-level JSON line_changes object, a partial map of
+plan_review, split_build, review, second_review to booleans. Keep topology in configuration unchanged.
+limits.rework 0..10 is extra repair rounds, plan_revisions 1..10 bounds planning.
+For one run tell the user to use Nur für einen Auftrag, not to apply defaults.
 Windmill flows own routing and approvals; there is no separate Factory scheduler.
 Also optional project_access: {PROJECT_ID: {write_paths: [relative/path/**]}}.
 These paths extend the project's existing paths for NEW runs and allow a specific deployment subtree.
@@ -61,7 +72,7 @@ The readable change summary is derived from your actual configuration, not from 
 Feature planning documents in a frozen run are read-only context; never claim to have edited them.
 After an applied proposal, the operator can keep discussing changes against the updated configuration.
 Return ONLY JSON: {"reply": "explanation and next step", "configuration": "full YAML" or null,
-"factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
+"line_changes": {"second_review": true} or null (only requested switches), "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
 """
 
 
@@ -233,10 +244,12 @@ def stale_proposal(proposal, factory, current):
     )
 
 
-def validate_proposal(before, editable, after, target):
+def validate_proposal(before, editable, after, target, switches=None):
     # A metadata-only proposal keeps the original YAML, including any inherited line.
     if after != before:
         before = editable
+    if switches is not None:
+        before = line.configure(editable, {**editable.get("line", {}), **switches}, core.FLOW)
     if (
         before.get("line") != after.get("line")
         or before.get("inactive_stations") != after.get("inactive_stations")
@@ -305,6 +318,9 @@ def changes(before, after, old_meta, new_meta):
         "step_seconds": "Zeitlimit (Sekunden)",
         "acceptance": "Abnahme",
         "inputs": "Eingaben",
+        "skills": "Skills",
+        "before": "Skripte davor",
+        "after": "Skripte danach",
         "setup": "Einrichtung",
         "checks": "Prüfungen",
         "next": "Übergänge",
@@ -633,7 +649,8 @@ def discuss(
         ) from None
     proposal = None
     effective_preview = {}
-    if answer.get("configuration") is not None or answer.get("factory") is not None:
+    switches = answer.get("line_changes")
+    if switches is not None or answer.get("configuration") is not None or answer.get("factory") is not None:
         candidate = (
             answer.get("configuration") if answer.get("configuration") is not None else config["content"]
         )
@@ -641,12 +658,27 @@ def discuss(
             raise ValueError("Der Konfigurationsvorschlag ist zu groß oder kein YAML-Text.")
         error = ""
         next_meta = None
+        interface_yaml = interface_diff = ""
         change_list = []
         revision = None
         try:
             next_meta = metadata(answer.get("factory"), factory)
             value = factory_config.validate(candidate)
-            if value == editable and editable != before:
+            if switches is not None:
+                if not isinstance(switches, dict) or not switches:
+                    raise ValueError("Bitte die gewünschten Linienoptionen nennen.")
+                if value == before:
+                    value = editable
+                validate_graph = ("line", "inactive_stations")
+                if (
+                    any(value.get(k) != editable.get(k) for k in validate_graph)
+                    or value["stations"].keys() != editable["stations"].keys()
+                ):
+                    raise ValueError("Linienoptionen separat angeben.")
+                value = line.configure(value, {**editable.get("line", {}), **switches}, core.FLOW)
+                candidate = yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
+                factory_config.validate(candidate)
+            elif value == editable and editable != before:
                 candidate, value = config["content"], before
             for key in set(before.get("project_access", {})) | set(value.get("project_access", {})):
                 if key != (
@@ -656,7 +688,31 @@ def discuss(
             with core.LOCK:
                 project = core.get("projects", factory["project_id"])
                 previous = contracts.describe(project, before) if project else {}
-                effective, harness = validate_proposal(before, editable, value, next_meta)
+                effective, harness = validate_proposal(before, editable, value, next_meta, switches)
+                if value.get("interface_additions") != before.get("interface_additions"):
+                    if (
+                        not harness
+                        or not previous.get("harness")
+                        or next_meta["project_id"] != factory["project_id"]
+                    ):
+                        raise ValueError("Schnittstelle am verbundenen Projekt bearbeiten.")
+
+                    def dump(data):
+                        return yaml.safe_dump(
+                            {"version": 1, "actions": data["actions"], "resources": data["resources"]},
+                            allow_unicode=True,
+                            sort_keys=False,
+                        )
+
+                    interface_yaml = dump(harness)
+                    interface_diff = "".join(
+                        difflib.unified_diff(
+                            dump(previous["harness"]).splitlines(True),
+                            interface_yaml.splitlines(True),
+                            fromfile="startup-interface.yaml bisher",
+                            tofile="startup-interface.yaml Vorschlag",
+                        )
+                    )
                 revision = contract_revision(next_meta["project_id"])
                 effective_preview = {
                     "effective_before": previous.get("effective", before),
@@ -669,6 +725,8 @@ def discuss(
             error = str(exc)
         proposal = {
             "content": candidate,
+            "line_changes": switches,
+            "interface_yaml": interface_yaml,
             "revision": config["revision"],
             "error": error,
             "diff": "".join(
@@ -678,7 +736,8 @@ def discuss(
                     fromfile="factory.yaml bisher",
                     tofile="factory.yaml Vorschlag",
                 )
-            ),
+            )
+            + interface_diff,
             "factory_id": factory["id"],
             "factory_revision": factory_revision(factory, config),
             "contract_revision": revision,
@@ -719,6 +778,24 @@ def discuss(
     return public(session)
 
 
+def for_order(factory, session_id, proposal_id):
+    session = read(session_id)
+    proposal = session.get("proposal") or {}
+    current = factory_config.read(factory["id"])
+    if (
+        session.get("scope") != "factory"
+        or session.get("factory_id") != factory["id"]
+        or not proposal_id
+        or proposal.get("id") != proposal_id
+        or proposal.get("error")
+        or session.get("applied_revision")
+        or stale_proposal(proposal, factory, current)
+        or proposal["factory"] != metadata(None, factory)
+    ):
+        raise ValueError("Der Vorschlag ist veraltet oder ändert die Fabrikzuordnung.")
+    return factory_config.validate(proposal["content"])
+
+
 def apply(session_id, proposal_id):
     with core.LOCK:
         session = read(session_id)
@@ -744,6 +821,7 @@ def apply(session_id, proposal_id):
                 factory_config.editable_flow(current, core.get("projects", factory["project_id"])),
                 factory_config.validate(proposal["content"]),
                 target,
+                proposal.get("line_changes"),
             )
             factory.update(target, config=proposal["content"])
             core.put("factories", factory_id, factory)

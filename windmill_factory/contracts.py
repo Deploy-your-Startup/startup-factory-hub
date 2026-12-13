@@ -2,6 +2,7 @@
 
 import copy
 import re
+import yaml
 import shlex
 import subprocess
 from pathlib import PurePosixPath
@@ -63,13 +64,15 @@ def interface(raw):
         mapping(action, name)
         argv = action.get("argv")
         if (
-            not re.fullmatch(r"(?:setup|checks)\.[\w.-]+", name)
+            not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
             or set(action) - {"argv", "report"}
             or not isinstance(argv, list)
             or not argv
             or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in argv)
         ):
-            raise ValueError(f"{name} benötigt setup.* oder checks.* und eine argv-Liste aus Text.")
+            raise ValueError(
+                f"{name} benötigt setup.*, scripts.* oder checks.* und eine argv-Liste aus Text."
+            )
         if "report" in action:
             file_path(action["report"])
     for name, resource in resources.items():
@@ -77,6 +80,30 @@ def interface(raw):
             raise ValueError(f"Ungültige Ressource {name}.")
         file_path(resource["path"])
     return {"actions": actions, "resources": resources}
+
+
+def additions(base):
+    extra = mapping(base["interface_additions"], "interface_additions")
+    if set(extra) - {"project_id", "actions", "resources"} or not isinstance(extra.get("project_id"), str):
+        raise ValueError("Die Erweiterung der Schnittstelle braucht eine Projekt-ID.")
+    data = interface(
+        yaml.safe_dump(
+            {"version": 1, "actions": extra.get("actions", {}), "resources": extra.get("resources", {})}
+        )
+    )
+    if (
+        any(not key.startswith(("scripts.", "checks.", "setup.")) for key in data["actions"])
+        or "skills.grilling" in data["resources"]
+    ):
+        raise ValueError("Ungültige Schnittstellenerweiterung.")
+    return data
+
+
+GRILLING = """Challenge the planned feature before approval. Investigate facts in the repository first.
+Identify unresolved product decisions and dependencies. For each independent open decision ask a
+concrete German question with alternatives and a recommendation via status questions. Use prior answers,
+revisit dependent decisions next round and never invent user consent. Once settled, evaluate the plan
+against the answers and request revision if necessary. Preserve the station output format and approval."""
 
 
 def overlay(raw, base):
@@ -122,6 +149,13 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
             raise ValueError("Eine Vertragsvorschau darf nur die beiden YAML-Dateien hinzufügen.")
         ref = preview
     harness = interface(read_blob(repo, ref, INTERFACE))
+    if "interface_additions" in base:
+        for group, items in additions(base).items():
+            for name, item in items.items():
+                if name in harness[group] and item != harness[group][name]:
+                    raise ValueError(f"{name} ist im Projekt bereits anders definiert.")
+                harness[group][name] = item
+        harness = interface(yaml.safe_dump({"version": 1, **harness}))
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
     # Only non-default line settings can override inherited values. Explicit startup
     # choices are authoritative even when a designer saved an older complete document.
@@ -156,7 +190,21 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     for resource in harness["resources"].values():
         if not read_blob(repo, sha, resource["path"]).strip():
             raise ValueError(f"{resource['path']} ist leer.")
+    harness["skills"] = {}
     for stage, station in flow["stations"].items():
+        for key in station.get("before", []) + station.get("after", []):
+            if key not in harness["actions"]:
+                raise ValueError(f"{stage}: fehlendes Skript {key}.")
+        for key in station.get("skills", []):
+            if key == "skills.grilling":
+                body = GRILLING
+            elif key in harness["resources"]:
+                body = read_blob(repo, sha, harness["resources"][key]["path"])
+            else:
+                raise ValueError(f"{stage}: fehlender Skill {key}.")
+            harness["skills"][key] = body
+        if sum(len(harness["skills"][k]) for k in station.get("skills", [])) > 24000:
+            raise ValueError(f"{stage}: Skills sind auf 24000 Zeichen begrenzt.")
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
                 raise ValueError(f"{stage} benötigt die fehlende Ressource {key}.")
@@ -191,6 +239,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
 
 
 def snapshot(project, sha, base):
+    if "interface_additions" in base and base["interface_additions"]["project_id"] != project["id"]:
+        raise ValueError("Die Schnittstellenerweiterung gehört zu einem anderen Projekt.")
     portfolio = core.get("settings", "portfolio_workflow") or {}
     from windmill_factory import publication
 

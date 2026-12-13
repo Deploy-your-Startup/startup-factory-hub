@@ -40,6 +40,12 @@ function render(){
   if(!changes.children.length)changes.append(node('p',proposal.error?'Der Vorschlag ist noch nicht gültig. Beschreibe im Chat, was der Agent korrigieren soll.':'Die genauen Dateiänderungen findest du unten.','hint'));
   $('coach-change-title').textContent=session?.applied_revision?'Übernommene Änderungen':'Vorgeschlagene Änderungen';
  }
+ $('coach-interface').hidden=!proposal?.interface_yaml;
+ $('coach-interface').href='data:text/yaml;charset=utf-8,'+encodeURIComponent(proposal?.interface_yaml||'');
+ const once=$('coach-once');
+ if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value='';once.dataset.proposal=proposal?.id||'';}
+ once.hidden=target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||!!session?.preview?.stale;
+ $('coach-start').disabled=busy;
  $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
  $('coach-retry').hidden=!session?.applied_revision||target?.scope==='factory';$('coach-retry').disabled=busy;$('coach-retry').textContent=session?.retry_run_id?'Neuen Versuch öffnen →':'Mit dieser Fabrik neu planen →';
  $('coach-saved').hidden=!session?.applied_revision;
@@ -127,6 +133,16 @@ export function initCoachUi(value){
  $('coach-form').onsubmit=async e=>{e.preventDefault();const draft=$('coach-input').value,input=draft.trim();if(busy||!target||!input)return;const modelChoice=coachModelRequest();if(!modelChoice){$('coach-error').textContent='Bitte zuerst ein verfügbares Chatmodell auswählen.';return;}busy=true;$('coach-error').textContent='';pendingMessage=input;$('coach-input').value='';drafts.delete(draftKey());if(embedded&&target.scope==='factory')document.dispatchEvent(new CustomEvent('factory-coach-sending',{detail:{factoryId:target.factoryId}}));render();
   try{session=await hooks.api('/factory/coach',{...requestTarget(),...modelChoice,message:input,session_id:session?.id||null});sessionStorage.setItem(key(),session.id);}
   catch(error){$('coach-input').value=draft;drafts.set(draftKey(),draft);$('coach-error').textContent=error.message;}finally{busy=false;pendingMessage=null;render();}
+ };
+ $('coach-start').onclick=async()=>{
+  if(busy||$('coach-once').hidden)return;
+  const task=$('coach-task').value.trim();
+  if(!task){$('coach-task').focus();return;}
+  busy=true;$('coach-error').textContent='';render();
+  try{
+   const run=await hooks.api('/runs',{factory_id:target.factoryId,task,coach_session:session.id,proposal_id:session.proposal.id});
+   $('coach-task').value='';await hooks.selectRun(run.id);$('factory-coach').close();
+  }catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };
  $('coach-apply').onclick=async()=>{if(busy||!session?.proposal)return;busy=true;$('coach-error').textContent='';render();
   try{session=await hooks.api('/factory/coach/'+session.id+'/apply',{proposal_id:session.proposal.id});await hooks.refresh();}

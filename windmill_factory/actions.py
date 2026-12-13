@@ -70,6 +70,8 @@ class Project(BaseModel):
 
 
 class NewRun(BaseModel):
+    coach_session: str | None = None
+    proposal_id: str | None = None
     project_id: str | None = None
     factory_id: str | None = None
     task: str
@@ -402,7 +404,13 @@ def sync_project_registry(value: RegistrySync):
 def new_run(value: PortfolioOrder | NewRun):
     if isinstance(value, PortfolioOrder):
         return portfolio_runs.start(value.portfolio_project, value.order_key)
-    return core.start_run(value.project_id, value.task, value.factory_id)
+    return core.start_run(
+        value.project_id,
+        value.task,
+        value.factory_id,
+        coach_session=value.coach_session,
+        proposal_id=value.proposal_id,
+    )
 
 
 def retry_run(run_id: str):
