@@ -38,3 +38,16 @@ def resolve(feature):
         station["number"] = number
     graph.update(line_label="Integrationslinie", stations=dict(ordered), input_type="run_results")
     return line.validate_graph(graph)
+
+
+def preview(feature):
+    """Expose the resolved topology without duplicating instructions or publication settings."""
+    graph = resolve(feature)
+    fields = {"number", "label", "display", "kind", "role", "next", "advance", "requires_approval"}
+    return {
+        "line_label": graph["line_label"], "start": graph["start"],
+        "stations": {
+            name: {key: value for key, value in station.items() if key in fields}
+            for name, station in graph["stations"].items()
+        },
+    }

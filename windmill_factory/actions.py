@@ -36,6 +36,7 @@ from windmill_factory import (
     project_registry,
     product_experiment,
     lifecycle,
+    integration_line,
     linked_lines,
 )
 
@@ -106,15 +107,23 @@ class Decision(BaseModel):
     question_id: str | None = None
 
 
-def factory_view(factory):
+def factory_view(factory, link=None):
     document = factory_config.read(factory["id"])
     base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
     view = config_view(document, project)
+    # Use the same graph as a new attempt without replaying delivery evidence on every poll.
+    integration = None
+    if project and link and link.get("enabled") and link.get("project_id") == project["id"]:
+        try:
+            integration = integration_line.preview(view["effective"])
+        except ValueError as error:
+            view["contract_error"] = str(error)
     return {
         **factories.public(factory),
         "configuration": base,
         "effective": view["effective"],
+        "integration_line": integration,
         "commands": view.get("harness", {}).get("commands", []),
         "station_commands": view.get("harness", {}).get("station_commands", {}),
         "contract_error": view.get("contract_error"),
@@ -124,6 +133,7 @@ def factory_view(factory):
 def state():
     cfg = core.get("settings", "windmill")
     active = core.all_items("factories")
+    links = store.items_by_key(linked_lines.TABLE)
     active_ids = {f["id"] for f in active}
     archived = core.all_items("archives")
     hidden_projects = {(a.get("factory") or {}).get("project_id") for a in archived}
@@ -142,7 +152,7 @@ def state():
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
         "portfolio": portfolio_runs.snapshot(),
-        "factories": [factory_view(f) for f in active],
+        "factories": [factory_view(f, links.get(f["id"])) for f in active],
         "suggested_project": core.get("settings", "suggested_project"),
         "windmill": {"configured": bool(cfg), "url": cfg["url"] if cfg else ""},
         "connectors": {

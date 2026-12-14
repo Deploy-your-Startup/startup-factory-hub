@@ -55,6 +55,12 @@
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));
   gap:12px; margin-top:-8px
 }
+/* Keep four lines in two balanced rows when only three would fit. */
+@media (min-width:730px) {
+  #production-lines:has(#runs-integration:not([hidden])):has(#runs-hall:not([hidden])):has(#runs-experiment:not([hidden])) {
+    grid-template-columns:repeat(2,minmax(0,1fr));
+  }
+}
 .production-line {
   border:1px solid var(--border); background:var(--panel);
   color:var(--text); text-decoration:none; border-radius:12px; display:flex; align-items:center;

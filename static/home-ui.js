@@ -36,7 +36,7 @@ function workshop(factory,runs){
  const stations=stages.map(([id])=>id===run?.stageId?status:'pending');
  const labels=stages.map(([id,stage])=>stage.label||id);
  return {label:factory.name,status,statusLabel,stations,labels,id:factory.id,runId:run?.runId,
-  active:!!run && ['queued','running','waiting'].includes(run.status),entries,experimentLine:hooks.getContext().state.experiment_line};
+  active:!!run && ['queued','running','waiting'].includes(run.status),entries,integrationLine:factory.integration_line,experimentLine:hooks.getContext().state.experiment_line};
 }
 
 // The line URL identifies the hall. Resolve its current run from the latest
@@ -68,6 +68,7 @@ export function updateHomeUi(){
    const native = workshop(matches[0], state.runs.filter(run => run.factory_id === plot.factoryId));
    plot.entries.push(...native.entries);
    plot.experimentLine = native.experimentLine;
+   plot.integrationLine = native.integrationLine;
    if (native.runId && (plot.status === 'pending' || (native.active && plot.status !== 'running' && (native.status !== 'pending' || plot.status !== 'waiting')))) {
     plot.nativeRun = native.runId;
     plot.runId = native.runId;

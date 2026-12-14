@@ -4,7 +4,7 @@ import json
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import parse_qs, urlsplit
 
-from windmill_factory import core, entry, execution
+from windmill_factory import actions, core, entry, execution
 from test_verification_evidence import Boundaries, local_workspace, project_at, run_checks
 
 
@@ -142,10 +142,18 @@ def test_automatic_link_batches_completion_events_once_and_records_start_failure
     with local_workspace(tmp_path, LinkedBoundaries) as (env, server, url):
         project = project_with_provider(tmp_path, server, url)
         factory_id = project["factory_id"]
+
+        def overview():
+            return next(f for f in actions.state()["factories"] if f["id"] == factory_id)
+
+        assert overview()["integration_line"] is None
         previous = completed(project, env, server, "previous")
 
         # GIVEN an opt-in completion link WHEN earlier and duplicated events arrive THEN only new results count.
         assert enable(factory_id, automatic=True)["trigger"] == "production_line.completed"
+        graph = overview()["integration_line"]
+        assert graph["line_label"] == "Integrationslinie"
+        assert graph["stations"]["merge_candidates"]["requires_approval"]
         replay_completion(previous, env)
         first = completed(project, env, server, "first")
         replay_completion(first, env)
