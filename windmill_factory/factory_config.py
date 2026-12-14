@@ -288,12 +288,23 @@ def validate_flow(value):
             "inactive_stations",
             "interface_additions",
             "workflow",
+            "release_check",
         }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
         raise ValueError("version, name, start, limits und stations müssen erhalten bleiben.")
     if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("Die Linie benötigt Version 1 und beginnt mit der Spezifikation.")
+    if "release_check" in value:
+        from windmill_factory import result_routes
+
+        policy = value["release_check"]
+        if isinstance(policy, dict) and "on" in policy:
+            value["release_check"] = result_routes.resolve(policy)
+        else:
+            result_routes.validate(policy)
+        if isinstance(value.get("publish"), dict) and value["publish"].get("mode") == "none":
+            raise ValueError("release_check benötigt eine aktive Übergabe.")
     if "workflow" in value and value["workflow"] != layout.BUILTIN:
         raise ValueError("Die verbindliche Feature-Vorlage kann hier nicht geändert werden.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 100:

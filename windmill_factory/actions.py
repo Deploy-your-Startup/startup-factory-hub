@@ -114,7 +114,10 @@ def factory_view(factory, link=None):
     view = config_view(document, project)
     # Use the same graph as a new attempt without replaying delivery evidence on every poll.
     integration = None
-    if project and link and link.get("enabled") and link.get("project_id") == project["id"]:
+    if project and (
+        view["effective"].get("release_check")
+        or (link and link.get("enabled") and link.get("project_id") == project["id"])
+    ):
         try:
             integration = integration_line.preview(view["effective"])
         except ValueError as error:

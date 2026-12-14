@@ -1,0 +1,147 @@
+"""Verify release routes with real Git delivery evidence and local Windmill jobs."""
+
+import json
+
+from test_linked_lines import LinkedBoundaries, completed, project_with_provider
+from test_verification_evidence import local_workspace, run_checks
+from windmill_factory import core, linked_lines, release_routing
+
+
+class RoutingBoundary(LinkedBoundaries):
+    def model(self, messages):
+        context = json.loads(messages[1]["content"])
+        if (
+            self.server.mode == "independent"
+            and context["station"] == "implement"
+            and messages[-1]["role"] != "tool"
+        ):
+            return {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "id": "add-note",
+                        "type": "function",
+                        "function": {
+                            "name": "shell",
+                            "arguments": json.dumps({"command": "printf '%s' independent > note.txt"}),
+                        },
+                    }
+                ],
+            }
+        return super().model(messages)
+
+
+def project_for_routing(tmp_path, server, url):
+    registered = project_with_provider(tmp_path, server, url)
+    project = core.get("projects", registered["id"])
+    project["allowed_paths"].append("note.txt")
+    core.put("projects", project["id"], project)
+    repo = tmp_path / "source"
+    (repo / "case.txt").write_text("baseline")
+    core.git(repo, "add", "case.txt")
+    core.git(repo, "commit", "-qm", "Seed the common case")
+    return project | {"factory_id": registered["factory_id"]}
+
+
+def decide(source, *, clean="complete", conflict="integration"):
+    with core.LOCK:
+        run = core.get("runs", source["id"])
+        run["flow"]["release_check"] = {
+            "check": "git_merge",
+            "next": {"clean": clean, "conflict": conflict, "failed": "stop"},
+        }
+        core.put("runs", run["id"], run)
+        return release_routing.decide(run)
+
+
+def test_clean_comparison_and_exact_conflict_launch_with_replay(tmp_path):
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = project_for_routing(tmp_path, server, url)
+        scope = {"project_id": project["id"], "factory_id": project["factory_id"]}
+        first = core.start_run(task="First", **scope)
+        duplicate = core.start_run(task="Duplicate", **scope)
+        with core.LOCK:
+            saved = core.get("runs", duplicate["id"])
+            saved["created"] = first["created"]
+            core.put("runs", saved["id"], saved)
+        first = run_checks(first, "one", server, env)["run"]
+        duplicate = run_checks(duplicate, "one", server, env)["run"]
+        assert first["delivery"]["sha"] == duplicate["delivery"]["sha"]
+        second = completed(project, env, server, "two")
+        independent = completed(project, env, server, "independent")
+        assert not linked_lines.read(project["factory_id"])["enabled"]
+
+        # GIVEN two different checked edits and equivalent delivery commits WHEN an independent
+        # result is checked THEN it compares each Git commit once and honors explicit withholding.
+        clean = decide(independent, clean="stop")
+        assert (clean["outcome"], clean["target"]) == ("clean", "stop")
+        assert second["id"] in clean["partners"] and len(clean["partners"]) == 2
+        chosen = next(source for source in (first, duplicate) if source["id"] in clean["partners"])
+        assert server.integration_requests == []
+
+        # WHEN the conflicting pair is checked THEN it starts one scoped integration from their
+        # exact deliveries and reuses the saved run on callback replay.
+        issue = decide(second)
+        assert (issue["outcome"], issue["target"], issue["conflicts"]) == (
+            "conflict",
+            "integration",
+            ["case.txt"],
+        )
+        assert issue["partners"] == [chosen["id"]]
+        integrated = core.get("runs", issue["run_id"])
+        assert [(item["run_id"], item["sha"]) for item in integrated["run_inputs"]] == [
+            (source["id"], source["delivery"]["sha"]) for source in (second, chosen)
+        ]
+        assert decide(second)["run_id"] == issue["run_id"]
+        after = decide(independent)
+        assert (after["outcome"], after["partners"]) == ("clean", [])
+        assert server.integration_requests == [issue["run_id"]]
+
+
+def test_superseded_landed_and_unchecked_candidates(tmp_path):
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = project_for_routing(tmp_path, server, url)
+        other = completed(project, env, server, "other")
+        selected = completed(project, env, server, "selected")
+        repo = core.mirror(project)
+        branch = "refs/heads/" + other["branch"]
+        core.git(repo, "update-ref", branch, other["sha"])
+
+        # GIVEN an eligible order whose branch no longer matches proof WHEN the Git check
+        # considers it THEN technical failure blocks release.
+        failed = decide(selected)
+        assert (failed["outcome"], failed["target"]) == ("failed", "stop")
+        assert "Prüfnachweis" in failed["summary"]
+        core.git(repo, "update-ref", branch, other["delivery"]["sha"])
+
+        # GIVEN the older result is already part of the locally known target THEN it is skipped.
+        target = "refs/heads/" + core.get("runs", selected["id"])["flow"]["publish"]["target"]
+        core.git(repo, "update-ref", target, other["delivery"]["sha"])
+        assert decide(selected)["partners"] == []
+        core.git(repo, "update-ref", target, selected["base_sha"])
+
+        # A newer attempt makes its earlier result ineligible even while the new attempt is queued.
+        retry = core.retry_run(other["id"])
+        assert retry["parent_run_id"] == other["id"]
+        assert decide(selected)["partners"] == []
+        assert decide(other)["target"] == "stop"
+        assert server.integration_requests == []
+
+
+def test_multiple_conflicts_or_explicit_stop_never_launch(tmp_path):
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = project_for_routing(tmp_path, server, url)
+        first = completed(project, env, server, "first")
+        second = completed(project, env, server, "second")
+        third = completed(project, env, server, "third")
+        stopped = decide(second, conflict="stop")
+        assert (stopped["outcome"], stopped["target"], stopped["partners"]) == (
+            "conflict",
+            "stop",
+            [third["id"], first["id"]],
+        )
+        ambiguous = decide(third)
+        assert (ambiguous["outcome"], ambiguous["target"]) == ("conflict", "stop")
+        assert set(ambiguous["partners"]) == {first["id"], second["id"]}
+        assert ambiguous["conflicts"] == ["case.txt"]
+        assert server.integration_requests == []

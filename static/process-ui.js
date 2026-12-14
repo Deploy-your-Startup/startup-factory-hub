@@ -93,10 +93,11 @@ export function updateProcessUi(){
   $('process-skills').textContent='Skills in diesem Versuch · '+((station?.skills||[]).map(skillName).join(', ')||'Keine');
   $('process-coach').hidden=run?.configuration?.flow?.storage==='records'||viewMode==='experiment';
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
-  const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-publish').hidden=!result;$('process-branch').hidden=!result;
+  const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-branch').hidden=!result;
   const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
-  button.hidden=!result||mode==='local'||mode==='none';
-  button.disabled=processBusy||(mode==='branch'&&!!run?.published);
+  const withheld=(run?.configuration?.flow?.release_check||run?.release_decision)&&run.release_decision?.target!=='complete';
+  button.hidden=!result||withheld||mode==='local'||mode==='none';
+  button.disabled=withheld||processBusy||(mode==='branch'&&!!run?.published);
   button.textContent=run?.pr_url?'Pull Request öffnen ↗':mode==='pull_request'?'Pull Request erstellen ↗':run?.published?'Branch wurde übertragen ✓':'Branch ins Repository übertragen ↗';
   button.onclick=()=>run?.pr_url?window.open(run.pr_url,'_blank','noopener,noreferrer'):processAction('publish');
   $('process-branch').textContent=run?.branch||'';

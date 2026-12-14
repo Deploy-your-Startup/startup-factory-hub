@@ -19,6 +19,7 @@ dependencies and matching tests. Do not commit or change refs. Review the combin
 
 def resolve(feature):
     graph = deepcopy(feature)
+    graph.pop("release_check", None)  # A combined result cannot feed its own source line.
     stations = graph["stations"]
     approval = next(key for key, station in stations.items() if station.get("grants_approval"))
     key = "merge_candidates"

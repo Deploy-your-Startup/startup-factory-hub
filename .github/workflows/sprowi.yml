@@ -25,5 +25,6 @@ jobs:
             tests/native/test_contracts.py tests/native/test_worker.py tests/native/test_monitoring.py \
             tests/native/test_engine_graph.py tests/native/test_product_measurement.py tests/native/test_verification_evidence.py \
             tests/native/test_candidate_merge.py tests/native/test_linked_lines.py tests/native/test_publication.py \
+            tests/native/test_release_check.py tests/native/test_release_routing.py \
             tests/native/test_requirement_evaluation.py tests/native/test_review_comparison.py
           node --test sprowi/*.test.mjs

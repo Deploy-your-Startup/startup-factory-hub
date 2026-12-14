@@ -141,8 +141,15 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines or set(lines) - {"feature", "discovery"}:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "limits", "line", "publish"}:
+        if set(line) - {"acceptance", "stations", "limits", "line", "publish", "release_check"}:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
+        if "release_check" in line:
+            from windmill_factory import result_routes
+
+            if line["release_check"] is False:
+                flow.pop("release_check", None)
+            else:
+                flow["release_check"] = result_routes.resolve(line["release_check"])
         if "line" in line:
             template = factory_config.parse(core.CONFIG_PATH.read_text())
             options = flow.get("line", {}) | mapping(line["line"], "line")
@@ -225,6 +232,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     # Only non-default line settings can override inherited values. Explicit startup
     # choices are authoritative even when a designer saved an older complete document.
     flow = overlay(portfolio, defaults)
+    if "release_check" in base:
+        flow["release_check"] = copy.deepcopy(base["release_check"])
     flow["publish"].update(
         {k: v for k, v in base.get("publish", {}).items() if v != defaults["publish"].get(k)}
     )

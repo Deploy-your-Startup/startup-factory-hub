@@ -67,7 +67,7 @@ def until(run_id, states, timeout=120):
     raise AssertionError("Flow timed out")
 
 
-def connected_factory(name="Native smoke"):
+def connected_factory(name="Native smoke", *, feature_options=""):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Model)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     repo = Path(tempfile.mkdtemp(prefix="native-repo-", dir=ROOT / ".local/native-test"))
@@ -88,6 +88,7 @@ def connected_factory(name="Native smoke"):
     )
     (repo / "factory.yaml").write_text(
         "version: 1\nextends: hub\nworkflows:\n  feature:\n    acceptance: local\n"
+        f"{feature_options}"
         "    stations:\n      specify: {draft_action: ''}\n      verify: {checks: [checks.greeting], step_seconds: 120}\n"
     )
     git("add", ".")
