@@ -1,5 +1,6 @@
 """One short-lived Windmill script process; result.json is the Windmill job result."""
 
+import hashlib
 import inspect
 import json
 import signal
@@ -35,6 +36,9 @@ def call(operation, payload):
         return device_login.wait(**payload)
     if operation not in functions:
         raise ValueError("Unbekannte Windmill-Funktion.")
+    if operation == "state":
+        payload = payload.copy()
+        known_revision = payload.pop("state_revision", None)
     function = getattr(actions, operation)
     hints = typing.get_type_hints(function)
     signature = inspect.signature(function)
@@ -45,7 +49,16 @@ def call(operation, payload):
             key: TypeAdapter(hints[key]).validate_python(value) if key in hints else value
             for key, value in bound.arguments.items()
         }
-        return {"data": function(**kwargs)}
+        data = function(**kwargs)
+        if operation == "state":
+            # Windmill persists each job result. Compare the freshly authorized
+            # public snapshot before handing the result to Windmill.
+            snapshot = json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+            revision = hashlib.sha256(snapshot.encode()).hexdigest()
+            if known_revision == revision:
+                return {"state_unchanged": revision}
+            return {"data": data, "state_revision": revision}
+        return {"data": data}
     except (
         ActionError,
         factory_config.Conflict,
