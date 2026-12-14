@@ -321,6 +321,7 @@ def start_run(
     *,
     retry_source=None,
     run_inputs=None,
+    workflow_route=None,
     coach_session=None,
     proposal_id=None,
     budget_overrides=None,
@@ -362,6 +363,7 @@ def start_run(
         flow, harness = contracts.snapshot(project, sha, base)
         if retry_source:
             run_inputs = retry_source.get("run_inputs")
+            workflow_route = retry_source.get("workflow_route")
         if run_inputs is not None:
             from windmill_factory import integration_line, linked_lines
 
@@ -424,6 +426,8 @@ def start_run(
         )
         if run_inputs:
             run.update(run_inputs=run_inputs, draft_requested=True)
+            if workflow_route is not None:
+                run["workflow_route"] = workflow_route
         if retry_source:
             from windmill_factory.feature_execution import station_for
 
@@ -605,6 +609,8 @@ def plan_digest(run, *, repo=None):
         raise ValueError("Der Spezifikationsentwurf fehlt.")
     if run.get("run_inputs"):
         tree += "\n" + json.dumps([run["base_sha"], run["run_inputs"]], sort_keys=True)
+    if run.get("workflow_route"):
+        tree += "\n" + json.dumps(run["workflow_route"], sort_keys=True)
     return hashlib.sha256(tree.encode()).hexdigest()
 
 

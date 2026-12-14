@@ -374,24 +374,84 @@ der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
 
 ### Übergabe nach Prüfergebnis steuern
 
-Ein Projekt oder Portfolio kann in `factory.yaml` festlegen, was nach erfolgreicher
-Prüfung und Review eines Liefercommits passiert. Dieselbe Regel steht im vollständigen
-Hub-Dokument einer einzelnen Fabrik als `release_check` auf oberster Ebene.
+Ein Projekt oder Portfolio kann in `factory.yaml` festlegen, welchen Weg ein
+geprüfter Liefercommit nimmt. Unter **Standardlinie → Ergebnisse verknüpfen**
+zeigt der Designer die möglichen Wege. Im Auftrag siehst du die tatsächlich
+besuchten Stationen, ihre Ergebnisse und das jeweilige Ziel.
 
 ```yaml
 version: 1
 extends: hub
 workflows:
   feature:
-    release_check:
-      check: git_merge
-      on:
-        clean: {to: complete}
-        conflict: {to: integration}
-        failed: {to: stop}
+    stations:
+      result:
+        on: {pass: merge_probe}
+      merge_probe:
+        uses: git_merge
+        on: {clean: publish, conflict: combine, failed: stop}
+      combine:
+        uses: workflow
+        workflow: integration
+        on: {completed: publish, failed: stop}
 ```
 
-Der Hub vergleicht den neuen Stand mit den neuesten nachweislich geprüften
+Die bestehende Station `result` stellt den geprüften Commit bereit.
+`merge_probe` und `combine` sind selbst gewählte Stationsnamen. Nur `uses`
+bestimmt, welche Operation ausgeführt wird. Jede Kante darf auch die längere
+Schreibweise `clean: {to: publish}` verwenden. Die vorhandenen Stationen für
+Freigabe, Tests, Review und begrenzte Nacharbeit behalten ihre Pflichtwege.
+
+- `publish` und `complete` schließen die Prüfung ab. Die bestehende
+  Veröffentlichungseinstellung entscheidet weiterhin über lokalen Abschluss,
+  Branch oder Pull Request. Die Regel erteilt keine Merge- oder Deploymentfreigabe.
+- `stop` hält die Auslieferung an. Auch manuelles Veröffentlichen bleibt
+  gesperrt. Technische Fehler müssen zu `stop` führen.
+- `workflow` unterstützt die Integrationslinie. Nur ein Git-Konflikt liefert
+  die beiden erforderlichen Eingaben. Der Quelllauf zeigt den Start und
+  verlinkt den neuen Lauf. Erst dessen eigene Freigabe, Prüfung und Review
+  ermöglichen `completed`. Mit `completed: stop` bleibt auch das gemeinsame
+  Ergebnis lokal. Ein erneuter Versuch behält diese Entscheidungsvorgabe.
+
+#### Eine weitere Station einfügen
+
+Um beispielsweise Änderungen an der Infrastruktur grundsätzlich lokal zu
+halten, ersetze im Beispiel den Einstieg bei `result` und füge `scope` hinzu.
+Die übrigen Stationen bleiben stehen.
+
+```yaml
+      result:
+        on: {pass: scope}
+      scope:
+        uses: changed_files
+        paths: ['deployment/*', '.github/workflows/*']
+        on: {matched: stop, unmatched: merge_probe, failed: stop}
+```
+
+Ein Treffer genügt. Die Prüfung vergleicht den Liefercommit mit seiner Basis
+und berücksichtigt bei Umbenennungen beide Pfade. Groß- und Kleinschreibung
+zählen. `*` erfasst beliebig viele Zeichen einschließlich Schrägstrichen,
+`?` ein Zeichen. Das ist eine Auslieferungsregel, keine Schreibberechtigung.
+
+Der Hub prüft vor dem Start alle Ziele, Ergebnisse und Eingaben. Im
+Auslieferungsteil sind nur erreichbare, zyklenfreie Wege mit höchstens 64
+Stationen und höchstens einer Integrationsstation zulässig. Die Operationen
+laufen im Windmill-Abschlussschritt. Die Integration erhält einen eigenen
+Windmill-Lauf. Ein neuer Operationstyp benötigt eine Implementierung im Hub.
+
+#### Vererbung und bisherige Regeln
+
+Im vollständigen Hub-Dokument stehen die neuen Stationen unter
+`routing.stations` mit `routing.start: merge_probe` anstelle von
+`result.on.pass`. Diese Form ist auch unter `workflows.feature.routing`
+zulässig. Verwende pro Ebene nur eine Schreibweise. Das Projekt kann
+eine geerbte Regel als Ganzes ersetzen oder mit `routing: false` abwählen.
+Dann greifen wieder die Einstellungen für verknüpfte Ergebnisse im Designer.
+Bestehende `release_check`-Regeln und gespeicherte Läufe bleiben gültig.
+
+#### Wie der Git-Vergleich entscheidet
+
+Die Operation `git_merge` vergleicht den neuen Stand mit den neuesten geprüften
 Ergebnissen anderer Aufträge derselben Fabrik, desselben Repositories, Zielbranches
 und Basiscommits. Bereits verwendete Eingaben werden übersprungen. Der Vergleich
 nutzt die lokale Git-Historie. Der Status externer PRs wird nicht abgefragt.
@@ -404,12 +464,9 @@ Unverträglichkeiten ohne Git-Konflikt erkennt diese Prüfung nicht.
 - `failed` sperrt die Veröffentlichung. Eine technisch fehlgeschlagene Prüfung
   ist kein Beleg für einen Konflikt.
 
-Der lokale Liefercommit bleibt für die gemeinsame Prüfung verfügbar. Bereits
-erstellte PRs bleiben offen. Die Integrationslinie startet keine weitere
+Bereits erstellte PRs bleiben offen. Die Integrationslinie startet keine weitere
 Integration. Die Laufansicht zeigt die Entscheidung und das Ziel.
-Die Regel ersetzt die automatische Paarbildung für diese Versuche. Mit
-`release_check: false` kann das Projekt eine geerbte Regel aufheben. Dann gelten
-wieder die im Designer gespeicherten Einstellungen.
+Die Regel ersetzt die automatische Paarbildung für diese Versuche.
 
 ### Standardlinie bearbeiten
 

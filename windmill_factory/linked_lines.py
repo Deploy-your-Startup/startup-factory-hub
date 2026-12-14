@@ -106,12 +106,28 @@ def source_input(run, factory, project):
     return {"run_id": run["id"], "sha": sha, "base_sha": base, "title": title}
 
 
+def selectable(run):
+    """A manual pairing must not bypass a pending or stopped delivery decision."""
+    if not run or not run.get("flow", {}).get("routing"):
+        return bool(run)
+    decision = run.get("release_decision") or {}
+    return decision.get("target") == "complete" or decision.get("selection_required") is True
+
+
+def workflow_route(graph):
+    if graph:
+        for name, station in graph["stations"].items():
+            if station["uses"] == "workflow":
+                return {"station": name, "next": station["next"]}
+    return None
+
+
 def public(factory, project, saved):
     eligible = []
     if project:
         ordered = sorted(core.all_items("runs"), key=lambda run: (run["created"], run["id"]), reverse=True)
         for run in ordered:
-            if source := source_input(run, factory, project):
+            if selectable(run) and (source := source_input(run, factory, project)):
                 eligible.append({key: value for key, value in source.items() if key != "base_sha"})
     return {
         **{
@@ -132,7 +148,8 @@ def configured_policy(factory, project):
     from windmill_factory import contracts, factory_config
 
     base = factory_config.validate(factory_config.read(factory["id"])["content"])
-    return contracts.describe(project, base).get("effective", {}).get("release_check")
+    effective = contracts.describe(project, base).get("effective", {})
+    return {key: effective[key] for key in ("routing", "release_check") if effective.get(key)}
 
 
 def read(factory_id):
@@ -141,7 +158,13 @@ def read(factory_id):
         result = public(factory, project, definition(factory))
         policy = configured_policy(factory, project)
         if policy:
-            result.update(enabled=True, trigger="release_check", release_check=policy, automatic=False)
+            graph = policy.get("routing")
+            result.update(
+                enabled=not graph or bool(workflow_route(graph)),
+                trigger="routing" if graph else "release_check",
+                automatic=False,
+                **policy,
+            )
         return result
 
 
@@ -215,13 +238,23 @@ def start(factory_id, run_ids):
     with core.LOCK:
         factory, project = target(factory_id)
         current = definition(factory)
-        if not project or not (current["enabled"] or configured_policy(factory, project)):
+        policy = configured_policy(factory, project) or {}
+        route = workflow_route(policy.get("routing"))
+        if not project or ("routing" in policy and not route) or not (current["enabled"] or policy):
             raise ActionError(409, "Aktiviere die Integrationslinie für ein verbundenes Git-Repository.")
         inputs = validated_inputs(run_ids, factory, project)
-        return launch(factory, project, current, inputs)
+        for run_id in run_ids:
+            run = core.get("runs", run_id)
+            if not selectable(run):
+                raise ActionError(409, "Die Auslieferungsregel sperrt dieses Ergebnis.")
+            decision = run.get("release_decision") or {}
+            if decision.get("selection_required") and run.get("flow", {}).get("routing"):
+                if not set(run_ids).intersection(decision["partners"]) or route != decision["workflow_route"]:
+                    raise ActionError(409, "Wähle einen Konfliktpartner mit passender Auslieferungsregel.")
+        return launch(factory, project, current, inputs, workflow_route=route)
 
 
-def launch(factory, project, current, inputs):
+def launch(factory, project, current, inputs, *, workflow_route=None):
     existing = matching_run(factory, project, inputs)
     if existing:
         current.update(last_run_id=existing["id"], error=existing.get("error"))
@@ -231,7 +264,9 @@ def launch(factory, project, current, inputs):
     current.update(last_run_id=None, error="Der Start der Integrationslinie wurde noch nicht bestätigt.")
     core.put(TABLE, factory["id"], current)
     try:
-        run = core.start_run(project["id"], TASK, factory["id"], run_inputs=inputs)
+        run = core.start_run(
+            project["id"], TASK, factory["id"], run_inputs=inputs, workflow_route=workflow_route
+        )
     except Exception as error:
         current["error"] = str(error) if isinstance(error, ValueError) else START_FAILED
         if saved := matching_run(factory, project, inputs):

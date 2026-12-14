@@ -15,27 +15,58 @@ OPTIONS = """    release_check:
 """
 
 
+STATIONS = """      result: {on: {pass: files}}
+      files:
+        uses: changed_files
+        paths: [app.py]
+        on: {matched: compare, unmatched: stop, failed: stop}
+      compare:
+        uses: git_merge
+        on: {clean: publish, conflict: combine, failed: stop}
+      combine:
+        uses: workflow
+        workflow: integration
+        on: {completed: publish, failed: stop}
+"""
+
+
 def route(task, scope):
     run_id = call("new_run", value={**scope, "task": task})["id"]
     finish(run_id)
+    decision = wait_for_decision(run_id)
+    print(task, run_id, decision["outcome"], decision["target"], flush=True)
+    return run_id, decision
+
+
+def wait_for_decision(run_id):
+    # The job persists completion before the optional route receipt.
     for _ in range(60):
         store.invalidate()
         run = store.get("runs", run_id)
         if decision := run.get("release_decision"):
-            print(task, run_id, decision["outcome"], decision["target"], flush=True)
-            return run_id, decision
+            return decision
         time.sleep(0.5)
     raise AssertionError("Missing release decision")
 
 
-def example(conflict):
-    server, factory, _, _, _ = connected_factory("Delivery check", feature_options=OPTIONS)
+def example(conflict, *, legacy=False):
+    # GIVEN a real Git project with either syntax for the same conflict policy.
+    options = {"feature_options": OPTIONS} if legacy else {"station_options": STATIONS}
+    server, factory, _, _, _ = connected_factory("Delivery check", **options)
     scope = {"factory_id": factory["id"]}
     try:
         initial = call("read_linked_line", **scope)
-        assert initial["enabled"] and initial["release_check"]["check"] == "git_merge"
+        assert initial["enabled"]
+        if legacy:
+            assert initial["release_check"]["check"] == "git_merge"
+        else:
+            assert initial["routing"]["start"] == "files"
+        # WHEN the first result is delivered THEN it takes the short path.
         first, decision = route("first greeting", scope)
         assert decision["outcome"] == "clean" and decision["target"] == "complete", decision
+        if not legacy:
+            assert [step["station"] for step in decision["steps"]] == ["files", "compare"]
+        # WHEN another verified result arrives THEN only a conflict creates a child.
         second, decision = route("second greeting" if conflict else "compatible greeting", scope)
         if not conflict:
             assert decision["outcome"] == "clean" and decision["target"] == "complete", decision
@@ -46,7 +77,16 @@ def example(conflict):
         assert decision["conflicts"] == ["app.py"]
         run = finish(decision["run_id"])
         assert {item["run_id"] for item in run["run_inputs"]} == {first, second}
-        assert "release_check" not in run["flow"] and not run.get("release_decision")
+        child = store.get("runs", run["id"])
+        assert not {"routing", "release_check"}.intersection(child["flow"])
+        if legacy:
+            assert not child.get("release_decision")
+        else:
+            assert [step["station"] for step in decision["steps"]] == ["files", "compare", "combine"]
+            assert child["workflow_route"]["station"] == "combine"
+            receipt = wait_for_decision(child["id"])
+            assert receipt["outcome"] == "completed"
+            assert receipt["target"] == "complete"
         assert call("read_linked_line", **scope)["last_run_id"] == run["id"]
         print("PASS conflict starts one approved integration with a verified delivery", flush=True)
     finally:
@@ -54,5 +94,7 @@ def example(conflict):
 
 
 if __name__ == "__main__":
+    example(False, legacy=True)
+    example(True, legacy=True)
     example(False)
     example(True)

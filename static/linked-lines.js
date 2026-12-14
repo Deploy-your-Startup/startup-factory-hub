@@ -1,21 +1,8 @@
 import {plotHref} from './board-navigation.js';
+import {showReleasePolicy} from './release-routes.js';
 
 const $ = id => document.getElementById(id);
-const policyOutcomes = {clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen'};
-const policyTargets = {complete:'Ergebnis abschließen', integration:'Integrationslauf starten', stop:'Auslieferung stoppen'};
-
-function showReleasePolicy(policy) {
-  $('linked-lines-release-policy').hidden = !policy;
-  $('release-policy-routes').replaceChildren(...Object.entries(policy?.next || {}).map(([outcome, target]) => {
-    const row = document.createElement('div');
-    const label = document.createElement('dt');
-    label.textContent = policyOutcomes[outcome] || outcome;
-    const route = document.createElement('dd');
-    route.textContent = policyTargets[target] || target;
-    row.append(label, route);
-    return row;
-  }));
-}
+const hasPolicy = config => Boolean(config?.release_check || config?.routing);
 
 function sourceOption(source) {
   const item = document.createElement('li');
@@ -52,7 +39,7 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
   const active = request => session === request && dialog.open;
   const selected = () => [...list.querySelectorAll('input:checked')].map(input => input.value);
   const changes = () => ({enabled: enabled.checked, automatic: enabled.checked && automatic.checked});
-  const dirty = () => Boolean(session.config && !session.config.release_check) &&
+  const dirty = () => Boolean(session.config && !hasPolicy(session.config)) &&
     (session.config.enabled !== enabled.checked || session.config.automatic !== changes().automatic);
 
   function syncControls() {
@@ -67,15 +54,15 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
     $('linked-lines-selection').textContent = enough
       ? count === 2 ? 'Zwei Ergebnisse ausgewählt.' : 'Wähle genau zwei Ergebnisse.'
       : 'Für einen Integrationslauf brauchst du zwei geprüfte Ergebnisse.';
-    reload.hidden = Boolean(config?.available && !config.enabled && !stale && !error.textContent);
+    reload.hidden = Boolean(config?.available && !config.enabled && !hasPolicy(config) && !stale && !error.textContent);
     reload.disabled = busy;
   }
 
   function showConfig(config) {
     session.config = config;
     session.stale = false;
-    showReleasePolicy(config?.release_check);
-    settings.hidden = !config?.available || Boolean(config.release_check);
+    showReleasePolicy(config);
+    settings.hidden = !config?.available || hasPolicy(config);
     startForm.hidden = !config?.available || !config.enabled;
     enabled.checked = Boolean(config?.enabled);
     automatic.checked = Boolean(config?.automatic);

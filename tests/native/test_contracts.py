@@ -439,3 +439,153 @@ def test_release_routes_are_pinned_and_can_be_disabled(repo):
     ):
         with pytest.raises(ValueError, match="release_check"):
             contracts.overlay(playbook.replace(rule, invalid), core.FLOW)
+
+
+ROUTING = """routing:
+  start: touched
+  stations:
+    touched:
+      uses: changed_files
+      paths: ["backend/**", "tools/?.py"]
+      on: {matched: merge_probe, unmatched: publish, failed: stop}
+    merge_probe:
+      uses: git_merge
+      on: {clean: {to: publish}, conflict: combine, failed: stop}
+    combine:
+      uses: workflow
+      workflow: integration
+      on: {completed: complete, failed: stop}
+"""
+
+INLINE = """      deliver:
+        role: result
+        on: {pass: {to: touched}}
+      touched:
+        uses: changed_files
+        paths: ["backend/**", "tools/?.py"]
+        on: {matched: merge_probe, unmatched: publish, failed: stop}
+      merge_probe:
+        uses: git_merge
+        on: {clean: publish, conflict: combine, failed: stop}
+      combine:
+        uses: workflow
+        workflow: integration
+        on: {completed: complete, failed: stop}
+"""
+
+LEGACY = """release_check:
+  check: git_merge
+  on: {clean: complete, conflict: integration, failed: stop}
+"""
+
+
+def test_inline_routes_and_designer_share_one_pinned_graph(repo):
+    from textwrap import indent
+    from windmill_factory import factory_config, result_routes
+
+    # GIVEN renamed handoff, short and long edges, and a legacy override in the designer
+    playbook = WORKFLOW.replace("failed: {to: stop}", "failed: stop") + INLINE
+    (repo / "factory.yaml").write_text(playbook)
+    sha = commit(repo)
+    base = factory_config.validate(core.CONFIG_PATH.read_text() + "\n" + LEGACY)
+    # WHEN resolving the pinned document after the checkout opts out
+    (repo / "factory.yaml").write_text(WORKFLOW + "    routing: false\n")
+    pinned, _ = contracts.resolve(repo, sha, base)
+    # THEN the same graph as a designer or portfolio rule follows verified delivery
+    hub = factory_config.validate(core.CONFIG_PATH.read_text() + "\n" + ROUTING)
+    portfolio = contracts.overlay(WORKFLOW + indent(ROUTING, "    "), core.FLOW)
+    assert pinned["routing"] == hub["routing"] == portfolio["routing"] == result_routes.graph(pinned)
+    assert "release_check" not in pinned
+    assert pinned["stations"]["deliver"]["role"] == "result"
+    assert pinned["stations"]["verify"]["next"]["failed"] == "stop"
+    assert pinned["routing"]["stations"]["merge_probe"]["next"]["clean"] == "complete"
+    assert pinned["routing"]["stations"]["touched"]["paths"] == ["backend/**", "tools/?.py"]
+    assert result_routes.graph(base)["stations"]["release_check"]["next"]["conflict"] == "integration"
+    disabled, _ = contracts.resolve(repo, commit(repo), base, portfolio=playbook)
+    assert result_routes.graph(disabled) is None
+
+
+def test_routing_inheritance_can_replace_or_disable_old_or_new_rules(repo):
+    from textwrap import indent
+    from windmill_factory import factory_config, result_routes
+
+    # GIVEN a portfolio routing graph and an unchanged project
+    sha = commit(repo)
+    portfolio = WORKFLOW + indent(ROUTING, "    ")
+    content = core.CONFIG_PATH.read_text() + "\n"
+    # WHEN the Hub disables the rule, the saved opt-out still takes precedence.
+    disabled = factory_config.validate(content + "    \nrelease_check: false\n")
+    flow, _ = contracts.resolve(repo, sha, disabled, portfolio=portfolio)
+    assert not result_routes.configured(flow)
+    # WHEN a Hub graph overrides a legacy portfolio rule, THEN a project choice can still replace it.
+    base = factory_config.validate(content + ROUTING)
+    legacy = WORKFLOW + indent(LEGACY, "    ")
+    flow, _ = contracts.resolve(repo, sha, base, portfolio=legacy)
+    assert "routing" in flow and "release_check" not in flow
+    (repo / "factory.yaml").write_text(legacy)
+    flow, _ = contracts.resolve(repo, commit(repo), base, portfolio=portfolio)
+    assert "routing" not in flow and "release_check" in flow
+    assert result_routes.graph(flow)["stations"]["integration"]["next"]["completed"] == "complete"
+
+
+def test_routing_allows_a_graph_without_linked_workflows(repo):
+    # GIVEN a file policy and a probe that stop on conflict without starting a workflow
+    inline = INLINE.split("      combine:")[0].replace("conflict: combine", "conflict: stop")
+    (repo / "factory.yaml").write_text(WORKFLOW + inline)
+    # WHEN resolving the Git snapshot THEN only the two required operations are present.
+    flow, _ = contracts.resolve(repo, commit(repo), core.FLOW)
+    assert set(flow["routing"]["stations"]) == {"touched", "merge_probe"}
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        ("role: result", "role: review"),
+        ("pass: {to: touched}", "pass: combine"),
+        ("pass: {to: touched}", "pass: missing"),
+        ("pass: {to: touched}", "pass: merge_probe"),
+        ("pass: {to: touched}", "pass: {to: touched, if: true}"),
+        ("uses: changed_files", "uses: shell"),
+        ("uses: git_merge", "uses: git_merge\n        command: git push"),
+        ("uses: git_merge", "uses: git_merge\n        role: review"),
+        ("backend/**", "../backend/**"),
+        ("backend/**", "/backend/**"),
+        ("backend/**", ".git/config"),
+        ("matched: merge_probe", "matched: touched"),
+        ("matched: merge_probe", "matched: combine"),
+        ("unmatched: publish", "unmatched: combine"),
+        ("clean: publish", "clean: touched"),
+        ("clean: publish", "clean: combine"),
+        ("clean: publish", "clean: missing"),
+        ("clean: publish", "clean: {to: [publish]}"),
+        ("conflict: combine", "conflict: complete"),
+        ("conflict: combine", "conflict: touched"),
+        ("failed: stop", "failed: complete"),
+        ("completed: complete", "completed: merge_probe"),
+        ("workflow: integration", "workflow: feature"),
+        ("merge_probe", "approval"),
+        ("merge_probe", "publish"),
+        ("combine", "deliver"),
+        ("clean: publish, ", ""),
+    ],
+)
+def test_invalid_station_routes_are_blocked_before_execution(change):
+    # GIVEN a station patch WHEN previewing the line THEN no malformed or unsafe graph can run.
+    with pytest.raises(ValueError):
+        contracts.overlay(WORKFLOW + INLINE.replace(*change), core.FLOW)
+
+
+def test_ambiguous_routes_and_missing_handoff_are_rejected():
+    from textwrap import indent
+
+    # GIVEN mixed legacy and new authoring forms, or no handoff, WHEN previewing THEN reject the rule.
+    for extra in (LEGACY, ROUTING, "publish: {mode: none}"):
+        with pytest.raises(ValueError, match="routing"):
+            contracts.overlay(WORKFLOW + INLINE + indent(extra, "    "), core.FLOW)
+    # Two distinct workflow invocations cannot select a unique continuation for a manual retry.
+    extra = """
+      probe_again: {uses: git_merge, on: {clean: stop, failed: stop, conflict: other}}
+      other: {uses: workflow, workflow: integration, on: {completed: stop, failed: stop}}
+"""
+    with pytest.raises(ValueError, match="nur einmal"):
+        contracts.overlay(WORKFLOW + INLINE.replace("clean: publish", "clean: probe_again") + extra, core.FLOW)

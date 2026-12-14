@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+from fnmatch import fnmatchcase
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -88,5 +89,22 @@ def compare(repo, base_sha, one, two):
         if not _OID.fullmatch(tree) or not all(paths) or bool(paths) != bool(result.returncode):
             raise ValueError(_FAILED)
         return sorted(set(paths))
+    except (OSError, subprocess.SubprocessError, UnicodeError) as error:
+        raise ValueError(_FAILED) from error
+
+
+def changed_files(repo, source, paths):
+    """Match the pinned diff, including both names of moves and literal whitespace in paths."""
+    base, sha = source["base_sha"], source["sha"]
+    if not (_OID.fullmatch(base) and _OID.fullmatch(sha)):
+        raise ValueError(_FAILED)
+    try:
+        if _git(repo, "rev-list", "--parents", "-n", "1", sha, "--").stdout.decode().split() != [sha, base]:
+            raise ValueError("Ein Liefercommit hat eine abweichende Git-Basis.")
+        diff = _git(repo, "diff", "--no-renames", "--name-only", "-z", base, sha, "--").stdout
+        if not diff.endswith(b"\0"):
+            raise ValueError(_FAILED)
+        names = diff[:-1].decode().split("\0")
+        return [name for name in names if any(fnmatchcase(name, pattern) for pattern in paths)]
     except (OSError, subprocess.SubprocessError, UnicodeError) as error:
         raise ValueError(_FAILED) from error

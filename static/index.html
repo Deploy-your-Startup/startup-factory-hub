@@ -255,7 +255,7 @@
   <section id="linked-lines-release-policy" class="release-policy" aria-labelledby="release-policy-title" hidden>
     <h3 id="release-policy-title">Git-Prüfung vor der Auslieferung</h3>
     <p class="hint">Für diese Fabrik gilt die Regel aus <code>factory.yaml</code>.</p>
-    <dl id="release-policy-routes"></dl>
+    <div id="release-policy-routes"></div>
   </section>
   <form id="linked-lines-start-form" hidden>
     <fieldset id="linked-lines-picker" aria-describedby="linked-lines-selection">
@@ -307,6 +307,7 @@
   <h2 id="run-release-title">Prüfung vor der Auslieferung</h2>
   <p id="run-release-route"></p>
   <p id="run-release-summary"></p>
+  <ol id="run-release-steps" aria-label="Gewählter Weg" hidden></ol>
   <div id="run-release-conflicts" hidden>
     <h3>Konfliktdateien</h3>
     <ul></ul>
@@ -315,6 +316,7 @@
     <h3>Vergleichsläufe</h3>
     <ul></ul>
   </div>
+  <p id="run-release-selection" hidden>Öffne im <a>Designer</a> „Ergebnisse verknüpfen“ und wähle diesen Lauf und einen Vergleichslauf aus.</p>
   <a id="run-release-integration" hidden>Integrationslauf öffnen →</a>
 </section>
 <section id="run-inputs" class="run-inputs" aria-labelledby="run-inputs-title" hidden>

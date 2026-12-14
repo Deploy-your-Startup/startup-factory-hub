@@ -1,3 +1,4 @@
+import {releaseStatus} from './run-status.js';
 import {isExperimentRun} from './product-experiment.js';
 import {startResearch} from './idea-catalog.js';
 import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
@@ -26,7 +27,7 @@ function group(item) {
 export function nativeEntries(factory, runs) {
   const orders = new Map();
   const entries = runs.map(run => {
-    const [status, statusLabel] = states[run.state] || ['pending',run.state];
+    const [status, statusLabel] = releaseStatus(run) || states[run.state] || ['pending',run.state];
     const stage = run.configuration?.flow?.stations?.[run.stage] || factory.effective?.stations?.[run.stage] || factory.configuration?.stations?.[run.stage];
     const experiment = isExperimentRun(run);
     const linked = Boolean(run.run_inputs?.length);

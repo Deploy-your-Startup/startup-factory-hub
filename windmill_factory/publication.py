@@ -8,7 +8,7 @@ import yaml
 
 import httpx
 
-from windmill_factory import core
+from windmill_factory import core, result_routes
 
 DEFAULT = yaml.safe_load(core.CONFIG_PATH.read_text())["publish"]
 
@@ -132,7 +132,8 @@ def publish(run_id, *, automatic=False):
         run = core.get("runs", run_id)
         if not run or run["state"] != "completed" or not run["branch"]:
             raise ValueError("Nur abgeschlossene Ergebnisbranches können übertragen werden.")
-        if run["flow"].get("release_check") and run.get("release_decision", {}).get("target") != "complete":
+        routed = result_routes.configured(run["flow"]) or "workflow_route" in run
+        if routed and run.get("release_decision", {}).get("target") != "complete":
             raise ValueError("Die Übergabeprüfung hat keine Einzelveröffentlichung freigegeben.")
         project = core.get("projects", run["project_id"])
         settings = options(run, project)
@@ -143,7 +144,7 @@ def publish(run_id, *, automatic=False):
             raise ValueError("Für diesen älteren Lauf bitte einen neuen Prüfversuch starten.")
         ref = "refs/heads/" + run["branch"]
         try:
-            if run.get("run_inputs") or run["flow"].get("release_check"):
+            if run.get("run_inputs") or routed:
                 target = "refs/heads/" + settings["target"]
                 actual = core.command(
                     ["git", "ls-remote", "--refs", project["source"], target], env=core.git_auth_env(project)
