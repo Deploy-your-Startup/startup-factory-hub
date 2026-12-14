@@ -276,18 +276,30 @@ def main():
         "PASS interrupted implementation retries the exact approved plan through verify and review",
         flush=True,
     )
-    server.partial_build = True
-    partial = call("new_run", value={"factory_id": factory["id"], "task": "partial build"})
-    partial = until(partial["id"], {"awaiting_approval"})
-    call("decision", run_id=partial["id"], value={"action": "approve", "digest": partial["approval_digest"]})
-    partial = until(partial["id"], {"stopped"})
-    built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
+    # GIVEN a single implementation turn, the write succeeds and the worker
+    # itself exhausts the limit. A model cannot supply trusted error metadata.
     from windmill_factory import factory_config
     import yaml
 
     store.invalidate()
     settings = factory_config.read(factory["id"])
     adjusted = yaml.safe_load(settings["content"])
+    adjusted["stations"]["implement"]["agent_turns"] = 1
+    call(
+        "edit_factory_config",
+        factory_id=factory["id"],
+        value={"content": yaml.safe_dump(adjusted), "revision": settings["revision"]},
+    )
+    partial = call("new_run", value={"factory_id": factory["id"], "task": "partial build"})
+    partial = until(partial["id"], {"awaiting_approval"})
+    call("decision", run_id=partial["id"], value={"action": "approve", "digest": partial["approval_digest"]})
+    partial = until(partial["id"], {"stopped"})
+    built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
+    assert built["result"]["error_kind"] == "turn_limit"
+    store.invalidate()
+    settings = factory_config.read(factory["id"])
+    adjusted = yaml.safe_load(settings["content"])
+    del adjusted["stations"]["implement"]["agent_turns"]
     adjusted["limits"].update(agent_turns=100, step_seconds=3600)
     call(
         "edit_factory_config",
