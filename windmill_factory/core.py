@@ -1,6 +1,7 @@
 """Factory domain operations executed by Windmill scripts. No server or scheduler."""
 
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -319,6 +320,7 @@ def start_run(
     factory_id=None,
     *,
     retry_source=None,
+    run_inputs=None,
     coach_session=None,
     proposal_id=None,
     budget_overrides=None,
@@ -358,6 +360,13 @@ def start_run(
                 raise ValueError("Projektstand geändert. Bitte den Vorschlag aktualisieren.")
             base = coach.for_order(factory, coach_session, proposal_id)
         flow, harness = contracts.snapshot(project, sha, base)
+        if retry_source:
+            run_inputs = retry_source.get("run_inputs")
+        if run_inputs is not None:
+            from windmill_factory import integration_line, linked_lines
+
+            run_inputs = linked_lines.validate_inputs(project_id, factory["id"], run_inputs)
+            flow = integration_line.resolve(flow)
         if not coach_session:
             project.update(sha=sha, commands=harness["commands"], contract_error=None)
             put("projects", project_id, project)
@@ -413,6 +422,8 @@ def start_run(
             stopped=False,
             published=False,
         )
+        if run_inputs:
+            run.update(run_inputs=run_inputs, draft_requested=True)
         if retry_source:
             from windmill_factory.feature_execution import station_for
 
@@ -450,9 +461,10 @@ def start_run(
                 feedback=feedback or (inherited[-1]["text"] if inherited else ""),
                 messages=inherited,
             )
-            recover_verified_candidate(run, retry_source)
-            if not run.get("resume_verify"):
-                recover_approved_plan(run, retry_source)
+            if not run_inputs:
+                recover_verified_candidate(run, retry_source)
+                if not run.get("resume_verify"):
+                    recover_approved_plan(run, retry_source)
         put("runs", run_id, run)
         from windmill_factory import execution
 
@@ -591,6 +603,8 @@ def plan_digest(run, *, repo=None):
     tree = git(repo, "ls-tree", "-r", run["sha"], "--", run["spec_path"])
     if not tree:
         raise ValueError("Der Spezifikationsentwurf fehlt.")
+    if run.get("run_inputs"):
+        tree += "\n" + json.dumps([run["base_sha"], run["run_inputs"]], sort_keys=True)
     return hashlib.sha256(tree.encode()).hexdigest()
 
 

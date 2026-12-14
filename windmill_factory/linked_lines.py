@@ -1,0 +1,261 @@
+"""Use completed, checked Git results as inputs to a factory's integration line."""
+
+import logging
+import re
+import time
+import uuid
+
+from windmill_factory import core, factories, feature_execution
+from windmill_factory.errors import ActionError
+
+
+MINIMUM = 2
+TASK = "Geprüfte Ergebnisse integrieren."
+COMPLETED = "production_line.completed"
+COMMIT = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
+TABLE = "linked_lines"
+START_FAILED = "Die Integrationslinie konnte nicht gestartet werden."
+SOURCE_INVALID = "Ein gewählter Lauf hat keinen passenden geprüften Liefercommit in dieser Fabrik."
+LOGGER = logging.getLogger(__name__)
+
+
+def target(factory_id):
+    factory = core.get("factories", factory_id)
+    if not factory:
+        raise ActionError(404)
+    project = core.get("projects", factory.get("project_id"))
+    return factory, project if project and core.mirror(project).is_dir() else None
+
+
+def definition(factory):
+    project_id = factory.get("project_id")
+    saved = core.get(TABLE, factory["id"])
+    if saved and saved["project_id"] == project_id:
+        return saved
+    return {
+        "revision": f"initial-{factory['id']}-{project_id or 'none'}",
+        "project_id": project_id,
+        "preset": "integration",
+        "input": "run_results",
+        "enabled": False,
+        "trigger": "manual",
+        "automatic_since": None,
+        "seen": {},
+        "pending": [],
+        "last_run_id": None,
+        "error": None,
+    }
+
+
+def source_input(run, factory, project):
+    """Resolve the attested delivery commit, independently of the run's internal HEAD."""
+    if (
+        not run
+        or run.get("state") != "completed"
+        or run.get("run_inputs")
+        or run.get("project_id") != project["id"]
+        or factories.for_run(run) != factory["id"]
+    ):
+        return None
+    graph = run.get("flow", {})
+    delivered = run.get("delivery") or {}
+    sha, base = delivered.get("sha", ""), run.get("base_sha", "")
+    if (
+        graph.get("storage") == "records"
+        or not run.get("branch")
+        or not all(isinstance(value, str) and COMMIT.fullmatch(value) for value in (sha, base))
+        or sha == run.get("sha")
+    ):
+        return None
+    try:
+        stage = feature_execution.station_for(graph, "handoff")
+        visit_id = run["history"][-1]
+        visit = core.get("steps", visit_id)
+        if not (
+            stage
+            and visit
+            and visit["run_id"] == run["id"]
+            and visit["stage"] == stage
+            and visit["state"] == "completed"
+            and visit["output_sha"] == run["sha"]
+        ):
+            return None
+        result = visit["result"]
+        if (
+            result["status"] != "pass"
+            or result.get("candidate_sha") != sha
+            or result.get("branch") != run["branch"]
+        ):
+            return None
+        evidence = feature_execution.verified_evidence(
+            {**run, "sha": visit["input_sha"], "history": run["history"][:-1]},
+            stage,
+            allow_historical_candidate=True,
+        )
+        if (evidence.get("delivery") or {}) != delivered:
+            return None
+        repo = core.mirror(project)
+        ref = "refs/heads/" + run["branch"]
+        if core.git(repo, "rev-parse", "--verify", ref + "^{commit}") != sha:
+            return None
+        if core.git(repo, "rev-list", "--parents", "--max-count=1", sha).split() != [sha, base]:
+            return None
+    except (IndexError, KeyError, TypeError, RuntimeError, ValueError):
+        return None
+    title = " ".join((delivered.get("title") or run["task"]).split())[:100]
+    return {"run_id": run["id"], "sha": sha, "base_sha": base, "title": title}
+
+
+def public(factory, project, saved):
+    eligible = []
+    if project:
+        ordered = sorted(core.all_items("runs"), key=lambda run: (run["created"], run["id"]), reverse=True)
+        for run in ordered:
+            if source := source_input(run, factory, project):
+                eligible.append({key: value for key, value in source.items() if key != "base_sha"})
+    return {
+        **{
+            key: saved[key]
+            for key in ("revision", "preset", "input", "enabled", "trigger", "last_run_id", "error")
+        },
+        "available": project is not None,
+        "automatic": saved["trigger"] == COMPLETED,
+        "eligible": eligible,
+        "minimum": MINIMUM,
+        "pending_count": len(saved["pending"]),
+    }
+
+
+def read(factory_id):
+    with core.LOCK:
+        factory, project = target(factory_id)
+        return public(factory, project, definition(factory))
+
+
+def save(factory_id, revision, enabled, automatic):
+    with core.LOCK:
+        factory, project = target(factory_id)
+        current = definition(factory)
+        if revision != current["revision"]:
+            raise ActionError(409, "Die Integrationslinie wurde inzwischen geändert. Bitte neu öffnen.")
+        if enabled and not project:
+            raise ActionError(409, "Für die Integrationslinie fehlt ein Git-Repository.")
+        if automatic and not enabled:
+            raise ValueError("Für automatische Starts muss die Integrationslinie aktiviert sein.")
+        if automatic != (current["trigger"] == COMPLETED):
+            current.update(automatic_since=time.time() if automatic else None, pending=[])
+        current.update(
+            revision=uuid.uuid4().hex, enabled=enabled, trigger=COMPLETED if automatic else "manual"
+        )
+        core.put(TABLE, factory_id, current)
+        return public(factory, project, current)
+
+
+def validated_inputs(run_ids, factory, project):
+    if len(run_ids) != MINIMUM or len(set(run_ids)) != len(run_ids):
+        raise ValueError("Wähle genau zwei verschiedene abgeschlossene Läufe.")
+    inputs = []
+    for run_id in run_ids:
+        source = source_input(core.get("runs", run_id), factory, project)
+        if source is None:
+            raise ActionError(409, SOURCE_INVALID)
+        inputs.append(source)
+    if len({source["sha"] for source in inputs}) != len(inputs):
+        raise ValueError("Wähle Läufe mit unterschiedlichen Liefercommits.")
+    return inputs
+
+
+def validate_inputs(project_id, factory_id, inputs):
+    """Revalidate the pinned snapshots when starting or retrying the integration line."""
+    with core.LOCK:
+        factory, project = target(factory_id)
+        if not project or project["id"] != project_id:
+            raise ActionError(409, "Repository und Fabrik gehören nicht zusammen.")
+        if not isinstance(inputs, list) or not all(
+            isinstance(item, dict) and isinstance(item.get("run_id"), str) for item in inputs
+        ):
+            raise ValueError("Für die Integrationslinie fehlen festgehaltene Laufergebnisse.")
+        resolved = validated_inputs([item["run_id"] for item in inputs], factory, project)
+        if resolved != inputs:
+            raise ActionError(409, SOURCE_INVALID)
+        return resolved
+
+
+def matching_run(factory, project, inputs):
+    selected = {(item["run_id"], item["sha"]) for item in inputs}
+    return max(
+        (
+            run
+            for run in core.all_items("runs")
+            if run.get("project_id") == project["id"]
+            and factories.for_run(run) == factory["id"]
+            and {(item["run_id"], item["sha"]) for item in run.get("run_inputs", [])} == selected
+        ),
+        key=lambda run: (run["created"], run["id"]),
+        default=None,
+    )
+
+
+def start(factory_id, run_ids):
+    with core.LOCK:
+        factory, project = target(factory_id)
+        current = definition(factory)
+        if not project or not current["enabled"]:
+            raise ActionError(409, "Aktiviere die Integrationslinie für ein verbundenes Git-Repository.")
+        inputs = validated_inputs(run_ids, factory, project)
+        return launch(factory, project, current, inputs)
+
+
+def launch(factory, project, current, inputs):
+    existing = matching_run(factory, project, inputs)
+    if existing:
+        current.update(last_run_id=existing["id"], error=existing.get("error"))
+        core.put(TABLE, factory["id"], current)
+        return core.public_run(existing)
+    # Record the launch before requesting the job. The run is saved before Windmill receives it.
+    current.update(last_run_id=None, error="Der Start der Integrationslinie wurde noch nicht bestätigt.")
+    core.put(TABLE, factory["id"], current)
+    try:
+        run = core.start_run(project["id"], TASK, factory["id"], run_inputs=inputs)
+    except Exception as error:
+        current["error"] = str(error) if isinstance(error, ValueError) else START_FAILED
+        if saved := matching_run(factory, project, inputs):
+            current["last_run_id"] = saved["id"]
+        core.put(TABLE, factory["id"], current)
+        raise ActionError(409, current["error"]) from None
+    current.update(last_run_id=run["id"], error=None)
+    core.put(TABLE, factory["id"], current)
+    return run
+
+
+def on_completed(run):
+    """Consume an eligible completion without affecting the completed run."""
+    if run.get("state") != "completed" or not run.get("project_id") or run.get("run_inputs"):
+        return
+    try:
+        with core.LOCK:
+            factory_id = factories.for_run(run)
+            factory, project = target(factory_id)
+            current = definition(factory)
+            if not project or not current["enabled"] or current["trigger"] != COMPLETED:
+                return
+            completed = core.get("runs", run["id"])
+            source = source_input(completed, factory, project)
+            if not source or (completed.get("finished") or 0) < current["automatic_since"]:
+                return
+            seen = current["seen"]
+            if source["run_id"] not in seen and source["sha"] not in seen.values():
+                seen[source["run_id"]] = source["sha"]
+                current["pending"].append(source["run_id"])
+                core.put(TABLE, factory_id, current)
+            while len(current["pending"]) >= MINIMUM:
+                batch = current["pending"][:MINIMUM]
+                try:
+                    inputs = validated_inputs(batch, factory, project)
+                    launch(factory, project, current, inputs)
+                except ActionError as error:
+                    current["error"] = str(error)
+                current["pending"] = current["pending"][MINIMUM:]
+                core.put(TABLE, factory_id, current)
+    except Exception:
+        LOGGER.warning("Ein Abschluss konnte nicht an die Integrationslinie übergeben werden.")

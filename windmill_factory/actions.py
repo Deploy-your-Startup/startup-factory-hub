@@ -9,7 +9,7 @@ import yaml
 
 from pathlib import Path
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StrictInt
 
@@ -36,6 +36,7 @@ from windmill_factory import (
     project_registry,
     product_experiment,
     lifecycle,
+    linked_lines,
 )
 
 
@@ -440,6 +441,30 @@ def new_run(value: PortfolioOrder | NewRun):
 
 def start_experiment(factory_id: str, value: product_experiment.Plan):
     return product_experiment.start(factory_id, value)
+
+
+class LinkedLineEdit(BaseModel):
+    model_config = {"extra": "forbid"}
+    revision: str = Field(min_length=1)
+    enabled: StrictBool
+    automatic: StrictBool
+
+
+class LinkedLineStart(BaseModel):
+    model_config = {"extra": "forbid"}
+    run_ids: list[Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,100}$")]]
+
+
+def read_linked_line(factory_id: str):
+    return linked_lines.read(factory_id)
+
+
+def edit_linked_line(factory_id: str, value: LinkedLineEdit):
+    return linked_lines.save(factory_id, **value.model_dump())
+
+
+def start_linked_line(factory_id: str, value: LinkedLineStart):
+    return linked_lines.start(factory_id, value.run_ids)
 
 
 def retry_run(run_id: str):

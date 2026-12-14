@@ -393,6 +393,11 @@ class Model(BaseHTTPRequestHandler):
                     + ("broken" if broken else "Hello")
                     + "\"\\n' > app.py"
                 )
+                if task == "second greeting":
+                    cmd += "; echo '# second' >> app.py"
+                if context.get("run_inputs"):
+                    assert len(context["run_inputs"]) == 2
+                    cmd += "; echo '# second' >> app.py"
                 if "theme grant" in task:
                     assert "deployment/keycloak-theme/fixture/**" in context["allowed_paths"]
                     assert "project-scoped grants" in messages[0]["content"]

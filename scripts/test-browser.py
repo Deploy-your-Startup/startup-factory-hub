@@ -22,6 +22,7 @@ commands = [
     [sys.executable, "tests/native/login.py"],
     [sys.executable, "tests/native/registry.py"],
     [sys.executable, "tests/native/scheduled.py"],
+    [sys.executable, "tests/native/linked.py"],
     ["node", "tests/native/browser.cjs"],
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],
@@ -32,6 +33,7 @@ commands = [
     ["node", "tests/factory-runs-browser.cjs"],
     ["node", "tests/sprowi-browser.cjs"],
     ["node", "tests/line-browser.cjs"],
+    ["node", "tests/linked-lines-browser.cjs"],
 ]
 for command in commands:
     subprocess.run(command, cwd=root, env=os.environ, check=True)

@@ -58,7 +58,7 @@ def options(run, project):
 
 def description(run, settings):
     result = run["delivery"]
-    return (
+    body = (
         Template(settings["body"])
         .substitute(
             title=result["title"],
@@ -71,6 +71,12 @@ def description(run, settings):
         )
         .strip()
     )
+
+    if run.get("run_inputs"):
+        body += "\n\n## Integrated results\n\n" + "\n".join(
+            f"- Factory run `{source['run_id']}` · `{source['sha']}`" for source in run["run_inputs"]
+        )
+    return body
 
 
 def github_repo(project):
@@ -135,6 +141,15 @@ def publish(run_id, *, automatic=False):
             raise ValueError("Für diesen älteren Lauf bitte einen neuen Prüfversuch starten.")
         ref = "refs/heads/" + run["branch"]
         try:
+            if run.get("run_inputs"):
+                target = "refs/heads/" + settings["target"]
+                actual = core.command(
+                    ["git", "ls-remote", "--refs", project["source"], target], env=core.git_auth_env(project)
+                )
+                if actual.split() != [run["base_sha"], target]:
+                    run["publish_error"] = "Der Zielbranch hat sich geändert. Integration erneut prüfen."
+                    core.put("runs", run_id, run)
+                    return core.public_run(run)
             if not run["published"]:
                 core.command(
                     [

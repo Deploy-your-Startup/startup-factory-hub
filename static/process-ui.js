@@ -73,13 +73,14 @@ function retryTarget(){
 async function retryOrder(){
  const run=context().detail?.run;if(processBusy||!run)return;
  processBusy=true;updateProcessUi();
- try{const next=await hooks.api('/runs/'+run.id+'/retry',{});if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast(next.resume_verify?'Freigabe übernommen. Der unveränderte Stand wird erneut geprüft.':next.resume_implementation?'Freigabe übernommen. Die Umsetzung wird fortgesetzt.':'Versuch geöffnet. Die neue Planung braucht deine Freigabe.');}
+ try{const next=await hooks.api('/runs/'+run.id+'/retry',{});if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast(run.run_inputs?.length?'Neuer Integrationsversuch mit denselben Ergebnissen geöffnet.':next.resume_verify?'Freigabe übernommen. Der unveränderte Stand wird erneut geprüft.':next.resume_implementation?'Freigabe übernommen. Die Umsetzung wird fortgesetzt.':'Versuch geöffnet. Die neue Planung braucht deine Freigabe.');}
  catch(e){hooks.toast(e.message);$('process-action-error').textContent=e.message;}
  finally{processBusy=false;updateProcessUi();}
 }
 export function updateProcessUi(){
  const retry=retryTarget();for(const id of ['retry-order','process-retry']){$(id).hidden=!retry?.visible;$(id).disabled=processBusy;$(id).textContent=retry?.newer?'Aktuellen Versuch öffnen →':'↻ Erneut versuchen';}
- $('retry-hint').hidden=!retry?.visible;$('retry-hint').textContent=retry?.newer?'Ein neuerer Versuch gehört bereits zu diesem Auftrag.':context().detail?.run?.approved_sha?'Die Fabrik prüft, ob sie den freigegebenen Stand übernehmen kann. Andernfalls startet die Planung neu.':'Derselbe Auftrag und deine Antworten. Neuer Start ab Planung mit aktueller Fabrik und erneuter Freigabe. Bisherige Ergebnisse bleiben im vorherigen Versuch.';
+ const run=context().detail?.run;
+ $('retry-hint').hidden=!retry?.visible;$('retry-hint').textContent=retry?.newer?'Ein neuerer Versuch gehört bereits zu diesem Auftrag.':run?.run_inputs?.length?'Ein neuer Versuch plant die Integration derselben geprüften Ergebnisse.':run?.approved_sha?'Die Fabrik prüft, ob sie den freigegebenen Stand übernehmen kann. Andernfalls startet die Planung neu.':'Derselbe Auftrag und deine Antworten. Neuer Start ab Planung mit aktueller Fabrik und erneuter Freigabe. Bisherige Ergebnisse bleiben im vorherigen Versuch.';
 
  const status=runStatus(context().detail);if(status&&context().detail?.experiment&&status.tone==='stopped')status.next='';$('run-notice').hidden=!status||!!pending();$('run-notice').dataset.tone=status?.tone||'';renderStatus('run-notice-copy',status);
  if($('process-menu').open){

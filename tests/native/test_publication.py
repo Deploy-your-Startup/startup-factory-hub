@@ -114,3 +114,21 @@ def test_pre_delivery_history_cannot_be_pushed(result):
     with pytest.raises(ValueError, match="Prüfversuch"):
         core.publish("abc")
     assert pushes == []
+
+
+def test_integration_stops_before_pushing_to_a_changed_base(result, monkeypatch):
+    run, commands = result
+    run.update(base_sha="before", run_inputs=[
+        {"run_id": "first", "sha": "abc123"}, {"run_id": "second", "sha": "def456"},
+    ])
+
+    def remote(args, **kwargs):
+        commands.append(args)
+        return "after\trefs/heads/main"
+
+    monkeypatch.setattr(core, "command", remote)
+    publication.publish("abc")
+    assert len(commands) == 1 and commands[0][1] == "ls-remote"
+    assert not run["published"] and "Zielbranch" in run["publish_error"]
+    body = publication.description(run, publication.DEFAULT)
+    assert all(value in body for value in ("first", "abc123", "second", "def456"))

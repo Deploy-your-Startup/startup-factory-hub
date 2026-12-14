@@ -24,6 +24,24 @@
     "body": "ExperimentPlan"
   },
   {
+    "method": "GET",
+    "path": "/factories/{factory_id}/links",
+    "action": "read_linked_line",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/links",
+    "action": "edit_linked_line",
+    "body": "LinkedLineEdit"
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/links/start",
+    "action": "start_linked_line",
+    "body": "LinkedLineStart"
+  },
+  {
     "method": "POST",
     "path": "/factories/{factory_id}",
     "action": "update_factory",
