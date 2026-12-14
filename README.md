@@ -395,6 +395,21 @@ Anschließend `docker compose --env-file .local/compose.env up -d worker control
 
 Die Compose-Konfiguration ist validiert. Ein vollständiger Neubau dieses Images wurde auf dem vorliegenden Host nicht durchgeführt; die laufende Umstellung wurde mit den lokalen Windmill-Workern geprüft.
 
+### Speicherplatz prüfen
+
+Bei Docker Desktop können die Worker und PostgreSQL ihren Speicherplatz aufbrauchen, obwohl das Host-Laufwerk noch Platz hat. Im Installationsverzeichnis zeigen diese Befehle den freien Platz für temporäre Dateien, die Docker-Belegung und den Cache des ausgewählten Builders.
+
+```sh
+docker compose --env-file .local/compose.env exec -T worker df -h /tmp /factory-data
+docker compose --env-file .local/compose.env exec -T db sh -c 'df -h "$PGDATA"'
+docker system df
+docker buildx du
+```
+
+Vor parallelen Prüfungen genug Platz für die temporären Datenbanken, den Build und das Wachstum des Windmill-Volumes einplanen. Bei knappem Platz zuerst den ungenutzten Build-Cache prüfen. Die [Docker-Cachebereinigung](https://docs.docker.com/build/cache/garbage-collection/) lässt sich je Builder konfigurieren. Ein ungenutztes Volume kann weiterhin die einzige Kopie einer Datenbank enthalten.
+
+Windmill speichert auch die Ergebnisse der regelmäßigen Statusabfragen. Der Browser hält pro Tab eine Kopie des zuletzt geladenen Zustands im Arbeitsspeicher. Bei jeder erneuten Abfrage prüft der Worker den aktuellen Zustand mit den geltenden Zugriffsrechten. Ist der Inhalt gleich geblieben, speichert Windmill nur eine kurze Bestätigung mit Prüfsumme. Beim ersten Laden und nach Änderungen liefert der Worker die vollständige Übersicht. Frühere Jobergebnisse bleiben erhalten.
+
 ## HTTPS und Zertifikate im Worker
 
 Windmill startet Jobs mit einer bereinigten Umgebung. Der Installer übernimmt deshalb die Zertifikatspfade ausdrücklich in die Skripte: `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` und `NODE_EXTRA_CA_CERTS`. Ohne explizite SSL-Vorgabe verwendet er auf Linux den vorhandenen System-Zertifikatsspeicher `/etc/ssl/certs/ca-certificates.crt`. Zertifikats- und Hostnamenprüfung bleiben aktiviert.

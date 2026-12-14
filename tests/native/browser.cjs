@@ -12,9 +12,11 @@ const root=path.resolve(__dirname,'../..');
   const page=await browser.newPage({viewport:{width:1440,height:1100}}),errors=[],requests=[];
   page.on('pageerror',e=>{errors.push(String(e));console.error('Browser error:',String(e));});
   page.on('request',r=>{if(r.url().includes('/api/'))requests.push(new URL(r.url()).pathname);});
+  const unchanged=[];
   // GIVEN a large response WHEN Windmill omits the inline payload THEN load the same job once.
   await page.route('**/jobs_u/get/*',async route=>{
    const response=await route.fetch(),job=await response.json();
+   if(job.result?.state_unchanged)unchanged.push(job.result);
    if(job.success)job.result='WINDMILL_TOO_BIG';
    await route.fulfill({response,json:job});
   });
@@ -33,6 +35,18 @@ const root=path.resolve(__dirname,'../..');
   assert.equal(jobs,401,'UI token must not grant direct secret management');
   await page.screenshot({path:path.join(root,live?'.local/native-live-home.png':'.local/native-test/browser.png'),fullPage:true});
   if (!live) {
+   // GIVEN an unchanged workspace WHEN polling twice THEN the second saved job
+   // contains only a revision and UI edits cannot corrupt the cached snapshot.
+   const compact=await page.evaluate(async token=>{
+    const {nativeApi}=await import('/static/windmill-api.js?isolated-poll');
+    const first=await nativeApi('/state',undefined,token);
+    const count=first.factories.length;
+    first.factories.push({id:'local-only'});
+    const second=await nativeApi('/state',undefined,token);
+    return {count,after:second.factories.length};
+   },token);
+   assert.equal(compact.count,compact.after);
+   assert.ok(unchanged.some(result=>JSON.stringify(result).length<150),'expected a compact Windmill result');
    // GIVEN a new draft WHEN archived, restored and deleted THEN it stays absent after reload.
    const name='Lifecycle-'+Date.now();
    const click=async selector=>page.locator(selector).click();

@@ -1,5 +1,5 @@
 // UI calls individual native Windmill scripts. Windmill owns authentication and jobs.
-let configuration;
+let configuration, lastState;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export async function config() {
   return configuration ||= fetch('/factory-config.json').then(r => {
@@ -23,6 +23,10 @@ export async function nativeApi(path, body, token, method) {
     break;
   }
   if (!operation) throw new Error('Diese Aktion ist nicht an Windmill angebunden.');
+  // Keep the original snapshot private to this tab. The UI mutates its copy.
+  // Capture the exact request baseline even if another refresh finishes first.
+  const baseline = operation === 'state' ? lastState : undefined;
+  if (baseline) payload.state_revision = baseline.revision;
   const base = '/api/w/' + encodeURIComponent(settings.workspace);
   async function request(endpoint, value) {
     const response = await fetch(base + endpoint, {method:value === undefined ? 'GET' : 'POST', headers:{...(settings.localAccess ? {'X-Factory-Local':'1'} : {Authorization:'Bearer '+token}),'Content-Type':'application/json'}, body:value === undefined ? undefined : JSON.stringify(value)});
@@ -41,6 +45,14 @@ export async function nativeApi(path, body, token, method) {
         ? await request('/jobs_u/completed/get_result/' + job)
         : result.result;
       if (output?.error) throw Object.assign(new Error(output.error.detail), {status:output.error.status});
+      if (operation === 'state') {
+        if (baseline && output?.state_unchanged === baseline.revision) {
+          return structuredClone(baseline.data);
+        }
+        lastState = output?.state_revision && output.data
+          ? {revision:output.state_revision, data:structuredClone(output.data)}
+          : undefined;
+      }
       return output?.data;
     }
     delay = Math.min(1500, delay * 1.5);
