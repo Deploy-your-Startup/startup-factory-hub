@@ -1,3 +1,5 @@
+import {plotHref} from './board-navigation.js';
+
 const page = document.getElementById('factory-page');
 const title = document.getElementById('order-title');
 const toggle = document.getElementById('toggle-task');
@@ -44,7 +46,38 @@ new MutationObserver(() => {
   if (page.hidden && document.body.classList.contains('line-fullscreen')) leaveFullscreen();
 }).observe(page, {attributes:true, attributeFilter:['hidden']});
 
-export function updateRunView(id) {
+function renderInputs(inputs, selectRun) {
+  const section = document.getElementById('run-inputs');
+  section.hidden = !inputs.length;
+  document.getElementById('run-inputs-list').replaceChildren(...inputs.map(source => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = plotHref({runId: source.run_id});
+    link.textContent = source.title;
+    const hashes = document.createElement('small');
+    for (const [label, sha] of [['Stand', source.sha], ['Basis', source.base_sha]]) {
+      if (!sha) continue;
+      const field = document.createElement('span');
+      field.textContent = label + ' ';
+      const code = document.createElement('code');
+      code.textContent = sha.slice(0, 12);
+      code.title = sha;
+      field.append(code);
+      hashes.append(field, ' ');
+    }
+    link.append(hashes);
+    link.onclick = event => {
+      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      selectRun(source.run_id);
+    };
+    item.append(link);
+    return item;
+  }));
+}
+
+export function updateRunView(run, selectRun) {
+  const id = run?.id;
   if (id !== currentRun) {
     if (document.body.classList.contains('line-fullscreen')) leaveFullscreen();
     currentRun = id;
@@ -52,6 +85,7 @@ export function updateRunView(id) {
     expandTask(false);
     page.classList.toggle('existing-run', Boolean(id));
     measureTask();
+    renderInputs(run?.run_inputs || [], selectRun);
   }
   document.getElementById('run-line').textContent = document.getElementById('line-title').textContent;
 }

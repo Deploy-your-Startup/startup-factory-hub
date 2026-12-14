@@ -250,7 +250,7 @@ async function refresh(force=false){
  $('order-eyebrow').textContent=activeId?'AUFTRAG · '+(status||detail.run.state):'NEUER AUFTRAG';
  $('order-title').textContent=detail?.run.task||(experiment.preview?'Produktexperiment planen':'Was möchtest du bauen?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
- updateRunView(activeId);
+ updateRunView(detail?.run,selectRun);
  updateRequirementReport(detail?.run, api);
  updateReviewComparison(detail?.run, api);
  showUsage(detail);
@@ -381,7 +381,7 @@ document.querySelector('.wordmark').onclick=event=>{if(event.button||event.ctrlK
 initReaderUi();
 initRepositoryUi({api,getContext});
 initConfigurationUi({api,openHome,toast,getContext,refresh:()=>refresh(true),openProvider,openRegistryRepository,openSettings,back:()=>showFactoryView(viewMode)});
-initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCoach:openFactoryCoach});
+initDesignerUi({api,getContext,showReader,toast,refresh:()=>refresh(true),openCoach:openFactoryCoach,selectRun});
 showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});

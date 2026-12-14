@@ -100,7 +100,7 @@ def authorize(run, station):
 def actions(run, stage):
     graph = run["flow"]
     operation = operation_for(graph, stage)
-    if operation in SCRIPT_OPERATIONS:
+    if operation in SCRIPT_OPERATIONS or operation == "merge_candidates":
         return None
     if operation == "verify_candidate" and not graph.get("engine"):
         return run["harness"]["selected"]
@@ -172,7 +172,7 @@ def save_plan_documents(work, spec_path, documents):
         os.replace(pending.name, target)
 
 
-def verified_evidence(run, stage):
+def verified_evidence(run, stage, *, allow_historical_candidate=False):
     """Require a continuous, passing chain from this round's checks through each earlier review."""
     graph = run["flow"]
     if graph.get("engine"):
@@ -202,7 +202,7 @@ def verified_evidence(run, stage):
     for name, visit in zip(required, visits, strict=True):
         operation = operation_for(graph, name)
         if operation == "verify_candidate":
-            evidence = delivery.verified_visit(run, visit)
+            evidence = delivery.verified_visit(run, visit, allow_historical_candidate=allow_historical_candidate)
         elif operation in CHECKS:
             selected = harness["station_actions"][name]
             revision = visit["result"].get("verification_sha")
@@ -282,6 +282,11 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if run.get("run_inputs"):
+        from windmill_factory import integration_line
+
+        config["context"]["run_inputs"] = run["run_inputs"]
+        config["prompt"] += integration_line.PROMPT
     for key in station.get("skills", []):
         body = (
             local_skills.read(core.DATA, key)
@@ -336,7 +341,16 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         config.update(workdir=str(checkout), verification_sha=step["input_sha"])
     elif operation == "verify_candidate":
         config["verification_sha"] = step["input_sha"]
-    result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
+    if operation == "merge_candidates":
+        from windmill_factory import candidate_merge
+
+        changes = candidate_merge.prepare(work, run, project)
+        result = dict(changes, status="pass", summary=(
+            f"{len(changes['files'])} Dateien zusammengeführt. "
+            f"{len(changes['conflicts'])} Textkonflikte im nächsten Schritt zu lösen."
+        ))
+    else:
+        result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
     if operation in CHECKS:
         result["verification_sha"] = config["verification_sha"]
         if candidate and operation == "verify_candidate" and result["status"] == "pass":
@@ -368,12 +382,17 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         result.pop("documents", None)
     if operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
         save_plan_documents(work, run["spec_path"], result.pop("documents"))
+    if run.get("run_inputs") and operation in BUILDERS and result["status"] == "pass":
+        from windmill_factory import candidate_merge
+
+        candidate_merge.validate_resolution(work, run)
     core.git(work, "add", "--all")
-    for path in core.git(work, "diff", "--cached", "--name-only", step["input_sha"]).splitlines():
+    paths = core.git(work, "diff", "--cached", "--no-renames", "--name-only", "-z", step["input_sha"])
+    for path in filter(None, paths.split("\0")):
         allowed = (
             operation == "draft_plan" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
         ) or (
-            operation in BUILDERS
+            operation in BUILDERS | {"merge_candidates"}
             and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
         )
         if (
@@ -467,9 +486,14 @@ def finish(latest, step, evidence):
 
 
 def on_complete(run, step):
+    if run["state"] != "completed":
+        return
+    if run.get("delivery"):
+        from windmill_factory import linked_lines
+
+        linked_lines.on_completed(run)
     if (
         operation_for(run["flow"], step["stage"]) == "handoff"
-        and run["state"] == "completed"
         and run.get("branch")
         and run["flow"]["publish"]["automatic"]
     ):

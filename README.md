@@ -349,6 +349,27 @@ unverändertem geprüften Code beginnt der Versuch mit neuen Prüfungen und
 Review. Eine geänderte Veröffentlichung allein erfordert keine erneute
 Implementierung. Bereits bestehende PRs werden nicht überschrieben.
 
+### Ergebnisse verknüpfen
+
+Im Designer einer Git-Fabrik **Ergebnisse verknüpfen** öffnen, die Integrationslinie
+aktivieren und speichern. Zwei abgeschlossene Läufe derselben Fabrik auswählen.
+Der Hub prüft die Übergaben und fixiert beide Liefercommits. Dieselbe Auswahl
+öffnet den vorhandenen Versuch. Ein neuer Versuch übernimmt die Quellen und
+braucht einen neuen Plan mit Freigabe.
+
+Optional startet die Linie nach jeweils zwei neuen geprüften Übergaben automatisch.
+Vorherige Ergebnisse bleiben manuell auswählbar. Integrationsläufe lösen selbst
+keine weitere Integration aus. Die Einstellung ist pro Fabrik standardmäßig aus.
+
+Die Laufansicht zeigt die Quellen und die Station **Zusammenführen**. Nach der
+Freigabe kombiniert Git die Änderungen. Die Umsetzung löst Textkonflikte und prüft
+das Zusammenspiel. Bei mehrdeutigen Dateioperationen oder Konfliktmarkierungen
+in der fertigen Änderung stoppt der Lauf. Die gewählten Prüfungen, Reviews und
+Übergaberegeln der Standardlinie gelten für den gemeinsamen Stand. Ein gemeinsamer
+PR enthält einen neu geprüften Liefercommit und verweist auf beide Quellen.
+Die ursprünglichen Branches und PRs bleiben bestehen. Wird der Zielbranch vor
+der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
+
 ### Standardlinie bearbeiten
 
 Wähle in der Fabrik **Standardlinie** und im Designer **Linie bearbeiten**. Die Vorschau zeigt die Stationen und Übergänge

@@ -29,8 +29,9 @@ export function nativeEntries(factory, runs) {
     const [status, statusLabel] = states[run.state] || ['pending',run.state];
     const stage = run.configuration?.flow?.stations?.[run.stage] || factory.effective?.stations?.[run.stage] || factory.configuration?.stations?.[run.stage];
     const experiment = isExperimentRun(run);
-    const lineLabel = experiment ? run.configuration.flow.line_label : 'Standardlinie';
-    return {runId:run.id, experiment, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
+    const linked = Boolean(run.run_inputs?.length);
+    const lineLabel = experiment || linked ? run.configuration?.flow?.line_label : 'Standardlinie';
+    return {runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
       status, statusLabel:experiment&&run.human_request?'Entscheidung nötig':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
@@ -82,7 +83,7 @@ function runLink(entry, multipleLines) {
   link.dataset.state = entry.status;
   const copy = node('span','run-copy');
   copy.append(node('strong','',entry.title || 'Auftrag'));
-  const details = [multipleLines && (entry.lineLabel || 'Portfoliolinie'),entry.attempt && 'Versuch '+entry.attempt,
+  const details = [entry.linked ? entry.lineLabel || 'Integrationslinie' : multipleLines && (entry.lineLabel || 'Portfoliolinie'),entry.attempt && 'Versuch '+entry.attempt,
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
@@ -141,7 +142,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
     lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
-      plot.entries.filter(e=>e.runId&&!e.experiment),()=>hooks.openDesigner(id));
+      plot.entries.filter(e=>e.runId&&!e.experiment&&!e.linked),()=>hooks.openDesigner(id));
     const experiment = plot.experimentLine;
     lineLink($('runs-experiment'),id && experiment && factoryHref(id,'experiment'),experiment?.line_label,
       experiment && standardScene(experiment),plot.entries.filter(e=>e.experiment),()=>hooks.openExperiment(id));

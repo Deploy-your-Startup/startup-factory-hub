@@ -2,6 +2,7 @@ import {lifecycleButtons} from './factory-lifecycle.js';
 import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
+import {initLinkedLines} from './linked-lines.js';
 import {initResourceEditor,openResourceEditor,closeResourceEditor} from './resource-editor.js';
 import {renderProcessProperties} from './process-properties.js';
 import {resourceRows} from './resource-properties.js';
@@ -14,7 +15,7 @@ let hooks,factoryId='',selected=null,signature='',propertiesStage=null,conversat
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const equal=(a,b)=>canonical(a)===canonical(b);
 const limitNames={plan_revisions:'Planüberarbeitungen',rework:'Nacharbeitsschleifen',agent_turns:'Agentenschritte pro Job',step_seconds:'Zeitlimit pro Job (Sekunden)'};
-let setZoom,syncLineEditor;
+let setZoom,syncLineEditor,closeLinkedLines;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
@@ -197,10 +198,10 @@ function render(){
  if($('designer-properties').open)renderProperties();
 }
 export async function updateDesignerUi(active){
- if(!active){syncLineEditor(null);closeResourceEditor();resetStationModel();mountFactoryCoach(null);factoryId='';if($('designer-properties').open)$('designer-properties').close();return;}
+ if(!active){syncLineEditor(null);closeLinkedLines();closeResourceEditor();resetStationModel();mountFactoryCoach(null);factoryId='';if($('designer-properties').open)$('designer-properties').close();return;}
  const factory=hooks.getContext().factory;if(!factory)return;
  mountFactoryCoach($('designer-chat-host'));const changed=factoryId!==factory.id;
- if(changed){layoutTransition?.skipTransition();factoryId=factory.id;selected=null;signature='';conversation=sessionStorage.getItem('factory-conversation:'+factoryId)==='true';syncLayout();setZoom(100);}
+ if(changed){closeLinkedLines();layoutTransition?.skipTransition();factoryId=factory.id;selected=null;signature='';conversation=sessionStorage.getItem('factory-conversation:'+factoryId)==='true';syncLayout();setZoom(100);}
  render();if(changed)await hooks.openCoach();
 }
 function syncLayout(){
@@ -214,6 +215,7 @@ function setConversation(value){
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
+ closeLinkedLines=initLinkedLines(value);
  hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
  $('designer-properties-values').addEventListener('skills-open',event=>{
   const stage=propertiesStage,owner=factoryId;

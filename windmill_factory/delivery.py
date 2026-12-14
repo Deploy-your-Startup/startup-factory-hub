@@ -60,7 +60,7 @@ def prepare(work, run, project):
     return checkout, {"sha": sha, "title": title, "summary": summary, "files": len(names)}
 
 
-def verified_visit(run, visit):
+def verified_visit(run, visit, *, allow_historical_candidate=False):
     result = visit["result"]
     delivery = result.get("delivery")
     if run["flow"]["publish"]["mode"] != "none" and not (delivery and delivery.get("sha")):
@@ -70,7 +70,16 @@ def verified_visit(run, visit):
     if delivery:
         mirror = core.mirror(core.get("projects", run["project_id"]))
         ref = f"refs/heads/candidates/{visit['id']}-{tested_revision}"
-        if core.git(mirror, "for-each-ref", "--format=%(objectname)", ref) != tested_revision:
+        ref_format = "--format=%(refname) %(objectname)"
+        confirmed = core.git(mirror, "for-each-ref", ref_format, ref) == f"{ref} {tested_revision}"
+        if (
+            not confirmed and allow_historical_candidate and not run["flow"].get("engine")
+            and all("outcome" not in check and "revision" not in check for check in result["checks"])
+        ):
+            # Early native workers pinned a passing visit by job ID alone.
+            historical = f"refs/heads/candidates/{visit['id']}"
+            confirmed = core.git(mirror, "for-each-ref", ref_format, historical) == f"{historical} {tested_revision}"
+        if not confirmed:
             raise ValueError("Für diesen Stationsbesuch fehlt der bestätigte Liefercommit.")
     return result
 

@@ -1,0 +1,43 @@
+#linked-lines {
+  width:min(600px,94vw); max-height:90dvh; padding:clamp(16px,4vw,28px);
+  overflow:auto; overflow-wrap:anywhere; overscroll-behavior:contain;
+}
+#linked-lines .dialog-head h2, #linked-lines-factory {margin:0}
+#linked-lines .dialog-head button {flex:none}
+#linked-lines form {border-top:1px solid var(--border); padding-top:14px; margin-top:14px}
+#linked-lines fieldset {margin:0 0 12px; border:0; padding:0; min-width:0}
+#linked-lines legend {font-weight:600; padding:0; margin-bottom:8px}
+#linked-lines label {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:start;
+  gap:10px; padding:8px 0; color:var(--text); font-size:14px; cursor:pointer;
+}
+#linked-lines :is(fieldset:disabled label,label:has(input:disabled)) {opacity:.55; cursor:default}
+#linked-lines input[type=checkbox] {width:16px; height:16px; margin:2px 0 0; accent-color:var(--accent)}
+#linked-lines-auto-hint {margin:0 0 0 26px}
+#linked-lines-list {padding:0; margin:0; list-style:none; max-height:220px; overflow:auto}
+#linked-lines-list li+li {border-top:1px solid var(--border)}
+#linked-lines-list label {padding-inline:6px}
+#linked-lines-list label span {display:grid; gap:4px}
+#linked-lines-list label strong {font-weight:550}
+#linked-lines-list code, .run-inputs code {color:var(--muted); font-size:12px}
+#linked-lines-selection {margin:8px 0 0}
+.linked-lines-links {display:flex; align-items:center; flex-wrap:wrap; gap:8px 14px; margin-top:12px}
+.linked-lines-links:has(> :not([hidden])) {margin-bottom:10px}
+.linked-lines-links:has(> :not([hidden])) a {color:var(--accent); font-size:13px}
+#linked-lines :is(.hint,.dialog-error):empty {display:none}
+
+.run-inputs {
+  padding:12px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere;
+}
+.run-inputs h2 {margin:0 0 8px; font-size:13px; font-weight:650; letter-spacing:normal}
+.run-inputs ul {
+  list-style:none; padding:0; margin:0; display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:8px;
+}
+.run-inputs a {
+  display:grid; gap:4px; background:var(--panel); border:1px solid var(--border);
+  border-radius:8px; padding:8px 12px; color:var(--accent); font-size:13px; text-decoration:none;
+}
+.run-inputs a:is(:hover,:focus-visible) {border-color:var(--accent)}
+.run-inputs a small {color:var(--muted)}
+.run-inputs a small span {display:inline-block; margin-right:12px}
