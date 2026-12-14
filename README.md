@@ -361,7 +361,9 @@ Optional startet die Linie nach jeweils zwei neuen geprüften Übergaben automat
 Vorherige Ergebnisse bleiben manuell auswählbar. Integrationsläufe lösen selbst
 keine weitere Integration aus. Die Einstellung ist pro Fabrik standardmäßig aus.
 
-Die Laufansicht zeigt die Quellen und die Station **Zusammenführen**. Nach der
+In der Fabrikübersicht zeigt die Karte **Integrationslinie** die Zahl der Stationen
+und offenen Läufe. Ein Klick öffnet den aktiven Lauf oder bei Leerlauf die
+Auswahl der Ergebnisse. Die Laufansicht zeigt die Quellen und die Station **Zusammenführen**. Nach der
 Freigabe kombiniert Git die Änderungen. Die Umsetzung löst Textkonflikte und prüft
 das Zusammenspiel. Bei mehrdeutigen Dateioperationen oder Konfliktmarkierungen
 in der fertigen Änderung stoppt der Lauf. Die gewählten Prüfungen, Reviews und

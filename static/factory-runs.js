@@ -66,7 +66,7 @@ export function portfolioEntries(hall) {
 export function prepareEntries(plot) {
   plot.entries.sort((a,b) => group(a)-group(b) || newest(a,b));
   // Keep the line selection reachable even when one run is open.
-  plot.overview = plot.entries.length>1 || Boolean(plot.experimentLine) || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
+  plot.overview = plot.entries.length>1 || Boolean(plot.experimentLine || plot.integrationLine) || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
   plot.openCount = plot.entries.filter(entry => group(entry)<2).length;
 }
 
@@ -127,15 +127,16 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const portfolio = hooks.getContext().state.portfolio;
   const research = plot.portfolio && portfolio?.discovery && portfolio.halls.find(h=>h.name===plot.label)?.research?.enabled!==false;
   const ideaRuns = research ? (portfolio.discovery_runs || []).filter(r=>r.project===plot.label) : [];
-  const signature = JSON.stringify([research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
+  const integrations = plot.entries.filter(entry => entry.linked);
+  const active = integrations.find(entry => group(entry)<2);
+  const snapshot = active && hooks.getContext().state.runs.find(run => run.id===active.runId)?.configuration?.flow;
+  const integration = snapshot || plot.integrationLine;
+  const signature = JSON.stringify([integration,research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
     $('runs-title').textContent = plot.label;
     const total = plot.entries.length;
-    const lineCount = Number(Boolean(id)) + Number(Boolean(plot.portfolio)) + Number(Boolean(plot.experimentLine));
-    const multipleLines = lineCount > 1;
-    $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-home').onclick = hooks.openHome;
     $('runs-ideas').hidden = !plot.portfolio || hooks.getContext().state.portfolio?.halls.find(h=>h.name===plot.label)?.research?.enabled===false;
     $('runs-ideas').onclick = () => startResearch(plot.label);
@@ -143,6 +144,13 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-order').onclick = () => hooks.openOrder(id);
     lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
       plot.entries.filter(e=>e.runId&&!e.experiment&&!e.linked),()=>hooks.openDesigner(id));
+    const integrationHref = active ? plotHref(active) : factoryHref(id,'design');
+    lineLink($('runs-integration'),integration && integrationHref,integration?.line_label,
+      integration && standardScene(integration),integrations,async () => {
+        if (active) return navigatePlot(active);
+        await hooks.openDesigner(id);
+        if (hooks.getContext().activeFactoryId===id && hooks.getContext().viewMode==='design') $('designer-links').click();
+      });
     const experiment = plot.experimentLine;
     lineLink($('runs-experiment'),id && experiment && factoryHref(id,'experiment'),experiment?.line_label,
       experiment && standardScene(experiment),plot.entries.filter(e=>e.experiment),()=>hooks.openExperiment(id));
@@ -154,6 +162,9 @@ export function renderRunOverview(plot, hooks, entering = false) {
       lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
         plot.entries.filter(e=>e.job),()=>navigatePlot(lineTarget));
     }
+    const lineCount = $('production-lines').querySelectorAll('.production-line:not([hidden])').length;
+    const multipleLines = lineCount > 1;
+    $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-review').hidden = !research;
     $('runs-review').onclick = () => navigatePlot(lineTarget);
     const sections = [];

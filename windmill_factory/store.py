@@ -119,7 +119,7 @@ def put(table, key, value):
     _cache[(table, key)] = copy.deepcopy(value)
 
 
-def all_items(table):
+def items_by_key(table):
     if table not in _listed:
         prefix = record_path(table, "placeholder").removesuffix("placeholder")
         page = 1
@@ -138,9 +138,13 @@ def all_items(table):
                 break
             page += 1
         _listed.add(table)
-    return [
-        copy.deepcopy(value) for (kind, _), value in _cache.items() if kind == table and value is not None
-    ]
+    return {
+        key: copy.deepcopy(value) for (kind, key), value in _cache.items() if kind == table and value is not None
+    }
+
+
+def all_items(table):
+    return list(items_by_key(table).values())
 
 
 def invalidate():

@@ -101,6 +101,10 @@ async function main() {
 
     // GIVEN a regular production line, WHEN opening its designer, THEN the
     // standard graph renders and settings load only on explicit request.
+    const card = page.locator('#runs-integration');
+    await page.goto(origin+'/?fabrik=studio&view=runs');
+    await page.locator('#runs-designer').waitFor();
+    assert.ok(await card.isHidden());
     await openDesigner('studio');
     await page.locator('#designer-hall').getByRole('link',{name:'Umsetzen bearbeiten'}).waitFor();
     assert.deepEqual(requests,[]);
@@ -173,6 +177,34 @@ async function main() {
     const entry = page.locator('#runs-content a[href="?run=integration"]');
     await entry.getByText(/Integrationslinie/).waitFor();
     assert.match(await page.locator('#runs-designer').innerText(),/Keine offenen Läufe/);
+    await card.waitFor();
+    assert.match(await card.innerText(),/Integrationslinie/);
+    assert.match(await card.innerText(),/9 Stationen · 1 offen/);
+    assert.match(await page.locator('#runs-count').innerText(),/2 Produktionslinien/);
+    const line = {entry:'intake',spine:['intake'],stations:{
+      intake:{label:'Auftrag prüfen',uses:'feature.prepare',crew:'machine',on:{}}
+    }};
+    state.portfolio = {ideas:[],discovery:line,halls:[{name:'Atlas',line,runs:[],receipt:null}]};
+    state.experiment_line = {...flow,line_label:'Produktexperiment'};
+    factory.integration_line = integration;
+    await page.setViewportSize({width:1118,height:780});
+    await page.reload();
+    await card.waitFor();
+    assert.match(await page.locator('#runs-count').innerText(),/4 Produktionslinien · 4 Läufe · 1 offen/);
+    const cards = page.locator('#production-lines .production-line:visible');
+    assert.equal(await cards.count(),4);
+    assert.equal(new Set(await cards.evaluateAll(items=>items.map(item=>item.offsetTop))).size,2);
+    await page.setViewportSize({width:390,height:844});
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await card.click();
+    await page.waitForURL(origin+'/?run=integration');
+    state.runs = [...sourceRuns];
+    await page.goto(origin+'/?fabrik=studio&view=runs');
+    await card.waitFor();
+    assert.match(await card.innerText(),/Keine offenen Läufe/);
+    await card.click();
+    await dialog.waitFor();
+    await page.keyboard.press('Escape');
     await openDesigner('studio');
     await button('Ergebnisse verknüpfen').click();
     await dialog.getByRole('link',{name:/Letzten Integrationslauf öffnen/}).waitFor();
