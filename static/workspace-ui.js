@@ -1,3 +1,4 @@
+import {releaseStatus} from './run-status.js';
 import {navigateMonitoring,navigatePlot,navigateHome} from './board-navigation.js';
 import {activeDestination} from './home-ui.js';
 import {checkIdea, prepareIdeaOrder} from './idea-handoff.js';
@@ -6,6 +7,7 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=te
 let hooks,navSignature='',scopeSignature='',editing=null,initial=false,monitoring=false,monitorBusy=false,lastReport=0,reportGeneration=0;
 let deletingChat=null,deleteBusy=false;
 const states={budget_paused:'Budgetfreigabe nötig',queued:'Wartet',running:'Arbeitet',needs_input:'Antwort nötig',awaiting_approval:'Freigabe nötig',completed:'Ergebnis bereit',stopped:'Gestoppt'};
+const stateLabel=run=>releaseStatus(run)?.[1]||states[run.state]||run.state;
 const wide=()=>matchMedia('(min-width:1400px)').matches;
 function drawer(open){const d=$('workspace-drawer');if(open&&!d.open){wide()?d.show():d.showModal();document.body.classList.add('drawer-open');}else if(!open){if(d.open)d.close();document.body.classList.remove('drawer-open');}$('drawer-toggle').setAttribute('aria-expanded',String(d.open));}
 function closeMobile(){if(!wide())drawer(false);}
@@ -20,7 +22,7 @@ export function updateWorkspace(){
  const factory=state.factories.find(f=>f.id===activeFactoryId);
  $('factory-heading').textContent=factory?.name||'Deine nächste Fabrik.';
  $('current-factory').textContent=factory?.name||'Keine Fabrik ausgewählt';
- const signature=JSON.stringify([state.factories.map(f=>[f.id,f.name,f.project_id,activeDestination(f.id)]),state.runs.map(r=>[r.id,r.factory_id,r.order_id,r.task,r.state,r.created]),state.chats||[],activeFactoryId,activeId,hooks.getContext().viewMode]);
+ const signature=JSON.stringify([state.factories.map(f=>[f.id,f.name,f.project_id,activeDestination(f.id)]),state.runs.map(r=>[r.id,r.factory_id,r.order_id,r.task,r.state,stateLabel(r),r.created]),state.chats||[],activeFactoryId,activeId,hooks.getContext().viewMode]);
  if(signature!==navSignature){navSignature=signature;const list=$('factory-list'),scroll=$('workspace-drawer').scrollTop;for(const d of list.querySelectorAll('details[data-collapse-key]'))sessionStorage.setItem('factory-drawer:'+d.dataset.collapseKey,String(d.open));list.replaceChildren();
   if(!state.factories.length)list.append(node('p','Lege deine erste Fabrik an.','hint'));
   for(const f of state.factories){
@@ -39,8 +41,8 @@ export function updateWorkspace(){
    group.append(row);
    if(f.id===activeFactoryId){const runs=state.runs.filter(r=>r.factory_id===f.id).sort((a,b)=>a.created-b.created);const orders=new Map();for(const run of runs){const id=run.order_id||run.id;if(!orders.has(id))orders.set(id,[]);orders.get(id).push(run);}
     const orderList=node('details','','drawer-orders');rememberDisclosure(orderList,'orders:'+f.id,true);orderList.append(node('summary',orders.size+' Aufträge','drawer-caption'));group.append(orderList);
-    for(const [id,attempts] of [...orders].reverse()){const latest=attempts.at(-1);const order=node('div','','drawer-order');const title=actionButton('',async()=>{await hooks.selectRun(latest.id);closeMobile();},'order-link');title.dataset.orderId=id;title.dataset.runId=latest.id;title.title=latest.task;title.append(node('span',latest.task),node('small',states[latest.state]||latest.state));title.classList.toggle('selected',attempts.some(r=>r.id===activeId));order.append(title);
-     if(attempts.length>1){const history=node('details','','drawer-attempts');rememberDisclosure(history,'attempts:'+f.id+':'+id);history.append(node('summary',attempts.length+' Versuche'));for(let i=attempts.length-1;i>=0;i--){const run=attempts[i];const b=actionButton('Versuch '+(i+1)+' · '+states[run.state],async()=>{await hooks.selectRun(run.id);});b.dataset.runId=run.id;b.classList.toggle('selected',run.id===activeId);history.append(b);}order.append(history);}
+    for(const [id,attempts] of [...orders].reverse()){const latest=attempts.at(-1);const order=node('div','','drawer-order');const title=actionButton('',async()=>{await hooks.selectRun(latest.id);closeMobile();},'order-link');title.dataset.orderId=id;title.dataset.runId=latest.id;title.title=latest.task;title.append(node('span',latest.task),node('small',stateLabel(latest)));title.classList.toggle('selected',attempts.some(r=>r.id===activeId));order.append(title);
+     if(attempts.length>1){const history=node('details','','drawer-attempts');rememberDisclosure(history,'attempts:'+f.id+':'+id);history.append(node('summary',attempts.length+' Versuche'));for(let i=attempts.length-1;i>=0;i--){const run=attempts[i];const b=actionButton('Versuch '+(i+1)+' · '+stateLabel(run),async()=>{await hooks.selectRun(run.id);});b.dataset.runId=run.id;b.classList.toggle('selected',run.id===activeId);history.append(b);}order.append(history);}
      orderList.append(order);
     }
     const chats=(state.chats||[]).filter(c=>c.factory_id===f.id),history=node('details','','drawer-chats');rememberDisclosure(history,'chats:'+f.id,true);history.append(node('summary','Chats · '+chats.length,'drawer-caption'));

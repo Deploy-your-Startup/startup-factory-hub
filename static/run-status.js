@@ -30,6 +30,20 @@ export function stationStatus(key,detail){
  if(latest?.state==='completed')return 'passed';
  return latest?.state==='running'?'running':'pending';
 }
+export function releasePending(run) {
+ const flow=run?.configuration?.flow;
+ return !run?.release_decision && Boolean(flow?.routing || flow?.release_check || run?.workflow_route);
+}
+// A source handed to another line has finished its work. Keep it in the
+// history, without suggesting its result is available for publication.
+export function releaseStatus(run) {
+ if(run.state!=='completed')return null;
+ if(releasePending(run))return ['running','Auslieferungsprüfung läuft'];
+ const decision=run.release_decision;
+ if(decision?.target==='integration')return ['passed','An Integrationslinie übergeben'];
+ if(decision?.target==='stop')return ['interrupted',decision.selection_required?'Manuelle Auswahl erforderlich':'Auslieferung gestoppt'];
+ return null;
+}
 export function runStatus(detail){
  const run=detail?.run;if(!run)return null;
  const steps=detail.steps||[],request=run.human_request;
@@ -52,7 +66,7 @@ export function runStatus(detail){
  if(run.state==='completed'&&run.release_decision?.target==='integration')return {...base,tone:'waiting',title:'Lauf abgeschlossen · Integration vorgesehen',message:run.release_decision.summary,source:run.stage};
  if(run.state==='completed'&&run.release_decision?.target==='stop')return {...base,tone:'stopped',title:'Lauf abgeschlossen · Auslieferung gestoppt',message:run.release_decision.summary,source:run.stage};
  if(run.state==='completed'&&(run.configuration?.flow?.publish?.mode||'none')==='none')return {...base,tone:'passed',title:'Lauf abgeschlossen',message:'Die Rückmeldung liegt im Lauf bereit.',next:'Für diese Linie ist keine Auslieferung vorgesehen.',source:run.stage};
- if(run.state==='completed'&&run.configuration?.flow?.release_check&&!run.release_decision)return {...base,tone:'waiting',title:'Auslieferungsprüfung läuft',message:'Die Git-Prüfung entscheidet über die Auslieferung.',source:run.stage};
+ if(run.state==='completed'&&releasePending(run))return {...base,tone:'waiting',title:'Auslieferungsprüfung läuft',message:'Die Fabrik prüft den nächsten Schritt vor der Auslieferung.',source:run.stage};
  if(run.state==='completed')return {...base,tone:'passed',title:'Lauf abgeschlossen · Ergebnis bereit',message:'Kein Agent arbeitet mehr. Du kannst die Ergebnisse prüfen.',next:run.publish_error||(run.pr_url?'Den Pull Request kannst du am Ergebnis öffnen.':run.configuration?.flow?.publish?.mode==='local'?'Der Ergebnisbranch bleibt lokal.':run.published?'Der Ergebnisbranch wurde übertragen.':'Der Ergebnisbranch kann nach deiner Prüfung übertragen werden.'),source:run.stage};
  if(run.state==='needs_input')return {...base,tone:'waiting',title:'Lauf wartet · Rückmeldung prüfen',message:'Es wurde keine konkrete Rückfrage gespeichert.',next:'Prüfe die letzte Rückmeldung und die Jobausgabe.',source:run.stage};
  return base;

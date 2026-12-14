@@ -7,7 +7,9 @@ import tempfile
 import time
 import uuid
 
-from windmill_factory import core, delivery, feature_layout, human_decisions, line, local_skills, verification, write_policy
+from windmill_factory import (
+    core, delivery, feature_layout, human_decisions, line, local_skills, result_routes, verification, write_policy,
+)
 from windmill_factory.prompts import BASE, station_prompt
 
 
@@ -488,7 +490,9 @@ def finish(latest, step, evidence):
 def on_complete(run, step):
     if run["state"] != "completed":
         return
-    if run.get("delivery") and run["flow"].get("release_check") and not run.get("run_inputs"):
+    if run.get("delivery") and (
+        "workflow_route" in run or result_routes.configured(run["flow"])
+    ):
         from windmill_factory import release_routing
 
         if "release_decision" not in run:

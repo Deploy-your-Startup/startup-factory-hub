@@ -1,4 +1,5 @@
-import {plotHref} from './board-navigation.js';
+import {outcomeLabel, showReleaseSteps} from './release-routes.js';
+import {plotHref, factoryHref} from './board-navigation.js';
 
 const page = document.getElementById('factory-page');
 const title = document.getElementById('order-title');
@@ -6,7 +7,6 @@ const toggle = document.getElementById('toggle-task');
 const fullscreen = document.getElementById('run-fullscreen');
 let currentRun;
 let releaseSignature;
-const releaseOutcomes = {clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen'};
 const releaseTargets = {complete:'Ergebnis abgeschlossen', integration:'An Integrationslinie', stop:'Auslieferung gestoppt'};
 
 function expandTask(expanded) {
@@ -92,7 +92,11 @@ function renderReleaseDecision(run, selectRun, runs) {
   releaseSignature = signature;
   section.dataset.target = decision.target;
   document.getElementById('run-release-route').textContent =
-    releaseOutcomes[decision.outcome] + ' · ' + releaseTargets[decision.target];
+    outcomeLabel(decision.outcome, decision.steps?.at(-1)?.uses) + ' · ' + (releaseTargets[decision.target] || decision.target);
+  showReleaseSteps(decision);
+  const selection = document.getElementById('run-release-selection');
+  selection.hidden = !decision.selection_required || !run.factory_id;
+  if (!selection.hidden) selection.querySelector('a').href = factoryHref(run.factory_id, 'design');
   document.getElementById('run-release-summary').textContent = decision.summary;
   const integration = document.getElementById('run-release-integration');
   integration.hidden = !decision.run_id;

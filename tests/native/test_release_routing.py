@@ -93,6 +93,9 @@ def test_clean_comparison_and_exact_conflict_launch_with_replay(tmp_path):
             (source["id"], source["delivery"]["sha"]) for source in (second, chosen)
         ]
         assert decide(second)["run_id"] == issue["run_id"]
+        # A distinct order with the same already-consumed delivery must not publish individually.
+        alias = duplicate if chosen == first else first
+        assert decide(alias)["target"] == "stop"
         after = decide(independent)
         assert (after["outcome"], after["partners"]) == ("clean", [])
         assert server.integration_requests == [issue["run_id"]]

@@ -2,7 +2,7 @@ import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
 import {openCoach} from './coach-ui.js';
-import {runStatus,processStatus} from './run-status.js';
+import {runStatus,processStatus,releasePending} from './run-status.js';
 import {reviewDraftKey,readReviewDraft,reviewEntries,reviewFeedback,clearReviewDraft} from './review-drafts.js';
 const $=id=>document.getElementById(id);
 const node=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
@@ -95,7 +95,7 @@ export function updateProcessUi(){
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-branch').hidden=!result;
   const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
-  const withheld=(run?.configuration?.flow?.release_check||run?.release_decision)&&run.release_decision?.target!=='complete';
+  const withheld=releasePending(run)||(run?.release_decision&&run.release_decision.target!=='complete');
   button.hidden=!result||withheld||mode==='local'||mode==='none';
   button.disabled=withheld||processBusy||(mode==='branch'&&!!run?.published);
   button.textContent=run?.pr_url?'Pull Request öffnen ↗':mode==='pull_request'?'Pull Request erstellen ↗':run?.published?'Branch wurde übertragen ✓':'Branch ins Repository übertragen ↗';

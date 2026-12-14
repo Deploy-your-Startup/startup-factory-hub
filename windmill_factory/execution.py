@@ -27,6 +27,14 @@ def backend_for(graph):
     return feature_execution
 
 
+def mark_stopped(run, reason, **details):
+    run.update(state="stopped", stopped=True, error=reason, **details)
+    if run.get("workflow_route"):
+        from windmill_factory import release_routing
+
+        run["release_decision"] = release_routing.continuation(run)
+
+
 def start_flow(run):
     graph = run["flow"]
     backend = backend_for(graph)
@@ -60,7 +68,7 @@ def start_flow(run):
     except Exception:
         # A lost response must not start a second flow. The preassigned job ID is stable.
         if not store.request("GET", store.api("/jobs_u/get/" + job_id), missing=True):
-            run.update(state="stopped", stopped=True, error="Windmill-Flow konnte nicht gestartet werden.")
+            mark_stopped(run, "Windmill-Flow konnte nicht gestartet werden.")
             core.put("runs", run["id"], run)
             raise
 
@@ -186,7 +194,7 @@ def advance(run_id, stage):
                 )
             )
         if target == "stop":
-            run.update(state="stopped", stopped=True, finished=time.time(), error=reason or result["summary"])
+            mark_stopped(run, reason or result["summary"], finished=time.time())
         elif target == "complete":
             run.update(state="completed", step=None, finished=run.get("finished", time.time()))
         run["cursor"] = target
@@ -284,7 +292,7 @@ def decide(run_id, action, **decision):
                 store.api("/jobs_u/queue/cancel/" + run["windmill_job_id"]),
                 {"reason": "Vom Menschen gestoppt."},
             )
-            run.update(state="stopped", stopped=True, finished=time.time(), error="Vom Menschen gestoppt.")
+            mark_stopped(run, "Vom Menschen gestoppt.", finished=time.time())
             if run.get("step"):
                 step = core.get("steps", run["step"])
                 if step and step["state"] == "running":
@@ -563,11 +571,8 @@ def stop_failed(run, error):
         if step["state"] == "running":
             record_failure(step, code)
     reason, action = FAILURES[code]
-    run.update(
-        state="stopped",
-        stopped=True,
-        finished=time.time(),
-        error=reason,
+    mark_stopped(
+        run, reason, finished=time.time(),
         failure={"code": code, "next": action, "redeliveries": (step or {}).get("redeliveries", 0)},
     )
     core.put("runs", run["id"], run)

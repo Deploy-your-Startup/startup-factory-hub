@@ -2,7 +2,7 @@
 
 import subprocess
 
-from windmill_factory import core, factories, linked_lines, release_check
+from windmill_factory import core, factories, linked_lines, release_check, result_routes
 
 
 FAILED = "Die Git-Prüfung konnte für die gespeicherten Liefercommits nicht ausgeführt werden."
@@ -54,36 +54,6 @@ def attempts(runs):
     return latest
 
 
-def existing_route(repo, source, runs, routes):
-    """Recover a linked start when the completion was replayed before its receipt was saved."""
-    incoming = [run for run in runs if any(item == source for item in run.get("run_inputs", []))]
-    if not incoming:
-        return None
-    newest = max(incoming, key=lambda run: (run["created"], run["id"]))
-    partners = [item for item in newest["run_inputs"] if item != source]
-    evidence = {"run_id": newest["id"], "partners": [item["run_id"] for item in partners]}
-    if len(partners) != 1 or routes["conflict"] != "integration":
-        return receipt(
-            "failed", "stop", "Das Ergebnis wird bereits in einer Integrationslinie verwendet.", **evidence
-        )
-    (other,) = partners
-    paths = release_check.compare(repo, source["base_sha"], source, other)
-    if paths and newest["state"] != "stopped" and newest.get("windmill_job_id"):
-        return receipt(
-            "conflict",
-            "integration",
-            "Die Integrationslinie für diese Liefercommits wurde bereits gestartet.",
-            conflicts=paths,
-            **evidence,
-        )
-    return receipt(
-        "failed",
-        "stop",
-        "Das Ergebnis wird bereits in einem Integrationslauf verwendet. Prüfe den verknüpften Lauf.",
-        **evidence,
-    )
-
-
 def compare_results(repo, source, latest, scope, head, consumed):
     """Check each current, unconsumed result once per distinct delivery commit."""
     factory, project, target = scope
@@ -122,68 +92,167 @@ def compare_results(repo, source, latest, scope, head, consumed):
     return checked, conflicts
 
 
-def decide(run):
-    """Compare delivery commits and optionally start an integration under the completion lock."""
-    routes = run["flow"]["release_check"]["next"]
-    try:
+class Delivery:
+    """One validated source and the pinned inputs available under the completion lock."""
+
+    def __init__(self, run):
         factory, project = linked_lines.target(factories.for_run(run))
         source = linked_lines.source_input(run, factory, project) if project else None
         if not source:
-            return receipt("failed", "stop", "Für dieses Ergebnis fehlt ein gültiger Prüfnachweis.")
-        repo = core.mirror(project)
+            raise ValueError("Für dieses Ergebnis fehlt ein gültiger Prüfnachweis.")
         runs = [
             item
             for item in core.all_items("runs")
             if item.get("project_id") == project["id"] and factories.for_run(item) == factory["id"]
         ]
         latest = attempts(runs)
-        order_id = factories.order_id(run)
-        if latest.pop(order_id, {}).get("id") != run["id"]:
-            return receipt("failed", "stop", "Für diesen Auftrag gibt es bereits einen neueren Versuch.")
-        if existing := existing_route(repo, source, runs, routes):
-            return existing
+        if latest.pop(factories.order_id(run), {}).get("id") != run["id"]:
+            raise ValueError("Für diesen Auftrag gibt es bereits einen neueren Versuch.")
         consumed = [item for linked in runs for item in linked.get("run_inputs", [])]
-        if any(source["run_id"] == item["run_id"] or source["sha"] == item["sha"] for item in consumed):
-            return receipt(
-                "failed", "stop", "Dieses Ergebnis wird bereits in einem Integrationslauf verwendet."
+        self.existing = max(
+            (item for item in runs if source in item.get("run_inputs", [])),
+            key=lambda item: (item["created"], item["id"]),
+            default=None,
+        )
+        if not self.existing and any(
+            source["run_id"] == item["run_id"] or source["sha"] == item["sha"] for item in consumed
+        ):
+            raise ValueError("Dieses Ergebnis wird bereits in einem Integrationslauf verwendet.")
+        self.factory, self.project = factory, project
+        self.repo, self.source = core.mirror(project), source
+        self.target = run["flow"]["publish"]["target"]
+        # A duplicate branch must not turn a held result into an eligible delivery.
+        held = {
+            item["delivery"]["sha"] for item in latest.values()
+            if item.get("state") == "completed" and item.get("delivery")
+            and item.get("base_sha") == source["base_sha"]
+            and item["flow"].get("publish", {}).get("target") == self.target
+            and item["flow"].get("routing") and item.get("release_decision", {}).get("target") != "complete"
+        }
+        if not self.existing and source["sha"] in held:
+            raise ValueError("Für diesen Liefercommit wurde die Auslieferung bereits angehalten.")
+        self.latest = [
+            item for item in latest.values()
+            if not isinstance(item.get("delivery"), dict) or item["delivery"].get("sha") not in held
+        ]
+        self.consumed = consumed
+        self.conflicts = []
+
+    def changed_files(self, station):
+        paths = release_check.changed_files(self.repo, self.source, station["paths"])
+        if paths:
+            return "matched", f"Geänderte Dateien passend zur Regel: {len(paths)}.", {"matches": paths}
+        return "unmatched", "Keine geänderte Datei passt zur Regel.", {"matches": []}
+
+    def git_merge(self, station):
+        if self.existing:
+            # Recover a linked start when the completion was replayed before its receipt was saved.
+            linked = self.existing
+            partners = [item for item in linked["run_inputs"] if item != self.source]
+            if len(partners) != 1 or linked["state"] == "stopped" or not linked.get("windmill_job_id"):
+                raise ValueError("Dieses Ergebnis wird bereits in einem Integrationslauf verwendet.")
+            (other,) = partners
+            paths = release_check.compare(self.repo, self.source["base_sha"], self.source, other)
+            if not paths or station["next"]["conflict"] == "stop":
+                raise ValueError("Das Ergebnis wird bereits in einer Integrationslinie verwendet.")
+            self.conflicts = [(other, paths)]
+        else:
+            checked, self.conflicts = compare_results(
+                self.repo, self.source, self.latest, (self.factory, self.project, self.target),
+                target_head(self.repo, self.target), self.consumed,
             )
-        target = run["flow"]["publish"]["target"]
-        checked, conflicts = compare_results(
-            repo, source, latest.values(), (factory, project, target), target_head(repo, target), consumed
-        )
-    except (KeyError, OSError, RuntimeError, TypeError, subprocess.SubprocessError):
-        return receipt("failed", "stop", FAILED)
-    except ValueError as error:
-        return receipt("failed", "stop", str(error))
-    if not conflicts:
+            if not self.conflicts:
+                summary = (
+                    "Git hat beim Zusammenführen mit den passenden Ergebnissen keine Konflikte gefunden."
+                    if checked
+                    else "Auf demselben Zielstand liegt kein weiteres aktuelles Ergebnis zur Prüfung vor."
+                )
+                return "clean", summary, {"partners": checked}
+        evidence = {
+            "conflicts": sorted({path for _, paths in self.conflicts for path in paths}),
+            "partners": [other["run_id"] for other, _ in self.conflicts],
+        }
+        return "conflict", "Git hat Konflikte gefunden.", evidence
+
+    def launch(self, workflow_route):
+        ((other, _),) = self.conflicts
+        if self.existing:
+            if self.existing.get("workflow_route") != workflow_route:
+                raise ValueError("Die bereits gestartete Integration hat eine andere Übergaberegel.")
+            return self.existing["id"], "Die Integrationslinie für diese Liefercommits wurde bereits gestartet."
+        try:
+            linked = linked_lines.launch(
+                self.factory, self.project, linked_lines.definition(self.factory), [self.source, other],
+                workflow_route=workflow_route,
+            )
+        except (ValueError, RuntimeError, OSError):
+            raise ValueError("Die Integrationslinie konnte nicht gestartet werden.") from None
+        return linked["id"], "Git hat Konflikte gefunden und die Integrationslinie wurde gestartet."
+
+
+def continuation(run):
+    """The child owns its terminal receipt. Its parent only records dispatch."""
+    route = run["workflow_route"]
+    if run["state"] == "completed" and run.get("run_inputs") and run.get("delivery"):
+        outcome, target = "completed", route["next"]["completed"]
+        if target not in ("stop", "complete"):
+            raise ValueError("Ungültige Übergaberegel für den Integrationslauf.")
         summary = (
-            "Git hat beim Zusammenführen mit den passenden Ergebnissen keine Konflikte gefunden."
-            if checked
-            else "Auf demselben Zielstand liegt kein weiteres aktuelles Ergebnis zur Prüfung vor."
+            "Die Integrationslinie wurde erfolgreich abgeschlossen."
+            if target == "complete" else "Die Auslieferung bleibt nach der Integration gemäß Regel angehalten."
         )
-        if routes["clean"] == "stop":
-            summary += " Die Auslieferung bleibt gemäß Produktionslinie angehalten."
-        return receipt("clean", routes["clean"], summary, partners=checked)
-    evidence = {
-        "conflicts": sorted({path for _, paths in conflicts for path in paths}),
-        "partners": [other["run_id"] for other, _ in conflicts],
-    }
-    if routes["conflict"] == "stop" or len(conflicts) != 1:
-        summary = (
-            "Mehrere Ergebnisse stehen in Konflikt. Wähle die Eingaben zur Integration manuell."
-            if len(conflicts) > 1
-            else "Git hat Konflikte gefunden. Die Auslieferung wurde angehalten."
-        )
-        return receipt("conflict", "stop", summary, **evidence)
-    ((other, _),) = conflicts
+    else:
+        outcome, target = "failed", "stop"
+        summary = "Die Integrationslinie wurde gestoppt. Es erfolgt keine Auslieferung."
+    step = receipt(outcome, target, summary, station=route["station"], uses="workflow")
+    return receipt(outcome, target, summary, steps=[step])
+
+
+def decide(run):
+    """Visit named stations until a terminal edge, or dispatch a workflow exactly once."""
+    steps = []
+    generic = bool(run["flow"].get("routing"))
+    evidence = {"steps": steps} if generic else {}
+    name, uses = None, None
     try:
-        linked = linked_lines.launch(factory, project, linked_lines.definition(factory), [source, other])
-    except (ValueError, RuntimeError, OSError):
-        return receipt("failed", "stop", "Die Integrationslinie konnte nicht gestartet werden.", **evidence)
-    return receipt(
-        "conflict",
-        "integration",
-        "Git hat Konflikte gefunden und die Integrationslinie wurde gestartet.",
-        run_id=linked["id"],
-        **evidence,
-    )
+        if "workflow_route" in run:
+            return continuation(run)
+        graph = result_routes.graph(run["flow"])
+        name = graph["start"]
+        uses = graph["stations"][name]["uses"]
+        delivery = Delivery(run)
+        operations = {"git_merge": delivery.git_merge, "changed_files": delivery.changed_files}
+        while name not in ("stop", "complete"):
+            station = graph["stations"][name]
+            uses = station["uses"]
+            if uses == "workflow":
+                route = {"station": name, "next": station["next"]} if generic else None
+                if len(delivery.conflicts) > 1:
+                    summary = "Mehrere Ergebnisse stehen in Konflikt. Wähle die Eingaben zur Integration manuell."
+                    if generic:
+                        evidence.update(selection_required=True, workflow_route=route)
+                    steps.append(receipt("selection_required", "stop", summary, station=name, uses=uses))
+                    return receipt("conflict", "stop", summary, **evidence)
+                run_id, summary = delivery.launch(route)
+                steps.append(receipt("started", "integration", summary, station=name, uses=uses))
+                return receipt("conflict", "integration", summary, run_id=run_id, **evidence)
+            outcome, summary, details = operations[uses](station)
+            target = station["next"][outcome]
+            if target == "stop":
+                summary += " Die Auslieferung bleibt gemäß Produktionslinie angehalten."
+            if target == "complete" and delivery.existing:
+                raise ValueError("Das Ergebnis wird bereits in einer Integrationslinie verwendet.")
+            if uses == "changed_files":
+                steps.append(receipt(outcome, target, summary, station=name, uses=uses, **details))
+            else:
+                evidence.update(details)
+                steps.append(receipt(outcome, target, summary, station=name, uses=uses))
+            name = target
+        return receipt(outcome, name, summary, **evidence)
+    except (KeyError, OSError, RuntimeError, TypeError, subprocess.SubprocessError):
+        summary = FAILED
+    except ValueError as error:
+        summary = str(error)
+    if name and uses:
+        steps.append(receipt("failed", "stop", summary, station=name, uses=uses))
+    return receipt("failed", "stop", summary, **evidence)

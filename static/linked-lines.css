@@ -62,3 +62,17 @@
 .run-inputs a:is(:hover,:focus-visible) {border-color:var(--accent)}
 .run-inputs a small {color:var(--muted)}
 .run-inputs a small span {display:inline-block; margin-right:12px}
+
+.release-policy h4 {
+  display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline;
+  margin:12px 0 6px; font-size:13px;
+}
+.release-policy h4 span {
+  color:var(--mint); font-size:11px; text-transform:uppercase; letter-spacing:.06em;
+}
+.release-policy section > code {display:block; color:var(--muted); font-size:12px; margin-bottom:8px}
+.release-policy :is(dd,h4) code, #run-release-steps code {color:var(--accent); font-weight:600}
+#run-release-steps {margin:10px 0 6px; padding-left:22px; font-size:13px}
+#run-release-steps > li {padding:4px 0 4px 3px}
+#run-release-steps li::marker, #run-release-steps p {color:var(--muted)}
+#run-release-steps summary {cursor:pointer; color:var(--accent); margin:4px 0}

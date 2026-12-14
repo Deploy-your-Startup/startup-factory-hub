@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config, feature_layout as layout, local_skills
+from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes
 
 INTERFACE = "startup-interface.yaml"
 PLAYBOOK = "factory.yaml"
@@ -141,15 +141,9 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines or set(lines) - {"feature", "discovery"}:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "limits", "line", "publish", "release_check"}:
+        if set(line) - {"acceptance", "stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
-        if "release_check" in line:
-            from windmill_factory import result_routes
-
-            if line["release_check"] is False:
-                flow.pop("release_check", None)
-            else:
-                flow["release_check"] = result_routes.resolve(line["release_check"])
+        result_routes.merge(flow, line)
         if "line" in line:
             template = factory_config.parse(core.CONFIG_PATH.read_text())
             options = flow.get("line", {}) | mapping(line["line"], "line")
@@ -161,9 +155,15 @@ def overlay(raw, base):
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
         patches = mapping(line.get("stations", {}), "stations")
         active = layout.aliases(flow["stations"])
+        # Delivery operations need the verified commit. Compile their edges after the
+        # handoff, outside the trusted approval, verification and review sequence.
+        routes = {key: patch for key, patch in patches.items() if "uses" in mapping(patch, key)}
+        if routes and result_routes.KEYS.intersection(line):
+            raise ValueError("routing: Übergänge entweder an den Stationen oder als eigene Regel definieren.")
+        patches = {key: patch for key, patch in patches.items() if key not in routes}
+        entry = None
         renames = {}
         for stage, patch in patches.items():
-            patch = mapping(patch, stage)
             if "role" not in patch or patch["role"] == "check":
                 continue
             role = patch["role"]
@@ -193,10 +193,14 @@ def overlay(raw, base):
             if set(patch) - factory_config.OPTIONS - {"on", "role", "kind"}:
                 raise ValueError(f"{stage} enthält unzulässige Einstellungen.")
             for outcome, edge in mapping(patch.get("on", {}), "on").items():
-                if set(mapping(edge, outcome)) != {"to"} or not isinstance(edge["to"], str):
-                    raise ValueError(f"{stage}: Übergang benötigt ein Ziel.")
-                station["next"][outcome] = active.get(edge["to"], edge["to"])
+                target = result_routes.destination(edge, stage)
+                if routes and stage == active[layout.BUILTIN["handoff"]] and outcome == "pass":
+                    entry = target
+                else:
+                    station["next"][outcome] = active.get(target, target)
             merge_options(station, {k: v for k, v in patch.items() if k not in {"on", "role", "kind"}})
+        if routes:
+            result_routes.merge(flow, {"routing": {"start": entry, "stations": routes}})
         expected = layout.topology(factory_config.parse(core.CONFIG_PATH.read_text()), layout.choices(flow.get("line", {})))
         extras = layout.feature_checks(layout.canonical(flow["stations"]), expected)
         if extras:
@@ -232,8 +236,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
     # Only non-default line settings can override inherited values. Explicit startup
     # choices are authoritative even when a designer saved an older complete document.
     flow = overlay(portfolio, defaults)
-    if "release_check" in base:
-        flow["release_check"] = copy.deepcopy(base["release_check"])
+    result_routes.merge(flow, base, hub=True)
     flow["publish"].update(
         {k: v for k, v in base.get("publish", {}).items() if v != defaults["publish"].get(k)}
     )
