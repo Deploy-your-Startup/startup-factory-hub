@@ -208,8 +208,72 @@ async function main() {
     await openDesigner('studio');
     await button('Ergebnisse verknüpfen').click();
     await dialog.getByRole('link',{name:/Letzten Integrationslauf öffnen/}).waitFor();
+
+    // A project-owned route replaces the switches and leaves manual starts available.
+    config = {...config, release_check:{
+      check:'git_merge', next:{clean:'complete', conflict:'integration', failed:'stop'},
+    }};
+    const configWrites = requests.filter(request => request.method === 'POST').length;
+    await button('Neu laden').click();
+    const rule = dialog.getByRole('region',{name:'Git-Prüfung vor der Auslieferung'});
+    await rule.waitFor();
+    assert.match(await rule.innerText(),/Konfliktfrei\s+Ergebnis abschließen/);
+    assert.match(await rule.innerText(),/Konflikt erkannt\s+Integrationslauf starten/);
+    assert.match(await rule.innerText(),/Prüfung fehlgeschlagen\s+Auslieferung stoppen/);
+    assert.ok(await save.isHidden() && await auto.isHidden() && await enable.isHidden());
+    await first.check();
+    await second.check();
+    await start.click();
+    await sourceList.waitFor();
+    assert.equal(requests.filter(request => request.method === 'POST').length,configWrites);
+
+    // Publishing stays blocked while the release check runs and after it routes a conflict.
+    const checkedFlow = {...flow, release_check:config.release_check};
+    sourceRuns[0].configuration = {flow:checkedFlow};
+    await sourceList.getByRole('link',{name:/Formular prüfen/}).click();
+    const receipt = page.getByRole('region',{name:'Prüfung vor der Auslieferung'});
+    const integrationLink = receipt.getByRole('link',{name:'Integrationslauf öffnen →'});
+    await page.getByText('Auslieferungsprüfung läuft',{exact:true}).waitFor();
+    assert.ok(await receipt.isHidden());
+    const handoff = page.locator('#factory-hall').getByRole('link',{name:'Übergabe',exact:true});
+    const process = page.getByRole('dialog',{name:'Übergabe'});
+    const publish = button('Pull Request erstellen ↗');
+    await handoff.click();
+    await process.waitFor();
+    assert.ok(await publish.isHidden());
+    sourceRuns[0].release_decision = {
+      outcome:'conflict', target:'integration', summary:'Ein Konflikt wird auf der Integrationslinie bearbeitet.',
+      conflicts:['ui/forms.ts'], partners:['list'],
+    };
+    await page.locator('#run-release-route').filter({hasText:'Konflikt erkannt · An Integrationslinie'}).waitFor();
+    assert.ok(await publish.isHidden());
+    await page.keyboard.press('Escape');
+    await receipt.getByText('Konflikt erkannt · An Integrationslinie').waitFor();
+    assert.match(await receipt.innerText(),/ui\/forms\.ts/);
+    assert.equal(await receipt.getByRole('link',{name:'Liste verbessern'}).getAttribute('href'),'?run=list');
+    assert.ok(await integrationLink.isHidden());
+    sourceRuns[0].release_decision.run_id = 'integration';
+    await integrationLink.click();
+    await sourceList.waitFor();
+    assert.ok(await receipt.isHidden());
+
+    sourceRuns[1].configuration = {flow:checkedFlow};
+    sourceRuns[1].release_decision = {outcome:'clean', target:'complete', summary:'Die Git-Zusammenführung war konfliktfrei.'};
+    await sourceList.getByRole('link',{name:/Liste verbessern/}).click();
+    await receipt.getByText('Konfliktfrei · Ergebnis abgeschlossen').waitFor();
+    await handoff.click();
+    await publish.waitFor();
+
+    sourceRuns[2].configuration = {flow:checkedFlow};
+    sourceRuns[2].release_decision = {outcome:'failed', target:'stop', summary:'Die Git-Prüfung konnte nicht abgeschlossen werden.'};
+    await page.goto(origin+'/?run=copy');
+    await receipt.getByText('Prüfung fehlgeschlagen · Auslieferung gestoppt').waitFor();
+    assert.ok(await integrationLink.isHidden());
+    await handoff.click();
+    await process.waitFor();
+    assert.ok(await publish.isHidden());
     assert.deepEqual(errors,[]);
-    console.log('PASS linked lines: opt-in, revision conflict, automatic setting, source selection, manual start, provenance, run navigation and mobile');
+    console.log('PASS linked lines: settings, source selection, provenance, mobile, project routing, publication state and async receipt updates');
   } finally {
     await browser.close();
   }

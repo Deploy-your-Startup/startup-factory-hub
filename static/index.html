@@ -252,6 +252,11 @@
     </fieldset>
     <button id="linked-lines-save" type="submit" class="quiet">Einstellungen speichern</button>
   </form>
+  <section id="linked-lines-release-policy" class="release-policy" aria-labelledby="release-policy-title" hidden>
+    <h3 id="release-policy-title">Git-Prüfung vor der Auslieferung</h3>
+    <p class="hint">Für diese Fabrik gilt die Regel aus <code>factory.yaml</code>.</p>
+    <dl id="release-policy-routes"></dl>
+  </section>
   <form id="linked-lines-start-form" hidden>
     <fieldset id="linked-lines-picker" aria-describedby="linked-lines-selection">
       <legend>Geprüfte Ergebnisse</legend>
@@ -298,6 +303,20 @@
     </div>
   </div>
 </div>
+<section id="run-release-decision" class="release-decision" aria-labelledby="run-release-title" hidden>
+  <h2 id="run-release-title">Prüfung vor der Auslieferung</h2>
+  <p id="run-release-route"></p>
+  <p id="run-release-summary"></p>
+  <div id="run-release-conflicts" hidden>
+    <h3>Konfliktdateien</h3>
+    <ul></ul>
+  </div>
+  <div id="run-release-partners" hidden>
+    <h3>Vergleichsläufe</h3>
+    <ul></ul>
+  </div>
+  <a id="run-release-integration" hidden>Integrationslauf öffnen →</a>
+</section>
 <section id="run-inputs" class="run-inputs" aria-labelledby="run-inputs-title" hidden>
   <h2 id="run-inputs-title">Verknüpfte Ergebnisse</h2>
   <ul id="run-inputs-list"></ul>

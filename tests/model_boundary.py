@@ -393,6 +393,8 @@ class Model(BaseHTTPRequestHandler):
                     + ("broken" if broken else "Hello")
                     + "\"\\n' > app.py"
                 )
+                if task == "compatible greeting":
+                    cmd += "; echo '# extra test' >> test_app.py"
                 if task == "second greeting":
                     cmd += "; echo '# second' >> app.py"
                 if context.get("run_inputs"):

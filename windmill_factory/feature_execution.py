@@ -488,7 +488,24 @@ def finish(latest, step, evidence):
 def on_complete(run, step):
     if run["state"] != "completed":
         return
-    if run.get("delivery"):
+    if run.get("delivery") and run["flow"].get("release_check") and not run.get("run_inputs"):
+        from windmill_factory import release_routing
+
+        if "release_decision" not in run:
+            try:
+                decision = release_routing.decide(run)
+            except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+                decision = {
+                    "outcome": "failed", "target": "stop",
+                    "summary": "Übergabeprüfung fehlgeschlagen. Die Veröffentlichung bleibt gesperrt.",
+                }
+            run["release_decision"] = decision
+            if decision["target"] == "stop":
+                run["publish_error"] = decision["summary"]
+            core.put("runs", run["id"], run)
+        if run["release_decision"]["target"] != "complete":
+            return
+    elif run.get("delivery"):
         from windmill_factory import linked_lines
 
         linked_lines.on_completed(run)

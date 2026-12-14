@@ -132,3 +132,13 @@ def test_integration_stops_before_pushing_to_a_changed_base(result, monkeypatch)
     assert not run["published"] and "Zielbranch" in run["publish_error"]
     body = publication.description(run, publication.DEFAULT)
     assert all(value in body for value in ("first", "abc123", "second", "def456"))
+
+
+def test_individual_delivery_requires_clean_receipt(result):
+    run, commands = result
+    run["flow"]["release_check"] = {"check": "git_merge"}
+    for receipt in ({}, {"target": "integration"}, {"target": "stop"}):
+        run["release_decision"] = receipt
+        with pytest.raises(ValueError, match="Einzelveröffentlichung"):
+            publication.publish("abc")
+    assert not commands

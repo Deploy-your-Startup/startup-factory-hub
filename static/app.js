@@ -250,7 +250,7 @@ async function refresh(force=false){
  $('order-eyebrow').textContent=activeId?'AUFTRAG · '+(status||detail.run.state):'NEUER AUFTRAG';
  $('order-title').textContent=detail?.run.task||(experiment.preview?'Produktexperiment planen':'Was möchtest du bauen?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
- updateRunView(detail?.run,selectRun);
+ updateRunView(detail?.run,selectRun,state.runs);
  updateRequirementReport(detail?.run, api);
  updateReviewComparison(detail?.run, api);
  showUsage(detail);

@@ -1,6 +1,21 @@
 import {plotHref} from './board-navigation.js';
 
 const $ = id => document.getElementById(id);
+const policyOutcomes = {clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen'};
+const policyTargets = {complete:'Ergebnis abschließen', integration:'Integrationslauf starten', stop:'Auslieferung stoppen'};
+
+function showReleasePolicy(policy) {
+  $('linked-lines-release-policy').hidden = !policy;
+  $('release-policy-routes').replaceChildren(...Object.entries(policy?.next || {}).map(([outcome, target]) => {
+    const row = document.createElement('div');
+    const label = document.createElement('dt');
+    label.textContent = policyOutcomes[outcome] || outcome;
+    const route = document.createElement('dd');
+    route.textContent = policyTargets[target] || target;
+    row.append(label, route);
+    return row;
+  }));
+}
 
 function sourceOption(source) {
   const item = document.createElement('li');
@@ -37,12 +52,12 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
   const active = request => session === request && dialog.open;
   const selected = () => [...list.querySelectorAll('input:checked')].map(input => input.value);
   const changes = () => ({enabled: enabled.checked, automatic: enabled.checked && automatic.checked});
-  const dirty = () => Boolean(session.config) &&
+  const dirty = () => Boolean(session.config && !session.config.release_check) &&
     (session.config.enabled !== enabled.checked || session.config.automatic !== changes().automatic);
 
   function syncControls() {
     const {config, busy, stale} = session;
-    $('linked-lines-options').disabled = !config?.available || busy || stale;
+    $('linked-lines-options').disabled = settings.hidden || busy || stale;
     automatic.disabled = !enabled.checked;
     save.disabled = !dirty() || busy || stale;
     const count = selected().length;
@@ -59,7 +74,8 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
   function showConfig(config) {
     session.config = config;
     session.stale = false;
-    settings.hidden = !config?.available;
+    showReleasePolicy(config?.release_check);
+    settings.hidden = !config?.available || Boolean(config.release_check);
     startForm.hidden = !config?.available || !config.enabled;
     enabled.checked = Boolean(config?.enabled);
     automatic.checked = Boolean(config?.automatic);

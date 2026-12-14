@@ -23,6 +23,7 @@ commands = [
     [sys.executable, "tests/native/registry.py"],
     [sys.executable, "tests/native/scheduled.py"],
     [sys.executable, "tests/native/linked.py"],
+    [sys.executable, "tests/native/routing.py"],
     ["node", "tests/native/browser.cjs"],
     ["node", "tests/reader-browser.cjs"],
     ["node", "tests/status-browser.cjs"],

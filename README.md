@@ -372,6 +372,45 @@ PR enthält einen neu geprüften Liefercommit und verweist auf beide Quellen.
 Die ursprünglichen Branches und PRs bleiben bestehen. Wird der Zielbranch vor
 der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
 
+### Übergabe nach Prüfergebnis steuern
+
+Ein Projekt oder Portfolio kann in `factory.yaml` festlegen, was nach erfolgreicher
+Prüfung und Review eines Liefercommits passiert. Dieselbe Regel steht im vollständigen
+Hub-Dokument einer einzelnen Fabrik als `release_check` auf oberster Ebene.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    release_check:
+      check: git_merge
+      on:
+        clean: {to: complete}
+        conflict: {to: integration}
+        failed: {to: stop}
+```
+
+Der Hub vergleicht den neuen Stand mit den neuesten nachweislich geprüften
+Ergebnissen anderer Aufträge derselben Fabrik, desselben Repositories, Zielbranches
+und Basiscommits. Bereits verwendete Eingaben werden übersprungen. Der Vergleich
+nutzt die lokale Git-Historie. Der Status externer PRs wird nicht abgefragt.
+Auch Änderungen in derselben Datei können konfliktfrei sein. Inhaltliche
+Unverträglichkeiten ohne Git-Konflikt erkennt diese Prüfung nicht.
+
+- `clean` führt die konfigurierte Übergabe aus oder hält sie mit `stop` an.
+- `conflict` kann die Integrationslinie starten oder die Übergabe anhalten.
+  Bei mehreren Konfliktpartnern entscheidet der Mensch über die Auswahl.
+- `failed` sperrt die Veröffentlichung. Eine technisch fehlgeschlagene Prüfung
+  ist kein Beleg für einen Konflikt.
+
+Der lokale Liefercommit bleibt für die gemeinsame Prüfung verfügbar. Bereits
+erstellte PRs bleiben offen. Die Integrationslinie startet keine weitere
+Integration. Die Laufansicht zeigt die Entscheidung und das Ziel.
+Die Regel ersetzt die automatische Paarbildung für diese Versuche. Mit
+`release_check: false` kann das Projekt eine geerbte Regel aufheben. Dann gelten
+wieder die im Designer gespeicherten Einstellungen.
+
 ### Standardlinie bearbeiten
 
 Wähle in der Fabrik **Standardlinie** und im Designer **Linie bearbeiten**. Die Vorschau zeigt die Stationen und Übergänge

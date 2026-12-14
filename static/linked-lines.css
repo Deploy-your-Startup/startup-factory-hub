@@ -25,11 +25,32 @@
 .linked-lines-links:has(> :not([hidden])) {margin-bottom:10px}
 .linked-lines-links:has(> :not([hidden])) a {color:var(--accent); font-size:13px}
 #linked-lines :is(.hint,.dialog-error):empty {display:none}
+.release-policy {
+  border:1px solid var(--border); border-radius:8px; padding:12px;
+  background:var(--bg); margin-block:14px;
+}
+.release-policy h3 {margin:0; font-size:14px}
+.release-policy .hint {margin:4px 0 10px}
+.release-policy dl {margin:0}
+.release-policy dl div {
+  display:grid; grid-template-columns:1fr 1fr; gap:8px;
+  border-top:1px solid var(--border); padding-block:6px; font-size:13px;
+}
+.release-policy dd {margin:0; color:var(--muted)}
 
-.run-inputs {
+.run-inputs, .release-decision {
   padding:12px 0; border-bottom:1px solid var(--border); overflow-wrap:anywhere;
 }
-.run-inputs h2 {margin:0 0 8px; font-size:13px; font-weight:650; letter-spacing:normal}
+.run-inputs h2, .release-decision h2 {margin:0 0 8px; font-size:13px; font-weight:650; letter-spacing:normal}
+.release-decision h3 {margin:8px 0 4px; font-size:12px}
+.release-decision p {margin:4px 0; font-size:13px}
+.release-decision ul {margin:0 0 6px; padding-left:20px; font-size:13px}
+.release-decision a {color:var(--accent)}
+#run-release-integration {display:inline-block; margin-top:5px; font-weight:600; font-size:13px}
+#run-release-route {font-weight:600}
+[data-target=complete] #run-release-route {color:var(--mint)}
+[data-target=integration] #run-release-route {color:var(--orange)}
+[data-target=stop] #run-release-route {color:var(--red)}
 .run-inputs ul {
   list-style:none; padding:0; margin:0; display:grid;
   grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr)); gap:8px;

@@ -404,3 +404,38 @@ def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
         contracts.resolve(repo, sha, base)
     with pytest.raises(ValueError, match="Ungültige"):
         local_skills.read(data, "skills.codex.../secret")
+
+
+def test_release_routes_are_pinned_and_can_be_disabled(repo):
+    from windmill_factory import integration_line
+
+    rule = """    release_check:
+      check: git_merge
+      on:
+        clean: {to: complete}
+        conflict: {to: integration}
+        failed: {to: stop}
+"""
+    playbook = WORKFLOW.replace("    stations:", rule + "    stations:")
+    (repo / "factory.yaml").write_text(playbook)
+    sha = commit(repo)
+    (repo / "factory.yaml").write_text(WORKFLOW + "    release_check: false\n")
+    resolved, _ = contracts.resolve(repo, sha, core.FLOW)
+    assert resolved["release_check"]["next"] == {"clean": "complete", "conflict": "integration", "failed": "stop"}
+    assert "release_check" not in integration_line.resolve(resolved)
+    from windmill_factory import factory_config
+    from textwrap import dedent
+
+    base = factory_config.validate(core.CONFIG_PATH.read_text() + "\n" + dedent(rule))
+    assert base["release_check"] == resolved["release_check"]
+    inherited, _ = contracts.resolve(repo, sha, base)
+    assert inherited["release_check"] == resolved["release_check"]
+    disabled, _ = contracts.resolve(repo, commit(repo), core.FLOW, portfolio=playbook)
+    assert "release_check" not in disabled
+    for invalid in (
+        rule.replace("git_merge", "unknown"), rule.replace("failed: {to: stop}", "failed: {to: complete}"),
+        rule.replace("integration", "complete"), rule.replace("clean: {to: complete}", ""),
+        rule.replace("clean: {to: complete}", "clean: {to: integration}"),
+    ):
+        with pytest.raises(ValueError, match="release_check"):
+            contracts.overlay(playbook.replace(rule, invalid), core.FLOW)

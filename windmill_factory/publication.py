@@ -132,6 +132,8 @@ def publish(run_id, *, automatic=False):
         run = core.get("runs", run_id)
         if not run or run["state"] != "completed" or not run["branch"]:
             raise ValueError("Nur abgeschlossene Ergebnisbranches können übertragen werden.")
+        if run["flow"].get("release_check") and run.get("release_decision", {}).get("target") != "complete":
+            raise ValueError("Die Übergabeprüfung hat keine Einzelveröffentlichung freigegeben.")
         project = core.get("projects", run["project_id"])
         settings = options(run, project)
         mode = settings["mode"]
@@ -141,13 +143,13 @@ def publish(run_id, *, automatic=False):
             raise ValueError("Für diesen älteren Lauf bitte einen neuen Prüfversuch starten.")
         ref = "refs/heads/" + run["branch"]
         try:
-            if run.get("run_inputs"):
+            if run.get("run_inputs") or run["flow"].get("release_check"):
                 target = "refs/heads/" + settings["target"]
                 actual = core.command(
                     ["git", "ls-remote", "--refs", project["source"], target], env=core.git_auth_env(project)
                 )
                 if actual.split() != [run["base_sha"], target]:
-                    run["publish_error"] = "Der Zielbranch hat sich geändert. Integration erneut prüfen."
+                    run["publish_error"] = "Der Zielbranch hat sich geändert. Den Stand erneut prüfen."
                     core.put("runs", run_id, run)
                     return core.public_run(run)
             if not run["published"]:

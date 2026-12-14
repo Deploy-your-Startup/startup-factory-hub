@@ -5,6 +5,9 @@ const title = document.getElementById('order-title');
 const toggle = document.getElementById('toggle-task');
 const fullscreen = document.getElementById('run-fullscreen');
 let currentRun;
+let releaseSignature;
+const releaseOutcomes = {clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen'};
+const releaseTargets = {complete:'Ergebnis abgeschlossen', integration:'An Integrationslinie', stop:'Auslieferung gestoppt'};
 
 function expandTask(expanded) {
   title.classList.toggle('expanded', expanded);
@@ -46,13 +49,22 @@ new MutationObserver(() => {
   if (page.hidden && document.body.classList.contains('line-fullscreen')) leaveFullscreen();
 }).observe(page, {attributes:true, attributeFilter:['hidden']});
 
+function bindRunLink(link, runId, selectRun) {
+  link.href = plotHref({runId});
+  link.onclick = event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    selectRun(runId);
+  };
+}
+
 function renderInputs(inputs, selectRun) {
   const section = document.getElementById('run-inputs');
   section.hidden = !inputs.length;
   document.getElementById('run-inputs-list').replaceChildren(...inputs.map(source => {
     const item = document.createElement('li');
     const link = document.createElement('a');
-    link.href = plotHref({runId: source.run_id});
+    bindRunLink(link, source.run_id, selectRun);
     link.textContent = source.title;
     const hashes = document.createElement('small');
     for (const [label, sha] of [['Stand', source.sha], ['Basis', source.base_sha]]) {
@@ -66,17 +78,47 @@ function renderInputs(inputs, selectRun) {
       hashes.append(field, ' ');
     }
     link.append(hashes);
-    link.onclick = event => {
-      if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      event.preventDefault();
-      selectRun(source.run_id);
-    };
     item.append(link);
     return item;
   }));
 }
 
-export function updateRunView(run, selectRun) {
+function renderReleaseDecision(run, selectRun, runs) {
+  const section = document.getElementById('run-release-decision');
+  const decision = run?.release_decision;
+  section.hidden = !decision;
+  const signature = JSON.stringify([run?.id, decision]);
+  if (!decision || signature === releaseSignature) return;
+  releaseSignature = signature;
+  section.dataset.target = decision.target;
+  document.getElementById('run-release-route').textContent =
+    releaseOutcomes[decision.outcome] + ' · ' + releaseTargets[decision.target];
+  document.getElementById('run-release-summary').textContent = decision.summary;
+  const integration = document.getElementById('run-release-integration');
+  integration.hidden = !decision.run_id;
+  if (decision.run_id) bindRunLink(integration, decision.run_id, selectRun);
+  const conflicts = document.getElementById('run-release-conflicts');
+  conflicts.hidden = !decision.conflicts?.length;
+  conflicts.querySelector('ul').replaceChildren(...(decision.conflicts || []).map(path => {
+    const item = document.createElement('li');
+    const code = document.createElement('code');
+    code.textContent = path;
+    item.append(code);
+    return item;
+  }));
+  const partners = document.getElementById('run-release-partners');
+  partners.hidden = !decision.partners?.length;
+  partners.querySelector('ul').replaceChildren(...(decision.partners || []).map(id => {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    link.textContent = runs.find(other => other.id === id)?.task || 'Lauf ' + id.slice(0, 12);
+    bindRunLink(link, id, selectRun);
+    item.append(link);
+    return item;
+  }));
+}
+
+export function updateRunView(run, selectRun, runs) {
   const id = run?.id;
   if (id !== currentRun) {
     if (document.body.classList.contains('line-fullscreen')) leaveFullscreen();
@@ -87,5 +129,6 @@ export function updateRunView(run, selectRun) {
     measureTask();
     renderInputs(run?.run_inputs || [], selectRun);
   }
+  renderReleaseDecision(run, selectRun, runs);
   document.getElementById('run-line').textContent = document.getElementById('line-title').textContent;
 }

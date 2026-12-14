@@ -126,15 +126,30 @@ def public(factory, project, saved):
     }
 
 
+def configured_policy(factory, project):
+    if not project:
+        return None
+    from windmill_factory import contracts, factory_config
+
+    base = factory_config.validate(factory_config.read(factory["id"])["content"])
+    return contracts.describe(project, base).get("effective", {}).get("release_check")
+
+
 def read(factory_id):
     with core.LOCK:
         factory, project = target(factory_id)
-        return public(factory, project, definition(factory))
+        result = public(factory, project, definition(factory))
+        policy = configured_policy(factory, project)
+        if policy:
+            result.update(enabled=True, trigger="release_check", release_check=policy, automatic=False)
+        return result
 
 
 def save(factory_id, revision, enabled, automatic):
     with core.LOCK:
         factory, project = target(factory_id)
+        if configured_policy(factory, project):
+            raise ActionError(409, "Die Übergabe ist in factory.yaml konfiguriert.")
         current = definition(factory)
         if revision != current["revision"]:
             raise ActionError(409, "Die Integrationslinie wurde inzwischen geändert. Bitte neu öffnen.")
@@ -200,7 +215,7 @@ def start(factory_id, run_ids):
     with core.LOCK:
         factory, project = target(factory_id)
         current = definition(factory)
-        if not project or not current["enabled"]:
+        if not project or not (current["enabled"] or configured_policy(factory, project)):
             raise ActionError(409, "Aktiviere die Integrationslinie für ein verbundenes Git-Repository.")
         inputs = validated_inputs(run_ids, factory, project)
         return launch(factory, project, current, inputs)
