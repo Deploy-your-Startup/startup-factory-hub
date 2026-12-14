@@ -25,7 +25,18 @@ def landed(repo, sha, head):
     if not head:
         return False
     result = subprocess.run(
-        ["git", "-c", f"safe.directory={repo}", "-C", str(repo), "merge-base", "--is-ancestor", sha, head],
+        [
+            "git",
+            "--no-replace-objects",
+            "-c",
+            f"safe.directory={repo}",
+            "-C",
+            str(repo),
+            "merge-base",
+            "--is-ancestor",
+            sha,
+            head,
+        ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         timeout=30,
@@ -80,16 +91,17 @@ def compare_results(repo, source, latest, scope, head, consumed):
     seen = {source["sha"], *(item["sha"] for item in consumed)}
     checked, conflicts = [], []
     for other in latest:
-        sha = (other.get("delivery") or {}).get("sha")
+        delivery = other.get("delivery")
         if (
             other.get("state") != "completed"
             or other.get("run_inputs")
-            or not sha
+            or not delivery
             or other.get("base_sha") != source["base_sha"]
             or other["flow"].get("publish", {}).get("target") != target
             or other["id"] in consumed_ids
         ):
             continue
+        sha = delivery.get("sha") if isinstance(delivery, dict) else None
         if not isinstance(sha, str) or not linked_lines.COMMIT.fullmatch(sha):
             raise ValueError("Ein Liefercommit für denselben Zielstand ist ungültig.")
         if sha in seen:

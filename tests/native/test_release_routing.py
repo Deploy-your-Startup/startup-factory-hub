@@ -134,12 +134,18 @@ def test_multiple_conflicts_or_explicit_stop_never_launch(tmp_path):
         first = completed(project, env, server, "first")
         second = completed(project, env, server, "second")
         third = completed(project, env, server, "third")
-        stopped = decide(second, conflict="stop")
+        earlier = core.get("runs", first["id"])
+        target = earlier["flow"]["publish"]["target"]
+        earlier["flow"]["publish"]["target"] = "other-branch"
+        core.put("runs", earlier["id"], earlier)
+        stopped = decide(third, conflict="stop")
         assert (stopped["outcome"], stopped["target"], stopped["partners"]) == (
             "conflict",
             "stop",
-            [third["id"], first["id"]],
+            [second["id"]],
         )
+        earlier["flow"]["publish"]["target"] = target
+        core.put("runs", earlier["id"], earlier)
         ambiguous = decide(third)
         assert (ambiguous["outcome"], ambiguous["target"]) == ("conflict", "stop")
         assert set(ambiguous["partners"]) == {first["id"], second["id"]}
