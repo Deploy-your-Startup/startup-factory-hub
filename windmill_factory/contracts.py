@@ -73,7 +73,7 @@ def interface(raw):
         if (
             not isinstance(name, str)
             or not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
-            or set(action) - {"argv", "report", "selectable"}
+            or set(action) - {"argv", "report", "selectable", "evidence"}
             or ("selectable" in action and (
                 not name.startswith("checks.") or type(action["selectable"]) is not bool
             ))
@@ -84,6 +84,15 @@ def interface(raw):
             raise ValueError(
                 f"{name} benötigt setup.*, scripts.* oder checks.* und eine argv-Liste aus Text."
             )
+        if "evidence" in action:
+            from . import visual_evidence
+
+            if not name.startswith("checks."):
+                raise ValueError("Bildnachweise benötigen eine checks.*-Aktion.")
+            visual_evidence.validate(action["evidence"])
+            for pair in action["evidence"]["screenshots"]:
+                file_path(pair["before"])
+                file_path(pair["after"])
         if "report" in action:
             file_path(action["report"])
     for name, resource in resources.items():
@@ -344,6 +353,10 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         stage: station.get("setup", []) + station["checks"]
         for stage, station in flow["stations"].items() if "checks" in station
     }
+    visual = [(stage, key) for stage, keys in station_actions.items() for key in keys
+              if "evidence" in harness["actions"].get(key, {})]
+    if len(visual) > 1 or (visual and visual[0][0] != primary_check):
+        raise ValueError("Genau eine Bildprüfung in der abschließenden Prüfstation auswählen.")
     ids = list(dict.fromkeys(action for actions in station_actions.values() for action in actions))
     for stage, actions in station_actions.items():
         for key in actions:

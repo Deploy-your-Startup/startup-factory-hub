@@ -1,0 +1,105 @@
+"""Contract → verification → delivery → GitHub requests without sending any user data."""
+
+import json
+import struct
+import zlib
+from pathlib import Path
+
+import httpx
+import pytest
+import yaml
+
+from windmill_factory import contracts, core, verification, visual_review
+
+
+def png(color):
+    def chunk(kind, raw):
+        return struct.pack(">I", len(raw)) + kind + raw + struct.pack(">I", zlib.crc32(kind + raw))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(bytes([0, color]))) + chunk(b"IEND", b""))
+
+
+@pytest.fixture
+def case(tmp_path, monkeypatch):
+    root = tmp_path / "app"
+    root.mkdir()
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    (tmp_path / "review-evidence.json").write_text(json.dumps({"evidence_repo": "team/private-reviews"}))
+    spec = {"screenshots": [{"id": "search-tablet", "title": "Search results", "before": "old.png", "after": "new.png"}]}
+    action = {"argv": ["not-executed"], "evidence": spec}
+    harness = contracts.interface(yaml.safe_dump({"version": 1, "actions": {"checks.search": action}}))
+    harness["selected"] = ["checks.search"]
+    core.git(root, "init", "-q")
+    core.git(root, "-c", "user.name=Demo", "-c", "user.email=demo@example.com", "-c", "commit.gpgsign=false",
+             "commit", "-qm", "Base", "--allow-empty")
+    sha = core.git(root, "rev-parse", "HEAD")
+
+    def capture(_):
+        (root / "old.png").write_bytes(png(0))
+        (root / "new.png").write_bytes(png(255))
+        return {"exit_code": 0}
+
+    def check(shell=capture):
+        return verification.run_action(root, "checks.search", action, shell, sha)
+
+    return root, harness, sha, check
+
+
+def test_stale_missing_and_changed_images(case):
+    root, harness, sha, check = case
+    assert check(lambda _: {"exit_code": 0})["outcome"] == "screenshots_invalid"
+    record = check()
+    assert record["outcome"] == "passed"
+    assert check()["outcome"] == "screenshots_stale"
+    (root / "old.png").write_bytes(png(5))
+    with pytest.raises(ValueError):
+        visual_review.retain(root, harness, [record])
+    for change in ({"screenshots": {}}, {"revision": "other"}):
+        with pytest.raises(ValueError):
+            verification.require_passing({"status": "pass", "checks": [record | change]}, harness, sha)
+
+
+def test_upload_requires_private_destination_and_current_pr(case):
+    root, harness, sha, check = case
+    record = check()
+    digests = visual_review.retain(root, harness, [record])
+    run = {"harness": harness, "delivery": {"sha": sha, "screenshots": digests}}
+    pr = {"head": {"repo": {"full_name": "team/app"}, "sha": sha}, "number": 7, "state": "open", "body": "Summary"}
+    metadata = {"visibility": "public", "full_name": "team/private-reviews", "default_branch": "main"}
+    writes = []
+
+    def github(request):
+        path = request.url.path
+        if request.method != "GET":
+            writes.append(path)
+        if path == "/repos/team/app/pulls/7":
+            if request.method == "PATCH":
+                pr.update(json.loads(request.content))
+            return httpx.Response(200, json=pr)
+        assert path.startswith("/repos/team/private-reviews")
+        if path.endswith("private-reviews"):
+            return httpx.Response(200, json=metadata)
+        return httpx.Response(200, json={"sha": "a" * 40, "object": {"sha": "ref"}, "tree": {"sha": "base"}})
+
+    with httpx.Client(transport=httpx.MockTransport(github)) as client:
+        def publish():
+            visual_review.attach(client, {}, "team/app", pr, run)
+
+        with pytest.raises(ValueError):
+            publish()
+        metadata["visibility"] = "private"
+        pr["head"]["sha"] = "stale"
+        with pytest.raises(ValueError):
+            publish()
+        assert not writes
+        pr["head"]["sha"] = sha
+        publish()
+        count = len(writes)
+        publish()
+        assert len(writes) == count
+        assert pr["body"].startswith("Summary\n\n")
+        assert pr["body"].count("## Visual review") == 1
+        assert pr["body"].count("![") == 2
+        assert f"team/app/7/{sha}/search-tablet-before.png" in pr["body"]
+        assert not list(Path(root).glob("**/review-images"))

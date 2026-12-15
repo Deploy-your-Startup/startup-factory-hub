@@ -167,11 +167,19 @@ def main():
         GIT_CONFIG_KEY_0="credential.helper",
         GIT_CONFIG_VALUE_0="",
     )
-    entries = yaml.safe_load((args.hub / "projects.yaml").read_text())["projects"]
+    catalog = yaml.safe_load((args.hub / "projects.yaml").read_text())
+    entries = catalog["projects"]
     sources = [url(row["repo"]).lower() for row in entries]
     if len(set(sources)) != len(entries):
         raise ValueError("Multiple registry entries refer to the same GitHub repository")
     with core.store.FileLock(data / "portfolio-onboard.lock"):
+        target = data / "review-evidence.json"
+        if catalog.get("evidence_repo"):
+            with tempfile.NamedTemporaryFile(mode="w", dir=data, delete=False) as pending:
+                json.dump({"evidence_repo": catalog["evidence_repo"]}, pending)
+            os.replace(pending.name, target)
+        else:
+            target.unlink(missing_ok=True)
         tokens = {}
         for row in entries:
             register(row, tokens, local_checkout(args.hub, row) if args.local_checkouts else None)
