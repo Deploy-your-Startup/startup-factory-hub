@@ -150,6 +150,10 @@ function renderVisit(){
  const record=detail.run.configuration?.flow?.storage==='records';
  const facts=[['Besuch',(visits.indexOf(visit)+1)+' von '+visits.length],[record?'Eingangsstand':'Eingangscommit',visit.input_sha?.slice(0,12)||'—'],[record?'Ausgangsstand':'Ausgangscommit',visit.output_sha?.slice(0,12)||'Noch nicht erzeugt'],['Dauer',duration===null?'Nicht erfasst':Math.round(duration)+' s'],['Modell',model?.model||'Kein Modellaufruf'],...(model?[['Thinking',model.effort||'Modellstandard']]:[]),['Tokens / Kosten','Nicht erfasst']];
  const resources=visit.resources||detail.run.configuration.station_resources?.[chat.stage];if(resources&&detail.run.execution!=='windmill')facts.push(['Historisches RAM-Limit',resources.memory_mb+' MiB'],['Temporärer Speicher (Teil des RAM)',resources.tmp_mb+' MiB']);
+ for(const event of visit.result?.harness_events||[]){
+  const label={activate_skill:'Paket aktiviert',read_skill_file:'Paketdatei',run_action:'Projektaktion',read_project_input:'Projektdatei'}[event.tool]||event.tool;
+  facts.push([label,[event.id,event.path,event.tree?.slice(0,10),event.ok?'✓':'fehlgeschlagen'].filter(Boolean).join(' · ')]);
+ }
  const box=$('chat-visit-facts');box.replaceChildren();for(const [key,value] of facts){const row=node('div','');row.append(node('dt',key),node('dd',value));box.append(row);}
 }
 async function readArtifact(title,url){try{hooks.showReader(title,await hooks.api(url,undefined,true));}catch(e){$('chat-error').textContent=e.message;}}

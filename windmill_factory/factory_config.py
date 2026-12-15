@@ -254,6 +254,8 @@ OPTIONS = {
     "effort",
     "budget",
     "skills",
+    "available_skills",
+    "tools",
     "before",
     "after",
     "crew",
@@ -433,7 +435,8 @@ def validate_flow(value):
             station["kind"] != "agent" or station["acceptance"] not in ("plan", "local")
         ):
             raise ValueError(f"{key}: Ungültige Abnahmeregel.")
-        for field in ("skills", "before", "after"):
+        for field in ("skills", "available_skills", "tools", "before", "after"):
+            prefixes = {"skills": "skills.", "available_skills": "skills.", "tools": ("scripts.", "checks.")}
             if field not in station:
                 continue
             items = station[field]
@@ -442,7 +445,7 @@ def validate_flow(value):
                 or not isinstance(items, list)
                 or len(items) > 12
                 or not all(
-                    isinstance(item, str) and item.startswith("skills." if field == "skills" else "scripts.")
+                    isinstance(item, str) and item.startswith(prefixes.get(field, "scripts."))
                     for item in items
                 )
                 or len(set(items)) != len(items)

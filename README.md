@@ -5,6 +5,7 @@ Der **Factory Hub** zeigt alle Fabriken auf einem zoombaren Board. Eine
 Projekts. Windmill steuert Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen,
 Nacharbeit und Abschluss.
 
+[Projektpakete interaktiv und in der Fabrik](docs/project-harness.md) ·
 [Begriffe und Navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
 [Auslieferung pro Startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
 [Engine und Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·

@@ -462,6 +462,8 @@ def _execute_stage(run_id, stage, job_id):
                 raise ValueError("Gesicherter Arbeitsstand fehlt oder ist veraltet.")
         try:
             write_workspace = backend.model_write_workspace(run, stage, work)
+            if config.get("access", {}).get("tools") is not None:
+                write_workspace = None
             result = worker.main(
                 config,
                 lambda payload: sessions.request(step, run, payload, write_workspace=write_workspace),

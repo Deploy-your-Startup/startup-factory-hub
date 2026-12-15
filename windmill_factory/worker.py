@@ -175,6 +175,25 @@ def execute_agent(config, model_request):
             },
         }
     ]
+    from .harness import Runtime
+
+    runtime = Runtime(config, shell)
+    if runtime.packages:
+        if not config.get("resume"):
+            config["context"]["active_packages"] = [
+                runtime.invoke("activate_skill", {"id": key}) for key in runtime.missing()
+            ]
+            config["context"]["available_packages"] = {
+                k: v for k, v in runtime.catalog().items() if k not in runtime.active
+            }
+        if runtime.missing():
+            raise ValueError("Pflichtpaket im gespeicherten Stand nicht aktiviert.")
+        config["prompt"] += ("\nThe harness already activated context.active_packages. Follow their instructions "
+                             "within the station policy and JSON format. Call activate_skill only for optional "
+                             "packages. Use read_skill_file for references and run_action for permitted scripts.")
+    if runtime.access.get("tools") is not None:
+        config["prompt"] = config["prompt"].replace("You have a shell tool in an isolated checkout.", "")
+        config["prompt"] += "\nNo free shell. Use only declared tools. Project actions have fixed arguments."
     messages = [
         {"role": "system", "content": config["prompt"]},
         {"role": "user", "content": json.dumps(config["context"], ensure_ascii=False)},
@@ -185,7 +204,9 @@ def execute_agent(config, model_request):
     for turn in range(resume.get("turn", 0), config["max_turns"]):
         if pending is None:
             config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
-            response = model_request({"messages": messages, "tools": tools})
+            if runtime.access:
+                config["resume"]["harness_events"] = runtime.events.copy()
+            response = model_request({"messages": messages, "tools": runtime.tools(tools)})
             message = response["choices"][0]["message"]
             if response.get("_factory_pause"):
                 from windmill_factory.budgets import Pause
@@ -204,7 +225,7 @@ def execute_agent(config, model_request):
             if not isinstance(result, dict):
                 raise ValueError("Model returned an invalid status")
             for field in (
-                "checks", "hooks", "verification_sha", "verification_block", "delivery",
+                "harness_events", "checks", "hooks", "verification_sha", "verification_block", "delivery",
                 "candidate_sha", "branch", "error_kind",
             ):
                 result.pop(field, None)
@@ -226,16 +247,21 @@ def execute_agent(config, model_request):
                     )
                 ):
                     raise ValueError("Die Station hat keine konkrete Rückfrage geliefert.")
+            if runtime.access:
+                result["harness_events"] = runtime.events
             return result
         for call in calls:
-            if call["function"]["name"] != "shell":
-                raise ValueError("Unsupported tool")
+            name = call["function"]["name"]
             args = json.loads(call["function"]["arguments"])
-            result = shell(args["command"])
-            print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
+            if name == "shell" and runtime.access.get("tools") is None and not runtime.missing():
+                result = shell(args["command"])
+                print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
+            else:
+                result = runtime.invoke(name, args)
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
     return {
         "status": "failed",
         "error_kind": "turn_limit",
+        **({"harness_events": runtime.events} if runtime.access else {}),
         "summary": "Das Limit für Modellaufrufe wurde erreicht. Der Worker sichert die zulässigen Änderungen.",
     }

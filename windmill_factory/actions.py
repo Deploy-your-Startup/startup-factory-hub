@@ -655,8 +655,9 @@ def config_view(document, project):
 
 
 def read_factory_config(factory_id: str | None = None, stage: str | None = None):
+    current = factory_config.read(factory_id)  # Refresh the project SHA before resolving its resources.
     project = target_project(factory_id)
-    document = config_view(factory_config.read(factory_id), project)
+    document = config_view(current, project)
     if stage is not None:
         station = document["effective"]["stations"].get(stage)
         if not station:
@@ -694,7 +695,7 @@ def edited_yaml(value, current, project, factory_id):
             target.pop("budget", None)
     elif value.selection is not None:
         if (not factory_id or not value.stage or not value.selection
-                or set(value.selection) - {"skills", "inputs", "before", "after"}
+                or set(value.selection) - {"skills", "available_skills", "tools", "inputs", "before", "after"}
                 or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
             raise ValueError("Ungültige Stationsauswahl.")
         base = factory_config.editable_flow(current, project, value.stage)

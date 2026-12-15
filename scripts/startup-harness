@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+root=$(python3 -c 'from pathlib import Path; import sys; print(Path(sys.argv[1]).resolve().parents[1])' "$0")
+# Start outside the target project so project files cannot shadow runtime modules.
+repo=$PWD
+cd "$root"
+if [ -x .venv/bin/python ]; then
+    exec .venv/bin/python -m windmill_factory.harness --repo "$repo" "$@"
+fi
+exec uv run --no-project --python 3.12 --with-requirements requirements.txt python -m windmill_factory.harness --repo "$repo" "$@"

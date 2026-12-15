@@ -266,8 +266,8 @@ actions:
 ```
 
 `skills.grilling` ist die eingebaute Variante für Spezifikation und Planreview.
-Sie nutzt den Rückfrageweg des Hubs. Eigene Skills sind Text aus dem
-Basiscommit. Lokale Codex-Skills wählt der Owner im Designer aus. Eine leere
+Sie nutzt den Rückfrageweg des Hubs. Einzeldateien sind Text aus dem
+Basiscommit. [Projektpakete](project-harness.md) unterstützen explizite Aktivierung und Werkzeuge. Lokale Codex-Skills wählt der Owner im Designer aus. Eine leere
 Liste schaltet die jeweilige Auswahl aus. Die Skripte laufen in Listenfolge
 vor und nach einem regulären Agentenergebnis, auch bei Rückfragen.
 Der erste Skriptfehler beendet die Station mit Fehler. Das Ergebnis enthält
