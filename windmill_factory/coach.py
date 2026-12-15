@@ -45,6 +45,11 @@ from startup-interface.yaml, never commands. Inspect the interface before assign
 Prefer a compact JSON patch instead of regenerating the entire file. Return configuration:null and
 patch: {"stations":{"plan_review":{"skills":["skills.grilling"]}},"limits":{"rework":2},
 "interface_additions":{"actions":{"scripts.lint":{"argv":["./lint"]}}}}. Include ONLY requested changes.
+For a station rename, match the visible name or position in station_names. Use only
+patch.stations[station_id].label for its name (both the title and short display), configuration:null.
+The workflow section is a read-only Hub template. Never change workflow.sequence, side_stations
+or display.short. Even if the visible name is inherited, set the startup station label.
+For a rename alone, use the supplied station_names directly. No repository inspection is needed.
 The Hub merges each station field, each limit and each action/resource ID, and supplies project_id.
 Use null for patch if no change. A patch starts from the saved configuration. When refining an open proposal, include every still wanted change from previous_proposal. Optional stations are configured via line_changes before patch.
 For agent stations use skills, before, after as ordered lists of IDs ([] disables).
@@ -629,6 +634,11 @@ def discuss(
         project = core.get("projects", factory["project_id"])
         details = contracts.describe(project, before) if project else {}
         supplied_context.update(
+            station_names={
+                key: {"title": station["label"], "visible": station.get("display", {}).get("short", station["label"]),
+                      "position": station["number"]}
+                for key, station in details.get("effective", editable)["stations"].items()
+            },
             check_catalog=details.get("harness", {}).get("check_catalog", []),
             inherited_checks=details.get("harness", {}).get("inherited_checks", []),
             additional_checks=[

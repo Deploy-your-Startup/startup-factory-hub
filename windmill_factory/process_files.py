@@ -113,6 +113,33 @@ def dump(value):
     return yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
 
 
+def label_edit(raw, document, key, label):
+    """Preserve comments and formatting for one station rename when the source permits it."""
+    node = yaml.compose(raw, Loader=factory_config.UniqueLoader)
+    for part in ("workflows", "feature", "stations", key):
+        if not isinstance(node, yaml.MappingNode):
+            return None
+        node = next((v for k, v in node.value if k.value == part), None)
+    if not isinstance(node, yaml.MappingNode) or not node.value:
+        return None
+    old = next((v for k, v in node.value if k.value == "label"), None)
+    text = json.dumps(label, ensure_ascii=False)
+    if old is not None:
+        candidate = raw[:old.start_mark.index] + text + raw[old.end_mark.index:]
+    elif not node.flow_style:
+        mark = node.value[0][0].start_mark
+        newline = "\r\n" if "\r\n" in raw else "\n"
+        candidate = raw[:mark.index] + "label: " + text + newline + " " * mark.column + raw[mark.index:]
+    else:
+        return None
+    try:
+        if yaml.safe_dump(factory_config.parse(candidate)) == yaml.safe_dump(document):
+            return candidate
+    except ValueError:
+        pass
+    return None
+
+
 def patch_document(raw, before, after):
     """Change only edited fields, retaining other workflows and inherited defaults."""
     document = factory_config.parse(raw) if raw else {"version": 1, "extends": "hub", "workflows": {"feature": {}}}
@@ -204,6 +231,13 @@ def patch_document(raw, before, after):
             patches.pop(name, None)
     if not patches:
         feature.pop("stations", None)
+    renamed = [key for key, station in after["stations"].items()
+               if key in before["stations"] and station["label"] != before["stations"][key]["label"]]
+    if raw and len(renamed) == 1:
+        key = renamed[0]
+        edited = label_edit(raw, document, key, after["stations"][key]["label"])
+        if edited is not None:
+            return edited
     return dump(document)
 
 

@@ -314,3 +314,42 @@ def test_coach_rejects_missing_skills_and_required_review_removal(workspace):
     assert "skills.missing" in coach.discuss("Review", factory_id="hall")["proposal"]["error"]
     workspace.proposal.update(configuration=None, line_changes={"review": False})
     assert "Review" in coach.discuss("Remove", factory_id="hall")["proposal"]["error"]
+
+
+def test_rename_inherited_station_preserves_template(workspace):
+    repo = core.mirror({"id": "original"})
+    head = core.git(repo, "rev-parse", "HEAD")
+    before = yaml.safe_load((repo / "factory.yaml").read_text())
+    workspace.proposal.update(patch={"stations": {"specify": {"label": "Einführung"}}})
+    session = coach.discuss("Benenne die erste Station um", factory_id="hall")
+    proposal = session["proposal"]
+    assert not proposal["error"]
+    assert core.git(repo, "rev-parse", "HEAD") == head
+    assert set(proposal["process_change"]["files"]) == {"factory.yaml"}
+    coach.apply(session["id"], proposal["id"])
+    before["workflows"]["feature"]["stations"] = {"specify": {"label": "Einführung"}}
+    assert yaml.safe_load((repo / "factory.yaml").read_text()) == before
+    assert core.FLOW["workflow"]["sequence"][0]["display"]["short"] == "Brief"
+
+
+def test_reject_template_display_edit(workspace):
+    config = deepcopy(core.FLOW)
+    config["workflow"]["sequence"][0]["display"]["short"] = "Example"
+    workspace.proposal.update(configuration=yaml.safe_dump(config))
+    session = coach.discuss("Change template", factory_id="hall")
+    assert "label" in session["proposal"]["error"]
+    assert "process_change" not in session["proposal"]
+
+
+def test_rename_keeps_comments_and_only_changes_one_line():
+    from windmill_factory.process_files import patch_document
+
+    raw = ("version: 1\nextends: hub\nworkflows:\n  feature:\n    stations:\n"
+           "      specify:\n        inputs: [product.context]  # keep this\n")
+    after = deepcopy(core.FLOW)
+    after["stations"]["specify"]["label"] = "Example"
+    result = patch_document(raw, core.FLOW, after)
+    assert result == raw.replace("        inputs:", '        label: "Example"\n        inputs:')
+    renamed = deepcopy(after)
+    renamed["stations"]["specify"]["label"] = "yes: #2"
+    assert patch_document(result, after, renamed) == result.replace('"Example"', '"yes: #2"')

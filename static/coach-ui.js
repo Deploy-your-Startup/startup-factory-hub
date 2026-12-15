@@ -26,7 +26,11 @@ function renderDiff(value){
 function render(){
  const messages=$('coach-messages');const scrollHost=embedded&&$('factory-designer').dataset.conversation==='true'?messages.closest('.coach-workbench'):messages;const oldScroll=scrollHost.scrollTop;const signature=JSON.stringify([session?.messages||[],pendingMessage]);const changed=messages.dataset.signature!==signature;messages.dataset.signature=signature;const expandedSources=[...messages.querySelectorAll('.coach-sources')].map(e=>e.open);let sourceIndex=0;messages.replaceChildren();
  for(const m of session?.messages||[]){const e=node('article','','chat-message '+m.role);e.append(node('b',m.role==='user'?'Du':'Fabrik-Agent'+(m.model?' · '+m.model:'')),node('p',m.content));if(m.sources?.length){const details=node('details','','coach-sources');details.open=expandedSources[sourceIndex++]||false;details.append(node('summary','Geprüfte Quellen · '+m.sources.length));for(const source of m.sources){const names={repository_list:'Dateien gesucht',repository_search:'Code durchsucht',repository_read:'Datei gelesen',repository_refresh:'Quellstand aktualisiert',runs_list:'Aufträge und Läufe',run_read:'Laufdetails',run_diff:'Dateiänderungen',step_read:'Prozessverlauf'};details.append(node('p',(names[source.action]||'Recherche')+(source.path?' · '+source.path:'')+(source.run_id?' · Lauf '+source.run_id:'')+(source.step_id?' · Prozess '+source.step_id:'')+(source.sha?' · '+source.sha.slice(0,12):'')+(source.error?' · '+source.error:'')));}e.append(details);}messages.append(e);}
- if(pendingMessage){const e=node('article','','chat-message user');e.append(node('b','Du'),node('p',pendingMessage));messages.append(e);}
+ if(pendingMessage){const e=node('article','','chat-message user');e.append(node('b','Du'),node('p',pendingMessage));messages.append(e);
+  const status=node('p','Der Fabrik-Agent prüft deine Anfrage …','hint');status.setAttribute('role','status');messages.append(status);
+ }else if(session?.proposal?.error){
+  const alert=node('p','Vorschlag abgelehnt · Nichts gespeichert. '+session.proposal.error,'dialog-error');alert.setAttribute('role','alert');messages.append(alert);
+ }
  if(!messages.children.length)messages.append(node('p','Was soll deine Fabrik anders machen? Ich zeige dir die Änderungen an Linie und YAML. Du kannst sie für einen Auftrag ausprobieren oder als Standard übernehmen.','coach-welcome'));
  scrollHost.scrollTop=oldScroll;
  if(changed)requestAnimationFrame(()=>{if(messages.dataset.signature===signature)scrollHost.scrollTop=scrollHost.scrollHeight;});
@@ -88,7 +92,7 @@ function syncProposalControls(stale){
  once.hidden=!!proposal?.initialization||target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
  $('coach-start').disabled=busy;
  $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||stale||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
- $('coach-change-state').textContent=busy?'Agent arbeitet …':session?.applied_revision?'Gespeichert':stale?'Vorschlag veraltet · Bitte im Chat aktualisieren':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
+ $('coach-change-state').textContent=busy?'Agent arbeitet …':proposal?.error?'Vorschlag abgelehnt · Nichts gespeichert':session?.applied_revision?'Gespeichert':stale?'Vorschlag veraltet · Bitte im Chat aktualisieren':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
 }
 export function syncFactoryCoachTarget(factory,selected,stale){
  if(!embedded||target?.scope!=='factory'||target.factoryId!==factory.id)return;

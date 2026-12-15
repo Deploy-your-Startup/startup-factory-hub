@@ -309,7 +309,7 @@ def validate_flow(value):
     if result_routes.configured(value) and isinstance(value.get("publish"), dict) and value["publish"].get("mode") == "none":
         raise ValueError("routing oder release_check benötigt eine aktive Übergabe.")
     if "workflow" in value and value["workflow"] != layout.BUILTIN:
-        raise ValueError("Die verbindliche Feature-Vorlage kann hier nicht geändert werden.")
+        raise ValueError("Die verbindliche Feature-Vorlage kann hier nicht geändert werden. Ändere den Stationsnamen über das Feld label der Station im Startup.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 100:
         raise ValueError("Der Name muss zwischen 1 und 100 Zeichen haben.")
     if "resources" in value:
