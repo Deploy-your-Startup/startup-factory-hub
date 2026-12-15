@@ -1,3 +1,4 @@
+import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
@@ -42,7 +43,13 @@ const labels = {budget_paused:'Budgetfreigabe nötig', queued:'Wartet auf den n�
 function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
 function toast(message) { $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,7000); }
 async function api(path,body,raw=false,method){
- try{return await nativeApi(path,body,token,method);}catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
+ try{
+  if(body&&!body.preview&&!body.run_id&&(path.startsWith('/factory/config?')||/^\/factories\/[^/]+\/stations\/[^/]+\/model$/.test(path))){
+   body=await approveProcessChange((p,b)=>nativeApi(p,b,token),path,body,'startup');
+   if(!body)throw new Error('Prozessänderung nicht übernommen.');
+  }
+  return await nativeApi(path,body,token,method);
+ }catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
 }
 
 async function action(fn){if(busy)return;busy=true;document.querySelectorAll('.dialog-error').forEach(e=>e.textContent='');try{await fn();await refresh(true);}catch(e){toast(e.message);const error=$('provider-dialog').open?$('provider-error'):$('repo-dialog').open?$('repo-error'):null;if(error)error.textContent=e.message;}finally{busy=false;}}

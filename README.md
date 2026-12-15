@@ -300,7 +300,8 @@ Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branc
 
 ### Veröffentlichung konfigurieren
 
-Im Portfolio oder pro Startup in `factory.yaml` lassen sich einzelne Werte überschreiben.
+Jedes Startup legt diese Werte in seiner eigenen `factory.yaml` fest.
+Die gemeinsame Datei dient nur als Ausgangsvorlage für neue Startups.
 Das Beispiel zeigt die Vorgaben für GitHub. Bei einer bestehenden Datei genügt es,
 `publish` im vorhandenen Abschnitt `workflows.feature` anzupassen.
 
@@ -324,10 +325,30 @@ Bei lokalen Git-Quellen bleibt die Branch-Übertragung manuell. Die Modi `none`
 und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
 Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
 
-Die [Hub-Vorgaben](factory.yaml) gelten pro Feld. Darauf folgen das Portfolio,
-abweichende Einstellungen der Linie im Hub und zuletzt die ausdrücklichen
-Einstellungen in der `factory.yaml` des Startups. Für jeden Lauf werden die
-Werte zusammen mit den Aktionen aus `startup-interface.yaml` festgehalten.
+Jedes Startup besitzt eine eigene `factory.yaml` und `startup-interface.yaml`.
+Die gemeinsame Datei im Startup-Factory-Repository ist eine **Vorlage für neue
+Startups**, keine laufende Vererbung. Der Chat und der Designer lesen den
+Prozess aus dem gewählten Git-Branch. Vor dem Speichern zeigen sie Repository,
+Branch, Ausgangscommit und den konkreten Dateiunterschied. Erst die Genehmigung
+schreibt einen Commit. Ist der Branch inzwischen weitergelaufen, muss der
+Vorschlag erneut geprüft werden. Branchschutz und fehlende Schreibrechte
+werden als Fehler angezeigt; es gibt keinen stillen Datenbank-Ersatz.
+
+Im Chat ist **Dieses Startup** vorausgewählt. **Vorlage** verändert nur die
+Ausgangsdatei für künftig eingerichtete Projekte. Fehlt die Projektdatei, wird
+die Vorlage bei der ersten genehmigten Einrichtung kopiert. Projektaktionen
+kann der Chat als `startup-interface.yaml` mit vorschlagen. Bis beide Dateien
+im verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf
+beginnen. `extends: hub` verwendet die vertrauenswürdige Engine-Vorlage;
+es importiert keine späteren Änderungen aus dem Startup-Factory-Repository.
+
+Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
+Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
+Entwurf laden und nach Prüfung in Git übernehmen. Der Hub speichert weiterhin
+Gespräche, Freigaben, Nachweise und die feste Prozesskonfiguration jedes
+Auftrags. Bereits gestartete Aufträge ändern sich nicht.
+
+[Entscheidung und Abnahmeszenarien](docs/adr/0005-process-files-in-git.md)
 
 Interne Stationsberichte und Patchkopien bleiben im Hub. Standardmäßig bleibt
 auch der erzeugte Plan intern. Mit `planning_documents: include` übernimmt

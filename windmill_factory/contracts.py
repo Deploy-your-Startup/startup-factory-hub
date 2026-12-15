@@ -213,7 +213,7 @@ def overlay(raw, base):
     return factory_config.validate_flow(flow)
 
 
-def resolve(repo, sha, base, preview=None, portfolio=None):
+def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants=None):
     ref = sha
     if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE):
         # A local, explicitly pinned preview may only add the two contracts to this exact base.
@@ -308,7 +308,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
         total = 0
         for key in station.get("skills", []):
             if key.startswith(local_skills.PREFIX):
-                if key not in base_stations.get(station.get("role", stage), {}).get("skills", []):
+                authorized = local_skill_grants if local_skill_grants is not None else base_stations.get(station.get("role", stage), {}).get("skills", [])
+                if key not in authorized:
                     raise ValueError("Lokale Skills müssen im Hub an der Station ausgewählt werden.")
                 total += len(local_skills.read(core.DATA, key))
                 continue
@@ -370,11 +371,14 @@ def resolve(repo, sha, base, preview=None, portfolio=None):
 def snapshot(project, sha, base):
     if "interface_additions" in base and base["interface_additions"]["project_id"] != project["id"]:
         raise ValueError("Die Schnittstellenerweiterung gehört zu einem anderen Projekt.")
-    portfolio = core.get("settings", "portfolio_workflow") or {}
     from windmill_factory import publication
 
+    # Existing startups own their workflow. Portfolio defaults are only copied during setup.
+    portfolio = None
+
     flow, harness = resolve(
-        core.mirror(project), sha, base, project.get("contract_preview"), portfolio.get("content")
+        core.mirror(project), sha, base, project.get("contract_preview"), portfolio,
+        local_skill_grants=project.get("local_skill_grants", []) if project.get("source") else None,
     )
     flow["publish"] = publication.options({"flow": flow}, project)
     return flow, harness

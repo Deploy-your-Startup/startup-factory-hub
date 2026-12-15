@@ -5,6 +5,7 @@ const fs=require('fs');const path=require('path');const http=require('http');
 const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
+const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/startup',branch:'refs/heads/main',base:'a'.repeat(40),diff:'+ reviewed process change',files:{'factory.yaml':'version: 1'}};
 const runId='status-fixture';
 let budgetGrant=null, savedBudget=null;
 let savedModel=null,draftReply=null;
@@ -28,6 +29,7 @@ const server=http.createServer((req,res)=>{
  await require('./native/fixture.cjs').install(page,route=>{
   const url=new URL(route.request().url());let data={};
   if(url.pathname==='/api/factories/factory-a/stations/plan_review/model'){
+   if(route.request().postDataJSON().preview)return route.fulfill({json:{process_change:processChange}});
    savedModel=route.request().postDataJSON();
    return route.fulfill({json:{revision:'after'}});
   }
@@ -45,6 +47,7 @@ const server=http.createServer((req,res)=>{
    budgetGrant=route.request().postDataJSON();detail.run.state='running';return route.fulfill({json:{}});
   }
   if(url.pathname==='/api/factory/config'&&route.request().method()==='POST'){
+   if(route.request().postDataJSON().preview)return route.fulfill({json:{process_change:processChange}});
    savedBudget=route.request().postDataJSON();return route.fulfill({json:{}});
   }
   if(route.request().method()!=='GET'){writes.push(url.pathname);return route.abort();}
@@ -147,8 +150,9 @@ const server=http.createServer((req,res)=>{
  assert.equal(await legacyThinking.inputValue(),'medium');
  await legacyThinking.selectOption('low');
  await legacyMenu.getByRole('button',{name:'Als Vorgabe speichern'}).click();
+ await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
  await legacyThinking.waitFor({state:'hidden'});
- assert.deepEqual(savedModel,{provider_id:null,model:null,effort:'low',revision:'before'});
+ assert.deepEqual(savedModel,{provider_id:null,model:null,effort:'low',revision:'before',process_scope:'startup',process_digest:'fixture-digest'});
  assert.match(await legacyMenu.locator('#run-model-current').innerText(),/fixture · Thinking Modellstandard/);
  await page.locator('#process-view').click();
  assert.ok((await page.locator('#chat-status').innerText()).includes('deployment/'));
@@ -333,6 +337,7 @@ const server=http.createServer((req,res)=>{
  await page.getByRole('tab',{name:'Budget',exact:true}).click();
  await page.getByLabel('Stationsbudget · Euro').fill('4.25');
  await page.getByRole('button',{name:'Budget speichern'}).click();
+ await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
  await page.getByText('Budget für neue Läufe gespeichert.').waitFor();
  assert.equal(savedBudget.stage,'implement');
  assert.deepEqual(savedBudget.budget,{max_cost:4.25});

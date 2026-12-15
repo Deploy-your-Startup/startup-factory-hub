@@ -165,6 +165,7 @@ def connect_project(path, name, files, allowed_paths):
     core.git(path, "init", "-q")
     core.git(path, "config", "user.name", "Factory Demo")
     core.git(path, "config", "user.email", "demo@example.invalid")
+    files = {"factory.yaml": "version: 1\nextends: hub\nworkflows: {feature: {}}\n", **files}
     for filename, body in files.items():
         (path / filename).write_text(body)
     core.git(path, "add", ".")

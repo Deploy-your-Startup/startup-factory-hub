@@ -50,23 +50,26 @@ def read(factory_id=None):
             "content", core.CONFIG_PATH.read_text()
         )
     )
+    from . import process_files
+
+    versioned = process_files.read(factory_id)
+    if versioned:
+        content = versioned["content"]
     content = upgrade_document(content)
     # The same editor draft must never follow a reconnect to a different project or commit.
-    scope = [content]
+    scope = [content, versioned and versioned["sources"]]
     if factory:
         project = core.get("projects", factory.get("project_id")) or {}
-        portfolio = core.get("settings", "portfolio_workflow") or {}
         scope.extend(
             [
                 factory_id,
                 factory.get("project_id"),
                 project.get("sha"),
                 project.get("contract_preview"),
-                portfolio.get("content"),
             ]
         )
     revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
-    return {"content": content, "revision": revision}
+    return {"content": content, "revision": revision, **({"sources": versioned["sources"], "initialized": versioned["initialized"], "legacy_content": versioned.get("legacy_content")} if versioned else {})}
 
 
 def upgrade_document(content):
@@ -246,6 +249,9 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
 
 
 OPTIONS = {
+    "provider_id",
+    "model",
+    "effort",
     "budget",
     "skills",
     "before",
@@ -511,19 +517,15 @@ def validate_flow(value):
     return value
 
 
-def save(content, revision, factory_id=None):
+def save(content, revision, factory_id=None, process_scope="startup", process_digest=None):
+    from . import process_files
+
     with core.LOCK:
         current = read(factory_id)
         if current["revision"] != revision:
-            raise Conflict(
-                "Die Fabrik wurde inzwischen geändert. Deinen Entwurf behalten und die aktuelle Version neu laden."
-            )
-        value = validate(content)
-        if factory_id:
-            factory = core.get("factories", factory_id)
-            factory["config"] = content
-            core.put("factories", factory_id, factory)
-            return read(factory_id)
-        core.put("settings", "factory_configuration", {"content": content})
-        core.FLOW = value
-        return read()
+            raise Conflict("Die Fabrik wurde inzwischen geändert. Bitte den Vorschlag erneut prüfen.")
+        proposal = process_files.prepare(factory_id, content, process_scope)
+        if process_digest is not None and proposal["digest"] != process_digest:
+            raise Conflict("Die Dateiänderung hat sich geändert. Bitte erneut prüfen und genehmigen.")
+        sha = process_files.apply(factory_id, proposal)
+        return {**read(factory_id), "commit": sha, "process_change": proposal}

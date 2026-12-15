@@ -1,0 +1,71 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {execFileSync}=require('node:child_process');
+const root=path.resolve(__dirname,'..');
+const data=process.env.PROCESS_TEST_DATA||path.join(root,'.local/process-test');
+const fixture=JSON.parse(fs.readFileSync(path.join(data,'process-browser.json'),'utf8'));
+const token=fs.readFileSync(path.join(data,'native-ui-token'),'utf8').trim();
+const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8'}).trim();
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:1500,height:1100}});
+  page.setDefaultTimeout(60000);
+  const errors=[];page.on('pageerror',e=>errors.push(String(e)));
+  const alpha=fixture.projects[0],beta=fixture.projects[1];
+  await page.goto('http://127.0.0.1:8877/?fabrik='+alpha.factory+'&view=design#token='+encodeURIComponent(token));
+  await page.locator('#auth-wall').waitFor({state:'hidden'});
+  await page.locator('#coach-input:enabled').waitFor();
+  const before=git(fixture.common,'rev-parse','HEAD');
+  // GIVEN the common line WHEN chat prepares a change THEN Git stays unchanged until approval.
+  await page.locator('#coach-process-scope').selectOption('shared');
+  await page.locator('#coach-input').fill('Gemeinsame Pipeline: zwei Nacharbeiten.');
+  await page.locator('#coach-send').click();
+  await page.locator('#coach-apply:enabled').waitFor();
+  assert.match(await page.locator('#coach-diff').textContent(),/factory.yaml/);
+  assert.match(await page.locator('#coach-validation').textContent(),/Vorlage für neue Startups/);
+  assert.equal(git(fixture.common,'rev-parse','HEAD'),before);
+  await page.locator('#coach-apply').click();
+  await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
+  assert.notEqual(git(fixture.common,'rev-parse','HEAD'),before);
+  assert.equal(git(fixture.common,'diff','--name-only',before,'HEAD'),'factory.yaml');
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 3/);
+  assert.match(fs.readFileSync(path.join(beta.source,'factory.yaml'),'utf8'),/rework: 3/);
+  // WHEN a subsequent proposal is explicitly startup-specific THEN only that repository gets an override.
+  await page.locator('#coach-process-scope').selectOption('startup');
+  await page.locator('#coach-input').fill('Nur dieses Startup: eine Nacharbeit.');
+  await page.locator('#coach-send').click();
+  await page.locator('#coach-apply:enabled').waitFor();
+  assert.match(await page.locator('#coach-validation').textContent(),/Prozessdatei dieses Startups/);
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 3/);
+  await page.locator('#coach-apply').click();
+  await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 1/);
+  assert.doesNotMatch(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/stations:/);
+  assert.match(fs.readFileSync(path.join(beta.source,'factory.yaml'),'utf8'),/rework: 3/);
+  // The manual editor uses the same approval, and can never silently save into the database.
+  await page.locator('#factory-coach .coach-tools > summary').click();
+  await page.locator('#coach-manual').click();
+  const editor=page.locator('#factory-edit-content');
+  await editor.waitFor({state:'visible'});
+  await page.waitForFunction(()=>!document.getElementById('factory-edit-content').disabled);
+  await editor.fill((await editor.inputValue()).replace('rework: 1','rework: 2'));
+  const prior=git(alpha.source,'rev-parse','HEAD');
+  await page.locator('#factory-save').click();
+  const approval=page.getByRole('dialog').filter({has:page.getByRole('heading',{name:'Prozessänderung genehmigen'})});
+  await approval.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('dialog[open] button')].some(b=>b.textContent==='Genehmigen und in Git speichern'&&!b.disabled));
+  assert.match(await approval.locator('pre').textContent(),/rework: 2/);
+  assert.equal(git(alpha.source,'rev-parse','HEAD'),prior);
+  await approval.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
+  await page.locator('#factory-edit-result').filter({hasText:'Gespeichert für neue Versuche'}).waitFor();
+  assert.notEqual(git(alpha.source,'rev-parse','HEAD'),prior);
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
+  await page.reload();
+  await page.locator('#coach-input:enabled').waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS browser approval writes common pipeline and independent startup process to real Git');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(String(error).replace(/#token=[^\s"']+/g,'#token=[redacted]'));process.exit(1);});

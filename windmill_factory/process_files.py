@@ -1,0 +1,283 @@
+"""Approved process edits are Git commits, never a second executable database config."""
+
+import copy
+import difflib
+import hashlib
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import yaml
+
+from . import core, contracts, factory_config, feature_layout, local_skills, project_registry, store
+
+
+def shared_connection():
+    registry = core.get("settings", "project_registry") or {}
+    return registry if registry.get("source") else (core.get("settings", "portfolio_workflow") or {})
+
+
+def connection(factory_id, scope):
+    if scope not in {"shared", "startup"}:
+        raise ValueError("Vorlage oder eigenen Startup-Prozess wählen.")
+    if scope == "shared":
+        value = shared_connection()
+    else:
+        factory = core.get("factories", factory_id) or {}
+        value = core.get("projects", factory.get("project_id")) or {}
+    if not value.get("source"):
+        raise ValueError("Zuerst das Repository für diese Prozessänderung verbinden.")
+    return value
+
+
+def snapshot(value, *, fresh=False):
+    source = project_registry.validate_source(value["source"])
+    ref = project_registry.validate_ref(value.get("ref", "HEAD"))
+    key = ("process_git", source + "\n" + ref)
+    if not fresh and key in store._cache:
+        return copy.deepcopy(store._cache[key])
+    directory = core.DATA / "process-repositories" / hashlib.sha256(source.encode()).hexdigest()
+    directory.parent.mkdir(parents=True, exist_ok=True)
+    if not directory.exists():
+        core.command(["git", "init", "--bare", str(directory)])
+    with store.FileLock(directory.with_suffix(".lock")):
+        def git(*args):
+            return core.command([
+                "git", "-c", "credential.helper=", "-c", "http.followRedirects=false",
+                "-c", "core.hooksPath=/dev/null", "-C", str(directory), *args,
+            ], env=core.git_auth_env(value))
+
+        try:
+            branch = ref
+            if branch == "HEAD":
+                line = git("ls-remote", "--symref", "--", source, "HEAD").splitlines()[0]
+                if not line.startswith("ref: refs/heads/"):
+                    raise ValueError("Prozessänderungen benötigen einen Git-Branch.")
+                branch = line.split()[1]
+            if not branch.startswith("refs/heads/"):
+                branch = "refs/heads/" + branch
+            git("check-ref-format", branch)
+            git("fetch", "--no-tags", "--", source, branch)
+            sha = git("rev-parse", "FETCH_HEAD^{commit}")
+            files = {name: contracts.read_blob(directory, sha, name, optional=True)
+                     for name in (contracts.PLAYBOOK, contracts.INTERFACE)}
+        except (RuntimeError, subprocess.TimeoutExpired, IndexError):
+            raise ValueError("Prozessdateien konnten nicht gelesen werden. Repository, Branch und Zugriff prüfen.") from None
+    result = {"source": source, "branch": branch, "sha": sha, "files": files, "repo": str(directory)}
+    store._cache[key] = result
+    return copy.deepcopy(result)
+
+
+def portfolio():
+    value = shared_connection()
+    if value.get("source"):
+        return snapshot(value)["files"][contracts.PLAYBOOK]
+    return value.get("content")
+
+
+def read(factory_id):
+    """Git defines connected factories; unconnected factories can only show a draft."""
+    factory = core.get("factories", factory_id) if factory_id else None
+    project = core.get("projects", factory.get("project_id")) if factory else None
+    shared = shared_connection()
+    if not shared.get("source") and not (project or {}).get("source"):
+        return None
+    defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+    flow = defaults
+    versions = {}
+    initialized = False
+    if project and project.get("source"):
+        snap = snapshot(project)
+        versions["startup"] = snap["sha"]
+        raw = snap["files"][contracts.PLAYBOOK]
+        initialized = raw is not None
+        if raw is None:
+            raw = portfolio()
+            if shared.get("source"):
+                versions["template"] = snapshot(shared)["sha"]
+        flow = contracts.overlay(raw, defaults)
+        core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
+        if project["sha"] != snap["sha"]:
+            project["sha"] = snap["sha"]
+            core.put("projects", project["id"], project)
+    else:
+        flow = contracts.overlay(portfolio(), defaults)
+        if shared.get("source"):
+            versions["template"] = snapshot(shared)["sha"]
+    legacy = factory.get("config") if factory else None
+    if legacy and factory_config.parse(factory_config.upgrade_document(legacy)) in (defaults, flow):
+        legacy = None
+    return {"content": dump(flow), "sources": versions, "initialized": initialized, "legacy_content": legacy}
+
+
+def dump(value):
+    return yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
+
+
+def patch_document(raw, before, after):
+    """Change only edited fields, retaining other workflows and inherited defaults."""
+    document = factory_config.parse(raw) if raw else {"version": 1, "extends": "hub", "workflows": {"feature": {}}}
+    contracts.overlay(dump(document), factory_config.parse(core.CONFIG_PATH.read_text()))
+    feature = document["workflows"]["feature"]
+    for field in ("name", "storage", "project_access", "resources"):
+        if before.get(field) != after.get(field):
+            raise ValueError("Name, Speicher, Zugriffsrechte und Worker-Ressourcen getrennt von Prozessdateien verwalten.")
+    for field in ("acceptance", "line", "limits", "publish", "routing", "release_check"):
+        if before.get(field) == after.get(field):
+            continue
+        value = copy.deepcopy(after.get(field))
+        if field in {"routing", "release_check"}:
+            if value is not None:
+                if field == "release_check":
+                    value["on"] = value.pop("next")
+                else:
+                    for station in value["stations"].values():
+                        station["on"] = station.pop("next")
+            feature[field] = value
+        elif isinstance(value, dict):
+            target = feature.setdefault(field, {})
+            for key in before.get(field, {}).keys() | value.keys():
+                if before.get(field, {}).get(key) != value.get(key):
+                    if key in value:
+                        target[key] = value[key]
+                    else:
+                        target.pop(key, None)
+        else:
+            feature[field] = value
+    baseline = before
+    if before.get("line") != after.get("line"):
+        baseline = feature_layout.configure(before, after.get("line", {}), factory_config.parse(core.CONFIG_PATH.read_text()))
+    patches = feature.setdefault("stations", {})
+    for name in baseline["stations"].keys() - after["stations"].keys():
+        patches.pop(name, None)
+    for name, station in after["stations"].items():
+        prior = baseline["stations"].get(name, {})
+        if station.get("inherit_checks"):
+            station = {**station, **{key: prior[key] for key in ("checks", "setup") if key in prior}}
+        target = copy.deepcopy(patches.get(name, {}))
+        for field in station.keys() | prior.keys():
+            if field in {"number", "inherit_checks", "inherit_position"} or station.get(field) == prior.get(field):
+                continue
+            dest = "on" if field == "next" else field
+            if field in station:
+                if field == "next":
+                    target.setdefault("on", {}).update({k: {"to": v} for k, v in station[field].items()
+                                                        if prior.get(field, {}).get(k) != v})
+                else:
+                    target[dest] = copy.deepcopy(station[field])
+            else:
+                target.pop(dest, None)
+        if target:
+            patches[name] = target
+    if not patches:
+        feature.pop("stations", None)
+    return dump(document)
+
+
+def skill_ids(flow):
+    return [key for station in flow["stations"].values() for key in station.get("skills", [])
+            if key.startswith(local_skills.PREFIX)]
+
+
+def prepare(factory_id, content, scope="startup", *, baseline=None):
+    value = connection(factory_id, scope)
+    snap = snapshot(value)
+    current = factory_config.read(factory_id)
+    before = factory_config.parse(baseline or current["content"])
+    after = factory_config.validate(content)
+    files = {}
+    raw = snap["files"][contracts.PLAYBOOK]
+    # A missing startup file starts as a copy of the template. Subsequent reads never
+    # layer that template over the startup, so later template edits cannot change it.
+    seed = raw if raw is not None or scope == "shared" else portfolio()
+    updated = patch_document(seed, before, after)
+    if (scope == "startup" and raw is None) or factory_config.parse(updated) != (factory_config.parse(raw) if raw else {"version": 1, "extends": "hub", "workflows": {"feature": {}}}):
+        files[contracts.PLAYBOOK] = updated
+    if "interface_additions" in after:
+        if scope != "startup":
+            raise ValueError("Projektbefehle gehören in die Schnittstelle des Startups.")
+        harness = contracts.interface(snap["files"][contracts.INTERFACE] or "version: 1\nactions: {}\n")
+        for group, items in contracts.additions(after).items():
+            for key, item in items.items():
+                if key in harness[group] and harness[group][key] != item:
+                    raise ValueError("Eine bestehende Projektaktion darf nicht still überschrieben werden.")
+                harness[group][key] = item
+        files[contracts.INTERFACE] = dump({"version": 1, **harness})
+    # Validate exactly the candidate file, using the project's pinned action definitions.
+    factory = core.get("factories", factory_id) or {}
+    project = core.get("projects", factory.get("project_id"))
+    defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+    effective = contracts.overlay(files.get(contracts.PLAYBOOK, raw), defaults)
+    grants = set(skill_ids(after)) - set(skill_ids(before))
+    if scope == "startup" and raw is None:
+        grants.update(skill_ids(after))
+    affected = []
+    projects = [project] if scope == "startup" and project else []
+    for item in projects:
+        if not item.get("source"):
+            continue
+        ps = snapshot(item)
+        interface = files.get(contracts.INTERFACE) if scope == "startup" else None
+        interface = interface or ps["files"][contracts.INTERFACE]
+        affected.append({"name": item.get("name", item["id"]), "sha": ps["sha"], "has_interface": bool(interface)})
+        if not interface:
+            continue
+        # Resolve the candidate in real Git without writing to the source repository.
+        with tempfile.TemporaryDirectory(dir=core.DATA) as directory:
+            core.command(["git", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--no-checkout", "--", ps["repo"], directory])
+            core.git(directory, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", ps["sha"])
+            if scope == "startup":
+                for name, text in files.items():
+                    Path(directory, name).write_text(text)
+                if files:
+                    core.git(directory, "add", "--", *files)
+            tree = core.git(directory, "write-tree")
+            sha = core.git(directory, "-c", "user.name=Factory Hub", "-c", "user.email=hub@factory.invalid", "commit-tree", tree, "-p", ps["sha"], "-m", "Validate process proposal")
+            candidate, _ = contracts.resolve(directory, sha, defaults, portfolio=None,
+                                             local_skill_grants=set(item.get("local_skill_grants", [])) | grants)
+            if project and item["id"] == project["id"]:
+                effective = candidate
+    proposal = {"scope": scope, "source": snap["source"], "branch": snap["branch"], "base": snap["sha"],
+                "files": files, "revision": current["revision"], "effective": effective, "affected": affected, "skill_grants": sorted(grants)}
+    proposal["diff"] = "".join("".join(difflib.unified_diff((snap["files"].get(name) or "").splitlines(True),
+                              content.splitlines(True), fromfile="a/" + name, tofile="b/" + name))
+                               for name, content in files.items())
+    proposal["digest"] = hashlib.sha256(json.dumps(proposal, sort_keys=True).encode()).hexdigest()
+    return proposal
+
+
+def apply(factory_id, proposal):
+    """Approval binds both the exact diff and the source branch; a stale edit cannot overwrite Git."""
+    value = connection(factory_id, proposal["scope"])
+    snap = snapshot(value, fresh=True)
+    if (snap["source"], snap["branch"], snap["sha"]) != (proposal["source"], proposal["branch"], proposal["base"]):
+        raise factory_config.Conflict("Der Git-Stand hat sich geändert. Bitte einen neuen Vorschlag prüfen und genehmigen.")
+    if not proposal["files"]:
+        return snap["sha"]
+    if set(proposal["files"]) - {contracts.PLAYBOOK, contracts.INTERFACE}:
+        raise ValueError("Nur die geprüften Prozessdateien dürfen geschrieben werden.")
+    with tempfile.TemporaryDirectory(dir=core.DATA) as directory:
+        def git(*args):
+            return core.command(["git", "-c", "credential.helper=", "-c", "http.followRedirects=false",
+                                 "-c", "core.hooksPath=/dev/null", "-C", directory, *args], env=core.git_auth_env(value))
+        git("init", "-q")
+        git("fetch", "--no-tags", "--", snap["repo"], snap["sha"])
+        git("read-tree", snap["sha"])
+        for name, content in proposal["files"].items():
+            Path(directory, name).write_text(content)
+            git("add", "--", name)
+        sha = git("-c", "user.name=Factory Hub", "-c", "user.email=hub@factory.invalid", "commit-tree",
+                  git("write-tree"), "-p", snap["sha"], "-m", "Approve Factory process configuration")
+        options = [] if snap["source"].startswith("https://") else ["--receive-pack=git -c receive.denyCurrentBranch=updateInstead receive-pack"]
+        try:
+            git("push", *options, "--", snap["source"], sha + ":" + snap["branch"])
+        except (RuntimeError, subprocess.TimeoutExpired):
+            raise ValueError("Prozessänderung nicht gespeichert. Git-Schreibrechte, Branchschutz und lokale Änderungen prüfen; der Vorschlag bleibt erhalten.") from None
+    store.invalidate()
+    if proposal["scope"] == "startup":
+        factory = core.get("factories", factory_id)
+        project = core.get("projects", factory["project_id"])
+        project["local_skill_grants"] = sorted(set(project.get("local_skill_grants", [])) | set(proposal.get("skill_grants", [])))
+        core.put("projects", project["id"], project)
+    return sha
