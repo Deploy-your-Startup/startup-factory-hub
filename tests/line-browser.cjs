@@ -18,6 +18,7 @@ print(json.dumps(flow))
 `,String(rework)],{input:JSON.stringify(line),cwd:root}));
 }
 
+const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/startup',branch:'refs/heads/main',base:'a'.repeat(40),diff:'+ reviewed process change',files:{'factory.yaml':'version: 1'}};
 (async () => {
   const raw = graph();
   const factory = {
@@ -55,6 +56,7 @@ print(json.dumps(flow))
           const value = request.postDataJSON();
           assert.equal(value.revision,'rev-'+owner.id);
           if(value.selection){
+            if(value.preview)return send({process_change:processChange});
             Object.assign(effective.stations[value.stage],value.selection);
             return send({revision:'rev-'+owner.id});
           }
@@ -69,7 +71,7 @@ print(json.dumps(flow))
             owner.configuration = owner.effective = effective;
           }
         }
-        return send({revision:'rev-'+owner.id,line:effective.line,effective,local_skills:[{id:'skills.codex.guide.abc',name:'guide',source:'.codex',size:50}],
+        return send({process_change:processChange,revision:'rev-'+owner.id,line:effective.line,effective,local_skills:[{id:'skills.codex.guide.abc',name:'guide',source:'.codex',size:50}],
           harness:{commands:owner.commands,resources:{'skills.ui':{path:'ui.md'},'policy.ui':{path:'policy.md'}},actions:{'scripts.lint':{argv:['lint']}}}});
       }
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
@@ -79,6 +81,7 @@ print(json.dumps(flow))
       }
       if (url.pathname === '/api/factories/studio/stations/frontend/model') {
         const value = request.postDataJSON();
+        if(value.preview)return send({process_change:processChange});
         models.push(value);
         Object.assign(factory.effective.stations.frontend,{model:value.model,provider_id:value.provider_id,effort:value.effort});
         return send({revision:'rev-studio'});
@@ -161,6 +164,7 @@ print(json.dumps(flow))
     await picker.getByRole('checkbox',{name:/policy.ui/}).check();
     await picker.getByRole('checkbox',{name:/scripts.lint/}).last().check();
     await button('Auswahl speichern').click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await page.locator('#property-tab-overview').click();
     await page.locator('.block-input').getByText('guide · Codex · skills.ui').waitFor();
     await page.locator('.block-input').getByText('policy.ui',{exact:true}).waitFor();
@@ -176,6 +180,7 @@ print(json.dumps(flow))
     await local.uncheck();
     await picker.getByRole('checkbox',{name:/skills.ui/}).first().uncheck();
     await button('Auswahl speichern').click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await page.locator('#property-tab-overview').click();
     await page.locator('.block-input').getByText('Keine ausgewählt').waitFor();
     await page.keyboard.press('Escape');
@@ -224,9 +229,10 @@ print(json.dumps(flow))
     assert.match(await page.locator('#line-detail').innerText(),/Frontend/);
     assert.deepEqual(saves,[]);
     await save.click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-second_review"]').waitFor();
-    assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false}]);
+    assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false,process_scope:'startup',process_digest:'fixture-digest'}]);
     assert.equal(await hall.locator('a').count(),10);
     assert.match(await page.locator('#line-rounds').textContent(),/2 Runden/);
     await frontend();
@@ -234,8 +240,9 @@ print(json.dumps(flow))
     assert.equal(await page.getByRole('combobox',{name:'Thinking',exact:true}).inputValue(),'medium');
     await page.getByRole('combobox',{name:'Thinking',exact:true}).selectOption('high');
     await page.locator('#station-model-save').click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await page.locator('#station-model-message').getByText(/Modell gespeichert/).waitFor();
-    assert.deepEqual(models,[{provider_id:'demo',model:'review-model',effort:'high',revision:'rev-studio'}]);
+    assert.deepEqual(models,[{provider_id:'demo',model:'review-model',effort:'high',revision:'rev-studio',process_scope:'startup',process_digest:'fixture-digest'}]);
     await page.keyboard.press('Escape');
     await button('Einen neuen Auftrag starten').click();
     await page.locator('#task').waitFor();
@@ -254,6 +261,7 @@ print(json.dumps(flow))
     await edit();
     await toggle('Build teilen').click();
     await page.locator('#line-save:enabled').click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
     assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Standardlinie');
@@ -275,7 +283,7 @@ print(json.dumps(flow))
         await page.locator('#coach-task').fill('Einen Entwurf erarbeiten');
         assert.ok(await button('Mit Vorschlag starten').isEnabled());
         assert.equal(await page.locator('#coach-interface').getAttribute('download'),'startup-interface.yaml');
-        assert.ok(await button('Änderungen übernehmen').isEnabled());
+        assert.ok(await button('Änderung genehmigen und in Git speichern').isEnabled());
       }
     }
 
@@ -296,6 +304,7 @@ print(json.dumps(flow))
     await page.locator('#line-save:enabled').waitFor();
     conflict = true;
     await save.click();
+    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await dialog.getByText(/inzwischen geändert/).waitFor();
     assert.ok(await save.isDisabled());
     assert.ok(await toggle('Build teilen').isDisabled());

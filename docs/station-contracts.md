@@ -109,7 +109,7 @@ actions:
   checks.browser: {argv: [./scripts/browser]}
 ```
 
-Die optionale `factory.yaml` desselben Startups wählt die Funktionen
+Die eigene `factory.yaml` desselben Startups wählt die Funktionen
 und ändert die Einstellungen einzelner Stationen.
 
 ```yaml
@@ -138,15 +138,20 @@ Ein Prüffehler verhindert weiterhin den Ergebnisbranch.
 
 ## Im Portfolio und im Factory Hub
 
-Beim Onboarding übernimmt der Factory Hub die gemeinsame `factory.yaml` mit
-`extends: hub` aus dem Portfolio. Nach einer Änderung das Onboarding
-erneut ausführen. Die Datei eines Startups ergänzt diese Vorgaben am
-Git-Stand des Auftrags. Die im Designer gespeicherte Linie und ihr
-Nacharbeitslimit haben Vorrang vor den Dateien. Weitere Einstellungen im Factory Hub
-haben Vorrang, wenn sie vom eingebauten Standard abweichen. Pro Station zeigt **Projekt & YAML**
-die verfügbaren Aktionen, Dokumente, die wirksame Konfiguration und den
-zuletzt eingelesenen Git-Stand. Speichern ändert die Einstellungen im
-Factory Hub. Die Quelldateien bleiben im Repository. Unter **Auftrag & Modell**
+Jedes Startup hat eine eigene `factory.yaml` und `startup-interface.yaml`.
+Die Dateien werden normalerweise durch das Startup-Template angelegt.
+Der Workspace enthält keine gemeinsame `factory.yaml`. Fehlen die Dateien
+in einem älteren Startup, kann der Hub ihre Anlage vorschlagen und nach
+Genehmigung in dessen Repository speichern.
+
+Pro Station zeigt **Projekt & YAML** die verfügbaren Aktionen, Dokumente,
+die wirksame Konfiguration und den eingelesenen Git-Stand. Chat und Designer
+bereiten einen konkreten Dateiunterschied vor. **Genehmigen und in Git speichern**
+schreibt die geprüften Dateien auf den angegebenen Branch. Ein geänderter
+Ausgangsstand, Branchschutz oder fehlender Schreibzugriff verhindert die
+Übernahme. Es entsteht keine zweite aktive Prozessdefinition in der Datenbank.
+
+Unter **Auftrag & Modell**
 wählst du Anbieter, Modell und Thinking. In der Hub-Konfiguration steht dafür
 `effort` an der KI-Station. Fehlt das Feld, gilt `medium`. Bei `null` sendet der
 Worker keine Stufe. Die Auswahl der Stufen hängt vom Modell ab. Codex liefert
@@ -226,13 +231,14 @@ Linie und zeigt den Unterschied zum gespeicherten Stand.
 - **Nur für einen Auftrag** öffnet die Auftragsbeschreibung. Beim Start gelten
   die geprüften Einstellungen für diesen Lauf. Ein neuer Versuch nutzt wieder
   den dann gültigen Standard. Ein veralteter Vorschlag muss erneuert werden.
-- **Änderungen übernehmen** speichert im Hub. Das verändert keine Git-Datei.
-  Der Download der Hub-Konfiguration enthält die vollständige Designer-Datei.
-  Ein Startup verwendet dagegen die kurze Form mit `extends: hub` wie unten.
+- **Änderung genehmigen und in Git speichern** schreibt den angezeigten Diff
+  ins ausgewählte Startup-Repository. Eine gemeinsame Workspace-Vorlage
+  wird weder bearbeitet noch für fehlende Werte eingelesen.
 - Für neue Projektfunktionen ergänzt der Chat `interface_additions` in der
-  Hub-Konfiguration. Der Diff zeigt auch die aufgelöste `startup-interface.yaml`.
-  Der Download enthält bestehende und ergänzte Einträge. Bei Konflikten bleibt
-  die Definition aus Git geschützt. Vor der Übernahme die Argumente prüfen.
+  Vorschau. Der Diff zeigt auch die vollständige `startup-interface.yaml`.
+  Beide Dateien werden nach Genehmigung in demselben Commit gespeichert.
+  Bestehende Aktions-IDs dürfen nicht still ersetzt werden. Vor der Übernahme
+  die Argumente prüfen. Auch die erste Schnittstelle kann so angelegt werden.
 
 ```yaml
 version: 1

@@ -19,7 +19,8 @@ let setZoom,syncLineEditor,closeLinkedLines;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
- const stale=!!preview&&(preview.stale||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
+ const revisionChanged=factory.process_revision&&coach.proposal?.revision&&factory.process_revision!==coach.proposal.revision;
+ const stale=!!preview&&(preview.stale||revisionChanged||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
  const pending=!!preview&&!stale&&!coach.applied&&!coach.proposal?.error;
  const active=factory.effective||factory.configuration;
  return {factory,coach,stale,pending,
@@ -141,7 +142,7 @@ async function openContract(panel){
   const editor=node('textarea','');editor.rows=14;editor.style.width='100%';editor.value=config.station_content??config.content;
   const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Factory Hub');label.append(editor);
   const save=node('button','Fabrik-Einstellungen speichern','quiet');save.type='button';
-  const notice=node('p','Speichern übernimmt die gezeigten Werte im Factory Hub für neue Versuche. Die Git-Dateien im Startup bleiben unverändert.','hint');
+  const notice=node('p','Vor dem Speichern prüfst und genehmigst du die Änderung an der factory.yaml dieses Startups. Sie gilt für neue Versuche.','hint');
   save.disabled=comparison().pending;
   save.onclick=async()=>{
    save.disabled=true;
@@ -177,7 +178,7 @@ function render(){
  const c=comparison(),changed=new Set(Object.keys(c.after.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
  syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Fabrik wird noch bearbeitet.':'',equal);
  if(selected&&!c.after.stations[selected])selected=null;
- syncFactoryCoachTarget(factory,selected);
+ syncFactoryCoachTarget(factory,selected,c.stale);
  if(propertiesStage&&!c.after.stations[propertiesStage]){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
@@ -211,7 +212,7 @@ function setConversation(value){
  if(conversation===value)return;layoutTransition?.skipTransition();const id=factoryId,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const apply=()=>{if(factoryId!==id)return;conversation=value;sessionStorage.setItem('factory-conversation:'+id,String(value));syncLayout();signature='';setZoom(100);render();};
  const finish=()=>{if(factoryId===id&&!$('factory-designer').hidden){if(value){const thread=$('factory-coach').querySelector('.coach-workbench');thread.scrollTop=thread.scrollHeight;}$('factory-designer').querySelector('.designer-layout').scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});if(!isCoachBusy())$('coach-input').focus({preventScroll:true});}};
- if(document.startViewTransition&&!reduced){layoutTransition=document.startViewTransition(apply);layoutTransition.finished.then(finish).catch(()=>{});}else{apply();finish();}
+ if(document.startViewTransition&&!reduced){layoutTransition=document.startViewTransition(apply);layoutTransition.ready.catch(()=>{});layoutTransition.finished.then(finish).catch(()=>{});}else{apply();finish();}
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){

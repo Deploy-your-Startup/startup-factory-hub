@@ -128,3 +128,27 @@ def test_direct_orders_require_local_worker_permission_and_registered_project(tm
     result = worker.handle(args, dict(request, kind="portfolio"), tmp_path, None)
     assert result["outcome"] == "failed" and "Git-Checkout" in result["error"]
     assert not (tmp_path / "admission.json").exists()
+
+
+def test_local_order_uses_startup_contract_without_workspace_process_file(tmp_path):
+    from argparse import Namespace
+    from pilot import playbook
+    from windmill_factory import core
+
+    (tmp_path / 'projects.yaml').write_text('projects: [{name: garden}]')
+    repo = tmp_path / 'projects/startups/garden'
+    repo.mkdir(parents=True)
+    core.git(repo, 'init', '-q', '-b', 'main')
+    (repo / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {}}\n')
+    (repo / 'startup-interface.yaml').write_text('version: 1\nactions: {}\n')
+    core.git(repo, 'add', '.')
+    core.git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture')
+    request = {'kind': 'portfolio', 'project': 'garden', 'brief': 'Read the project', 'title': 'Garden',
+               'digest': playbook.digest((ROOT / 'pilot/portfolio.yaml').read_bytes())}
+    args = Namespace(hub=tmp_path, line_orders=True)
+    result = worker.admit_order(args, request, tmp_path, None)
+    assert result['outcome'] == 'passed'
+    assert result['order']['inputs']['interface'] is not None
+    assert not (tmp_path / 'factory.yaml').exists()
+    (tmp_path / 'factory.yaml').write_text('obsolete: [invalid yaml')
+    assert worker.admit_order(args, request, tmp_path, None) == result

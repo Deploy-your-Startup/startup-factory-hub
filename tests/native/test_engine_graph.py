@@ -9,6 +9,16 @@ import yaml
 from windmill_factory import contracts, core, factory_config, flow, line
 
 
+def approved_edit(request, factory_id):
+    from windmill_factory import actions
+
+    request.preview = True
+    preview = actions.edit_factory_config(request, factory_id)
+    request.process_digest = preview["process_change"]["digest"]
+    request.preview = False
+    return actions.edit_factory_config(request, factory_id)
+
+
 def test_two_checks_and_renamed_stations_resolve_in_execution_order(isolated_workspace):
     from windmill_factory import actions
 
@@ -62,17 +72,18 @@ def test_two_checks_and_renamed_stations_resolve_in_execution_order(isolated_wor
     assert by_id["hit_state"]["modules"][0]["value"]["path"].endswith("/execute_stage")
 
     # Editing the second inherited check preserves its project order without creating a reference to the first.
-    project["sha"] = sha
+    project.update(sha=sha, source=str(repo), ref="main")
     core.put("projects", "search", project)
     core.put("factories", "search", {"id": "search", "name": "Search", "project_id": "search"})
     current = actions.read_factory_config("search", "hit_state")
     fragment = factory_config.parse(current["station_content"])
     fragment["label"] = "Treffer lokal prüfen"
-    updated = actions.edit_factory_config(actions.FactoryEdit(
+    updated = approved_edit(actions.FactoryEdit(
         revision=current["revision"], stage="hit_state", content=yaml.safe_dump(fragment),
     ), "search")
     stored = factory_config.parse(updated["content"])["stations"]
-    assert "empty_state" not in stored and stored["hit_state"]["inherit_position"] is True
+    assert stored["empty_state"]["checks"] == ["checks.empty_state"]
+    assert stored["hit_state"]["label"] == "Treffer lokal prüfen"
     effective = actions.read_factory_config("search")["effective"]["stations"]
     assert effective["implement"]["next"]["pass"] == "empty_state"
     assert effective["empty_state"]["next"]["pass"] == "hit_state"
@@ -226,7 +237,9 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
         ("-c", "user.name=Engine", "-c", "user.email=engine@example.invalid", "commit", "-m", "Pinned checks"),
     ):
         core.git(repo, *args)
-    project["sha"] = core.git(repo, "rev-parse", "HEAD")
+    project.update(sha=core.git(repo, "rev-parse", "HEAD"), source=str(repo), ref="main")
+    from windmill_factory import store
+    store.invalidate()
     core.put("projects", project["id"], project)
     core.put("factories", "search", {"id": "search", "name": "Search", "project_id": project["id"]})
     core.put("factories", "explicit", {"id": "explicit", "name": "Explicit", "project_id": project["id"]})
@@ -242,8 +255,8 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
 
     # A raw YAML edit cannot substitute a different action for the project-assigned check.
     raw = factory_config.editable_flow(reviewer, project, "empty_state")
-    raw["stations"]["empty_state"].pop("inherit_checks")
-    raw["stations"]["empty_state"].pop("inherit_position")
+    raw["stations"]["empty_state"].pop("inherit_checks", None)
+    raw["stations"]["empty_state"].pop("inherit_position", None)
     raw["stations"]["empty_state"]["checks"] = ["checks.test"]
     factory_config.validate_flow(raw)
     with pytest.raises(ValueError, match="Prüfaktionen aus dem Projektvertrag"):
@@ -252,24 +265,27 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
 
     # An unrelated budget edit must leave the inherited check under project control.
     current = actions.read_factory_config("search")
-    saved = actions.edit_factory_config(
+    saved = approved_edit(
         actions.FactoryEdit(revision=current["revision"], stage="implement", budget={"max_tokens": 2000}), "search"
     )
     stored = factory_config.parse(saved["content"])["stations"]
-    assert "empty_state" not in stored and stored["implement"]["next"]["pass"] == "verify"
+    assert stored["empty_state"]["checks"] == ["checks.empty_state"]
+    assert stored["implement"]["next"]["pass"] == "empty_state"
 
     # A direct edit of the inherited check does retain its reference and local label.
     current = actions.read_factory_config("explicit", "empty_state")
     station = factory_config.parse(current["station_content"])
     station["label"] = "Lokal bearbeitet"
-    explicit = actions.edit_factory_config(actions.FactoryEdit(
+    explicit = approved_edit(actions.FactoryEdit(
         revision=current["revision"], stage="empty_state", content=yaml.safe_dump(station),
     ), "explicit")
-    explicit = actions.edit_factory_config(actions.FactoryEdit(
+    explicit = approved_edit(actions.FactoryEdit(
         revision=explicit["revision"], content=yaml.safe_dump(factory_config.parse(explicit["content"]), sort_keys=True),
     ), "explicit")
     stored = factory_config.parse(explicit["content"])["stations"]["empty_state"]
-    assert stored["inherit_checks"] is True and "checks" not in stored
+    assert stored["checks"] == ["checks.empty_state"]
+    document = factory_config.parse(playbook.read_text())
+    feature = document["workflows"]["feature"]
 
     spec["actions"]["checks.empty_again"] = spec["actions"].pop("checks.empty_state")
     interface.write_text(yaml.safe_dump(spec))
@@ -277,7 +293,9 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
     playbook.write_text(yaml.safe_dump(document))
     core.git(repo, "add", ".")
     core.git(repo, "-c", "user.name=Engine", "-c", "user.email=engine@example.invalid", "commit", "-m", "Update project check")
-    project["sha"] = core.git(repo, "rev-parse", "HEAD")
+    project.update(sha=core.git(repo, "rev-parse", "HEAD"), source=str(repo), ref="main")
+    from windmill_factory import store
+    store.invalidate()
     core.put("projects", project["id"], project)
     current = actions.read_factory_config("search")
     assert "contract_error" not in current
@@ -296,24 +314,17 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
     playbook.write_text(yaml.safe_dump(document))
     core.git(repo, "add", ".")
     core.git(repo, "-c", "user.name=Engine", "-c", "user.email=engine@example.invalid", "commit", "-m", "Change check ID")
-    project["sha"] = core.git(repo, "rev-parse", "HEAD")
+    project.update(sha=core.git(repo, "rev-parse", "HEAD"), source=str(repo), ref="main")
+    from windmill_factory import store
+    store.invalidate()
     core.put("projects", project["id"], project)
-    reloaded, _ = contracts.snapshot(project, project["sha"], factory_config.parse(saved["content"]))
-    assert "empty_state" not in reloaded["stations"] and ("new_check" in reloaded["stations"]) == rename
-    with pytest.raises(contracts.MissingInheritedChecks, match="empty_state"):
-        contracts.snapshot(project, project["sha"], factory_config.parse(explicit["content"]))
-
-    editor = actions.read_factory_config("explicit")
-    assert editor["stale_inherited_checks"] == ["empty_state"] and "contract_error" in editor
-    assert "empty_state" not in editor["effective"]["stations"]
-    changes = [{"id": "new_check", "label": old["label"], "checks": old["checks"]}] if rename else []
-    preview = actions.edit_factory_config(actions.FactoryEdit(
-        revision=editor["revision"], additional_checks=changes, preview=True,
-    ), "explicit")
-    assert "contract_error" not in preview and preview["effective"]["stations"]["approval"]["number"] == 3
-    repaired = actions.edit_factory_config(actions.FactoryEdit(revision=editor["revision"], additional_checks=changes), "explicit")
-    assert "contract_error" not in repaired
-    assert not {"empty_state", "new_check"} & factory_config.parse(repaired["content"])["stations"].keys()
+    # Both factories read the same approved Git revision; no database overlay can revive the old check.
+    for factory_id in ("search", "explicit"):
+        editor = actions.read_factory_config(factory_id)
+        assert "contract_error" not in editor
+        assert "empty_state" not in editor["effective"]["stations"]
+        assert ("new_check" in editor["effective"]["stations"]) == rename
+        assert editor["effective"]["stations"]["implement"]["budget"] == {"max_tokens": 2000}
 
 
 def test_native_record_gate_revalidates_measurement_before_accepting(isolated_workspace, monkeypatch):

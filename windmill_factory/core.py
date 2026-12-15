@@ -25,11 +25,8 @@ get, put, all_items, wm = store.get, store.put, store.all_items, store.request
 def init():
     global UI_TOKEN, FLOW
     DATA.mkdir(parents=True, exist_ok=True)
-    saved = get("settings", "factory_configuration")
-    if saved:
-        from windmill_factory import factory_config
-
-        FLOW = factory_config.parse(factory_config.upgrade_document(saved["content"]))
+    # Historical settings remain stored for explicit migration, never as active defaults.
+    FLOW = yaml.safe_load(CONFIG_PATH.read_text())
     identity = DATA / "identity-key"
     if identity.exists():
         UI_TOKEN = identity.read_text()
@@ -350,11 +347,25 @@ def start_run(
             env=git_auth_env(project),
         )
         sha = git(mirror(project), "rev-parse", "FETCH_HEAD^{commit}")
+        project["sha"] = sha
+        put("projects", project_id, project)
         run_id = uuid.uuid4().hex[:12]
         provider = get("settings", "provider")
         from windmill_factory import budgets, contracts, factory_config, model_registry, usage
 
-        base = factory_config.validate(factory_config.read(factory["id"])["content"])
+        process_document = factory_config.read(factory["id"])
+        if process_document.get("publication_migration"):
+            fields = ", ".join(process_document["publication_migration"])
+            raise ValueError(
+                "Vor dem ersten Lauf die bisherige Veröffentlichung prüfen und in factory.yaml "
+                f"unter workflows.feature.publish ausdrücklich festlegen: {fields}."
+            )
+        if process_document.get("initialized") is False:
+            raise ValueError("Zuerst die fehlenden Prozessdateien initialisieren und genehmigen: "
+                             + ", ".join(process_document.get("missing_files", ["factory.yaml"])))
+        if process_document.get("sources", {}).get("startup", sha) != sha:
+            raise factory_config.Conflict("Projektstand geändert. Bitte den Auftrag erneut starten.")
+        base = factory_config.validate(process_document["content"])
         if coach_session is not None or proposal_id is not None:
             from windmill_factory import coach
 
@@ -415,6 +426,7 @@ def start_run(
             scheduled_provider=scheduled_provider,
             station_resources={},
             flow=flow,
+            process_sources=process_document.get("sources", {}),
             harness=harness,
             factory_id=factory["id"],
             order_id=run_id,

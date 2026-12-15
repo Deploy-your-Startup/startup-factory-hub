@@ -52,3 +52,7 @@
 #chat-verification dl {display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 12px; margin: 0}
 #chat-verification dt {color: var(--muted)}
 #chat-verification dd {margin: 0; overflow-wrap: anywhere}
+
+.process-setup:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0;padding:18px;border:1px solid var(--accent);border-radius:12px;overflow-wrap:anywhere}
+.process-setup p{margin:8px 0 0}.process-setup .dialog-error:empty{display:none}.process-setup button{flex-shrink:0}
+@media(max-width:600px){.process-setup:not([hidden]){flex-direction:column;align-items:stretch}}

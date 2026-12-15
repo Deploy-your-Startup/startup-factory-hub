@@ -1,3 +1,5 @@
+import {updateProcessSetup} from './process-setup.js';
+import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
@@ -16,7 +18,7 @@ import {initRepositoryUi} from './repository-ui.js';
 import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
 import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
 import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
-import {initCoachUi,openFactoryCoach,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
+import {initCoachUi,openFactoryCoach,initializeFactoryProcess,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
 import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
 import {initExperimentUi,updateExperimentUi,focusExperimentGate,experimentStatus,isExperimentRun} from './product-experiment.js';
@@ -42,7 +44,13 @@ const labels = {budget_paused:'Budgetfreigabe nötig', queued:'Wartet auf den n�
 function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
 function toast(message) { $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,7000); }
 async function api(path,body,raw=false,method){
- try{return await nativeApi(path,body,token,method);}catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
+ try{
+  if(body&&!body.preview&&!body.run_id&&(path.startsWith('/factory/config?')||/^\/factories\/[^/]+\/stations\/[^/]+\/model$/.test(path))){
+   body=await approveProcessChange((p,b)=>nativeApi(p,b,token),path,body);
+   if(!body)throw new Error('Prozessänderung nicht übernommen.');
+  }
+  return await nativeApi(path,body,token,method);
+ }catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
 }
 
 async function action(fn){if(busy)return;busy=true;document.querySelectorAll('.dialog-error').forEach(e=>e.textContent='');try{await fn();await refresh(true);}catch(e){toast(e.message);const error=$('provider-dialog').open?$('provider-error'):$('repo-dialog').open?$('repo-error'):null;if(error)error.textContent=e.message;}finally{busy=false;}}
@@ -238,7 +246,8 @@ async function refresh(force=false){
  if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
- $('start').disabled=!project||!!contractError||!state.provider||!state.windmill.configured;
+ $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
+ updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('Der Agent arbeitet noch. Bitte kurz warten.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
  const requestedId=activeId;
  if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
  else detail=null;

@@ -22,7 +22,7 @@ save = importlib.import_module("windmill_factory.portfolio_runs").save
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hub", type=Path, required=True)
-    parser.add_argument("--playbook", type=Path, help="Portfolio default (default: HUB/factory.yaml)")
+    parser.add_argument("--playbook", type=Path, help="Explicit legacy pilot workflow (default: built-in pilot/portfolio.yaml)")
     parser.add_argument("--data", type=Path, default=ROOT / ".local/compose")
     sub = parser.add_subparsers(dest="action", required=True)
     importer = sub.add_parser("import")
@@ -36,7 +36,7 @@ def main():
         command.add_argument("--ref", default="HEAD")
         command.add_argument("--brief", type=Path, required=True)
     args = parser.parse_args()
-    default = (args.playbook or args.hub / "factory.yaml").read_bytes()
+    default = (args.playbook or ROOT / "pilot/portfolio.yaml").read_bytes()
     catalog = source.portfolio(args.hub, default)
     if args.action == "import":
         if args.reviewed:

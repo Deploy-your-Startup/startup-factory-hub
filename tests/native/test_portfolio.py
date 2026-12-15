@@ -45,7 +45,7 @@ def test_import_and_pin(tmp_path):
     (hub / "ideas/001-demo.md").write_text("# A proposal\n\n## Ziel\n\nnew-startup\n")
     (project / "factory.yaml").write_text(PLAYBOOK.replace("owner", "board"))
     data = tmp_path / "data"
-    cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", hub, "--data", data, "import"]
+    cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", hub, "--playbook", hub / "factory.yaml", "--data", data, "import"]
     subprocess.run(cli, check=True)
     subprocess.run(cli, check=True)
     catalog = json.loads((data / "portfolio.json").read_text())
@@ -156,3 +156,17 @@ def test_reviewed_import(tmp_path):
     subprocess.run(cli, check=True)
     assert history(data)[0]["review"]["outputs"][0]["digest"] == source.digest(card.read_bytes())
     assert json.loads(receipt.read_text()) == run
+
+
+def test_registry_import_needs_no_workspace_factory_yaml(tmp_path):
+    # GIVEN a registry-only workspace WHEN importing THEN the built-in pilot works
+    # and an obsolete workspace process file cannot silently change the import.
+    (tmp_path / "projects.yaml").write_text("projects: [{name: example}]")
+    data = tmp_path / "data"
+    cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", tmp_path, "--data", data, "import"]
+    subprocess.run(cli, check=True)
+    before = json.loads((data / "portfolio.json").read_text())
+    assert not (tmp_path / "factory.yaml").exists()
+    (tmp_path / "factory.yaml").write_text("obsolete: [invalid yaml")
+    subprocess.run(cli, check=True)
+    assert json.loads((data / "portfolio.json").read_text()) == before

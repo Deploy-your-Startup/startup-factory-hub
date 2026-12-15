@@ -87,7 +87,7 @@ def workspace(tmp_path, monkeypatch):
             )
             (repo / "spec").mkdir()
             (repo / "spec/plan.md").write_text("Agreed work")
-            project["sha"] = commit(repo)
+            project.update(sha=commit(repo), source=str(repo))
             server.records[store.record_path("projects", key)] = project
         server.proposal = {"reply": "Änderungen vorbereitet."}
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
@@ -116,7 +116,7 @@ def test_coach_validates_selected_repository(workspace):
 
 def test_coach_previews_workflow_then_refuses_a_different_commit(workspace):
     # GIVEN an inherited setting WHEN proposing a workflow THEN compare actual inputs and recheck on apply.
-    config = deepcopy(core.FLOW)
+    config = factory_config.parse(factory_config.read("hall")["content"])
     config["acceptance"] = "local"
     config["stations"]["verify"].update(setup=["setup.dev"], step_seconds=150)
     config["stations"]["verify"]["next"]["failed"] = "stop"
@@ -140,6 +140,7 @@ def test_coach_previews_workflow_then_refuses_a_different_commit(workspace):
     repo = core.mirror(project)
     (repo / "different").write_text("New revision")
     project["sha"] = commit(repo)
+    store.invalidate()
     assert coach.latest(factory_id="hall")["preview"]["stale"]
     with pytest.raises(factory_config.Conflict):
         coach.apply(session["id"], session["proposal"]["id"])
@@ -155,7 +156,11 @@ def test_coach_edits_active_stations_without_changing_the_line(workspace):
         {"plan_review": False, "split_build": True, "review": False, "second_review": True},
         core.FLOW,
     )
-    workspace.records[store.record_path("factories", "hall")]["config"] = yaml.safe_dump(config)
+    project = workspace.records[store.record_path("projects", "original")]
+    repo = core.mirror(project)
+    (repo / "factory.yaml").write_text(yaml.safe_dump({"version": 1, "extends": "hub", "workflows": {"feature": {"line": config["line"]}}}))
+    project["sha"] = commit(repo)
+    store.invalidate()
     workspace.proposal.update(configuration=core.CONFIG_PATH.read_text())
     invalid = coach.discuss("Reset the line", factory_id="hall")
     assert "Produktionslinie" in invalid["proposal"]["error"]
@@ -267,7 +272,7 @@ def test_chat_trial_and_saved_line(workspace, tmp_path):
     session = coach.discuss("Add a second review", factory_id="hall")
     proposal = session["proposal"]
     assert not proposal["error"]
-    assert "startup-interface.yaml Vorschlag" in proposal["diff"]
+    assert "b/startup-interface.yaml" in proposal["diff"]
     assert "scripts.pre" in yaml.safe_load(proposal["interface_yaml"])["actions"]
     trial = coach.for_order(factory, session["id"], proposal["id"])
     assert factory_config.read("hall") == original

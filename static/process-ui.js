@@ -225,12 +225,12 @@ export async function openProcessChat(stage,human=false){
 async function loadConfig(){
  const id=editorFactoryId,generation=++editorGeneration;
  $('factory-edit-content').disabled=true;$('factory-save').disabled=true;
- try{const data=await hooks.api(configUrl(id));if(generation!==editorGeneration)return;draft=data;configDrafts.set(id,{saved:data,content:data.content});$('factory-edit-content').value=data.content;$('factory-edit-result').textContent='Gespeicherte Version geladen.';}
+ try{const data=await hooks.api(configUrl(id));if(generation!==editorGeneration)return;draft=data;configDrafts.set(id,{saved:data,content:data.content});$('factory-edit-content').value=data.content;$('factory-edit-result').textContent=data.legacy_content?'Git-Prozess geladen. Frühere Hub-Einstellungen sind als Entwurf verfügbar und wirken nicht mehr automatisch.':'Prozessdatei aus Git geladen.';$('factory-legacy').hidden=!data.legacy_content;}
  finally{if(generation===editorGeneration){$('factory-edit-content').disabled=!draft;$('factory-save').disabled=!draft;}}
 }
 export async function openFactoryEditor(stage){
  const factory=context().factory;if(!factory)return;
- editorGeneration++;editorFactoryId=factory.id;const cached=configDrafts.get(factory.id);draft=cached?.saved||null;
+ editorGeneration++;editorFactoryId=factory.id;const cached=configDrafts.get(factory.id);draft=cached?.saved||null;$('factory-legacy').hidden=!draft?.legacy_content;
  $('factory-edit-content').value=cached?.content||'';$('factory-edit-result').textContent='';$('factory-reload').dataset.confirm='';
  $('factory-edit-content').disabled=!draft;$('factory-save').disabled=!draft;
  if($('process-menu').open)$('process-menu').close();$('factory-edit-title').textContent=factory.name+' · '+label(stage);$('factory-edit-error').textContent='';$('factory-editor').showModal();
@@ -238,6 +238,7 @@ export async function openFactoryEditor(stage){
 }
 export function initProcessUi(value){
  hooks=value;
+ $('factory-legacy').onclick=()=>{if(!draft?.legacy_content)return;$('factory-edit-content').value=draft.legacy_content;$('factory-edit-result').textContent='Frühere Hub-Einstellungen als Entwurf geladen. Vor der Übernahme die Git-Dateiänderung prüfen und genehmigen.';};
  $('chat-coach').onclick=()=>{if(chat)openCoach(chat.stage);};
  $('retry-order').onclick=retryOrder;$('process-retry').onclick=retryOrder;
  $('run-notice-open').onclick=()=>{const status=runStatus(context().detail);if(status?.source)openProcessChat(status.source,false);};
