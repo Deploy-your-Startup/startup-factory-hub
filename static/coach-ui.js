@@ -55,15 +55,13 @@ function render(){
  const flow=session?.preview?.effective_after||hooks.getContext().factory?.effective;
  if(proposal&&flow?.stations)showOrderLimits(proposal.id,flow,$('coach-budget'));
  if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value='';once.dataset.proposal=proposal?.id||'';}
- once.hidden=!!proposal?.initialization||target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||!!session?.preview?.stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
- $('coach-start').disabled=busy;
- $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
+ syncProposalControls(!!session?.preview?.stale);
  $('coach-retry').hidden=!session?.applied_revision||target?.scope==='factory';$('coach-retry').disabled=busy;$('coach-retry').textContent=session?.retry_run_id?'Neuen Versuch öffnen →':'Mit dieser Fabrik neu planen →';
  $('coach-saved').hidden=!session?.applied_revision;
  $('coach-saved').textContent=session?.process_commit?'In Git gespeichert · '+session.process_commit.slice(0,12)+'. Neue Aufträge dieses Startups lesen die Prozessdateien.':target?.scope==='factory'?'Übernommen. Neue Aufträge verwenden diese Fabrik. Du kannst im Chat weitere Änderungen besprechen.':'Übernommen. Du kannst separat neu planen oder im Chat weiter nachsteuern. Bestehende Aufträge behalten ihren gespeicherten Stand.';
  renderCoachModels();$('coach-send').disabled=busy||!coachModelRequest();$('coach-input').disabled=busy;$('coach-new').disabled=busy;$('coach-manual').disabled=busy;
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.disabled=busy;
- $('coach-progress').hidden=!busy;$('coach-change-state').textContent=busy?'Agent arbeitet …':session?.applied_revision?'Gespeichert':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
+ $('coach-progress').hidden=!busy;
  $('coach-preview').setAttribute('aria-busy',String(busy));
  document.dispatchEvent(new Event('factory-coach-updated'));
 }
@@ -85,8 +83,16 @@ function factoryDescription(factory,stage,run){
  const flow=factory.effective||factory.configuration;
  return 'Fabrik · '+factory.name+(stage?'\nProzess: '+(flow.stations[stage]?.label||stage):'')+'\nDer Agent kann das Repository durchsuchen und alle Aufträge, Läufe, Ergebnisse und Agentenverläufe dieser Fabrik einsehen.\nÄnderungen gelten für neue Aufträge und Versuche.'+(run?'\nAuftrag als Kontext: '+run.task:'');
 }
-export function syncFactoryCoachTarget(factory,selected){
+function syncProposalControls(stale){
+ const proposal=session?.proposal,once=$('coach-once');
+ once.hidden=!!proposal?.initialization||target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
+ $('coach-start').disabled=busy;
+ $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||stale||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
+ $('coach-change-state').textContent=busy?'Agent arbeitet …':session?.applied_revision?'Gespeichert':stale?'Vorschlag veraltet · Bitte im Chat aktualisieren':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
+}
+export function syncFactoryCoachTarget(factory,selected,stale){
  if(!embedded||target?.scope!=='factory'||target.factoryId!==factory.id)return;
+ syncProposalControls(stale);
  const flow=factory.effective||factory.configuration;
  if(target.stage&&!flow.stations[target.stage])target.stage=flow.stations[selected]?selected:null;
  target.factoryName=factory.name;

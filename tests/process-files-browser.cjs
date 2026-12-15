@@ -66,6 +66,42 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
   await page.reload();
   await page.locator('#coach-input:enabled').waitFor();
+  // The pending name is local. Both open designers must follow Git after approval.
+  const observer=await browser.newPage({viewport:{width:1500,height:1100}});
+  observer.setDefaultTimeout(60000);
+  await observer.goto('http://127.0.0.1:8877/?fabrik='+alpha.factory+'&view=design#token='+encodeURIComponent(token));
+  const review=(tab,name)=>tab.locator('#designer-hall a[href="#configure-review"][aria-label^="'+name+' bearbeiten"]');
+  await review(observer,'Review').waitFor();
+  const rename=async()=>{
+   await page.locator('#coach-input:enabled').fill('Nenne die Review-Station Liveprüfung.');
+   await page.locator('#coach-send').click();
+   await page.locator('#coach-apply:enabled').waitFor();
+   await review(page,'Liveprüfung').waitFor();
+  };
+  const oldHead=git(alpha.source,'rev-parse','HEAD');
+  await rename();
+  assert.equal(git(alpha.source,'rev-parse','HEAD'),oldHead);
+  assert.ok(await review(observer,'Review').isVisible());
+  await page.locator('#coach-apply').click();
+  await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
+  await review(observer,'Liveprüfung').waitFor();
+  assert.equal(await review(page,'Liveprüfung').getAttribute('data-changed'),'false');
+  // A new commit invalidates approval even if neither YAML file changed.
+  await page.locator('#coach-input:enabled').fill('Eine Nacharbeit für dieses Startup.');
+  await page.locator('#coach-send').click();
+  await page.locator('#coach-apply:enabled').waitFor();
+  const commit=()=>git(alpha.source,'-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-am','External edit');
+  fs.appendFileSync(path.join(alpha.source,'README.md'),'External update\n');
+  commit();
+  await page.locator('#designer-preview-status').filter({hasText:'Vorschlag veraltet'}).waitFor();
+  assert.ok(await page.locator('#coach-apply').isDisabled());
+  assert.ok(await page.locator('#coach-once').isHidden());
+  const playbook=path.join(alpha.source,'factory.yaml');
+  fs.writeFileSync(playbook,fs.readFileSync(playbook,'utf8').replace('Liveprüfung','Extern'));
+  commit();
+  await Promise.all([page,observer].map(tab=>review(tab,'Extern').waitFor()));
+  assert.ok(await page.locator('#coach-apply').isDisabled());
+  await observer.close();
   for(const [index,project] of fixture.projects.slice(2).entries()){
    await page.setViewportSize({width:index===1?390:1500,height:1100});
    const missing=project.missing;

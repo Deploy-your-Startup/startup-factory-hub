@@ -127,6 +127,7 @@ def factory_view(factory, link=None):
     return {
         **factories.public(factory),
         "configuration": base,
+        "process_revision": document["revision"],
         "effective": view["effective"],
         "integration_line": integration,
         "commands": view.get("harness", {}).get("commands", []),

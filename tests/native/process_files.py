@@ -54,6 +54,8 @@ class Model(BaseHTTPRequestHandler):
         message = request['messages'][-1]['content']
         patch = {'limits': {'rework': 1 if 'Startup' in message else 2}}
         context = json.loads(request['messages'][1]['content'])
+        if 'Liveprüfung' in message:
+            patch = {'stations': {'review': {'label': 'Liveprüfung'}}}
         if setup := context.get('initialization'):
             # External model stand-in: derive the command from actual repository evidence.
             package = json.loads('\n'.join(setup['documents']['package.json']['items']))

@@ -19,7 +19,8 @@ let setZoom,syncLineEditor,closeLinkedLines;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
- const stale=!!preview&&(preview.stale||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
+ const revisionChanged=factory.process_revision&&coach.proposal?.revision&&factory.process_revision!==coach.proposal.revision;
+ const stale=!!preview&&(preview.stale||revisionChanged||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
  const pending=!!preview&&!stale&&!coach.applied&&!coach.proposal?.error;
  const active=factory.effective||factory.configuration;
  return {factory,coach,stale,pending,
@@ -177,7 +178,7 @@ function render(){
  const c=comparison(),changed=new Set(Object.keys(c.after.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
  syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Fabrik wird noch bearbeitet.':'',equal);
  if(selected&&!c.after.stations[selected])selected=null;
- syncFactoryCoachTarget(factory,selected);
+ syncFactoryCoachTarget(factory,selected,c.stale);
  if(propertiesStage&&!c.after.stations[propertiesStage]){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
