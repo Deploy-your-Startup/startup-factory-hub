@@ -14,6 +14,7 @@ permissions:
 jobs:
   runtime:
     strategy:
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
@@ -45,18 +46,25 @@ jobs:
       - name: Verify migrations and a JavaScript flow across both worker pools
         run: |
           set -euo pipefail
-          trap 'docker compose down -v' EXIT
+          workers=()
+          # shellcheck disable=SC2329
+          cleanup() {
+            if (( ${#workers[@]} )); then docker rm -f "${workers[@]}"; fi
+            docker compose down -v
+          }
+          trap cleanup EXIT
           docker compose pull db
           docker compose up -d --no-build windmill
+          server=$(docker compose ps -q windmill)
           for _ in {1..90}; do
-            if docker compose exec -T windmill curl -fsS http://localhost:8000/api/version | grep -Fx 'CE'; then
+            if docker exec "$server" curl -fsS http://localhost:8000/api/version | grep -Fx 'CE'; then
               docker compose exec -T db psql -U postgres -d windmill -Atc \
                 "SELECT success FROM _sqlx_migrations WHERE version=20261215171126" | grep -Fx t
               for pool in factory-control factory-work; do
-                docker compose run -d --no-deps -e MODE=worker -e WORKER_GROUP="$pool" \
-                  -e FORCE_WORKER_TAGS="$pool,flow,dependency" -e NUM_WORKERS=1 windmill
+                workers+=("$(docker compose run -d --no-deps -e MODE=worker -e WORKER_GROUP="$pool" \
+                  -e FORCE_WORKER_TAGS="$pool,flow,dependency" -e NUM_WORKERS=1 windmill)")
               done
-              docker compose exec -T windmill bash < scripts/check-windmill-runtime.sh
+              docker exec -i "$server" bash < scripts/check-windmill-runtime.sh
               exit 0
             fi
             sleep 2
