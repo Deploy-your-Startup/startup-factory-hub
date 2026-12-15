@@ -589,3 +589,36 @@ def test_ambiguous_routes_and_missing_handoff_are_rejected():
 """
     with pytest.raises(ValueError, match="nur einmal"):
         contracts.overlay(WORKFLOW + INLINE.replace("clean: publish", "clean: probe_again") + extra, core.FLOW)
+
+
+def test_compare_project_skill_and_line_independently(repo):
+    # GIVEN a project skill and a second, unused skill in the same project.
+    interface = INTERFACE.replace(
+        "resources:",
+        "resources:\n  skills.policy: {path: review/SKILL.md}\n  skills.extra: {path: extra.md}",
+    )
+    (repo / "startup-interface.yaml").write_text(interface)
+    (repo / "extra.md").write_text("Unused instructions")
+    skill = repo / "review" / "SKILL.md"
+    skill.parent.mkdir()
+    skill.write_text("Check test results.")
+    line = WORKFLOW.replace("review:\n", "review:\n        skills: [skills.policy]\n")
+    (repo / "factory.yaml").write_text(line)
+    baseline = commit(repo)
+
+    # WHEN only the skill changes, then only the station's turn budget changes.
+    skill.write_text("Check test results and missing scenarios.")
+    new_skill = commit(repo)
+    (repo / "factory.yaml").write_text(line.replace("agent_turns: 71", "agent_turns: 42"))
+    new_line = commit(repo)
+
+    # THEN replaying all three revisions from the latest checkout keeps the axes separate.
+    a, first = contracts.resolve(repo, baseline, core.FLOW)
+    b, second = contracts.resolve(repo, new_skill, core.FLOW)
+    c, third = contracts.resolve(repo, new_line, core.FLOW)
+    assert a == b
+    assert first["skills"] == {"skills.policy": "Check test results."}
+    assert second["skills"] == third["skills"] == {"skills.policy": skill.read_text()}
+    assert second["actions"] == third["actions"]
+    assert c["stations"]["review"]["agent_turns"] == 42
+    assert b["stations"]["review"]["agent_turns"] == 71

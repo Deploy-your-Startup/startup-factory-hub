@@ -159,6 +159,7 @@ def repair_run(factory):
     rename = {"id": "empty_state", "label": RENAMED, "checks": ["checks.empty_state"]}
     edit = {"revision": current["revision"], "additional_checks": [rename]}
     preview = call("edit_factory_config", factory_id=factory, value={**edit, "preview": True})
+    edit["process_digest"] = preview["process_change"]["digest"]
     saved = call("edit_factory_config", factory_id=factory, value=edit)
     assert saved["effective"] == preview["effective"]
     call("decision", run_id=initial["id"], value={"action": "stop"})
