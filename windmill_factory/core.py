@@ -434,6 +434,9 @@ def start_run(
             run.update(run_inputs=run_inputs, draft_requested=True)
             if workflow_route is not None:
                 run["workflow_route"] = workflow_route
+            if flow.get("integration_approval"):
+                run["source_plans"] = integration_line.source_plans(run)
+                run["source_binding"] = integration_line.binding(run)
         if retry_source:
             from windmill_factory.feature_execution import station_for
 

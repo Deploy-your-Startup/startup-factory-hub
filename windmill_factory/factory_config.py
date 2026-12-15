@@ -290,6 +290,7 @@ def validate_flow(value):
             "workflow",
             "workflows",
             "experiment_handoff",
+            "integration_workflow",
             *result_routes.KEYS,
         }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)

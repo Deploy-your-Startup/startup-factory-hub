@@ -89,6 +89,10 @@ def validate_human_input(run, action, digest, feedback):
 def authorize(run, station):
     graph = run["flow"]
     operation = operation_for(graph, station)
+    if graph["stations"][station].get("requires_source_approvals"):
+        from windmill_factory import integration_line
+
+        integration_line.authorize(run)
     required = graph["stations"][station].get("requires_approval", operation not in {
         "draft_plan", "review_plan", "approve_plan",
     })
@@ -288,7 +292,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         from windmill_factory import integration_line
 
         config["context"]["run_inputs"] = run["run_inputs"]
-        config["prompt"] += integration_line.PROMPT
+        if graph.get("integration_approval"):
+            config["context"]["source_plans"] = run["source_plans"]
+            config["prompt"] = config["prompt"].replace("context.spec_path", "the approved source plans")
+            config["prompt"] += integration_line.SOURCE_PROMPT
+            if operation == "analyze_conflicts":
+                config["prompt"] += integration_line.ANALYSIS_PROMPT
+        else:
+            config["prompt"] += integration_line.PROMPT
     for key in station.get("skills", []):
         body = (
             local_skills.read(core.DATA, key)
@@ -407,6 +418,12 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         for path in PLAN_FILES:
             if not core.safe_read(work / run["spec_path"] / path, work).strip():
                 raise ValueError("Spezifikation unvollständig.")
+    if operation == "analyze_conflicts" and result["status"] == "pass":
+        # The read-only model cannot supply file changes or attest the merge.
+        # Only the trusted composer stages changes after the analysis has passed.
+        from windmill_factory import candidate_merge
+
+        result.update(candidate_merge.prepare(work, run, project))
     artifact = work / ".factory" / run_id / job_id
     if not artifact.resolve().is_relative_to(work.resolve()):
         raise ValueError("Ungültiges Artefaktverzeichnis.")

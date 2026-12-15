@@ -7,6 +7,7 @@ const fixture=require('./native/fixture.cjs');
 const root=path.resolve(__dirname,'..'),origin='http://floor.test';
 const [standard,nested,integration,experiment]=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c',`
 import json
+from pathlib import Path
 from windmill_factory import core, factory_config, line, integration_line, product_experiment
 recipe = core.CONFIG_PATH.read_text()+"""
 routing:
@@ -31,6 +32,7 @@ workflows:
         workflow: integration
         on: {completed: publish, failed: stop}
 """
+recipe+=Path("tests/native/compact.yaml").read_text()
 feature=line.resolve_feature(factory_config.validate(recipe),core.FLOW)
 nested=recipe.replace('workflow: release','workflow: gate').replace('label: Auslieferung','label: Versand')+"""
   gate:
@@ -123,6 +125,10 @@ async function visit(browser,mobile,flow) {
   await detail.getByRole('button',{name:'Integration',exact:true}).click();
   await detail.getByRole('button',{name:/→ Integrationslinie/}).click();
   await detail.getByRole('heading',{name:'Integrationslinie'}).waitFor();
+  assert.deepEqual(await map.locator('.ff-station[data-line="integration"]').evaluateAll(
+    nodes=>nodes.map(node=>node.dataset.station).sort()),['analyze','implement','result','review','verify']);
+  assert.match(await detail.innerText(),/Analyse/);
+  assert.doesNotMatch(await detail.innerText(),/Brief|Planreview|Freigabe/);
   await detail.getByRole('button',{name:'Details schließen'}).click();
   await page.locator('#floor-toggle').click();
   assert.ok(await map.isHidden());
