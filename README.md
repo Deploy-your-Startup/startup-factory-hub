@@ -70,11 +70,13 @@ cd startup-factory
 python3 scripts/start-compose.py
 ```
 
-Beim ersten Start lädt Docker die Windmill-Binary für Linux (arm64 oder amd64) automatisch aus [GHCR](https://github.com/orgs/Deploy-your-Startup/packages/container/package/windmill-oss). Dafür ist kein Registry-Login nötig. Der in [compose.yaml](compose.yaml) festgelegte SHA-256-Digest gilt für den Server und beide Worker. Docker baut die Laufzeitumgebung lokal auf. Bei einem Downloadfehler den Start wiederholen.
+Beim ersten Start kompiliert Docker Windmill v1.910.0 aus dem in [Windmill.Dockerfile](Windmill.Dockerfile) festgelegten und per Git-Prüfsumme verifizierten Quellstand. Der erste Build kann länger dauern und benötigt Platz für die Rust-Abhängigkeiten. Server und beide Worker verwenden dasselbe Build-Ergebnis. Sobald das öffentliche Paket für beide Architekturen vorliegt, kann `WINDMILL_DIST` in [compose.yaml](compose.yaml) auf dessen unveränderlichen GHCR-Digest gesetzt werden.
 
-Wir kompilieren Windmill v1.600.0 aus den unveränderten öffentlichen Quellen ohne Enterprise-Funktionen. Die Binary steht unter der AGPLv3. Die [Quellen und Bauanleitung](WINDMILL-SOURCE.md) sind frei zugänglich. Lizenztexte und Hinweise liegen unter `/usr/share/doc/windmill/`. Für einen eigenen Build aus dem Quellcode im Abschnitt `services.windmill.build` den Eintrag `args.WINDMILL_DIST` entfernen und den Hub erneut bauen.
+Vor dem Upgrade einer bestehenden Installation laufende Aufträge abschließen, PostgreSQL und das lokale Factory-Datenverzeichnis sichern und die Wiederherstellung testen. Der Server migriert die Datenbank beim Start. Für eine Rückkehr zur vorherigen Version den dazugehörigen Datenstand wiederherstellen.
 
-Die zum Windmill-Paket gehörenden Build-Dateien [Windmill.Dockerfile](Windmill.Dockerfile), [windmill-notices.py](scripts/windmill-notices.py), [windmill.yml](.github/workflows/windmill.yml) und [WINDMILL-SOURCE.md](WINDMILL-SOURCE.md) dürfen unter der [GNU AGPL Version 3](https://github.com/windmill-labs/windmill/blob/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7/LICENSE-AGPL) verwendet, geändert und weitergegeben werden. Das gilt auch für die Fassungen dieser Dateien in den zugehörigen Paketversionen. Diese Freigabe beschränkt sich auf die genannten Dateien.
+Wir bauen ohne Enterprise-Funktionen. Die Binary steht unter der AGPLv3. Die [Quellen und Bauanleitung](WINDMILL-SOURCE.md) sind frei zugänglich. Lizenztexte und Hinweise liegen unter `/usr/share/doc/windmill/`.
+
+Die zum Windmill-Paket gehörenden Build-Dateien [Windmill.Dockerfile](Windmill.Dockerfile), [windmill-notices.py](scripts/windmill-notices.py), [windmill.yml](.github/workflows/windmill.yml) und [WINDMILL-SOURCE.md](WINDMILL-SOURCE.md) dürfen unter der [GNU AGPL Version 3](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/LICENSE-AGPL) verwendet, geändert und weitergegeben werden. Das gilt auch für die Fassungen dieser Dateien in den zugehörigen Paketversionen. Diese Freigabe beschränkt sich auf die genannten Dateien.
 
 Danach `http://localhost:8787/` öffnen und den Schlüssel aus `.local/compose/native-ui-token` verwenden. Der Start erstellt Windmill, dauerhafte Worker und den Factory Hub und installiert die Skripte und den Workflow. Repository-Verbindungen, Konten und Aufträge richtest du anschließend in der Oberfläche ein.
 

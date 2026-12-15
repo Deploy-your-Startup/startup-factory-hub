@@ -39,7 +39,7 @@ services:
       DATABASE_URL: postgres://postgres:local-engine-e@db:5432/windmill
       WM_BASE_URL: http://windmill:8000
       DISABLE_NSJAIL: 'true'
-      DISABLE_UNSHARE_PID: 'true'
+      ENABLE_UNSHARE_PID: 'false'
       FORCE_WORKER_TAGS: factory-work,factory-control,flow,dependency
       NUM_WORKERS: '4'
 volumes:

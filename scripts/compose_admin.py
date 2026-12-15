@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import time
 
-# Exact fresh-install marker from Windmill v1.600.0 users.rs.
+# Exact fresh-install marker from Windmill v1.910.0 windmill-api-users/src/users.rs.
 SEED_HASH = "$argon2id$v=19$m=4096,t=3,p=1$oLJo/lPn/gezXCuFOEyaNw$i0T2tCkw3xUFsrBIKZwr8jVNHlIfoxQe+HfDnLtd12I"
 
 

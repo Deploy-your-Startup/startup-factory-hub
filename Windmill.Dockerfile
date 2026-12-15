@@ -1,23 +1,27 @@
 # syntax=docker/dockerfile:1
 ARG WINDMILL_DIST=distribution
-FROM rust:1.90-bookworm AS build
+FROM rust:1.97.1-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    clang cmake python3 libclang-dev libssl-dev libxmlsec1-dev protobuf-compiler \
+    clang mold cmake python3 libclang-dev libssl-dev libxmlsec1-dev protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
-# v1.600.0. Use the public source and its Cargo.lock for both server and workers.
-ADD --keep-git-dir=true --checksum=ce45cf442a19dec4fb6b877b7ae760ca8288fdd7 https://github.com/windmill-labs/windmill.git#v1.600.0 /src
+# v1.910.0. Use the public source and its Cargo.lock for both server and workers.
+ADD --keep-git-dir=true --checksum=b809c0bffb5356d8b3554f96725aa12c6f855c25 https://github.com/windmill-labs/windmill.git#v1.910.0 /src
 WORKDIR /src/backend
-ENV SQLX_OFFLINE=true
+# Bound peak memory when building alongside a local Factory instance.
+ENV SQLX_OFFLINE=true CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_PROFILE_RELEASE_OPT_LEVEL=1
 # The Factory runs bash scripts and evaluates JavaScript expressions inside flows.
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/backend/target \
-    cargo build --locked --release --jobs 2 --package windmill --bin windmill \
-      --no-default-features --features deno_core \
+    cargo build --config profile.release.package.windmill-api.opt-level=0 \
+      --config profile.release.package.windmill-api.codegen-units=256 \
+      --config profile.release.package.windmill-api.incremental=false \
+      --locked --release --jobs 1 --package windmill --bin windmill \
+      --no-default-features --features deno_core,quickjs \
     && install -m 755 target/release/windmill /usr/local/bin/windmill
 
 # Only the executable and redistribution notices leave the build stage.
-RUN windmill --version | grep -Fx "Windmill v1.600.0"
+RUN windmill --version | grep -Fx "Windmill v1.910.0"
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/backend/target \
@@ -31,7 +35,7 @@ COPY --from=build /notices/ /usr/share/doc/windmill/dependencies/
 COPY WINDMILL-SOURCE.md /usr/share/doc/windmill/
 LABEL org.opencontainers.image.source="https://github.com/Deploy-your-Startup/startup-factory-hub" \
       org.opencontainers.image.licenses="AGPL-3.0-only" \
-      org.opencontainers.image.description="Windmill v1.600.0 without enterprise. Source, license and build instructions: https://github.com/Deploy-your-Startup/startup-factory-hub/blob/main/WINDMILL-SOURCE.md"
+      org.opencontainers.image.description="Windmill v1.910.0 without enterprise. Source, license and build instructions: https://github.com/Deploy-your-Startup/startup-factory-hub/blob/main/WINDMILL-SOURCE.md"
 
 FROM ${WINDMILL_DIST} AS payload
 FROM debian:bookworm-slim
@@ -39,5 +43,5 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     bash ca-certificates curl jq libssl3 libxmlsec1-openssl procps \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=payload / /
-RUN windmill --version | grep -Fx "Windmill v1.600.0"
+RUN windmill --version | grep -Fx "Windmill v1.910.0"
 CMD ["windmill"]

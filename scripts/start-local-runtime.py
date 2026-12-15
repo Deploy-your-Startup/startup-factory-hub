@@ -53,7 +53,7 @@ base = dict(
     PORT="8800",
     RUST_LOG="info",
     DISABLE_NSJAIL="true",
-    DISABLE_UNSHARE_PID="true",
+    ENABLE_UNSHARE_PID="false",
     NUM_WORKERS="1",
     HOME=str(LOCAL / "wm-home"),
 )

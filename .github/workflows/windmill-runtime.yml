@@ -4,6 +4,7 @@ on:
     paths:
       - compose.yaml
       - Windmill.Dockerfile
+      - scripts/check-windmill-runtime.sh
       - .github/workflows/windmill-runtime.yml
   workflow_dispatch:
 
@@ -16,7 +17,7 @@ jobs:
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 10
+    timeout-minutes: 120
     env:
       FACTORY_DATA_DIR: ${{ github.workspace }}/factory-test
       POSTGRES_PASSWORD: unused-build-only
@@ -27,15 +28,37 @@ jobs:
       - name: Build on a fresh machine without a registry login
         run: |
           image=$(docker compose config --format json | jq -er '.services.windmill.build.args.WINDMILL_DIST')
-          [[ "$image" =~ ^ghcr\.io/deploy-your-startup/windmill-oss:[0-9.]+-[a-f0-9]{40}@sha256:[a-f0-9]{64}$ ]]
+          [[ "$image" == distribution || "$image" =~ ^ghcr\.io/deploy-your-startup/windmill-oss:[0-9.]+-[a-f0-9]{40}@sha256:[a-f0-9]{64}$ ]]
           docker compose build windmill
       - name: Check executable and redistribution notices
         run: |
           docker compose run --rm --no-deps windmill sh -ec '
-            windmill --version | grep -Fx "Windmill v1.600.0"
+            windmill --version | grep -Fx "Windmill v1.910.0"
             cd /usr/share/doc/windmill
             for file in LICENSE LICENSE-AGPL LICENSE-APACHE NOTICE WINDMILL-SOURCE.md; do
               test -s "$file"
             done
             test -n "$(ls -A dependencies)"
           '
+
+      - name: Verify migrations and a JavaScript flow across both worker pools
+        run: |
+          set -euo pipefail
+          trap 'docker compose down -v' EXIT
+          docker compose pull db
+          docker compose up -d --no-build windmill
+          for _ in {1..90}; do
+            if docker compose exec -T windmill curl -fsS http://localhost:8000/api/version | grep -Fx 'CE'; then
+              docker compose exec -T db psql -U postgres -d windmill -Atc \
+                "SELECT success FROM _sqlx_migrations WHERE version=20261215171126" | grep -Fx t
+              for pool in factory-control factory-work; do
+                docker compose run -d --no-deps -e MODE=worker -e WORKER_GROUP="$pool" \
+                  -e FORCE_WORKER_TAGS="$pool,flow,dependency" -e NUM_WORKERS=1 windmill
+              done
+              docker compose exec -T windmill bash < scripts/check-windmill-runtime.sh
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose logs --tail 60 windmill
+          exit 1
