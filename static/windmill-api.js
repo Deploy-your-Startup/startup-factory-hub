@@ -31,7 +31,9 @@ export async function nativeApi(path, body, token, method) {
     try { return JSON.parse(text); } catch { return text; }
   }
   const job = await request('/jobs/run/p/f/factory/' + operation, {payload:JSON.stringify(payload)});
-  let delay = 100;
+  // Check frequently during the first paint, then resume normal job backoff.
+  const opening = operation === 'state' && payload.initial === 'true';
+  let delay = opening ? 350 : 100, polls = 0;
   for (;;) {
     await sleep(delay);
     const result = await request('/jobs_u/get/' + job);
@@ -43,6 +45,6 @@ export async function nativeApi(path, body, token, method) {
       if (output?.error) throw Object.assign(new Error(output.error.detail), {status:output.error.status});
       return output?.data;
     }
-    delay = Math.min(1500, delay * 1.5);
+    delay = opening && ++polls < 7 ? 95 : Math.min(1500, delay * 1.5);
   }
 }
