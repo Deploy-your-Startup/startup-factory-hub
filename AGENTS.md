@@ -5,6 +5,10 @@ Read [ADR 0002](docs/adr/0002-factory-hub.md) for user-facing terminology and
 [ADR 0004](docs/adr/0004-factory-engine.md) before changing a line, the
 designer, verification, retry or publication.
 
+For skills, actions and comparisons follow [ADR 0007](docs/adr/0007-projekt-harness.md).
+Prefer native Windmill features verified for the deployed build, edition,
+worker routing and permissions. Explain gaps requiring custom code.
+
 Before changing any Factory UI, read [ADR 0005 · Isometric factory design](docs/adr/0005-isometrische-fabrik.md).
 Keep the Factory playful and recognizable as an isometric factory game. Reuse
 the existing hall, rocket and campus artwork. Show real work, transfers and

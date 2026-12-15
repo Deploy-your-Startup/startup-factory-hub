@@ -17,6 +17,18 @@ a blueprint arrives when a draft is ready, and construction marks creation
 of a factory. A building alone says nothing about deployment. Keep progress,
 failures and recovery accessible without animation.
 
+## One project harness, two ways to work
+
+Owners should always have an interactive path in their local checkout,
+without running the Hub or Windmill. They can also delegate a task to the
+Factory and step in for decisions. Both paths should use the startup's own
+versioned skills, scripts, tests, architecture notes and actions. Show which
+capabilities the current runtime actually supports.
+
+Change a production line and its project harness independently. Replay the
+same task to see whether a new skill, model or review step helps. Preserve
+the original run and let the owner choose what to adopt. See [ADR 0007](docs/adr/0007-projekt-harness.md).
+
 ## Grow one reusable engine inside the Hub
 
 We want a team to be able to run the open-source engine with its own
