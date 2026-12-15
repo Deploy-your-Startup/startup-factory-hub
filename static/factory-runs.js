@@ -2,9 +2,10 @@ import {floorModel,showFloor} from './floor-overview.js';
 import {releaseStatus} from './run-status.js';
 import {isExperimentRun} from './product-experiment.js';
 import {startResearch} from './idea-catalog.js';
-import {hallActivity, labelOf, portfolioScene} from './portfolio-ui.js';
+import {hallActivity, labelOf} from './portfolio-ui.js';
 import {factoryHref, ideasHref, navigatePlot, plotHref, portfolioHref} from './board-navigation.js';
-import {standardScene, linePreview} from './factory-view.js';
+import {sceneOf} from './floor-scene.js';
+import {linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
 const states = {
@@ -99,24 +100,30 @@ function runLink(entry, multipleLines) {
   return link;
 }
 
-function lineLink(link, href, name, scene, entries, open) {
-  link.hidden = !href;
-  if (!href) return;
-  const live = entries.filter(entry => group(entry)<2);
-  const count = scene?.stations.size || 0;
-  link.href = href;
+function lineCard(line, target, explore) {
+  const link = node(target?'a':'button','production-line');
+  link.dataset.line = line.id;
+  const count = line.stations.length;
   const info = node('span','line-copy');
-  info.append(node('strong','',name),node('small','',count+(count===1?' Station':' Stationen')+' · '+
-    (live.length ? live.length+' offen' : 'Keine offenen Läufe')));
-  link.replaceChildren();
-  if (scene?.entry) link.append(linePreview(scene));
+  info.append(node('strong','',line.label),node('small','',count+(count===1?' Station':' Stationen')+' · '+
+    (line.active ? line.active+' offen' : 'Keine offenen Läufe')));
+  const scene = sceneOf(line);
+  if (scene.entry) link.append(linePreview(scene));
   link.append(info,node('span','run-arrow','→'));
+  if (!target) {
+    link.type='button';
+    link.onclick=()=>explore(line.id);
+    return link;
+  }
+  link.id=line.link;
+  link.href=target.href;
   link.onclick = event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button) return;
     event.preventDefault();
-    history.replaceState({...history.state,selectedRun:href},'');
-    open();
+    history.replaceState({...history.state,selectedRun:target.href},'');
+    target.open();
   };
+  return link;
 }
 
 let last;
@@ -132,10 +139,10 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const integrations = plot.entries.filter(entry => entry.linked);
   const active = integrations.find(entry => group(entry)<2);
   const snapshot = active && hooks.getContext().state.runs.find(run => run.id===active.runId)?.configuration?.flow;
-  const integration = snapshot || plot.integrationLine;
+  const integration = plot.integrationLine || snapshot;
   const runs=hooks.getContext().state.runs.filter(run=>run.factory_id===id);
   const receipts=runs.map(r=>[r.id,r.release_decision?.steps]);
-  const signature = JSON.stringify([receipts,integration,research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
+  const signature = JSON.stringify([receipts,integration,factory?.integration_trigger,research,research && portfolio.discovery,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
@@ -146,30 +153,23 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-ideas').onclick = () => startResearch(plot.label);
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
-    lineLink($('runs-designer'),id && factoryHref(id,'design'),'Standardlinie',flow?.stations && standardScene(flow),
-      plot.entries.filter(e=>e.runId&&!e.experiment&&!e.linked),()=>hooks.openDesigner(id));
-    const integrationHref = active ? plotHref(active) : factoryHref(id,'design');
-    lineLink($('runs-integration'),integration && integrationHref,integration?.line_label,
-      integration && standardScene(integration),integrations,async () => {
+    const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
+    const targets = {
+      feature:{href:factoryHref(id,'design'),open:()=>hooks.openDesigner(id)},
+      integration:{href:active?plotHref(active):factoryHref(id,'design'),open:async()=>{
         if (active) return navigatePlot(active);
         await hooks.openDesigner(id);
         if (hooks.getContext().activeFactoryId===id && hooks.getContext().viewMode==='design') $('designer-links').click();
-      });
-    const experiment = plot.experimentLine;
-    lineLink($('runs-experiment'),id && experiment && factoryHref(id,'experiment'),experiment?.line_label,
-      experiment && standardScene(experiment),plot.entries.filter(e=>e.experiment),()=>hooks.openExperiment(id));
-    const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
-    if (research) {
-      lineLink($('runs-hall'),ideasHref(plot.label),'Ideenentwicklung',portfolioScene(portfolio.discovery),
-        ideaRuns.map(r=>({status:r.outcome})),()=>navigatePlot({...lineTarget,ideas:true}));
-    } else {
-      lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
-        plot.entries.filter(e=>e.job),()=>navigatePlot(lineTarget));
-    }
-    const plan=floorModel({flow:id?flow:null,integration:plot.integrationLine || snapshot,
-      experiment:id?experiment:null,extra:research?portfolio.discovery:plot.portfolioLine,
+      }},
+      experiment:{href:factoryHref(id,'experiment'),open:()=>hooks.openExperiment(id)},
+      ideas:research ? {href:ideasHref(plot.label),open:()=>navigatePlot({...lineTarget,ideas:true})}
+        : {href:portfolioHref(plot.label),open:()=>navigatePlot(lineTarget)}
+    };
+    const plan=floorModel({flow:id?flow:null,integration,
+      experiment:id?plot.experimentLine:null,extra:research?portfolio.discovery:plot.portfolioLine,
       entries:plot.entries,runs,ideas:ideaRuns,research,manual:factory?.integration_trigger});
-    showFloor(plan,id || plot.label);
+    const explore = showFloor(plan,id || plot.label);
+    $('production-lines').replaceChildren(...plan.lines.map(line=>lineCard(line,targets[line.id],explore)));
     const lineCount = plan.lines.length;
     const multipleLines = lineCount > 1;
     $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';

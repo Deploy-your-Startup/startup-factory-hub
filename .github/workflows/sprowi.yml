@@ -29,3 +29,7 @@ jobs:
             tests/native/test_named_workflows.py tests/native/test_experiment_handoff.py \
             tests/native/test_requirement_evaluation.py tests/native/test_review_comparison.py
           node --test sprowi/*.test.mjs
+      - name: Compare configured lines with the floor, cards and designer in Chrome
+        run: |
+          npm ci --ignore-scripts
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-floor-browser.cjs

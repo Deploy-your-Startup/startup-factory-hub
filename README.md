@@ -596,6 +596,12 @@ npm run test:evidence
 npm run test:browser
 ```
 
+`node tests/factory-floor-browser.cjs` prüft die Fabrikübersicht auch in der CI.
+Der Test liest die erwarteten Linien aus einer aufgelösten YAML-Konfiguration
+und vergleicht Namen und IDs mit Fabrikplan und Karten sowie deren Anzahl mit
+dem Zähler. Er öffnet eine eigene Linie bei ausgeblendetem Plan und prüft die
+Beschriftung der Standardlinie im Designer.
+
 `test:evidence` öffnet die [Prüfnachweise](docs/verification-evidence.md),
 die Auswertung und den Review-Vergleich in Chromium. Dafür genügen die
 lokalen Modell- und Windmill-Testgegenstellen. Der

@@ -9,7 +9,7 @@ const escape=value=>String(value??'').replace(/[&<>"']/g,ch=>'&#'+ch.charCodeAt(
 const fit=(value,n)=>value.length>n?value.slice(0,n-1)+'…':value;
 
 
-function sceneOf(line) {
+export function sceneOf(line) {
   const stations=new Map(line.stations.map((station,i)=>[station.id,{
     ...station,index:i,look:{icon:station.icon},
     crew:station.crew||({human:'human',agent:'ai',script:'machine'})[station.kind]||station.kind,
@@ -27,7 +27,7 @@ function sceneOf(line) {
     const target=stations.get(to);
     if(target) edges.set(edges.size,{key:String(edges.size),source,target});
   }
-  return {stations,spine,edges,entry,travelled:new Set()};
+  return {stations,spine,edges,entry,shortOf:s=>fit(s.short||s.label,13),travelled:new Set()};
 }
 
 function control(item,line,station) {
@@ -48,7 +48,7 @@ function control(item,line,station) {
 function workshop(line,back) {
   const scene=sceneOf(line), template=document.createElement('template');
   const {markup}=renderHallScene(scene,{
-    html:escape,shortOf:s=>fit(s.short||s.label,13),labelOf:s=>s.label,hrefOf:()=>'',
+    html:escape,shortOf:scene.shortOf,labelOf:s=>s.label,hrefOf:()=>'',
     stateOf:s=>s.active?'active':'pending',live:Boolean(line.active),workpiece:'plan',
     sign:fit(line.label,21),name:line.stations.length+' Stationen'+(line.active?' · '+line.active+' offen':'')
   });

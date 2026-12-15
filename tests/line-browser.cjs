@@ -256,7 +256,7 @@ print(json.dumps(flow))
     await page.locator('#line-save:enabled').click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
-    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Fabrik');
+    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Standardlinie');
     assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
     assert.doesNotMatch(await page.locator('#coach-context').textContent(),/Frontend/);
     await page.locator('#designer-open-conversation').click();
