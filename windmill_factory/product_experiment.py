@@ -6,7 +6,7 @@ from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, model_validator
 
-from windmill_factory import core, execution, line
+from windmill_factory import core, execution, factories, line
 from windmill_factory.errors import ActionError
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
@@ -98,10 +98,21 @@ class Observation(BaseModel):
 
 def start(factory_id, plan):
     script = core.ROOT / "sprowi/measure-experiment.mjs"
-    return execution.start_record_run(
-        factory_id, GRAPH, {MEASURE: {"argv": ["node", str(script)]}},
-        {"spec": plan.sprowi()}, plan.hypothesis, capture_output=(MEASURE,),
-    )
+    from windmill_factory import contracts, factory_config
+
+    with core.LOCK:
+        graph = GRAPH
+        factory = factories.require(factory_id)
+        project = core.get("projects", factory["project_id"]) if factory.get("project_id") else None
+        if project and core.mirror(project).is_dir():
+            base = factory_config.validate(factory_config.read(factory_id)["content"])
+            effective = contracts.describe(project, base).get("effective", {})
+            if effective.get("experiment_handoff") == {"workflow": "feature"}:
+                graph = GRAPH | {"experiment_handoff": {"workflow": "feature", "project_id": project["id"]}}
+        return execution.start_record_run(
+            factory_id, graph, {MEASURE: {"argv": ["node", str(script)]}},
+            {"spec": plan.sprowi()}, plan.hypothesis, capture_output=(MEASURE,),
+        )
 
 
 def matches(run):
@@ -124,6 +135,7 @@ def view(run, steps):
     quota = GRAPH["stations"]["choose"]["retry"]["revise"]
     return {
         "spec": run["record_input"]["spec"],
+        "feature_digest": approved_digest(run, steps),
         "measurements": results,
         "remaining": run["flow"]["limits"][quota] - run.get("transition_limits", {}).get(quota, 0),
         "decision": next(
@@ -160,3 +172,62 @@ def decision_feedback(run, action, digest, feedback):
     if not date.fromisoformat(details["spec"]["window"]["end"]) <= observation.recordedAt <= today():
         raise ActionError(400, "Das Beobachtungsdatum muss zwischen Messende und heute liegen.")
     return observation.model_dump_json()
+
+
+def approved_digest(run, steps):
+    """Only the final supported measurement and the owner's matching approval can feed a feature."""
+    from windmill_factory import human_decisions, record_execution
+
+    if (
+        run.get("state") != "completed" or run.get("cursor") != "complete"
+        or run["flow"].get("experiment_handoff", {}).get("workflow") != "feature"
+        or len(run["history"]) < 2
+    ):
+        return None
+    visits = {step["id"]: step for step in steps}
+    measure_id, choice_id = run["history"][-2:]
+    measure, choice = visits.get(measure_id), visits.get(choice_id)
+    if not measure or not choice:
+        return None
+    digest = human_decisions.decision_digest(run | {"stage": "choose", "gate_job_id": choice_id})
+    result = measure.get("result") or {}
+    approval = choice.get("result") or {}
+    if (
+        any(step["run_id"] != run["id"] or step["state"] != "completed" for step in (measure, choice))
+        or measure["stage"] != "measure" or choice["stage"] != "choose"
+        or result.get("status") != "pass" or approval.get("status") != "approve"
+        or record_execution.result_digest(measure, result) != run["sha"]
+        or measure["output_sha"] != run["sha"] or choice["input_sha"] != run["sha"]
+        or choice["output_sha"] != run["sha"] or approval.get("digest") != digest
+    ):
+        return None
+    evidence = measurements([measure])
+    if len(evidence) == 1 and evidence[0]["evaluation"]["verdict"] == "supported":
+        return digest
+    return None
+
+
+def start_feature(run_id, digest):
+    """The owner explicitly starts one independent feature order for a successful experiment."""
+    with core.LOCK:
+        run = core.get("runs", run_id)
+        if not matches(run) or approved_digest(run, core.run_steps(run_id)) != digest:
+            raise ActionError(409, "Für diesen Stand fehlt eine erfolgreiche Messung mit bestätigter Fortsetzung.")
+        factory = factories.require(run["factory_id"])
+        project_id = run["flow"]["experiment_handoff"]["project_id"]
+        if factory.get("project_id") != project_id:
+            raise ActionError(409, "Das zugehörige Repository hat sich geändert.")
+        source = {"run_id": run_id, "digest": digest}
+        # Recover an interrupted response between persisting the child and linking its parent.
+        child = next((item for item in core.all_items("runs") if item.get("experiment_source") == source
+                      and item["factory_id"] == factory["id"] and not item.get("parent_run_id")), None)
+        if child:
+            feature = core.public_run(child)
+        else:
+            feature = core.start_run(
+                project_id, run["record_input"]["spec"]["hypothesis"], factory["id"], experiment_source=source,
+            )
+        if run.get("feature_run_id") != feature["id"]:
+            run["feature_run_id"] = feature["id"]
+            core.put("runs", run_id, run)
+        return feature

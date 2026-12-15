@@ -162,13 +162,24 @@
       <button id="runs-review" class="quiet" hidden>Auftrag prüfen</button><button id="runs-ideas" class="quiet" hidden>Feature-Ideen finden</button><button id="runs-order" class="primary">＋ Neuer Auftrag</button>
     </div>
   </div>
+  <section id="floor-wrap" aria-label="Fabrikplan">
+    <div class="floor-toolbar">
+      <h2>Fabrikplan</h2>
+      <button type="button" class="quiet" id="floor-history">Zu den Läufen ↓</button>
+      <button type="button" class="quiet" id="floor-toggle" aria-controls="floor-map" aria-expanded="true">Karte ausblenden</button>
+    </div>
+    <div id="floor-map">
+      <div id="floor-scene"></div>
+      <aside id="floor-detail" aria-label="Details zur Linie" hidden></aside>
+    </div>
+  </section>
   <nav id="production-lines" aria-label="Produktionslinien">
     <a id="runs-designer" class="production-line"></a>
     <a id="runs-integration" class="production-line" hidden></a>
     <a id="runs-hall" class="production-line"></a>
     <a id="runs-experiment" class="production-line" hidden></a>
   </nav>
-  <div id="runs-content"></div>
+  <div id="runs-content" tabindex="-1"></div>
 </section>
 <section id="home-page" hidden>
   <div class="home-heading">
@@ -303,6 +314,7 @@
     </div>
   </div>
 </div>
+<a id="feature-experiment-source" class="experiment-connection" hidden>← Zum bestätigten Produktexperiment</a>
 <section id="run-release-decision" class="release-decision" aria-labelledby="run-release-title" hidden>
   <h2 id="run-release-title">Prüfung vor der Auslieferung</h2>
   <p id="run-release-route"></p>
@@ -368,6 +380,12 @@
       <h3>Beobachtungen und Auswertung</h3>
       <ol id="experiment-measurements"></ol>
       <p id="experiment-decision"></p>
+      <section id="experiment-followup" aria-label="Übergabe an die Standardlinie" hidden>
+        <h3>Weiter auf der Standardlinie</h3>
+        <p id="experiment-followup-note">Die Hypothese wird zum neuen Auftrag. Der Modelllauf startet erst mit deinem Klick. Den Plan gibst du separat frei.</p>
+        <button id="experiment-start-feature" class="primary" type="button">Standardlinie starten →</button>
+        <a id="experiment-open-feature" class="experiment-connection" hidden>Folgeauftrag öffnen →</a>
+      </section>
     </section>
     <div id="experiment-gate" hidden>
       <h3 id="experiment-gate-title" tabindex="-1"></h3>

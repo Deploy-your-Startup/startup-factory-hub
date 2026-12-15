@@ -138,12 +138,12 @@ def overlay(raw, base):
         from .ideas import research_settings
 
         research_settings(value)
-        if value.get("extends") != "hub" or "feature" not in lines or set(lines) - {"feature", "discovery"}:
+        if value.get("extends") != "hub" or "feature" not in lines:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
         if set(line) - {"acceptance", "stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
-        result_routes.merge(flow, line)
+        workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
             template = factory_config.parse(core.CONFIG_PATH.read_text())
             options = flow.get("line", {}) | mapping(line["line"], "line")
@@ -199,8 +199,8 @@ def overlay(raw, base):
                 else:
                     station["next"][outcome] = active.get(target, target)
             merge_options(station, {k: v for k, v in patch.items() if k not in {"on", "role", "kind"}})
-        if routes:
-            result_routes.merge(flow, {"routing": {"start": entry, "stations": routes}})
+        choices = {"routing": {"start": entry, "stations": routes}} if routes else line
+        result_routes.merge(flow, choices, workflows=workflows)
         expected = layout.topology(factory_config.parse(core.CONFIG_PATH.read_text()), layout.choices(flow.get("line", {})))
         extras = layout.feature_checks(layout.canonical(flow["stations"]), expected)
         if extras:

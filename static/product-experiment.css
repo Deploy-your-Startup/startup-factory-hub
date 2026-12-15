@@ -28,3 +28,7 @@
 #factory-page[data-experiment] .line-controls > .hint {display:none}
 
 #process-chat[data-records] :is(#chat-coach,#chat-files,#chat-diff) {display:none}
+#experiment-followup {border-top:1px solid var(--border); margin-top:18px; padding-top:18px}
+#experiment-followup h3 {margin-bottom:6px}
+#experiment-followup p {max-width:60ch; margin:0 0 14px; line-height:1.55}
+.experiment-connection:not([hidden]) {display:inline-block; padding-block:8px; color:var(--accent); font-weight:600}

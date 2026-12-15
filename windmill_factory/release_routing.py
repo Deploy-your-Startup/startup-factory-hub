@@ -205,6 +205,8 @@ def continuation(run):
         outcome, target = "failed", "stop"
         summary = "Die Integrationslinie wurde gestoppt. Es erfolgt keine Auslieferung."
     step = receipt(outcome, target, summary, station=route["station"], uses="workflow")
+    if "line" in route:
+        step.update(line=route["line"], workflow="integration")
     return receipt(outcome, target, summary, steps=[step])
 
 
@@ -213,46 +215,71 @@ def decide(run):
     steps = []
     generic = bool(run["flow"].get("routing"))
     evidence = {"steps": steps} if generic else {}
-    name, uses = None, None
+    current = {}
+    outcome, summary = "failed", FAILED
     try:
         if "workflow_route" in run:
             return continuation(run)
-        graph = result_routes.graph(run["flow"])
-        name = graph["start"]
-        uses = graph["stations"][name]["uses"]
+        root = result_routes.graph(run["flow"])
+        lines = root.get("workflows", {})
+        graph, line, name = root, None, root["start"]
+        current = {"station": name, "uses": graph["stations"][name]["uses"]}
         delivery = Delivery(run)
         operations = {"git_merge": delivery.git_merge, "changed_files": delivery.changed_files}
-        while name not in ("stop", "complete"):
+        # Named lines share this verified result. A local completion returns to
+        # its caller. Only the outermost completion can authorize publication.
+        callers = []
+        while True:
+            if name == "complete" and callers:
+                graph, line, current, name = callers.pop()
+                message = f"Linie {current['workflow']} abgeschlossen."
+                if name == "stop":
+                    summary = message = message + " Die Auslieferung bleibt angehalten."
+                steps.append(receipt("completed", name, message, **current))
+                continue
+            if name in result_routes.TERMINALS:
+                if name == "complete" and delivery.existing:
+                    raise ValueError("Das Ergebnis wird bereits in einer Integrationslinie verwendet.")
+                return receipt(outcome, name, summary, **evidence)
             station = graph["stations"][name]
             uses = station["uses"]
+            current = {"station": name, "uses": uses}
+            if line is not None:
+                current["line"] = line
             if uses == "workflow":
-                route = {"station": name, "next": station["next"]} if generic else None
+                target = station["workflow"]
+                if target != "integration":
+                    current["workflow"] = target
+                    callers.append((graph, line, current, station["next"]["completed"]))
+                    steps.append(receipt("called", target, f"Linie {target} aufgerufen.", **current))
+                    graph, line = lines[target], target
+                    name = graph["start"]
+                    continue
+                route = result_routes.integration_route(root) if generic else None
+                if line is not None:
+                    current["workflow"] = target
                 if len(delivery.conflicts) > 1:
                     summary = "Mehrere Ergebnisse stehen in Konflikt. Wähle die Eingaben zur Integration manuell."
                     if generic:
                         evidence.update(selection_required=True, workflow_route=route)
-                    steps.append(receipt("selection_required", "stop", summary, station=name, uses=uses))
+                    steps.append(receipt("selection_required", "stop", summary, **current))
                     return receipt("conflict", "stop", summary, **evidence)
                 run_id, summary = delivery.launch(route)
-                steps.append(receipt("started", "integration", summary, station=name, uses=uses))
+                steps.append(receipt("started", "integration", summary, **current))
                 return receipt("conflict", "integration", summary, run_id=run_id, **evidence)
             outcome, summary, details = operations[uses](station)
-            target = station["next"][outcome]
-            if target == "stop":
+            name = station["next"][outcome]
+            if name == "stop":
                 summary += " Die Auslieferung bleibt gemäß Produktionslinie angehalten."
-            if target == "complete" and delivery.existing:
-                raise ValueError("Das Ergebnis wird bereits in einer Integrationslinie verwendet.")
             if uses == "changed_files":
-                steps.append(receipt(outcome, target, summary, station=name, uses=uses, **details))
+                current.update(details)
             else:
                 evidence.update(details)
-                steps.append(receipt(outcome, target, summary, station=name, uses=uses))
-            name = target
-        return receipt(outcome, name, summary, **evidence)
+            steps.append(receipt(outcome, name, summary, **current))
     except (KeyError, OSError, RuntimeError, TypeError, subprocess.SubprocessError):
         summary = FAILED
     except ValueError as error:
         summary = str(error)
-    if name and uses:
-        steps.append(receipt("failed", "stop", summary, station=name, uses=uses))
+    if current:
+        steps.append(receipt("failed", "stop", summary, **current))
     return receipt("failed", "stop", summary, **evidence)

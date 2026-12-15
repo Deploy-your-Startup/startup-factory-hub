@@ -5,7 +5,7 @@ import re
 import time
 import uuid
 
-from windmill_factory import core, factories, feature_execution
+from windmill_factory import core, factories, feature_execution, result_routes
 from windmill_factory.errors import ActionError
 
 
@@ -115,11 +115,7 @@ def selectable(run):
 
 
 def workflow_route(graph):
-    if graph:
-        for name, station in graph["stations"].items():
-            if station["uses"] == "workflow":
-                return {"station": name, "next": station["next"]}
-    return None
+    return result_routes.integration_route(graph) if graph else None
 
 
 def public(factory, project, saved):

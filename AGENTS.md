@@ -5,6 +5,13 @@ Read [ADR 0002](docs/adr/0002-factory-hub.md) for user-facing terminology and
 [ADR 0004](docs/adr/0004-factory-engine.md) before changing a line, the
 designer, verification, retry or publication.
 
+Before changing any Factory UI, read [ADR 0005 · Isometric factory design](docs/adr/0005-isometrische-fabrik.md).
+Keep the Factory playful and recognizable as an isometric factory game. Reuse
+the existing hall, rocket and campus artwork. Show real work, transfers and
+branches in a continuous world. Check the actual desktop and mobile views
+against the ADR and the [AI Factory reference](https://deploy-your-startup.com/ai-factory/)
+before release. Preserve the matte palette and simple line art. Avoid glossy restyling.
+
 - Put reusable defaults in the Hub's `factory.yaml`. Configure a startup's
   choices in its `factory.yaml` and declare its commands and named resources
   in `startup-interface.yaml`. Never branch on a particular startup, account,
