@@ -71,9 +71,11 @@ def test_local_portfolio_roundtrip(tmp_path, text):
     data = tmp_path / "data"
     path = tmp_path / "projects.yaml"
     path.write_text(text)
-    (tmp_path / "factory.yaml").write_bytes((core.ROOT / "pilot/portfolio.yaml").read_bytes())
     (tmp_path / "ideas").mkdir()
     local_catalog.publish(tmp_path, data, text)
+    assert not (tmp_path / "factory.yaml").exists()
+    # Obsolete workspace YAML must not change later registry edits.
+    (tmp_path / "factory.yaml").write_text("obsolete: [invalid yaml")
     (hall,) = read(data / "portfolio.json")["halls"]
 
     def change(entry, remove):

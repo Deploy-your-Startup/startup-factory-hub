@@ -6,7 +6,7 @@ const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,target=null,session=null,busy=false,pendingMessage=null;
 const drafts=new Map();
-let embedded=false,openingSaved=false;
+let embedded=false,openingSaved=false,initializing=false;
 const saveDraft=()=>{if(target)drafts.set(draftKey(),$('coach-input').value);};
 export function isCoachBusy(){return busy;}
 export function factoryCoachPreview(id){return target?.scope==='factory'&&target.factoryId===id?{preview:session?.preview,proposal:session?.proposal,applied:!!session?.applied_revision}:{};}
@@ -33,8 +33,8 @@ function render(){
  const proposal=session?.proposal;$('coach-proposal').hidden=!proposal;$('coach-current').hidden=embedded;
  if(!embedded&&target)renderCoachHall($('coach-current'),{factory:hooks.getContext().factory,runnerResources:hooks.getContext().state.runner_resources,session,stage:target.stage});
  if(proposal){
-  renderDiff(proposal.diff||'Keine Änderung an factory.yaml.');$('coach-yaml').textContent=proposal.content;
-  $('coach-validation').textContent=proposal.error||'Konfiguration geprüft.';$('coach-validation').classList.toggle('dialog-error',!!proposal.error);
+  renderDiff(proposal.diff||'Keine Änderung an factory.yaml.');$('coach-yaml').textContent=proposal.process_change?.files?.['factory.yaml']||proposal.content;
+  $('coach-validation').textContent=proposal.error||(proposal.process_change?('Prozessdatei dieses Startups'+' · '+proposal.process_change.source+' · '+proposal.process_change.branch.replace('refs/heads/','')+' · Ausgangsstand '+proposal.process_change.base.slice(0,12)):'Konfiguration geprüft.');$('coach-validation').classList.toggle('dialog-error',!!proposal.error);
   $('coach-paths').textContent=proposal.write_paths.length?'Schreibfreigaben für dieses Projekt: '+proposal.write_paths.join(', '):'Keine zusätzlichen Schreibpfade für dieses Projekt.';
   const changes=$('coach-changes');changes.replaceChildren();
   for(const change of proposal.changes||[]){const card=node('article','','coach-change');card.append(node('h4',change.title));const values=node('div','','coach-change-values');for(const [title,value,cls] of [['Bisher',change.before,'before'],['Vorschlag',change.after,'after']]){const cell=node('div','',cls);cell.append(node('small',title),node('p',value||'Nicht festgelegt'));values.append(cell);}card.append(values);changes.append(card);}
@@ -42,7 +42,7 @@ function render(){
   $('coach-change-title').textContent=session?.applied_revision?'Übernommene Änderungen':'Vorgeschlagene Änderungen';
  }
  $('coach-download').hidden=!proposal?.content||!!proposal.error;
- $('coach-download').href='data:text/yaml;charset=utf-8,'+encodeURIComponent(proposal?.content||'');
+ $('coach-download').href='data:text/yaml;charset=utf-8,'+encodeURIComponent(proposal?.process_change?.files?.['factory.yaml']||proposal?.content||'');
  $('coach-interface').hidden=!proposal?.interface_yaml;
  $('coach-interface').href='data:text/yaml;charset=utf-8,'+encodeURIComponent(proposal?.interface_yaml||'');
  const once=$('coach-once');
@@ -55,15 +55,13 @@ function render(){
  const flow=session?.preview?.effective_after||hooks.getContext().factory?.effective;
  if(proposal&&flow?.stations)showOrderLimits(proposal.id,flow,$('coach-budget'));
  if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value='';once.dataset.proposal=proposal?.id||'';}
- once.hidden=target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||!!session?.preview?.stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
- $('coach-start').disabled=busy;
- $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
+ syncProposalControls(!!session?.preview?.stale);
  $('coach-retry').hidden=!session?.applied_revision||target?.scope==='factory';$('coach-retry').disabled=busy;$('coach-retry').textContent=session?.retry_run_id?'Neuen Versuch öffnen →':'Mit dieser Fabrik neu planen →';
  $('coach-saved').hidden=!session?.applied_revision;
- $('coach-saved').textContent=target?.scope==='factory'?'Übernommen. Neue Aufträge verwenden diese Fabrik. Du kannst im Chat weitere Änderungen besprechen.':'Übernommen. Du kannst separat neu planen oder im Chat weiter nachsteuern. Bestehende Aufträge behalten ihren gespeicherten Stand.';
+ $('coach-saved').textContent=session?.process_commit?'In Git gespeichert · '+session.process_commit.slice(0,12)+'. Neue Aufträge dieses Startups lesen die Prozessdateien.':target?.scope==='factory'?'Übernommen. Neue Aufträge verwenden diese Fabrik. Du kannst im Chat weitere Änderungen besprechen.':'Übernommen. Du kannst separat neu planen oder im Chat weiter nachsteuern. Bestehende Aufträge behalten ihren gespeicherten Stand.';
  renderCoachModels();$('coach-send').disabled=busy||!coachModelRequest();$('coach-input').disabled=busy;$('coach-new').disabled=busy;$('coach-manual').disabled=busy;
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.disabled=busy;
- $('coach-progress').hidden=!busy;$('coach-change-state').textContent=busy?'Agent arbeitet …':session?.applied_revision?'Gespeichert':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
+ $('coach-progress').hidden=!busy;
  $('coach-preview').setAttribute('aria-busy',String(busy));
  document.dispatchEvent(new Event('factory-coach-updated'));
 }
@@ -75,7 +73,7 @@ async function openTarget(next,description,flow,saved=null){
  closeOtherDialogs();
  if(busy){showCoach();hooks.toast('Der Agent arbeitet noch an der geöffneten Fabrik.');return;}
  const keepSession=!saved&&!!session&&target?.scope==='factory'&&next.scope==='factory'&&target.factoryId===next.factoryId;
- saveDraft();target=next;if(!keepSession)session=saved;if(saved)sessionStorage.setItem(key(),saved.id);$('coach-error').textContent='';const remembered=session?.id||sessionStorage.getItem(key());$('coach-input').value=drafts.get(remembered?'factory-coach:draft:'+remembered:draftKey())||'';
+ saveDraft();target=next;if(!keepSession){session=saved;initializing=!!saved?.initialization&&!saved?.applied_revision;}if(saved)sessionStorage.setItem(key(),saved.id);$('coach-error').textContent='';const remembered=session?.id||sessionStorage.getItem(key());$('coach-input').value=drafts.get(remembered?'factory-coach:draft:'+remembered:draftKey())||'';
  showTarget(next,description,flow);
  render();showCoach();const id=sessionStorage.getItem(key());
  if(!saved&&!keepSession&&id!==''){busy=true;render();try{const params=new URLSearchParams(Object.entries(requestTarget()).filter(([,v])=>v));session=await hooks.api(id?'/factory/coach/'+id:'/factory/coach?'+params);if(session){sessionStorage.setItem(key(),session.id);$('coach-input').value=drafts.get(draftKey())||'';}}catch(e){$('coach-error').textContent=e.message;}finally{busy=false;render();}}
@@ -85,8 +83,16 @@ function factoryDescription(factory,stage,run){
  const flow=factory.effective||factory.configuration;
  return 'Fabrik · '+factory.name+(stage?'\nProzess: '+(flow.stations[stage]?.label||stage):'')+'\nDer Agent kann das Repository durchsuchen und alle Aufträge, Läufe, Ergebnisse und Agentenverläufe dieser Fabrik einsehen.\nÄnderungen gelten für neue Aufträge und Versuche.'+(run?'\nAuftrag als Kontext: '+run.task:'');
 }
-export function syncFactoryCoachTarget(factory,selected){
+function syncProposalControls(stale){
+ const proposal=session?.proposal,once=$('coach-once');
+ once.hidden=!!proposal?.initialization||target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
+ $('coach-start').disabled=busy;
+ $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||stale||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
+ $('coach-change-state').textContent=busy?'Agent arbeitet …':session?.applied_revision?'Gespeichert':stale?'Vorschlag veraltet · Bitte im Chat aktualisieren':proposal?'Vorschau · noch nicht übernommen':'Aktueller Stand';
+}
+export function syncFactoryCoachTarget(factory,selected,stale){
  if(!embedded||target?.scope!=='factory'||target.factoryId!==factory.id)return;
+ syncProposalControls(stale);
  const flow=factory.effective||factory.configuration;
  if(target.stage&&!flow.stations[target.stage])target.stage=flow.stations[selected]?selected:null;
  target.factoryName=factory.name;
@@ -99,6 +105,18 @@ export async function openFactoryCoach(stage=null,saved=null){
  const flow=factory.effective||factory.configuration;
  if(stage&&!flow.stations[stage])stage=null;
  await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run?.id||null,stage},factoryDescription(factory,stage,run),flow,saved);
+}
+export async function initializeFactoryProcess(){
+ if(busy){hooks.toast('Der Agent arbeitet noch. Bitte kurz warten.');return;}
+ await openFactoryCoach();
+ if(busy)return;
+ saveDraft();session=null;initializing=true;sessionStorage.setItem(key(),'');
+ target.runId=null;target.stage=null;
+ $('coach-input').value='Initialisiere die fehlenden Prozessdateien. Analysiere Repository, Projektaufbau und vorhandene Testbefehle. Schlage nur die fehlenden Dateien vor und frage nach, falls ein Befehl nicht aus dem Projekt hervorgeht.';
+ $('coach-error').textContent='';render();showCoach();
+ document.dispatchEvent(new CustomEvent('factory-coach-resumed',{detail:{factoryId:target.factoryId}}));
+ if(coachModelRequest())$('coach-form').requestSubmit();
+ else $('coach-error').textContent='Wähle ein verfügbares Chatmodell und sende die vorbereitete Anfrage, um die Analyse zu starten.';
 }
 export async function openCoach(stage,saved=null){
  const {detail,factory}=hooks.getContext();if(!detail){await openFactoryCoach(stage);return;}
@@ -142,7 +160,7 @@ export function initCoachUi(value){
   e.preventDefault();if(!e.repeat&&!busy&&$('coach-input').value.trim())$('coach-form').requestSubmit();
  });
  $('coach-form').onsubmit=async e=>{e.preventDefault();const draft=$('coach-input').value,input=draft.trim();if(busy||!target||!input)return;const modelChoice=coachModelRequest();if(!modelChoice){$('coach-error').textContent='Bitte zuerst ein verfügbares Chatmodell auswählen.';return;}busy=true;$('coach-error').textContent='';pendingMessage=input;$('coach-input').value='';drafts.delete(draftKey());if(embedded&&target.scope==='factory')document.dispatchEvent(new CustomEvent('factory-coach-sending',{detail:{factoryId:target.factoryId}}));render();
-  try{session=await hooks.api('/factory/coach',{...requestTarget(),...modelChoice,message:input,session_id:session?.id||null});sessionStorage.setItem(key(),session.id);}
+  try{session=await hooks.api('/factory/coach',{...requestTarget(),...modelChoice,...(initializing?{initialize:true}:{}),message:input,session_id:session?.id||null});sessionStorage.setItem(key(),session.id);initializing=false;}
   catch(error){$('coach-input').value=draft;drafts.set(draftKey(),draft);$('coach-error').textContent=error.message;}finally{busy=false;pendingMessage=null;render();}
  };
  $('coach-start').onclick=async()=>{
@@ -164,7 +182,7 @@ export function initCoachUi(value){
   try{const run=await hooks.api('/factory/coach/'+session.id+'/retry',{});session.retry_run_id=run.id;await hooks.selectRun(run.id);$('factory-coach').close();hooks.toast('Neuer Planungsversuch gestartet. Die Umsetzung wartet wieder auf deine Planfreigabe.');}
   catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };
- $('coach-new').onclick=()=>{if(busy)return;saveDraft();sessionStorage.setItem(key(),'');session=null;$('coach-input').value=drafts.get(draftKey())||'';$('coach-error').textContent='';render();};
+ $('coach-new').onclick=()=>{if(busy)return;saveDraft();sessionStorage.setItem(key(),'');session=null;initializing=false;$('coach-input').value=drafts.get(draftKey())||'';$('coach-error').textContent='';render();};
  $('coach-manual').onclick=async()=>{if(busy)return;if(!embedded)$('factory-coach').close();if(hooks.getContext().activeFactoryId!==target.factoryId)await hooks.selectFactory(target.factoryId);hooks.openEditor(target.stage);};
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.onclick=()=>{$('coach-input').value=button.dataset.coachPrompt;$('coach-input').focus();};
 }

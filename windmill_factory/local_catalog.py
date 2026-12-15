@@ -6,6 +6,7 @@ import re
 import tempfile
 import time
 import uuid
+from pathlib import Path
 
 import yaml
 
@@ -35,7 +36,7 @@ def change(data, entry, remove, archive):
 def publish(hub, data, text):
     from pilot.playbook import portfolio
 
-    catalog = portfolio(hub, (hub / "factory.yaml").read_bytes())
+    catalog = portfolio(hub, (Path(__file__).resolve().parents[1] / "pilot/portfolio.yaml").read_bytes())
     if (hub / "projects.yaml").read_text() != text:
         raise ValueError("Projektverzeichnis wurde gleichzeitig geändert.")
     save(data / "portfolio.json", catalog)

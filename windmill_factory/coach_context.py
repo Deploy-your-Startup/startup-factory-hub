@@ -338,3 +338,26 @@ class Reader:
                 "note": "run_read section=configuration zeigt die gespeicherte Factory-Konfiguration.",
             }
         )
+
+
+def initialization_context(reader, missing):
+    """Give the adviser pinned setup evidence without executing repository code."""
+    project = reader.project
+    reader.snapshots[""] = (project, project["sha"])
+    listing = reader.inspect("repository_list")
+    sources = [{"action": "repository_list", "sha": project["sha"]}]
+    names = {"readme.md", "agents.md", "package.json", "pyproject.toml", "mise.toml",
+             "makefile", "justfile", "factory.yaml", "startup-interface.yaml"}
+    paths = sorted(reader.tree(project, project["sha"]), key=lambda path: (path.count("/"), path))
+    documents = {}
+    for path in paths:
+        if PurePosixPath(path).name.lower() not in names or path.count("/") > 2:
+            continue
+        try:
+            documents[path] = reader.inspect("repository_read", path=path)
+            sources.append({"action": "repository_read", "path": path, "sha": project["sha"]})
+        except ValueError:
+            continue
+        if len(documents) == 12:
+            break
+    return {"missing_files": missing, "files": listing, "documents": documents}, sources

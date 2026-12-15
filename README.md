@@ -55,8 +55,8 @@ Die Rakete bleibt dort stehen und der Lauf zeigt den Grund. Die Rückmeldung ble
 
 [Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die
 beiden YAML-Dateien. Neue Aufträge benötigen eine versionierte
-`startup-interface.yaml`. Die gemeinsame `factory.yaml` und die optionale
-Projektdatei bestimmen, welche Aktionen und Nachweise der Factory Hub verwendet.
+`factory.yaml` und `startup-interface.yaml` im jeweiligen Startup-Repository.
+Sie bestimmen dessen Prozess, Aktionen und Nachweise.
 
 ## Frische Installation aus GitHub
 
@@ -300,7 +300,8 @@ Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branc
 
 ### Veröffentlichung konfigurieren
 
-Im Portfolio oder pro Startup in `factory.yaml` lassen sich einzelne Werte überschreiben.
+Jedes Startup legt diese Werte in seiner eigenen `factory.yaml` fest.
+Die initialen Dateien werden normalerweise vom Startup-Template angelegt.
 Das Beispiel zeigt die Vorgaben für GitHub. Bei einer bestehenden Datei genügt es,
 `publish` im vorhandenen Abschnitt `workflows.feature` anzupassen.
 
@@ -324,10 +325,44 @@ Bei lokalen Git-Quellen bleibt die Branch-Übertragung manuell. Die Modi `none`
 und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
 Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
 
-Die [Hub-Vorgaben](factory.yaml) gelten pro Feld. Darauf folgen das Portfolio,
-abweichende Einstellungen der Linie im Hub und zuletzt die ausdrücklichen
-Einstellungen in der `factory.yaml` des Startups. Für jeden Lauf werden die
-Werte zusammen mit den Aktionen aus `startup-interface.yaml` festgehalten.
+Jedes Startup besitzt eine eigene `factory.yaml` und `startup-interface.yaml`.
+Das Startup-Factory-Repository enthält das Projektverzeichnis und Werkzeug,
+keine gemeinsame Prozessdatei. Der Chat und der Designer lesen ausschließlich
+den Prozess aus dem gewählten Git-Branch des Startups. Vor dem Speichern zeigen sie Repository,
+Branch, Ausgangscommit und den konkreten Dateiunterschied. Erst die Genehmigung
+schreibt einen Commit. Ist der Branch inzwischen weitergelaufen, muss der
+Vorschlag erneut geprüft werden. Branchschutz und fehlende Schreibrechte
+werden als Fehler angezeigt; es gibt keinen stillen Datenbank-Ersatz.
+
+Die initialen Dateien stammen normalerweise aus dem Startup-Template.
+Fehlen sie in einem älteren Projekt, kann der Chat eine ausdrückliche Einrichtung
+mit den eingebauten Engine-Standardwerten und passenden Projektaktionen
+vorschlagen. Erst die Genehmigung legt die Dateien im Startup an; eine
+Workspace-Datei wird weder importiert noch kopiert. Bis beide Dateien im
+verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf beginnen.
+`extends: hub` verwendet die vertrauenswürdigen Engine-Standardwerte.
+
+Fehlt eine der Dateien, zeigen Designer und Auftragsformular die fehlenden
+Dateinamen und **Initialisieren**. Die Aktion öffnet den Fabrik-Chat und startet
+mit dem ausgewählten Modell eine Analyse von Projektstruktur, Dokumentation
+und vorhandenen Testbefehlen. Ohne Modellzugang kann dieser direkt im Chat
+verbunden werden. Bei unklaren Befehlen fragt der Agent nach. Er führt keine
+Projektbefehle aus und bereitet ausschließlich die fehlenden Dateien vor;
+vorhandene Verträge bleiben unverändert. Erst **Änderung genehmigen und in Git
+speichern** legt die Dateien an. Danach verschwindet der Einrichtungshinweis.
+
+Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
+Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
+Entwurf laden und nach Prüfung in Git übernehmen. Wurde bisher nur lokal,
+auf einen Branch oder nur nach manueller Freigabe veröffentlicht, blockiert
+der Hub neue Läufe, bis die betroffenen Einstellungen (`mode`, `automatic`)
+unter `workflows.feature.publish` im Startup ausdrücklich festgelegt sind.
+`mode: local` oder `mode: none` genügt, um externe Veröffentlichung auszuschließen.
+Der Hub speichert weiterhin
+Gespräche, Freigaben, Nachweise und die feste Prozesskonfiguration jedes
+Auftrags. Bereits gestartete Aufträge ändern sich nicht.
+
+[Entscheidung und Abnahmeszenarien](docs/adr/0006-process-files-in-git.md)
 
 Interne Stationsberichte und Patchkopien bleiben im Hub. Standardmäßig bleibt
 auch der erzeugte Plan intern. Mit `planning_documents: include` übernimmt
@@ -374,7 +409,7 @@ der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
 
 ### Übergabe nach Prüfergebnis steuern
 
-Ein Projekt oder Portfolio kann in `factory.yaml` festlegen, welchen Weg ein
+Ein Startup kann in seiner `factory.yaml` festlegen, welchen Weg ein
 geprüfter Liefercommit nimmt. Unter **Standardlinie → Ergebnisse verknüpfen**
 zeigt der Designer die möglichen Wege. Im Auftrag siehst du die tatsächlich
 besuchten Stationen, ihre Ergebnisse und das jeweilige Ziel.

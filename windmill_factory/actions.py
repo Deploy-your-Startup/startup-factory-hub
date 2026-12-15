@@ -127,12 +127,14 @@ def factory_view(factory, link=None):
     return {
         **factories.public(factory),
         "configuration": base,
+        "process_revision": document["revision"],
         "effective": view["effective"],
         "integration_line": integration,
         "integration_trigger": link.get("trigger") if integration and link and link.get("enabled") else None,
         "commands": view.get("harness", {}).get("commands", []),
         "station_commands": view.get("harness", {}).get("station_commands", {}),
         "contract_error": view.get("contract_error"),
+        "process_setup": {"missing_files": document["missing_files"]} if "missing_files" in document else None,
     }
 
 
@@ -380,6 +382,9 @@ def run_station_model(factory_id: str, stage: str, value: RunStationModel):
 
 
 class StationModel(BaseModel):
+    process_scope: str = "startup"
+    process_digest: str | None = None
+    preview: StrictBool = False
     model_config = {"extra": "forbid"}
     effort: str | None = None
     provider_id: str | None = None
@@ -409,9 +414,12 @@ def station_model(factory_id: str, stage: str, value: StationModel | RunStationM
             station.update(
                 provider_id=value.provider_id, model=value.model.strip() if value.model else value.model
             )
-        return factory_config.save(
-            yaml.safe_dump(flow, allow_unicode=True, sort_keys=False), value.revision, factory_id
-        )
+        content = yaml.safe_dump(flow, allow_unicode=True, sort_keys=False)
+        if value.preview:
+            from . import process_files
+
+            return {"process_change": process_files.prepare(factory_id, content, value.process_scope)}
+        return factory_config.save(content, value.revision, factory_id, value.process_scope, value.process_digest)
 
 
 class SlackConnection(BaseModel):
@@ -606,6 +614,8 @@ def step_session(step_id: str):
 
 
 class FactoryEdit(BaseModel):
+    process_scope: str = "startup"
+    process_digest: str | None = None
     budget: dict | None = None
     model_config = {"extra": "forbid"}
     stage: str | None = None
@@ -713,11 +723,13 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
                 raise factory_config.Conflict("Die Fabrik wurde inzwischen geändert. Bitte öffne sie erneut.")
             project = target_project(factory_id)
             content = edited_yaml(value, current, project, factory_id)
-            proposed = factory_config.validate(content)
-            contracts.validate_target(project, proposed)
+            factory_config.validate(content)
             if value.preview:
-                return config_view({**current, "content": content}, project)
-            saved = factory_config.save(content, value.revision, factory_id)
+                from . import process_files
+
+                change = process_files.prepare(factory_id, content, value.process_scope)
+                return {**config_view({**current, "content": content}, project), "process_change": change}
+            saved = factory_config.save(content, value.revision, factory_id, value.process_scope, value.process_digest)
             if value.line is not None or value.additional_checks is not None:
                 return config_view(saved, project)
             return saved
@@ -726,6 +738,8 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
 
 
 class CoachRequest(BaseModel):
+    initialize: StrictBool = False
+    process_scope: str | None = None
     run_id: str | None = None
     stage: str | None = None
     factory_id: str | None = None

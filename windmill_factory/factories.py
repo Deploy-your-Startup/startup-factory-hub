@@ -3,8 +3,6 @@
 import time
 import uuid
 
-import yaml
-
 from windmill_factory import core
 
 
@@ -65,14 +63,12 @@ def create(name, project_id=None, *, registry=None):
     if project_id and not core.get("projects", project_id):
         raise ValueError("Repository nicht gefunden.")
     with core.LOCK:
-        flow = dict(core.FLOW)
-        flow.pop("project_access", None)
         value = {
             "id": uuid.uuid4().hex[:12],
             "name": name.strip(),
             "project_id": project_id,
             "created": time.time(),
-            "config": yaml.safe_dump(flow, sort_keys=False, allow_unicode=True),
+            "config": None,
         }
         if registry:
             value["registry"] = registry
