@@ -30,6 +30,18 @@ STATIONS = """      result: {on: {pass: files}}
 """
 
 
+NAMED = """      result: {on: {pass: handover}}
+      handover:
+        uses: workflow
+        workflow: release
+        on: {completed: publish, failed: stop}
+  release:
+    label: Auslieferung
+    start: files
+    stations:
+""" + STATIONS[STATIONS.index("      files:"):]
+
+
 def route(task, scope):
     run_id = call("new_run", value={**scope, "task": task})["id"]
     finish(run_id)
@@ -49,9 +61,9 @@ def wait_for_decision(run_id):
     raise AssertionError("Missing release decision")
 
 
-def example(conflict, *, legacy=False):
+def example(conflict, *, legacy=False, named=False):
     # GIVEN a real Git project with either syntax for the same conflict policy.
-    options = {"feature_options": OPTIONS} if legacy else {"station_options": STATIONS}
+    options = {"feature_options": OPTIONS} if legacy else {"station_options": NAMED if named else STATIONS}
     server, factory, _, _, _ = connected_factory("Delivery check", **options)
     scope = {"factory_id": factory["id"]}
     try:
@@ -60,11 +72,15 @@ def example(conflict, *, legacy=False):
         if legacy:
             assert initial["release_check"]["check"] == "git_merge"
         else:
-            assert initial["routing"]["start"] == "files"
+            assert initial["routing"]["start"] == ("handover" if named else "files")
         # WHEN the first result is delivered THEN it takes the short path.
         first, decision = route("first greeting", scope)
         assert decision["outcome"] == "clean" and decision["target"] == "complete", decision
-        if not legacy:
+        if named:
+            steps = decision["steps"]
+            assert [step["outcome"] for step in steps] == ["called", "matched", "clean", "completed"]
+            assert steps[1]["line"] == steps[2]["line"] == "release"
+        elif not legacy:
             assert [step["station"] for step in decision["steps"]] == ["files", "compare"]
         # WHEN another verified result arrives THEN only a conflict creates a child.
         second, decision = route("second greeting" if conflict else "compatible greeting", scope)
@@ -82,7 +98,10 @@ def example(conflict, *, legacy=False):
         if legacy:
             assert not child.get("release_decision")
         else:
-            assert [step["station"] for step in decision["steps"]] == ["files", "compare", "combine"]
+            visits = [step["station"] for step in decision["steps"]]
+            assert visits == (["handover"] if named else []) + ["files", "compare", "combine"]
+            if named:
+                assert child["workflow_route"]["line"] == "release"
             assert child["workflow_route"]["station"] == "combine"
             receipt = wait_for_decision(child["id"])
             assert receipt["outcome"] == "completed"
@@ -98,3 +117,5 @@ if __name__ == "__main__":
     example(True, legacy=True)
     example(False)
     example(True)
+    example(False, named=True)
+    example(True, named=True)

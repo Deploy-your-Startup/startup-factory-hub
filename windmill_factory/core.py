@@ -322,6 +322,7 @@ def start_run(
     retry_source=None,
     run_inputs=None,
     workflow_route=None,
+    experiment_source=None,
     coach_session=None,
     proposal_id=None,
     budget_overrides=None,
@@ -361,7 +362,10 @@ def start_run(
                 raise ValueError("Projektstand geändert. Bitte den Vorschlag aktualisieren.")
             base = coach.for_order(factory, coach_session, proposal_id)
         flow, harness = contracts.snapshot(project, sha, base)
+        if experiment_source and flow.get("experiment_handoff") != {"workflow": "feature"}:
+            raise ValueError("Die Fabrik hat die Übergabe aus dem Experiment deaktiviert.")
         if retry_source:
+            experiment_source = retry_source.get("experiment_source")
             run_inputs = retry_source.get("run_inputs")
             workflow_route = retry_source.get("workflow_route")
         if run_inputs is not None:
@@ -424,6 +428,8 @@ def start_run(
             stopped=False,
             published=False,
         )
+        if experiment_source:
+            run["experiment_source"] = experiment_source
         if run_inputs:
             run.update(run_inputs=run_inputs, draft_requested=True)
             if workflow_route is not None:

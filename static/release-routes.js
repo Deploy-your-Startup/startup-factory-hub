@@ -4,7 +4,7 @@ const outcomes = new Map(Object.entries({
   clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen',
   matched:'Passende Datei geändert', unmatched:'Keine passende Datei geändert',
   selection_required:'Manuelle Auswahl erforderlich',
-  started:'Integrationslauf gestartet', completed:'Integrationslauf abgeschlossen',
+  called:'Linie aufgerufen', started:'Integrationslauf gestartet', completed:'Integrationslauf abgeschlossen',
 }));
 const operations = new Map(Object.entries({
   git_merge:'Git-Prüfung', changed_files:'Geänderte Dateien', workflow:'Integrationslinie',
@@ -33,7 +33,8 @@ function routes(station, legacy = false) {
     const row = element('div');
     const route = element('dd');
     route.append(legacy && target === 'integration' ? 'Integrationslauf starten' : destination(target));
-    row.append(element('dt', outcomeLabel(outcome, station.uses)), route);
+    const custom = station.uses==='workflow' && station.workflow!=='integration';
+    row.append(element('dt', custom ? (outcome==='completed'?'Linie abgeschlossen':'Linie fehlgeschlagen') : outcomeLabel(outcome, station.uses)), route);
     list.append(row);
   }
   return list;
@@ -52,6 +53,16 @@ export function showReleasePolicy(config) {
     return;
   }
   // Start at the configured entry even if the API serializes keys alphabetically.
+  showBlock(container,graph,graph);
+  for (const [name,block] of Object.entries(graph.workflows || {})) {
+    const title = element('h3',block.label || name);
+    if (block.label) title.append(' · ',element('code',name));
+    container.append(title);
+    showBlock(container,block,graph);
+  }
+}
+
+function showBlock(container,graph,root) {
   const stations = new Map(Object.entries(graph.stations));
   const order = new Set([graph.start]);
   for (const id of order) {
@@ -59,7 +70,9 @@ export function showReleasePolicy(config) {
     const section = element('section');
     const heading = element('h4');
     if (id === graph.start) heading.append(element('span', 'Start'));
-    heading.append(element('code', id), operations.get(station.uses) ?? station.uses);
+    const call = station.uses==='workflow' && station.workflow!=='integration';
+    const target = call && root.workflows?.[station.workflow];
+    heading.append(element('code', id), call ? '→ '+(target?.label || station.workflow) : operations.get(station.uses) ?? station.uses);
     section.append(heading);
     if (station.paths?.length) section.append(element('code', station.paths.join(', ')));
     section.append(routes(station));
@@ -75,7 +88,11 @@ export function showReleaseSteps(decision) {
   list.hidden = !decision.steps?.length;
   list.replaceChildren(...(decision.steps || []).map(step => {
     const entry = element('li');
-    entry.append(element('code', step.station), ' · ', outcomeLabel(step.outcome, step.uses));
+    const custom = step.workflow && step.workflow!=='integration';
+    const caption = custom && step.outcome==='completed' ? 'Linie abgeschlossen' :
+      custom && step.outcome==='failed' ? 'Aufruf fehlgeschlagen' : outcomeLabel(step.outcome, step.uses);
+    if (step.line) entry.append(element('code',step.line),' / ');
+    entry.append(element('code', step.station), ' · ', caption);
     if (step.outcome !== 'started') entry.append(' → ', destination(step.target));
     if (step.summary && step.summary !== decision.summary) entry.append(element('p', step.summary));
     if (step.matches?.length) {

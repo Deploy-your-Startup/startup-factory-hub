@@ -87,9 +87,13 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         return finish(current(), step, result=result)
 
 
+def result_digest(step, result):
+    return hashlib.sha256(json.dumps([step["input_sha"], step["id"], result], sort_keys=True).encode()).hexdigest()
+
+
 def finish(run, step, evidence=None, *, result=None):
     result = step["result"] if result is None else result
-    sha = hashlib.sha256(json.dumps([step["input_sha"], step["id"], result], sort_keys=True).encode()).hexdigest()
+    sha = result_digest(step, result)
     step.update(state="completed", result=result, output_sha=sha, finished=time.time())
     core.put("steps", step["id"], step)
     run.update(sha=sha, previous=result)

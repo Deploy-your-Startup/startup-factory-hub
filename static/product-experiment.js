@@ -1,9 +1,12 @@
+import {plotHref} from "./board-navigation.js";
+
 const $ = id => document.getElementById(id);
 const plan = $("experiment-plan");
 const observation = $("experiment-observation");
 const approve = $("experiment-approve");
 const reject = $("experiment-reject");
 const observe = $("experiment-observe");
+const startFeature = $("experiment-start-feature");
 let current, targetKey, pending, hooks, sending = false, submittedKey;
 
 const verdicts = {
@@ -41,7 +44,7 @@ function formValues(form, counts) {
 
 function setSending(value) {
   sending = value;
-  for (const button of [plan.querySelector("button"), observe, reject, approve]) {
+  for (const button of [plan.querySelector("button"), observe, reject, approve, startFeature]) {
     button.disabled = value;
   }
 }
@@ -90,6 +93,14 @@ export function initExperimentUi(value) {
     const action = pending?.station === "record" ? "approve" : "revise";
     decide(action, JSON.stringify(formValues(observation, ["eventCount", "sampleSize"])));
   };
+  startFeature.onclick = () => {
+    const {experiment, run} = current.detail;
+    if (!experiment?.feature_digest || run.feature_run_id) return;
+    submit(async () => {
+      const feature = await hooks.api("/runs", {experiment_id:run.id, experiment_digest:experiment.feature_digest});
+      if (current.detail?.run.id === run.id) await hooks.selectRun(feature.id);
+    });
+  };
   reject.onclick = () => decide("reject");
   approve.onclick = () => decide("approve");
 }
@@ -98,10 +109,22 @@ export function focusExperimentGate() {
   $("experiment-gate-title").focus();
 }
 
+function connect(link, runId) {
+  link.hidden = !runId;
+  if (!runId) return;
+  link.href = plotHref({runId});
+  link.onclick = event => {
+    if (event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+    event.preventDefault();
+    hooks.selectRun(runId);
+  };
+}
+
 export function updateExperimentUi(context) {
   current = context;
   const {preview, detail, factoryId} = context;
   const record = detail?.experiment;
+  connect($("feature-experiment-source"), detail?.run.experiment_source?.run_id);
   const key = (detail?.run.id || (preview ? factoryId : "")) + ":" + (detail?.run.human_request?.digest || "");
   $("factory-page").toggleAttribute("data-experiment", Boolean(preview || record));
   $("product-experiment").hidden = !preview && !record;
@@ -139,6 +162,9 @@ export function updateExperimentUi(context) {
     approve: "Owner-Entscheidung · Mit dem Produkt weitermachen. Lauf abgeschlossen.",
     reject: "Owner-Entscheidung · Experiment abgebrochen.",
   }[run.state === "completed" || run.state === "stopped" ? decision : null] || "";
+  $("experiment-followup").hidden = !record.feature_digest && !run.feature_run_id;
+  startFeature.hidden = $("experiment-followup-note").hidden = !record.feature_digest || Boolean(run.feature_run_id);
+  connect($("experiment-open-feature"), run.feature_run_id);
   const actionable = pending && !decision && submittedKey !== targetKey;
   $("experiment-gate").hidden = !actionable;
   const waiting = $("experiment-wait");

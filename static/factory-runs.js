@@ -1,3 +1,4 @@
+import {floorModel,showFloor} from './floor-overview.js';
 import {releaseStatus} from './run-status.js';
 import {isExperimentRun} from './product-experiment.js';
 import {startResearch} from './idea-catalog.js';
@@ -59,7 +60,7 @@ export function portfolioEntries(hall) {
     const station = hall.line.stations[activity.stage];
     entries.push({job, title:run.title || 'Portfolio-Lauf', created:Date.parse(run.started) || 0,
       previous:!current, status:activity.status, statusLabel:activity.statusLabel,
-      stage:station ? labelOf(station) : null});
+      stageId:activity.stage, stage:station ? labelOf(station) : null});
   }
   return entries;
 }
@@ -132,7 +133,9 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const active = integrations.find(entry => group(entry)<2);
   const snapshot = active && hooks.getContext().state.runs.find(run => run.id===active.runId)?.configuration?.flow;
   const integration = snapshot || plot.integrationLine;
-  const signature = JSON.stringify([integration,research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
+  const runs=hooks.getContext().state.runs.filter(run=>run.factory_id===id);
+  const receipts=runs.map(r=>[r.id,r.release_decision?.steps]);
+  const signature = JSON.stringify([receipts,integration,research,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
@@ -163,7 +166,11 @@ export function renderRunOverview(plot, hooks, entering = false) {
       lineLink($('runs-hall'),plot.portfolio && portfolioHref(plot.label),'Portfoliolinie',plot.portfolioLine && portfolioScene(plot.portfolioLine),
         plot.entries.filter(e=>e.job),()=>navigatePlot(lineTarget));
     }
-    const lineCount = $('production-lines').querySelectorAll('.production-line:not([hidden])').length;
+    const plan=floorModel({flow:id?flow:null,integration:plot.integrationLine || snapshot,
+      experiment:id?experiment:null,extra:research?portfolio.discovery:plot.portfolioLine,
+      entries:plot.entries,runs,ideas:ideaRuns,research,manual:factory?.integration_trigger});
+    showFloor(plan,id || plot.label);
+    const lineCount = plan.lines.length;
     const multipleLines = lineCount > 1;
     $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
     $('runs-review').hidden = !research;

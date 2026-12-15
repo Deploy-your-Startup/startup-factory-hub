@@ -59,10 +59,11 @@ def _paths(paths):
             raise ValueError("routing: Erwartet wird ein relatives Pfadmuster mit optionalen * und ?.")
 
 
-def _nodes(value):
+def _nodes(value, *, nested=False):
+    optional = {"label"} if nested else {"workflows"}
     if (
         not isinstance(value, dict)
-        or set(value) != {"start", "stations"}
+        or set(value) - optional != {"start", "stations"}
         or not isinstance(value["stations"], dict)
         or not 1 <= len(value["stations"]) <= 64
         or not isinstance(value["start"], str)
@@ -72,9 +73,9 @@ def _nodes(value):
     return value["stations"]
 
 
-def resolve_graph(raw):
+def _resolve_line(raw, *, nested=False):
     nodes = {}
-    for key, item in _nodes(raw).items():
+    for key, item in _nodes(raw, nested=nested).items():
         if not isinstance(item, dict) or not isinstance(item.get("on"), dict) or "next" in item:
             raise ValueError(f"routing: {key} benötigt Übergänge unter on.")
         routes = {}
@@ -83,7 +84,31 @@ def resolve_graph(raw):
             routes[outcome] = "complete" if target == "publish" else target
         nodes[key] = {field: value for field, value in item.items() if field != "on"}
         nodes[key]["next"] = routes
-    return validate_graph({"start": raw["start"], "stations": nodes})
+    return {**raw, "stations": nodes}
+
+
+def resolve_graph(raw):
+    graph = _resolve_line(raw)
+    if "workflows" in graph:
+        graph["workflows"] = {
+            name: _resolve_line(line, nested=True) for name, line in _definitions(graph).items()
+        }
+    return validate_graph(graph)
+
+
+def _definitions(graph):
+    if not isinstance(graph, dict):
+        raise ValueError("routing benötigt eine Zuordnung.")
+    definitions = graph.get("workflows", {})
+    if not isinstance(definitions, dict) or len(definitions) > 63:
+        raise ValueError("routing: Erwartet werden höchstens 63 benannte Produktionslinien.")
+    for name in definitions:
+        if (
+            not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,47}", name)
+            or name in TERMINALS | {"publish", "integration", "feature", "discovery", "experiment", "portfolio"}
+        ):
+            raise ValueError(f"routing: Ungültiger oder reservierter Linienname {name}.")
+    return definitions
 
 
 def _validate_node(key, node):
@@ -110,21 +135,22 @@ def _validate_node(key, node):
         raise ValueError(f"routing: {key} muss bei fehlgeschlagener Prüfung stoppen.")
     if operation == "changed_files":
         _paths(node["paths"])
-    if operation == "workflow" and (
-        node["workflow"] != "integration" or routes["completed"] not in TERMINALS
-    ):
-        raise ValueError(
-            "routing: Nur die Integrationslinie mit anschließendem Abschluss oder Stopp ist erlaubt."
-        )
+    if operation == "workflow":
+        if not isinstance(node["workflow"], str):
+            raise ValueError(f"routing: {key} benötigt eine Produktionslinie.")
+        if node["workflow"] == "integration" and routes["completed"] not in TERMINALS:
+            raise ValueError("routing: Die Integrationslinie muss mit Abschluss oder Stopp enden.")
 
 
-def validate_graph(value):
-    """Check all paths, including fan-in. Only a genuine conflict supplies two workflow inputs."""
-    nodes = _nodes(value)
+def _validate_line(line, *, nested):
+    """Within a line only a Git conflict supplies the two inputs for integration."""
+    nodes = _nodes(line, nested=nested)
+    if "label" in line:
+        label = line["label"]
+        if not isinstance(label, str) or not label.strip() or len(label) > 100 or not label.isprintable():
+            raise ValueError("routing: Eine Linienbezeichnung benötigt 1 bis 100 druckbare Zeichen.")
     for key, node in nodes.items():
         _validate_node(key, node)
-    if sum(node["uses"] == "workflow" for node in nodes.values()) > 1:
-        raise ValueError("routing: Die Integrationslinie darf nur einmal eingebunden werden.")
     active, visited = set(), set()
 
     def visit(key, incoming=None):
@@ -132,12 +158,12 @@ def validate_graph(value):
             return
         if key not in nodes and key != "complete":
             raise ValueError(f"routing: Unbekanntes Ziel {key}.")
-        workflow = key != "complete" and nodes[key]["uses"] == "workflow"
-        if incoming == "conflict" and not workflow:
+        integration = key != "complete" and nodes[key].get("workflow") == "integration"
+        if incoming == "conflict" and not integration:
             raise ValueError(
                 "routing: Ein Git-Konflikt muss die Integration starten oder die Übergabe stoppen."
             )
-        if workflow and incoming != "conflict":
+        if integration and incoming != "conflict":
             raise ValueError("routing: Nur bei einem Git-Konflikt darf die Integrationslinie starten.")
         if key == "complete" or key in visited:
             return
@@ -149,9 +175,68 @@ def validate_graph(value):
         active.remove(key)
         visited.add(key)
 
-    visit(value["start"])
+    visit(line["start"])
     if visited != nodes.keys():
         raise ValueError("routing: Alle Stationen müssen erreichbar sein.")
+
+
+def integration_route(graph):
+    """Validate every call site and bind the sole asynchronous continuation.
+
+    Count each call even if the same definition is reused. This also bounds DAGs
+    whose expanded execution would be exponentially larger than their source.
+    """
+    definitions = _definitions(graph)
+    active, visited = set(), set()
+    budget, continuation = 64, None
+
+    def walk(name, line, terminal):
+        nonlocal budget, continuation
+        if name in active:
+            raise ValueError(f"routing: Zyklischer Aufruf der Linie {name}.")
+        if name not in visited:
+            _validate_line(line, nested=name is not None)
+        budget -= len(line["stations"])
+        if budget < 0:
+            raise ValueError("routing: Die aufgelöste Übergabe darf höchstens 64 Stationen enthalten.")
+        active.add(name)
+        for key, node in line["stations"].items():
+            if node["uses"] != "workflow":
+                continue
+            target = node["workflow"]
+            after = node["next"]["completed"]
+            if target == "integration":
+                if continuation is not None:
+                    raise ValueError("routing: Die Integrationslinie darf nur einmal eingebunden werden.")
+                if terminal is None:
+                    raise ValueError("routing: Nach einer asynchronen Integration ist nur Abschluss oder Stopp möglich.")
+                continuation = {
+                    "station": key, "next": {"completed": terminal if after == "complete" else "stop", "failed": "stop"}
+                }
+                if name is not None:
+                    continuation["line"] = name
+            elif target in definitions:
+                # The child has its own approval, checks and handoff. Never bypass
+                # a caller's further checks by handing off to it asynchronously.
+                end = terminal
+                if after not in TERMINALS:
+                    end = None
+                elif after == "stop" and end is not None:
+                    end = "stop"
+                walk(target, definitions[target], end)
+            else:
+                raise ValueError(f"routing: Unbekannte Produktionslinie {target}.")
+        active.remove(name)
+        visited.add(name)
+
+    walk(None, graph, "complete")
+    if definitions.keys() - visited:
+        raise ValueError("routing: Alle benannten Produktionslinien müssen erreichbar sein.")
+    return continuation
+
+
+def validate_graph(value):
+    integration_route(value)
     return value
 
 
@@ -178,9 +263,42 @@ def graph(flow):
     return validate_graph({"start": "release_check", "stations": nodes})
 
 
-def merge(flow, source, *, hub=False, keep_opt_out=False):
-    """Routing is inherited as a unit. A project may replace or explicitly disable either form."""
+def _experiment(flow, source, definitions, *, hub, keep_opt_out):
+    """The owner decision on a measured experiment can start a new feature with its own gates."""
+    if "experiment" in definitions:
+        rule = definitions.pop("experiment")
+        if "experiment_handoff" in source:
+            raise ValueError("Doppelte Regel für das Produktexperiment.")
+        if rule is not False:
+            if rule != {"on": {"approved": {"workflow": "feature"}}}:
+                raise ValueError("workflows.experiment benötigt on.approved.workflow: feature.")
+            rule = {"workflow": "feature"}
+    elif hub and "experiment_handoff" in source:
+        rule = source["experiment_handoff"]
+        if rule is not False and rule != {"workflow": "feature"}:
+            raise ValueError("Ungültige Folge für das Produktexperiment.")
+    else:
+        return
+    flow.pop("experiment_handoff", None)
+    if rule is not False or keep_opt_out:
+        flow["experiment_handoff"] = deepcopy(rule)
+
+
+def merge(flow, source, *, hub=False, keep_opt_out=False, workflows=None):
+    """Inherit the release graph as a unit and the experiment handoff independently."""
+    if hub:
+        workflows = source.get("workflows", {})
+    elif workflows is None:
+        workflows = {}
+    if not isinstance(workflows, dict):
+        raise ValueError("workflows benötigt eine Zuordnung.")
+    definitions = dict(workflows)
+    _experiment(flow, source, definitions, hub=hub, keep_opt_out=keep_opt_out)
+    if hub and flow is source:
+        flow.pop("workflows", None)
     keys = KEYS.intersection(source)
+    if definitions and ("routing" not in source or not isinstance(source["routing"], dict)):
+        raise ValueError("routing: Benannte Linien benötigen eine Übergabe auf derselben Ebene.")
     if not keys:
         return
     if len(keys) > 1:
@@ -188,6 +306,10 @@ def merge(flow, source, *, hub=False, keep_opt_out=False):
     key = keys.pop()
     rule = source[key]
     if rule is not False:
+        if definitions:
+            if "workflows" in rule:
+                raise ValueError("routing: Doppelte Definition der Produktionslinien.")
+            rule = {**rule, "workflows": definitions}
         if key == "release_check":
             rule = validate(rule) if hub and isinstance(rule, dict) and "next" in rule else resolve(rule)
         elif hub and all(isinstance(node, dict) and "next" in node for node in _nodes(rule).values()):

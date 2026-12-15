@@ -407,7 +407,7 @@ Freigabe, Tests, Review und begrenzte Nacharbeit behalten ihre Pflichtwege.
   Branch oder Pull Request. Die Regel erteilt keine Merge- oder Deploymentfreigabe.
 - `stop` hält die Auslieferung an. Auch manuelles Veröffentlichen bleibt
   gesperrt. Technische Fehler müssen zu `stop` führen.
-- `workflow` unterstützt die Integrationslinie. Nur ein Git-Konflikt liefert
+- `workflow` kann die Integrationslinie aufrufen. Nur ein Git-Konflikt liefert
   die beiden erforderlichen Eingaben. Der Quelllauf zeigt den Start und
   verlinkt den neuen Lauf. Erst dessen eigene Freigabe, Prüfung und Review
   ermöglichen `completed`. Mit `completed: stop` bleibt auch das gemeinsame
@@ -438,6 +438,61 @@ Auslieferungsteil sind nur erreichbare, zyklenfreie Wege mit höchstens 64
 Stationen und höchstens einer Integrationsstation zulässig. Die Operationen
 laufen im Windmill-Abschlussschritt. Die Integration erhält einen eigenen
 Windmill-Lauf. Ein neuer Operationstyp benötigt eine Implementierung im Hub.
+
+#### Eine eigene Produktionslinie aufrufen
+
+In der Fabrikübersicht kannst du den [isometrischen Fabrikplan](docs/adr/0005-isometrische-fabrik.md)
+verschieben und zoomen. Wähle eine Maschine, um die möglichen Ausgänge
+zu sehen. Die Karte zeigt die aktuelle Konfiguration. Der einzelne Lauf
+behält seinen damaligen Weg.
+
+Dieses Beispiel für eine Projektdatei fasst die Lieferprüfung in einer
+eigenen Linie zusammen. Bei einem konfliktfreien Ergebnis geht der Auftrag
+direkt zum Abschluss. Nur ein Konflikt startet die Integrationslinie.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    stations:
+      result:
+        on: {pass: handover}
+      handover:
+        uses: workflow
+        workflow: release
+        on: {completed: publish, failed: stop}
+  release:
+    label: Auslieferung
+    start: merge_probe
+    stations:
+      merge_probe:
+        uses: git_merge
+        on: {clean: publish, conflict: combine, failed: stop}
+      combine:
+        uses: workflow
+        workflow: integration
+        on: {completed: publish, failed: stop}
+```
+
+Benannte Linien laufen im selben Auftrag. Sie können weitere Linien aufrufen.
+Bei Erfolg geht es am Ausgang `completed` des Aufrufers weiter. Die Grenze
+von 64 Stationen gilt einschließlich aller aufgelösten Aufrufe. Nach einer
+asynchronen Integration sind nur Abschluss oder Stopp möglich.
+
+#### Aus einem Experiment einen Auftrag machen
+
+Ergänze unter `workflows` auf derselben Ebene wie `feature` folgenden Eintrag.
+
+```yaml
+  experiment:
+    on:
+      approved: {workflow: feature}
+```
+
+Nach erfolgreicher Messung und Bestätigung kannst du einmalig einen eigenen
+Feature-Auftrag starten. Er durchläuft die reguläre Freigabe und Prüfung.
+Mit `approved: false` schaltest du eine geerbte Übergabe aus.
 
 #### Vererbung und bisherige Regeln
 

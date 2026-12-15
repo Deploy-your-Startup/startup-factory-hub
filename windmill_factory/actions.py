@@ -129,6 +129,7 @@ def factory_view(factory, link=None):
         "configuration": base,
         "effective": view["effective"],
         "integration_line": integration,
+        "integration_trigger": link.get("trigger") if integration and link and link.get("enabled") else None,
         "commands": view.get("harness", {}).get("commands", []),
         "station_commands": view.get("harness", {}).get("station_commands", {}),
         "contract_error": view.get("contract_error"),
@@ -441,7 +442,15 @@ def sync_project_registry(value: RegistrySync):
     return project_registry.sync(value.force)
 
 
-def new_run(value: PortfolioOrder | NewRun):
+class ExperimentOrder(BaseModel):
+    model_config = {"extra": "forbid"}
+    experiment_id: str = Field(pattern=r"^[a-f0-9]{12}$")
+    experiment_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+def new_run(value: ExperimentOrder | PortfolioOrder | NewRun):
+    if isinstance(value, ExperimentOrder):
+        return product_experiment.start_feature(value.experiment_id, value.experiment_digest)
     if isinstance(value, PortfolioOrder):
         return portfolio_runs.start(value.portfolio_project, value.order_key)
     return core.start_run(
