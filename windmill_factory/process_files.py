@@ -115,21 +115,43 @@ def patch_document(raw, before, after):
     for field in ("name", "storage", "project_access", "resources"):
         if before.get(field) != after.get(field):
             raise ValueError("Name, Speicher, Zugriffsrechte und Worker-Ressourcen getrennt von Prozessdateien verwalten.")
+    workflows = document["workflows"]
+    if before.get("integration_workflow") != after.get("integration_workflow"):
+        if after.get("integration_workflow"):
+            workflows["integration"] = copy.deepcopy(after["integration_workflow"])
+        else:
+            workflows.pop("integration", None)
     for field in ("acceptance", "line", "limits", "publish", "routing", "release_check"):
         if before.get(field) == after.get(field):
             continue
         value = copy.deepcopy(after.get(field))
         if field in {"routing", "release_check"}:
-            if value is not None:
-                if field == "release_check":
-                    value["on"] = value.pop("next")
-                else:
-                    for station in value["stations"].values():
+            if field == "routing":
+                previous = before.get("routing") or {}
+                for name in previous.get("workflows", {}):
+                    workflows.pop(name, None)
+                for name in previous["stations"] if previous else ():
+                    feature.get("stations", {}).pop(name, None)
+                result = feature.get("stations", {}).get("result", {})
+                if previous and "pass" in result.get("on", {}):
+                    result["on"].pop("pass")
+            if value is None:
+                feature.pop(field, None)
+            elif value is False:
+                feature[field] = False
+            elif field == "release_check":
+                value["on"] = value.pop("next")
+                feature[field] = value
+            else:
+                named = value.pop("workflows", {})
+                for block in [value, *named.values()]:
+                    for station in block["stations"].values():
                         station["on"] = station.pop("next")
-            feature[field] = value
+                workflows.update(named)
+                feature[field] = value
         elif isinstance(value, dict):
             target = feature.setdefault(field, {})
-            for key in before.get(field, {}).keys() | value.keys():
+            for key in sorted(before.get(field, {}).keys() | value.keys()):
                 if before.get(field, {}).get(key) != value.get(key):
                     if key in value:
                         target[key] = value[key]
@@ -141,6 +163,16 @@ def patch_document(raw, before, after):
     if before.get("line") != after.get("line"):
         baseline = feature_layout.configure(before, after.get("line", {}), factory_config.parse(core.CONFIG_PATH.read_text()))
     patches = feature.setdefault("stations", {})
+    if before.get("line") != after.get("line"):
+        # Keep project overrides in Git while a builder or review is switched off.
+        inactive = feature.setdefault("inactive_stations", {})
+        for name in sorted(before["stations"].keys() - baseline["stations"].keys()):
+            if name in patches:
+                inactive[name] = patches.pop(name)
+        for name in sorted(inactive.keys() & after["stations"].keys()):
+            patches[name] = inactive.pop(name)
+        if not inactive:
+            feature.pop("inactive_stations")
     for name in baseline["stations"].keys() - after["stations"].keys():
         patches.pop(name, None)
     for name, station in after["stations"].items():
@@ -148,7 +180,7 @@ def patch_document(raw, before, after):
         if station.get("inherit_checks"):
             station = {**station, **{key: prior[key] for key in ("checks", "setup") if key in prior}}
         target = copy.deepcopy(patches.get(name, {}))
-        for field in station.keys() | prior.keys():
+        for field in sorted(station.keys() | prior.keys()):
             if field in {"number", "inherit_checks", "inherit_position"} or station.get(field) == prior.get(field):
                 continue
             dest = "on" if field == "next" else field

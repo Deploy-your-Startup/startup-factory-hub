@@ -435,3 +435,38 @@ def test_remove_last_station_override():
         contracts.overlay(updated, defaults)["stations"]["review"]
         == after["stations"]["review"]
     )
+
+
+def apply_preview(current, **changes):
+    request = actions.FactoryEdit(revision=current['revision'], process_scope='startup', preview=True, **changes)
+    preview = actions.edit_factory_config(request, 'alpha')
+    request.process_digest = preview['process_change']['digest']
+    request.preview = False
+    actions.edit_factory_config(request, 'alpha')
+    return factory_config.read('alpha')
+
+
+def test_named_delivery_and_integration_survive_git_editor(connected):
+    from pathlib import Path
+    from test_named_workflows import HUB
+
+    current = factory_config.read('alpha')
+    content = current['content'] + '\n' + HUB + Path(__file__).with_name('compact.yaml').read_text()
+    saved = apply_preview(current, content=content)
+    flow = factory_config.parse(saved['content'])
+    assert flow['integration_workflow']['approval'] == 'source_approvals'
+    assert set(flow['routing']['workflows']) == {'changes', 'release'}
+    assert flow['routing']['workflows']['release']['stations']['compare']['next']['conflict'] == 'combine'
+
+
+def test_switch_line_with_customized_builder(connected):
+    from line import SPLIT, STANDARD
+
+    split = apply_preview(factory_config.read('alpha'), line=SPLIT, rework=1)
+    flow = factory_config.parse(split['content'])
+    flow['stations']['frontend']['instructions'] = 'Check keyboard navigation'
+    edited = apply_preview(split, content=yaml.safe_dump(flow))
+    saved = apply_preview(edited, line=STANDARD, rework=1)
+    assert 'frontend' not in factory_config.parse(saved['content'])['stations']
+    restored = apply_preview(saved, line=SPLIT, rework=1)
+    assert factory_config.parse(restored['content'])['stations']['frontend']['instructions'] == 'Check keyboard navigation'

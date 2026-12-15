@@ -295,14 +295,14 @@ def merge(flow, source, *, hub=False, keep_opt_out=False, workflows=None):
     definitions = dict(workflows)
     _experiment(flow, source, definitions, hub=hub, keep_opt_out=keep_opt_out)
     if "integration" in definitions or (hub and "integration_workflow" in source):
-        from windmill_factory.integration_line import validate
+        from windmill_factory import integration_line
 
         if "integration" in definitions and "integration_workflow" in source:
             raise ValueError("Doppelte Integrationslinie.")
         recipe = definitions.pop("integration", source.get("integration_workflow"))
         flow.pop("integration_workflow", None)
         if recipe is not False:
-            flow["integration_workflow"] = validate(recipe)
+            flow["integration_workflow"] = integration_line.validate(recipe)
         elif keep_opt_out:
             flow["integration_workflow"] = False
     if hub and flow is source:
