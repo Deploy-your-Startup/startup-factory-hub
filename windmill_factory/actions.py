@@ -19,6 +19,7 @@ from windmill_factory import (
     store,
     connections,
     factory_config,
+    factory_views,
     contracts,
     feature_layout,
     resource_config,
@@ -107,8 +108,8 @@ class Decision(BaseModel):
     question_id: str | None = None
 
 
-def factory_view(factory, link=None):
-    document = factory_config.read(factory["id"])
+def factory_view(factory, link=None, *, mirrored=False):
+    document = factory_config.read(factory["id"], mirrored=mirrored)
     base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
     view = config_view(document, project)
@@ -138,10 +139,16 @@ def factory_view(factory, link=None):
     }
 
 
-def state():
+def state(initial: bool = False):
+    with store.connection_pool():
+        return workspace_state(initial)
+
+
+def workspace_state(initial):
     cfg = core.get("settings", "windmill")
     active = core.all_items("factories")
     links = store.items_by_key(linked_lines.TABLE)
+    views = factory_views.views(active, links, factory_view, initial=initial)
     active_ids = {f["id"] for f in active}
     archived = core.all_items("archives")
     hidden_projects = {(a.get("factory") or {}).get("project_id") for a in archived}
@@ -160,7 +167,7 @@ def state():
         "factory": core.FLOW,
         "runner_resources": core.runner_resources(),
         "portfolio": portfolio_runs.snapshot(),
-        "factories": [factory_view(f, links.get(f["id"])) for f in active],
+        "factories": views,
         "suggested_project": core.get("settings", "suggested_project"),
         "windmill": {"configured": bool(cfg), "url": cfg["url"] if cfg else ""},
         "connectors": {

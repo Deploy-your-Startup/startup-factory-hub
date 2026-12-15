@@ -39,7 +39,7 @@ def unique_mapping(loader, node, deep=False):
 UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
 
 
-def read(factory_id=None):
+def read(factory_id=None, *, mirrored=False):
     factory = core.get("factories", factory_id) if factory_id else None
     if factory_id and not factory:
         raise ValueError("Fabrik nicht gefunden.")
@@ -52,7 +52,7 @@ def read(factory_id=None):
     )
     from . import process_files
 
-    versioned = process_files.read(factory_id)
+    versioned = process_files.read(factory_id, mirrored=mirrored)
     if versioned:
         content = versioned["content"]
     content = upgrade_document(content)

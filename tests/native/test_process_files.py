@@ -435,3 +435,46 @@ def test_remove_last_station_override():
         contracts.overlay(updated, defaults)["stations"]["review"]
         == after["stations"]["review"]
     )
+
+
+def test_designer_reads_local_views_then_updates_only_changed_projects(connected, monkeypatch):
+    from windmill_factory import factory_views
+
+    _, root = connected
+    active = [core.get("factories", key) for key in ("alpha", "beta")]
+    rendered = []
+
+    def render(factory, link, **kwargs):
+        rendered.append(factory["id"])
+        return actions.factory_view(factory, link, **kwargs)
+
+    def views(initial=False):
+        store.invalidate()
+        return factory_views.views(active, {}, render, initial=initial)
+
+    def offline(*args, **kwargs):
+        pytest.fail("The initial display must not contact the remote")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(factory_views, "remote_head", offline)
+        patch.setattr(process_files, "snapshot", offline)
+        original = views(initial=True)
+    assert rendered == ["alpha", "beta"]
+    rendered.clear()
+    assert views() == original and not rendered
+    source = root / "alpha"
+    path = source / "factory.yaml"
+    path.write_text(path.read_text().replace("rework: 3", "rework: 2"))
+    commit(source)
+    assert views(initial=True) == original and not rendered
+    updated = views()
+    assert rendered == ["alpha"] and updated[1] == original[1]
+    assert updated[0]["configuration"]["limits"]["rework"] == 2
+    assert views(initial=True) == updated
+    (source / "README.md").write_text("New commit without a process change")
+    commit(source)
+    assert views()[0]["process_revision"] != updated[0]["process_revision"]
+    with monkeypatch.context() as patch:
+        patch.setattr(factory_views, "remote_head", lambda project: None)
+        assert "Git nicht erreichbar" in views()[0]["contract_error"]
+    assert not views()[0]["contract_error"]

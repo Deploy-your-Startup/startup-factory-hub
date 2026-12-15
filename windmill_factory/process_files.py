@@ -79,17 +79,23 @@ def publication_migration(raw, legacy, defaults):
             if key not in explicit and prior[key] != defaults["publish"][key]]
 
 
-def read(factory_id):
+def read(factory_id, *, mirrored=False):
     """Use only the startup's Git files; a missing file is an explicit setup draft."""
     factory = core.get("factories", factory_id) if factory_id else None
     project = core.get("projects", factory.get("project_id")) if factory else None
     if not project or not project.get("source"):
         return None
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
-    snap = snapshot(project)
+    if mirrored:
+        repo, sha = core.mirror(project), project["sha"]
+        files = {name: contracts.read_blob(repo, sha, name, optional=True)
+                 for name in (contracts.PLAYBOOK, contracts.INTERFACE)}
+        snap = {"sha": sha, "files": files}
+    else:
+        snap = snapshot(project)
+        core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
     raw = snap["files"][contracts.PLAYBOOK]
     flow = contracts.overlay(raw, defaults)
-    core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
     if project["sha"] != snap["sha"]:
         project["sha"] = snap["sha"]
         core.put("projects", project["id"], project)

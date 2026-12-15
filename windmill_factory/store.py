@@ -1,5 +1,7 @@
 """Windmill resources/secrets are the persistent store; files hold Git and large artifacts."""
 
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
 import copy
 import fcntl
 import hashlib
@@ -28,9 +30,24 @@ def connection():
     return url.rstrip("/"), token
 
 
+_client = ContextVar("windmill_client", default=None)
+
+
+@contextmanager
+def connection_pool():
+    """Reuse the Windmill connection only within this state request."""
+    with httpx.Client(timeout=30, trust_env=False) as client:
+        token = _client.set(client)
+        try:
+            yield
+        finally:
+            _client.reset(token)
+
+
 def request(method, path, body=None, *, missing=False):
     url, token = connection()
-    with httpx.Client(timeout=30, trust_env=False) as client:
+    pool = _client.get()
+    with (nullcontext(pool) if pool else httpx.Client(timeout=30, trust_env=False)) as client:
         response = client.request(
             method, url + "/api" + path, headers={"Authorization": "Bearer " + token}, json=body
         )
