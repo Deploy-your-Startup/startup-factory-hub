@@ -141,7 +141,7 @@ async function openContract(panel){
   const editor=node('textarea','');editor.rows=14;editor.style.width='100%';editor.value=config.station_content??config.content;
   const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Factory Hub');label.append(editor);
   const save=node('button','Fabrik-Einstellungen speichern','quiet');save.type='button';
-  const notice=node('p','Speichern übernimmt die gezeigten Werte im Factory Hub für neue Versuche. Die Git-Dateien im Startup bleiben unverändert.','hint');
+  const notice=node('p','Vor dem Speichern prüfst und genehmigst du die Änderung an der factory.yaml dieses Startups. Sie gilt für neue Versuche.','hint');
   save.disabled=comparison().pending;
   save.onclick=async()=>{
    save.disabled=true;
@@ -211,7 +211,7 @@ function setConversation(value){
  if(conversation===value)return;layoutTransition?.skipTransition();const id=factoryId,reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const apply=()=>{if(factoryId!==id)return;conversation=value;sessionStorage.setItem('factory-conversation:'+id,String(value));syncLayout();signature='';setZoom(100);render();};
  const finish=()=>{if(factoryId===id&&!$('factory-designer').hidden){if(value){const thread=$('factory-coach').querySelector('.coach-workbench');thread.scrollTop=thread.scrollHeight;}$('factory-designer').querySelector('.designer-layout').scrollIntoView({block:'start',behavior:reduced?'instant':'smooth'});if(!isCoachBusy())$('coach-input').focus({preventScroll:true});}};
- if(document.startViewTransition&&!reduced){layoutTransition=document.startViewTransition(apply);layoutTransition.finished.then(finish).catch(()=>{});}else{apply();finish();}
+ if(document.startViewTransition&&!reduced){layoutTransition=document.startViewTransition(apply);layoutTransition.ready.catch(()=>{});layoutTransition.finished.then(finish).catch(()=>{});}else{apply();finish();}
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){

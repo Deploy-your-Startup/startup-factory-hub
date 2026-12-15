@@ -354,7 +354,8 @@ def start_run(
 
         process_document = factory_config.read(factory["id"])
         if process_document.get("initialized") is False:
-            raise ValueError("Zuerst die eigene factory.yaml im Startup anlegen und genehmigen.")
+            raise ValueError("Zuerst die fehlenden Prozessdateien initialisieren und genehmigen: "
+                             + ", ".join(process_document.get("missing_files", ["factory.yaml"])))
         if process_document.get("sources", {}).get("startup", sha) != sha:
             raise factory_config.Conflict("Projektstand geändert. Bitte den Auftrag erneut starten.")
         base = factory_config.validate(process_document["content"])

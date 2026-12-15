@@ -11,6 +11,13 @@ Fehlen einem älteren Startup die Dateien, kann der Hub ihre Anlage gegen seine
 eingebauten Engine-Standardwerte vorbereiten; die Genehmigung schreibt sie
 ausschließlich in dieses Startup.
 
+Designer und Auftragsformular zeigen die fehlenden Dateinamen mit der Aktion
+**Initialisieren**. Dafür liest der Hub am aktuellen Git-Stand Projektdateien
+und gängige Build-/Testdefinitionen; der Agent kann weitere Dateien recherchieren
+oder nach fehlenden Befehlen fragen. Der Vorschlag darf ausschließlich die
+fehlenden Verträge anlegen. Bestehende Dateien werden dabei nicht verändert,
+Projektbefehle nicht ausgeführt. Eine separate Genehmigung schreibt die Dateien.
+
 Der Hub liest die aktive Prozessdefinition aus dem verbundenen Git-Branch.
 Der Chat und die manuellen Designer-Einstellungen erzeugen geprüfte Änderungen
 an diesen Dateien. Die menschliche Genehmigung gilt für Repository, Branch,

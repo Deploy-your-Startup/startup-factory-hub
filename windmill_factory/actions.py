@@ -132,6 +132,7 @@ def factory_view(factory, link=None):
         "commands": view.get("harness", {}).get("commands", []),
         "station_commands": view.get("harness", {}).get("station_commands", {}),
         "contract_error": view.get("contract_error"),
+        "process_setup": {"missing_files": document["missing_files"]} if "missing_files" in document else None,
     }
 
 
@@ -727,6 +728,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
 
 
 class CoachRequest(BaseModel):
+    initialize: StrictBool = False
     process_scope: str | None = None
     run_id: str | None = None
     stage: str | None = None

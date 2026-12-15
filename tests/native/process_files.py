@@ -2,6 +2,7 @@
 
 import json
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -52,6 +53,14 @@ class Model(BaseHTTPRequestHandler):
             return self.reply({'choices': [{'message': {'role': 'assistant', 'content': 'OK'}}]})
         message = request['messages'][-1]['content']
         patch = {'limits': {'rework': 1 if 'Startup' in message else 2}}
+        context = json.loads(request['messages'][1]['content'])
+        if setup := context.get('initialization'):
+            # External model stand-in: derive the command from actual repository evidence.
+            package = json.loads('\n'.join(setup['documents']['package.json']['items']))
+            patch = {}
+            if 'startup-interface.yaml' in setup['missing_files']:
+                patch['interface_additions'] = {'actions': {'checks.test': {'argv': shlex.split(package['scripts']['test'])}}}
+
         self.reply({'choices': [{'message': {'role': 'assistant', 'content': json.dumps({'reply': 'Dateiänderung vorbereitet.', 'patch': patch})}}]})
 
 
@@ -71,16 +80,28 @@ def main():
         commit(common)
         call('save_project_registry', value={'source': str(common), 'ref': 'main'})
         rows = []
-        for name in ('Alpha', 'Beta'):
+        for name in ('Alpha', 'Beta', 'New project', 'Missing process', 'Missing interface'):
             source = folder / name.lower()
             source.mkdir()
             core.git(source, 'init', '-q', '-b', 'main')
             (source / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 3}}}\n')
             (source / 'startup-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n')
+            (source / 'package.json').write_text(json.dumps({'scripts': {'test': './scripts/check --ci'}}))
+            (source / 'README.md').write_text('Test this project with ./scripts/check --ci.\n')
+            (source / 'scripts').mkdir()
+            (source / 'scripts/check').write_text('#!/bin/sh\ntouch executed-during-setup\n')
+            (source / 'scripts/check').chmod(0o755)
+            missing = []
+            if name in ('New project', 'Missing process'):
+                missing.append('factory.yaml')
+            if name in ('New project', 'Missing interface'):
+                missing.append('startup-interface.yaml')
+            for filename in missing:
+                (source / filename).unlink()
             commit(source)
             factory = call('create_factory', value={'name': name})
             project = call('project', value={'factory_id': factory['id'], 'name': name, 'source': str(source), 'ref': 'main', 'allowed_paths': ['app.py']})
-            rows.append({'factory': factory['id'], 'source': str(source), 'project': project['id']})
+            rows.append({'factory': factory['id'], 'source': str(source), 'project': project['id'], 'missing': missing})
         fixture = DATA / 'process-browser.json'
         fixture.write_text(json.dumps({'common': str(common), 'projects': rows}))
         fixture.chmod(0o600)

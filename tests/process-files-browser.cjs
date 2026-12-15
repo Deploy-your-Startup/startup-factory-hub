@@ -66,9 +66,40 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
   await page.reload();
   await page.locator('#coach-input:enabled').waitFor();
+  for(const [index,project] of fixture.projects.slice(2).entries()){
+   await page.setViewportSize({width:index===1?390:1500,height:1100});
+   const missing=project.missing;
+   const existing=Object.fromEntries(['factory.yaml','startup-interface.yaml'].filter(file=>!missing.includes(file)).map(file=>[file,fs.readFileSync(path.join(project.source,file),'utf8')]));
+   const original=git(project.source,'rev-parse','HEAD');
+   await page.goto('http://127.0.0.1:8877/?fabrik='+project.factory+'&view=order');
+   const notice=page.locator('#composer [data-process-setup]');
+   await notice.waitFor({state:'visible'});
+   for(const file of missing)assert.ok((await notice.locator('[data-setup-missing]').textContent()).includes(file));
+   for(const file of Object.keys(existing))assert.ok(!(await notice.locator('[data-setup-missing]').textContent()).includes(file));
+   assert.ok(await page.locator('#start').isDisabled());
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Setup notice fits viewport');
+   await notice.getByRole('button',{name:'Initialisieren',exact:true}).click();
+   await page.locator('#coach-apply:enabled').waitFor();
+   assert.match(await page.locator('#coach-messages').textContent(),/package.json/);
+   const diff=await page.locator('#coach-diff').textContent();
+   for(const file of missing)assert.ok(diff.includes('b/'+file));
+   for(const file of Object.keys(existing))assert.ok(!diff.includes('b/'+file));
+   assert.equal(git(project.source,'rev-parse','HEAD'),original);
+   for(const file of missing)assert.equal(fs.existsSync(path.join(project.source,file)),false);
+   assert.equal(fs.existsSync(path.join(project.source,'executed-during-setup')),false);
+   await page.locator('#coach-apply').click();
+   await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
+   await page.locator('#factory-designer [data-process-setup]').waitFor({state:'hidden'});
+   assert.deepEqual(git(project.source,'diff','--name-only',original,'HEAD').split('\n').sort(),[...missing].sort());
+   for(const [file,content] of Object.entries(existing))assert.equal(fs.readFileSync(path.join(project.source,file),'utf8'),content);
+   if(missing.includes('startup-interface.yaml'))assert.match(fs.readFileSync(path.join(project.source,'startup-interface.yaml'),'utf8'),/scripts\/check/);
+   await page.goto('http://127.0.0.1:8877/?fabrik='+project.factory+'&view=order');
+   await page.waitForFunction(()=>!document.getElementById('start').disabled);
+   assert.ok(await page.locator('#composer [data-process-setup]').isHidden());
+  }
   assert.deepEqual(errors,[]);
   assert.equal(git(fixture.common,'rev-parse','HEAD'),registryHead);
   assert.equal(fs.existsSync(path.join(fixture.common,'factory.yaml')),false);
-  console.log('PASS browser approval writes only the startup process; workspace needs no factory.yaml');
+  console.log('PASS browser approval and initialization: both files or either missing, evidence, approval, preservation, reload and mobile');
  }finally{await browser.close();}
 })().catch(error=>{console.error(String(error).replace(/#token=[^\s"']+/g,'#token=[redacted]'));process.exit(1);});

@@ -280,3 +280,89 @@ def test_chat_cannot_reconnect_and_write_another_process_in_one_approval(connect
     assert core.get('factories', 'alpha')['project_id'] == 'alpha'
     for name, head in heads.items():
         assert core.git(root / name, 'rev-parse', 'HEAD') == head
+
+
+@pytest.mark.parametrize('missing', [('factory.yaml',), ('startup-interface.yaml',), ('factory.yaml', 'startup-interface.yaml')])
+def test_initialization_reports_missing_files_reads_project_and_preserves_existing_contract(connected, missing):
+    server, root = connected
+    repo = root / 'alpha'
+    # Existing contracts can use project-specific action IDs, not just checks.test.
+    if missing == ('factory.yaml',):
+        interface = repo / 'startup-interface.yaml'
+        interface.write_text(interface.read_text().replace('checks.test', 'checks.project'))
+    if missing == ('startup-interface.yaml',):
+        factory = repo / 'factory.yaml'
+        value = yaml.safe_load(factory.read_text())
+        value['workflows']['feature']['stations'] = {'verify': {'checks': ['checks.project']}}
+        factory.write_text(yaml.safe_dump(value))
+    existing = {name: (repo / name).read_bytes() for name in ('factory.yaml', 'startup-interface.yaml') if name not in missing}
+    for name in missing:
+        (repo / name).unlink()
+    (repo / 'README.md').write_text('Run ./scripts/check --ci to test this project.\n')
+    (repo / 'package.json').write_text('{"scripts":{"test":"./scripts/check --ci"}}')
+    (repo / '.env').write_text('NEVER_SEND_THIS_SECRET')
+    (repo / 'scripts').mkdir()
+    (repo / 'scripts/check').write_text('#!/bin/sh\ntouch executed-during-setup\n')
+    (repo / 'scripts/check').chmod(0o755)
+    head = commit(repo)
+    store.invalidate()
+    view = actions.factory_view(core.get('factories', 'alpha'))
+    assert view['process_setup']['missing_files'] == list(missing)
+    assert not factory_config.read('alpha')['initialized']
+    action = 'checks.project' if len(missing) == 1 else 'checks.test'
+    patch = {'interface_additions': {'actions': {action: {'argv': ['./scripts/check', '--ci']}}}} if 'startup-interface.yaml' in missing else {'stations': {'verify': {'checks': [action]}}}
+    server.proposal = {'reply': 'Projekt analysiert: Testskript aus README.md und package.json.', 'patch': patch}
+    session = actions.coach_message(actions.CoachRequest(factory_id='alpha', message='Initialize', initialize=True))
+    proposal = session['proposal']
+    assert not proposal['error']
+    assert proposal['initialization']
+    assert set(proposal['process_change']['files']) == set(missing)
+    evidence = server.context['initialization']
+    assert evidence['missing_files'] == list(missing)
+    assert evidence['documents']['README.md']['sha'] == head
+    assert './scripts/check --ci' in str(evidence['documents']['package.json'])
+    assert 'NEVER_SEND_THIS_SECRET' not in str(evidence)
+    assert core.git(repo, 'rev-parse', 'HEAD') == head
+    assert not (repo / 'executed-during-setup').exists()
+    for name in missing:
+        assert not (repo / name).exists()
+    coach.apply(session['id'], proposal['id'])
+    assert set(core.git(repo, 'diff', '--name-only', head, 'HEAD').splitlines()) == set(missing)
+    assert factory_config.read('alpha')['initialized']
+    assert actions.factory_view(core.get('factories', 'alpha'))['process_setup']['missing_files'] == []
+    for name, content in existing.items():
+        assert (repo / name).read_bytes() == content
+    with pytest.raises(ValueError, match='fehlenden Prozessdateien'):
+        coach.discuss('Initialize again', factory_id='alpha', initialize=True)
+
+
+def test_initialization_can_ask_for_missing_command_and_continue_after_answer(connected):
+    server, root = connected
+    for name in ('factory.yaml', 'startup-interface.yaml'):
+        (root / 'alpha' / name).unlink()
+    head = commit(root / 'alpha')
+    store.invalidate()
+    server.proposal = {'reply': 'Welcher Befehl prüft dieses Projekt?', 'configuration': None}
+    session = coach.discuss('Initialize', factory_id='alpha', initialize=True)
+    assert session['initialization'] and session['proposal'] is None
+    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
+    server.proposal = {'reply': 'Befehl aus deiner Antwort übernommen.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['./check']}}}}}
+    continued = coach.discuss('Use ./check', factory_id='alpha', session_id=session['id'])
+    assert continued['proposal']['initialization'] and not continued['proposal']['error']
+    assert set(continued['proposal']['process_change']['files']) == {'factory.yaml', 'startup-interface.yaml'}
+
+
+def test_initialization_cannot_modify_an_existing_process_file(connected):
+    server, root = connected
+    interface = root / 'alpha/startup-interface.yaml'
+    interface.unlink()
+    head = commit(root / 'alpha')
+    store.invalidate()
+    server.proposal = {'reply': 'Setup plus unangemeldete Prozessänderung.', 'patch': {
+        'limits': {'rework': 1}, 'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
+    session = coach.discuss('Initialize', factory_id='alpha', initialize=True)
+    assert 'Vorhandene Dateien bleiben unverändert' in session['proposal']['error']
+    with pytest.raises(ValueError):
+        coach.apply(session['id'], session['proposal']['id'])
+    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
+    assert not interface.exists()

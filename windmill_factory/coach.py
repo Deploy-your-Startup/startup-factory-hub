@@ -59,6 +59,15 @@ The portfolio workspace has no shared process file or template to edit or inheri
 For a missing startup file, propose explicit initialization using the supplied engine defaults.
 Explain the exact file diff. No Git write occurs until the operator approves.
 The Hub then commits the approved files to the configured startup source branch.
+When initialization is present, analyze its pinned repository files and documents and inspect more
+files with inspect_factory as needed. Propose only the missing factory.yaml/startup-interface.yaml.
+Preserve any existing contract byte-for-byte, and create every missing contract together.
+Use existing project scripts and documented commands, never invent a placeholder test command.
+Match action IDs required by an existing factory.yaml, or select checks from an existing interface.
+If the repository does not establish a test/setup command, ask a focused question and return
+configuration:null. Never run project commands during initialization. Summarize the detected stack,
+proposed checks, supporting file paths and any assumptions in reply.
+For factory.yaml alone, configuration may equal current_factory_yaml; approval still creates the file.
 For optional stations return a separate top-level JSON line_changes object, a partial map of
 plan_review, split_build, review, second_review to booleans. Use additional_checks for the full ordered
 list of extra scripted check stations: [{"id":"empty_state","label":"Leeren Zustand prüfen","checks":["checks.empty_state"]}].
@@ -420,6 +429,7 @@ def public(session):
             "proposal",
             "applied_revision",
             "process_commit",
+            "initialization",
             "retry_run_id",
             "model",
             "provider_id",
@@ -537,6 +547,7 @@ def discuss(
     provider_id=None,
     connection_id=None,
     process_scope=None,
+    initialize=False,
 ):
     with core.LOCK:
         from . import process_files
@@ -566,6 +577,10 @@ def discuss(
             raise ValueError(
                 "Dieser Beratungsverlauf gehört zu einer anderen Fabrik oder einem anderen Prozess."
             )
+        initialize = initialize or (session.get("initialization", False) and not session.get("applied_revision"))
+        if initialize:
+            if not factory_id or run_id or stage or not config.get("missing_files"):
+                raise ValueError("Initialisierung benötigt ein verbundenes Startup mit fehlenden Prozessdateien.")
         before = factory_config.parse(config["content"])
         original = json.dumps(session, sort_keys=True)
         messages = [{"role": m["role"], "content": m["content"]} for m in session["messages"][-12:]] + [
@@ -596,6 +611,11 @@ def discuss(
                 editable, allow_unicode=True, sort_keys=False
             )
         reader = coach_context.Reader(factory["id"])
+        initial_sources = []
+        if initialize:
+            supplied_context["initialization"], initial_sources = coach_context.initialization_context(
+                reader, config["missing_files"]
+            )
         related = sorted(
             (r for r in core.all_items("runs") if factories.for_run(r) == factory["id"]),
             key=lambda r: r["created"],
@@ -654,7 +674,7 @@ def discuss(
         if not model.strip():
             raise ValueError("Bitte ein Modell auswählen.")
         provider = {**provider, "model": model.strip()}
-    sources = []
+    sources = initial_sources
     payload["tools"] = [coach_context.TOOL]
     for turn in range(16):
         if turn == 15:
@@ -750,6 +770,8 @@ def discuss(
         revision = None
         try:
             next_meta = metadata(answer.get("factory"), factory)
+            if initialize and next_meta != metadata(None, factory):
+                raise ValueError("Initialisierung ändert nur die fehlenden Prozessdateien, nicht die Fabrikzuordnung.")
             value = factory_config.validate(candidate)
             if patch is not None or additional_checks is not None:
                 if answer.get("configuration") is not None:
@@ -847,13 +869,16 @@ def discuss(
             if not error
             else [],
         }
-        if not error and candidate != config["content"]:
+        if not error and (initialize or candidate != config["content"]):
             from . import process_files
 
             try:
                 if next_meta["project_id"] != factory["project_id"]:
                     raise ValueError("Zuerst das Repository verbinden, danach dessen Prozessdateien ändern.")
                 change = process_files.prepare(factory["id"], candidate, process_scope, baseline=config["content"])
+                if initialize and set(change["files"]) != set(config["missing_files"]):
+                    raise ValueError("Initialisierung darf nur die fehlenden Prozessdateien anlegen. Vorhandene Dateien bleiben unverändert.")
+                proposal["initialization"] = initialize
                 proposal["process_change"] = change
                 proposal["diff"] = change["diff"]
                 proposal["interface_yaml"] = change["files"].get(contracts.INTERFACE)
@@ -862,6 +887,7 @@ def discuss(
                 proposal["error"] = str(exc)
         proposal["id"] = hashlib.sha256(json.dumps(proposal, sort_keys=True).encode()).hexdigest()
     session.update(
+        initialization=initialize,
         messages=session["messages"]
         + [
             {"role": "user", "content": scrub(message)},

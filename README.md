@@ -342,6 +342,15 @@ Workspace-Datei wird weder importiert noch kopiert. Bis beide Dateien im
 verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf beginnen.
 `extends: hub` verwendet die vertrauenswürdigen Engine-Standardwerte.
 
+Fehlt eine der Dateien, zeigen Designer und Auftragsformular die fehlenden
+Dateinamen und **Initialisieren**. Die Aktion öffnet den Fabrik-Chat und startet
+mit dem ausgewählten Modell eine Analyse von Projektstruktur, Dokumentation
+und vorhandenen Testbefehlen. Ohne Modellzugang kann dieser direkt im Chat
+verbunden werden. Bei unklaren Befehlen fragt der Agent nach. Er führt keine
+Projektbefehle aus und bereitet ausschließlich die fehlenden Dateien vor;
+vorhandene Verträge bleiben unverändert. Erst **Änderung genehmigen und in Git
+speichern** legt die Dateien an. Danach verschwindet der Einrichtungshinweis.
+
 Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
 Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
 Entwurf laden und nach Prüfung in Git übernehmen. Der Hub speichert weiterhin

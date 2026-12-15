@@ -78,8 +78,9 @@ def read(factory_id):
     legacy = factory.get("config")
     if legacy and factory_config.parse(factory_config.upgrade_document(legacy)) in (defaults, flow):
         legacy = None
+    missing = [name for name, content in snap["files"].items() if content is None]
     return {"content": dump(flow), "sources": {"startup": snap["sha"]},
-            "initialized": raw is not None, "legacy_content": legacy}
+            "initialized": not missing, "missing_files": missing, "legacy_content": legacy}
 
 
 def dump(value):

@@ -1,3 +1,4 @@
+import {updateProcessSetup} from './process-setup.js';
 import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
@@ -17,7 +18,7 @@ import {initRepositoryUi} from './repository-ui.js';
 import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
 import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
 import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
-import {initCoachUi,openFactoryCoach,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
+import {initCoachUi,openFactoryCoach,initializeFactoryProcess,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
 import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
 import {initExperimentUi,updateExperimentUi,focusExperimentGate,experimentStatus,isExperimentRun} from './product-experiment.js';
@@ -245,7 +246,8 @@ async function refresh(force=false){
  if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
- $('start').disabled=!project||!!contractError||!state.provider||!state.windmill.configured;
+ $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
+ updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('Der Agent arbeitet noch. Bitte kurz warten.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
  const requestedId=activeId;
  if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
  else detail=null;

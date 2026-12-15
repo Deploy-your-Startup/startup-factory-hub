@@ -69,7 +69,7 @@ def read(factory_id=None):
             ]
         )
     revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
-    return {"content": content, "revision": revision, **({"sources": versioned["sources"], "initialized": versioned["initialized"], "legacy_content": versioned.get("legacy_content")} if versioned else {})}
+    return {"content": content, "revision": revision, **({"sources": versioned["sources"], "initialized": versioned["initialized"], "missing_files": versioned["missing_files"], "legacy_content": versioned.get("legacy_content")} if versioned else {})}
 
 
 def upgrade_document(content):
