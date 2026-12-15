@@ -171,7 +171,12 @@ def resolve_target(run_id=None, stage=None, factory_id=None):
 
 def latest(run_id=None, stage=None, factory_id=None):
     with core.LOCK:
-        resolve_target(run_id, stage, factory_id)
+        # A factory-wide history lookup needs no live station graph. public()
+        # still checks Git before returning an outstanding proposal.
+        if factory_id and not run_id and not stage:
+            factories.require(factory_id)
+        else:
+            resolve_target(run_id, stage, factory_id)
         paths = sorted((core.DATA / "coaching").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
         for path in paths:
             session = json.loads(path.read_text())

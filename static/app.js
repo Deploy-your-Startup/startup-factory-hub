@@ -229,7 +229,7 @@ async function refresh(force=false){
  if(refreshing&&!force)return;refreshing=true;
  const sequence=++refreshSequence;
  try{
- const nextState=await api('/state');if(sequence!==refreshSequence)return;state=nextState;$('auth-wall').hidden=true;
+ const nextState=await api(state?'/state':'/state?initial=true');if(sequence!==refreshSequence)return;state=nextState;$('auth-wall').hidden=true;
  if(!ensureDestination()){activeId='';activeFactoryId='';detail=null;selectedStation='';}
  if(!initialRunChosen){initialRunChosen=true;const stored=state.runs.find(r=>r.id===activeId);if(stored)activeFactoryId=stored.factory_id;else if(!activeFactoryId){activeId=state.runs.find(r=>r.human_request)?.id||'';activeFactoryId=state.runs.find(r=>r.id===activeId)?.factory_id||'';}}
  if(activeId&&!state.runs.some(r=>r.id===activeId))activeId='';
@@ -402,6 +402,7 @@ config().then(settings => {
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Factory Hub wird geladen …':'Daten werden geladen …');
   refresh(true).then(async () => {
+    refreshVisible();
     if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });

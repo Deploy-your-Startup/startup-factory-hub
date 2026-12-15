@@ -75,9 +75,9 @@ async function openTarget(next,description,flow,saved=null){
  const keepSession=!saved&&!!session&&target?.scope==='factory'&&next.scope==='factory'&&target.factoryId===next.factoryId;
  saveDraft();target=next;if(!keepSession){session=saved;initializing=!!saved?.initialization&&!saved?.applied_revision;}if(saved)sessionStorage.setItem(key(),saved.id);$('coach-error').textContent='';const remembered=session?.id||sessionStorage.getItem(key());$('coach-input').value=drafts.get(remembered?'factory-coach:draft:'+remembered:draftKey())||'';
  showTarget(next,description,flow);
- render();showCoach();const id=sessionStorage.getItem(key());
+ render();showCoach();const id=sessionStorage.getItem(key()),models=updateCoachModels();
  if(!saved&&!keepSession&&id!==''){busy=true;render();try{const params=new URLSearchParams(Object.entries(requestTarget()).filter(([,v])=>v));session=await hooks.api(id?'/factory/coach/'+id:'/factory/coach?'+params);if(session){sessionStorage.setItem(key(),session.id);$('coach-input').value=drafts.get(draftKey())||'';}}catch(e){$('coach-error').textContent=e.message;}finally{busy=false;render();}}
- await updateCoachModels();render();if(!embedded)$('coach-input').focus();
+ await models;render();if(!embedded)$('coach-input').focus();
 }
 function factoryDescription(factory,stage,run){
  const flow=factory.effective||factory.configuration;
