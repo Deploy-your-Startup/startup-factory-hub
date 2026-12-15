@@ -39,6 +39,15 @@ def call(name, allow_error=False, **payload):
     raise AssertionError("Job timed out: " + job)
 
 
+def approved_edit(name, *, value, allow_error=False, **payload):
+    """Simulate review of a process diff in a synthetic Git repository."""
+    preview = call(name, value={**value, "preview": True}, allow_error=allow_error, **payload)
+    if value.get("preview") or "error" in preview:
+        return preview
+    change = preview["process_change"]
+    return call(name, value={**value, "process_digest": change["digest"]}, allow_error=allow_error, **payload)
+
+
 def until(run_id, states, timeout=120):
     end = time.time() + timeout
     previous = None
@@ -124,21 +133,21 @@ def main():
     config = call("read_factory_config", factory_id=factory["id"], stage="verify")
     assert config["harness"]["selected"] == ["checks.greeting"]
     update = {"stage": "verify", "revision": config["revision"], "content": config["station_content"]}
-    error = call(
+    error = approved_edit(
         "edit_factory_config",
         allow_error=True,
         factory_id=factory["id"],
         value={**update, "content": update["content"].replace("checks.greeting", "checks.unknown")},
     )
     assert error["error"]["status"] == 400
-    call(
+    approved_edit(
         "edit_factory_config",
         factory_id=factory["id"],
         value={**update, "content": update["content"].replace("step_seconds: 120", "step_seconds: 140")},
     )
     # GIVEN a station default, WHEN the run starts THEN its provider and effort are recorded.
     config = call("read_factory_config", factory_id=factory["id"])
-    call(
+    approved_edit(
         "station_model",
         factory_id=factory["id"],
         stage="specify",
@@ -148,7 +157,7 @@ def main():
     # GIVEN a persisted station cost limit WHEN starting a run THEN later edits cannot change it.
     def cost_limit(value):
         current = call("read_factory_config", factory_id=factory["id"])
-        call(
+        approved_edit(
             "edit_factory_config",
             factory_id=factory["id"],
             value={"revision": current["revision"], "stage": "implement", "budget": value},
@@ -245,7 +254,7 @@ def main():
     assert git("show", run["branch"] + ":app.py").endswith('return "Hello"')
     assert git("rev-parse", run["branch"]) == run["delivery"]["sha"]
     assert git("rev-parse", run["branch"] + "^") == run["base_sha"]
-    assert git("diff", "--name-only", "main", run["branch"]) == "app.py"
+    assert git("diff", "--name-only", run["base_sha"], run["branch"]) == "app.py"
     assert git("show", "main:app.py").endswith('return "Before"')
     print("PASS native approval → implementation → verify → result → publish", flush=True)
     # GIVEN an unchanged, verified candidate WHEN retrying after a failed review
@@ -280,14 +289,13 @@ def main():
     )
     # GIVEN a single implementation turn, the write succeeds and the worker
     # itself exhausts the limit. A model cannot supply trusted error metadata.
-    from windmill_factory import factory_config
     import yaml
 
     store.invalidate()
-    settings = factory_config.read(factory["id"])
+    settings = call("read_factory_config", factory_id=factory["id"])
     adjusted = yaml.safe_load(settings["content"])
     adjusted["stations"]["implement"]["agent_turns"] = 1
-    call(
+    approved_edit(
         "edit_factory_config",
         factory_id=factory["id"],
         value={"content": yaml.safe_dump(adjusted), "revision": settings["revision"]},
@@ -299,22 +307,25 @@ def main():
     built = next(s for s in call("run", run_id=partial["id"])["steps"] if s["stage"] == "implement")
     assert built["result"]["error_kind"] == "turn_limit"
     store.invalidate()
-    settings = factory_config.read(factory["id"])
+    settings = call("read_factory_config", factory_id=factory["id"])
     adjusted = yaml.safe_load(settings["content"])
     del adjusted["stations"]["implement"]["agent_turns"]
     adjusted["limits"].update(agent_turns=100, step_seconds=3600)
-    call(
+    approved_edit(
         "edit_factory_config",
         factory_id=factory["id"],
         value={"content": yaml.safe_dump(adjusted), "revision": settings["revision"]},
     )
     resumed = call("retry_run", run_id=partial["id"])
     resumed = until(resumed["id"], {"completed", "stopped", "awaiting_approval"})
-    assert resumed["state"] == "completed" and resumed["resume_sha"] == built["output_sha"]
+    # A Git-owned process edit changes the base. Never carry the partial patch or
+    # the previous approval over to that new revision.
+    assert resumed["state"] == "awaiting_approval" and resumed["base_sha"] != partial["base_sha"]
+    assert not resumed.get("resume_sha") and not resumed["approved_sha"]
     assert resumed["flow"]["limits"]["agent_turns"] == 100
-    steps = call("run", run_id=resumed["id"])["steps"]
-    assert steps[0]["input_sha"] == built["output_sha"] != partial["approved_sha"]
-    print("PASS retry after turn limit retains the verified write scope and partial Git changes", flush=True)
+    call("decision", run_id=resumed["id"], value={"action": "approve", "digest": resumed["approval_digest"]})
+    assert until(resumed["id"], {"completed", "stopped"})["state"] == "completed"
+    print("PASS retry after a Git process change requires a fresh approval", flush=True)
     # Invalid/stale decisions must leave the native gate suspended.
     run = call("new_run", value={"factory_id": factory["id"], "task": "structured question rework"})
     run = until(run["id"], {"needs_input", "stopped"})
@@ -355,10 +366,10 @@ def main():
     # Enforce zero rework budget with a failing project check.
 
     store.invalidate()
-    current = factory_config.read(factory["id"])
+    current = call("read_factory_config", factory_id=factory["id"])
     cfg = yaml.safe_load(current["content"])
     cfg["limits"]["rework"] = 0
-    call(
+    approved_edit(
         "edit_factory_config",
         factory_id=factory["id"],
         value={"content": yaml.safe_dump(cfg), "revision": current["revision"]},

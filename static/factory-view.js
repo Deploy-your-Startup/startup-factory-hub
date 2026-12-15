@@ -139,7 +139,7 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
 
 export function renderConfigurationHall(container,flow,name,selected,onStation,topDown=false,globalChanged=false){
  const scene=standardScene(flow,null);
- const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Fabrik gestalten'});
+ const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Standardlinie gestalten'});
  container.style.setProperty('--scene-ratio',rendered.ratio);container.innerHTML=rendered.markup;
  container.querySelector('.pallet')?.remove();
  showCrew(container,scene);

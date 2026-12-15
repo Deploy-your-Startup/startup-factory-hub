@@ -390,7 +390,7 @@ Im Designer einer Git-Fabrik **Ergebnisse verknüpfen** öffnen, die Integration
 aktivieren und speichern. Zwei abgeschlossene Läufe derselben Fabrik auswählen.
 Der Hub prüft die Übergaben und fixiert beide Liefercommits. Dieselbe Auswahl
 öffnet den vorhandenen Versuch. Ein neuer Versuch übernimmt die Quellen und
-braucht einen neuen Plan mit Freigabe.
+braucht standardmäßig einen neuen Plan mit Freigabe.
 
 Optional startet die Linie nach jeweils zwei neuen geprüften Übergaben automatisch.
 Vorherige Ergebnisse bleiben manuell auswählbar. Integrationsläufe lösen selbst
@@ -399,13 +399,56 @@ keine weitere Integration aus. Die Einstellung ist pro Fabrik standardmäßig au
 In der Fabrikübersicht zeigt die Karte **Integrationslinie** die Zahl der Stationen
 und offenen Läufe. Ein Klick öffnet den aktiven Lauf oder bei Leerlauf die
 Auswahl der Ergebnisse. Die Laufansicht zeigt die Quellen und die Station **Zusammenführen**. Nach der
-Freigabe kombiniert Git die Änderungen. Die Umsetzung löst Textkonflikte und prüft
+Freigabe oder der Prüfung beider Quellfreigaben kombiniert Git die Änderungen. Die Umsetzung löst Textkonflikte und prüft
 das Zusammenspiel. Bei mehrdeutigen Dateioperationen oder Konfliktmarkierungen
 in der fertigen Änderung stoppt der Lauf. Die gewählten Prüfungen, Reviews und
 Übergaberegeln der Standardlinie gelten für den gemeinsamen Stand. Ein gemeinsamer
 PR enthält einen neu geprüften Liefercommit und verweist auf beide Quellen.
 Die ursprünglichen Branches und PRs bleiben bestehen. Wird der Zielbranch vor
 der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
+
+#### Freigaben der beiden Quellen übernehmen
+
+In der startup-eigenen `factory.yaml` kann neben `workflows.feature` und der
+Auslieferung eine eigene Linie für bereits geprüfte Lieferungen stehen.
+Das folgende Beispiel ergänzt den vorhandenen Abschnitt `workflows`.
+
+```yaml
+workflows:
+  integration:
+    approval: source_approvals
+    start: analyze
+    stations:
+      analyze:
+        uses: analyze_conflicts
+        on: {pass: implement, questions: analyze, failed: stop}
+      implement:
+        uses: merge_candidates
+        on: {pass: verify, failed: stop}
+      verify:
+        uses: feature.verify
+        on: {pass: review, failed: implement}
+      review:
+        uses: feature.review
+        on: {pass: result, revise: implement, failed: stop}
+      result:
+        uses: feature.result
+        on: {pass: complete, failed: stop}
+```
+
+Der Hub bindet beide menschlichen Planfreigaben an die ausgewählten Git-Stände.
+Fehlt ein Nachweis oder passt der Plan nicht mehr, stoppt die Integration.
+Die Konfliktanalyse kann bei Unklarheiten eine Rückfrage stellen. Nach der
+Antwort setzt sie die Analyse fort. Ein neuer Brief und ein zweites Planreview
+entfallen. Für die gemeinsame Änderung laufen Tests und Review erneut.
+Die normalen Nacharbeitsgrenzen gelten auch hier.
+
+Die Linie benötigt einen gemeinsamen Build und eine aktive Übergabe. Die IDs
+für Build, Prüfungen, Reviews und Übergabe folgen der Standardlinie. Zusätzliche
+Pflichtprüfungen müssen in derselben Reihenfolge mit `uses: feature.<ID>`
+aufgeführt sein. Ohne diesen Abschnitt oder mit `integration: false` gilt
+wieder die vollständige Planung. Welche Ergebnisse zur Integration gelangen,
+bestimmt die Auslieferungsregel separat.
 
 ### Übergabe nach Prüfergebnis steuern
 
@@ -444,8 +487,8 @@ Freigabe, Tests, Review und begrenzte Nacharbeit behalten ihre Pflichtwege.
   gesperrt. Technische Fehler müssen zu `stop` führen.
 - `workflow` kann die Integrationslinie aufrufen. Nur ein Git-Konflikt liefert
   die beiden erforderlichen Eingaben. Der Quelllauf zeigt den Start und
-  verlinkt den neuen Lauf. Erst dessen eigene Freigabe, Prüfung und Review
-  ermöglichen `completed`. Mit `completed: stop` bleibt auch das gemeinsame
+  verlinkt den neuen Lauf. Erst die konfigurierte Freigabe und frische Prüfungen
+  samt Review ermöglichen `completed`. Mit `completed: stop` bleibt auch das gemeinsame
   Ergebnis lokal. Ein erneuter Versuch behält diese Entscheidungsvorgabe.
 
 #### Eine weitere Station einfügen
@@ -630,6 +673,12 @@ Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-nativ
 npm run test:evidence
 npm run test:browser
 ```
+
+`node tests/factory-floor-browser.cjs` prüft die Fabrikübersicht auch in der CI.
+Der Test liest die erwarteten Linien aus einer aufgelösten YAML-Konfiguration
+und vergleicht Namen und IDs mit Fabrikplan und Karten sowie deren Anzahl mit
+dem Zähler. Er öffnet eine eigene Linie bei ausgeblendetem Plan und prüft die
+Beschriftung der Standardlinie im Designer.
 
 `test:evidence` öffnet die [Prüfnachweise](docs/verification-evidence.md),
 die Auswertung und den Review-Vergleich in Chromium. Dafür genügen die

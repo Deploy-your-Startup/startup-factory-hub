@@ -264,7 +264,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
-    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Fabrik');
+    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Standardlinie');
     assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
     assert.doesNotMatch(await page.locator('#coach-context').textContent(),/Frontend/);
     await page.locator('#designer-open-conversation').click();

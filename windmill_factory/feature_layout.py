@@ -238,4 +238,9 @@ def resolve_feature(source, standard):
     graph["retry_counters"] = BUILTIN["retry_counters"]
     graph["retry_labels"] = BUILTIN["retry_labels"]
     graph["required_passes"] = required
-    return validate_graph(graph)
+    validate_graph(graph)
+    if graph.get("integration_workflow"):
+        from windmill_factory import integration_line
+
+        integration_line.resolve(graph)
+    return graph

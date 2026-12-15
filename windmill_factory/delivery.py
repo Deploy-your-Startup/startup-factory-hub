@@ -10,6 +10,8 @@ from windmill_factory import core, verification, write_policy
 
 
 def describe(work, run):
+    if run["flow"].get("integration_approval"):
+        return "Geprüfte Ergebnisse integrieren", " und ".join(item["title"] for item in run["run_inputs"])
     proposal = core.git(work, "show", run["sha"] + ":" + run["spec_path"] + "/proposal.md")
     heading, _, body = proposal.partition("\n")
     title = heading.lstrip("# ").strip() or " ".join(run["task"].split())

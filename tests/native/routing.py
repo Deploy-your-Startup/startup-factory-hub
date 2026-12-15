@@ -1,9 +1,10 @@
 """Exercise both destinations of one YAML policy in real Windmill jobs."""
 
 import time
+from pathlib import Path
 
 from linked import finish
-from smoke import call, connected_factory, store
+from smoke import call, connected_factory, store, until
 
 
 OPTIONS = """    release_check:
@@ -42,6 +43,9 @@ NAMED = """      result: {on: {pass: handover}}
 """ + STATIONS[STATIONS.index("      files:"):]
 
 
+INTEGRATION = Path(__file__).with_name("compact.yaml").read_text()
+
+
 def route(task, scope):
     run_id = call("new_run", value={**scope, "task": task})["id"]
     finish(run_id)
@@ -63,7 +67,7 @@ def wait_for_decision(run_id):
 
 def example(conflict, *, legacy=False, named=False):
     # GIVEN a real Git project with either syntax for the same conflict policy.
-    options = {"feature_options": OPTIONS} if legacy else {"station_options": NAMED if named else STATIONS}
+    options = {"feature_options": OPTIONS} if legacy else {"station_options": NAMED + INTEGRATION if named else STATIONS}
     server, factory, _, _, _ = connected_factory("Delivery check", **options)
     scope = {"factory_id": factory["id"]}
     try:
@@ -91,7 +95,16 @@ def example(conflict, *, legacy=False, named=False):
             return
         assert decision["outcome"] == "conflict" and decision["target"] == "integration", decision
         assert decision["conflicts"] == ["app.py"]
-        run = finish(decision["run_id"])
+        if named:
+            run = until(decision["run_id"], {"completed", "stopped", "awaiting_approval", "needs_input"})
+            assert run["state"] == "completed", run.get("error")
+            assert [step["source"] for step in run["transitions"]] == [
+                "analyze", "implement", "verify", "review", "result"
+            ]
+            assert not run["approved_sha"] and len(run["source_plans"]) == 2
+            assert store.get("steps", run["history"][0])["result"]["conflicts"] == ["app.py"]
+        else:
+            run = finish(decision["run_id"])
         assert {item["run_id"] for item in run["run_inputs"]} == {first, second}
         child = store.get("runs", run["id"])
         assert not {"routing", "release_check"}.intersection(child["flow"])

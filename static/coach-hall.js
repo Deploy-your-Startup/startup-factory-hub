@@ -14,8 +14,8 @@ export function renderCoachHall(host,context){
  const globals=[['Name der Fabrik',meta.name,afterMeta.name],['Repository',meta.project_id,afterMeta.project_id],['Name der Produktionslinie',before.name,after.name],['Limits',before.limits,after.limits],...resourceRows(before,after,runnerResources),['Zusätzliche Schreibfreigaben',before.project_access||{},after.project_access||{}]];
  const key=factory.id+':'+stage;let state=states.get(host);if(!state||state.key!==key){state={key,selected:stage,open:false};states.set(host,state);}
  const signature=canonical([before,after,meta,afterMeta,pending,state.selected,state.open,runnerResources]);if(state.signature===signature)return;state.signature=signature;
- host.replaceChildren();host.append(node('h3',pending?'Vorschau deiner Fabrik':'Aktuelle Fabrik'));
- host.append(node('p',pending?'Grün markiert die vorgeschlagenen Änderungen. Klicke eine Station oder die grüne Fabrik für Details.':'Klicke eine Station, um ihre Eigenschaften anzusehen.','hint'));
+ host.replaceChildren();host.append(node('h3',pending?'Vorschau der Standardlinie':'Aktuelle Standardlinie'));
+ host.append(node('p',pending?'Grün markiert die vorgeschlagenen Änderungen. Klicke eine Station oder die grün markierte Halle für Details.':'Klicke eine Station, um ihre Eigenschaften anzusehen.','hint'));
  const viewport=node('div',undefined,'coach-hall-viewport'),hall=node('div',undefined,'hall-canvas new-hall');hall.id='coach-hall';viewport.append(hall);host.append(viewport);
  const select=id=>{state.selected=id;state.open=true;state.signature=null;renderCoachHall(host,context);host.querySelector('.coach-hall-properties').scrollIntoView({block:'nearest'});};
  renderConfigurationHall(hall,after,afterMeta.name,state.selected,select,true,globals.some(([,a,b])=>!equal(a,b)));

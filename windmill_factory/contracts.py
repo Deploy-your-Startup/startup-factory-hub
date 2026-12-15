@@ -141,7 +141,7 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines:
             raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "limits", "line", "publish"} - result_routes.KEYS:
+        if set(line) - {"acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
         workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
@@ -154,6 +154,10 @@ def overlay(raw, base):
             flow["acceptance"] = line["acceptance"]
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
         patches = mapping(line.get("stations", {}), "stations")
+        for key, patch in mapping(line.get("inactive_stations", {}), "inactive_stations").items():
+            mapping(patch, key)
+            if key in patches or key in flow["stations"]:
+                raise ValueError(f"{key} kann nicht gleichzeitig aktiv und inaktiv sein.")
         active = layout.aliases(flow["stations"])
         # Delivery operations need the verified commit. Compile their edges after the
         # handoff, outside the trusted approval, verification and review sequence.

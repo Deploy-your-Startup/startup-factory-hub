@@ -183,11 +183,11 @@ function render(){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
  $('designer-title').textContent=factory.name;
- $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Fabrik';
+ $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Standardlinie';
  $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Fabrik-Eigenschaften'+(globals?' · '+globals+' Änderungen':'');
- $('designer-preview-status').textContent=c.stale?'Vorschlag veraltet · Bitte im Chat aktualisieren. Die Grafik zeigt den aktuellen Stand.':c.coach.proposal?.error?'Vorschlag noch ungültig · Die Grafik zeigt den aktuellen Stand.':c.pending?'Vorschau · '+changed.size+(changed.size===1?' geänderter Prozess':' geänderte Prozesse')+(globals?' · '+globals+' gemeinsame Eigenschaften':'')+' · Grün anklicken für Details · Noch nicht übernommen':c.coach.applied?'Änderungen übernommen · Die Grafik zeigt die gespeicherte Fabrik.':'Aktuelle Fabrik · kein offener Vorschlag';
+ $('designer-preview-status').textContent=c.stale?'Vorschlag veraltet · Bitte im Chat aktualisieren. Die Grafik zeigt den aktuellen Stand.':c.coach.proposal?.error?'Vorschlag noch ungültig · Die Grafik zeigt den aktuellen Stand.':c.pending?'Vorschau · '+changed.size+(changed.size===1?' geänderter Prozess':' geänderte Prozesse')+(globals?' · '+globals+' gemeinsame Eigenschaften':'')+' · Grün anklicken für Details · Noch nicht übernommen':c.coach.applied?'Änderungen übernommen · Die Grafik zeigt die gespeicherte Standardlinie.':'Aktuelle Standardlinie · kein offener Vorschlag';
  $('designer-preview-status').dataset.pending=String(c.pending);
- $('designer-hall-hint').textContent=c.pending?(globals?'Klicke auf die grüne Fabrik, um die Änderungen an den gemeinsamen Eigenschaften zu sehen.':'Wähle eine grüne Station, um die vorgeschlagenen Änderungen zu sehen.'):'Wähle eine Station, um ihre Eigenschaften und ihr Modell zu sehen.';
+ $('designer-hall-hint').textContent=c.pending?(globals?'Klicke auf die grün markierte Halle, um die Änderungen an den gemeinsamen Eigenschaften zu sehen.':'Wähle eine grüne Station, um die vorgeschlagenen Änderungen zu sehen.'):'Wähle eine Station, um ihre Eigenschaften und ihr Modell zu sehen.';
  const next=canonical([conversation,factory,c.after,c.newMeta,selected,[...changed],globals]);
  if(next!==signature){signature=next;
   const focused=$('designer-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;

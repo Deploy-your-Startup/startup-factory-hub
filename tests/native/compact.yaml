@@ -1,0 +1,19 @@
+  integration:
+    approval: source_approvals
+    start: analyze
+    stations:
+      analyze:
+        uses: analyze_conflicts
+        on: {pass: implement, questions: analyze, failed: stop}
+      implement:
+        uses: merge_candidates
+        on: {pass: verify, failed: stop}
+      verify:
+        uses: feature.verify
+        on: {pass: review, failed: implement}
+      review:
+        uses: feature.review
+        on: {pass: result, revise: implement, failed: stop}
+      result:
+        uses: feature.result
+        on: {pass: complete, failed: stop}

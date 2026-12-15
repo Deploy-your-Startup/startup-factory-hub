@@ -8,7 +8,7 @@ from pathlib import Path
 
 import yaml
 
-from smoke import ROOT, Model, call, until
+from smoke import approved_edit, ROOT, Model, call, until
 
 from model_boundary import GREETING_CHECK, GREETING_FIX, GREETING_SCENARIOS
 
@@ -54,7 +54,7 @@ def configure(factory_id, other_id, endpoint):
     value = {"revision": initial["revision"], "line": SPLIT, "rework": 1, "preview": False}
 
     def edit(**changes):
-        return call("edit_factory_config", factory_id=factory_id, value=value | changes, allow_error=True)
+        return approved_edit("edit_factory_config", factory_id=factory_id, value=value | changes, allow_error=True)
 
     for invalid in (SPLIT | {"review": False, "second_review": False}, SPLIT | {"approval": False}):
         assert edit(line=invalid)["error"]["status"] == 400
@@ -64,6 +64,7 @@ def configure(factory_id, other_id, endpoint):
     assert preview["effective"]["stations"]["review"]["next"]["pass"] == "second_review"
     assert call("read_factory_config", factory_id=factory_id) == initial
     saved = edit()
+    assert "error" not in saved, saved.get("error")
     assert saved["effective"] == preview["effective"] and saved["revision"] != initial["revision"]
     assert edit(line=STANDARD)["error"]["status"] == 409
     assert call("read_factory_config", factory_id=other_id) == other
@@ -91,7 +92,7 @@ def configure(factory_id, other_id, endpoint):
     local_skills.sync(ROOT / ".local/native-test", [skill.parent])
     view = call("read_factory_config", factory_id=factory_id, stage="frontend")
     key = view["local_skills"][0]["id"]
-    saved = call("edit_factory_config", factory_id=factory_id,
+    saved = approved_edit("edit_factory_config", factory_id=factory_id,
                  value={"revision": saved["revision"], "stage": "frontend", "selection": {"skills": [key]}})
     assert "PRIVATE_UI_GUIDE" not in str(call("read_factory_config", factory_id=factory_id))
     config = yaml.safe_load(saved["content"])
@@ -100,7 +101,7 @@ def configure(factory_id, other_id, endpoint):
         if station["kind"] == "agent":
             provider = alternate if name in {"frontend", "second_review"} else default
             station.update(provider_id=provider["id"], model=provider["model"], instructions="PROOF_" + name)
-    return call(
+    return approved_edit(
         "edit_factory_config",
         factory_id=factory_id,
         value={"revision": saved["revision"], "content": yaml.safe_dump(config, sort_keys=False)},
@@ -118,7 +119,7 @@ def exercise(factory_id, revision):
     pending = until(run_id, {"awaiting_approval", "stopped"})
     assert pending["state"] == "awaiting_approval"
     assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify", "approval"]
-    changed = call(
+    changed = approved_edit(
         "edit_factory_config",
         factory_id=factory_id,
         value={"revision": revision, "line": STANDARD, "rework": 0, "preview": False},
@@ -172,7 +173,8 @@ def main():
         thread.start()
         try:
             connected = project(Path(directory))
-            other = call("create_factory", value={"name": "Control hall", "project_id": connected["id"]})
+            control = Path(tempfile.mkdtemp(prefix="control-", dir=ROOT / ".local/native-test"))
+            other = {"id": project(control)["factory_id"]}
             factory_id = connected["factory_id"]
             saved = configure(factory_id, other["id"], f"http://127.0.0.1:{server.server_port}/v1")
             exercise(factory_id, saved["revision"])

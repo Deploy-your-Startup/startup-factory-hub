@@ -53,24 +53,25 @@
 }
 
 #production-lines {
-  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr));
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,352px),1fr));
   gap:12px; margin-top:-8px
 }
 /* Keep four lines in two balanced rows when only three would fit. */
 @media (min-width:730px) {
-  #production-lines:has(#runs-integration:not([hidden])):has(#runs-hall:not([hidden])):has(#runs-experiment:not([hidden])) {
+  #production-lines:has(> :nth-child(4):last-child) {
     grid-template-columns:repeat(2,minmax(0,1fr));
   }
 }
 .production-line {
   border:1px solid var(--border); background:var(--panel);
   color:var(--text); text-decoration:none; border-radius:12px; display:flex; align-items:center;
+  text-align:left; min-width:0; white-space:normal; overflow-wrap:anywhere;
   gap:14px; padding:4px 20px 4px 10px
 }
 .production-line:is(:hover,:focus-visible) {background-color:#222c34; border-color:var(--accent)}
 .production-line .hall-svg {position:static; width:105px; height:84px; flex:none; pointer-events:none; overflow:hidden}
 .line-copy {display:grid; gap:5px; flex:1; font-size:15px}
-.line-copy small {font-size:12px; color:#b5c3cc}
+.line-copy small {font-size:12px; font-weight:400; color:#b5c3cc}
 .line-parent {
   font-size:13px; display:inline-block; margin:4px 0 15px; color:var(--accent);
   text-decoration:none; overflow-wrap:anywhere; max-width:100%;

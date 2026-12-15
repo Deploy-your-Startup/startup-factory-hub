@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 from line import project
-from smoke import Model, ROOT, call, store, until
+from smoke import approved_edit, Model, ROOT, call, store, until
 
 
 def main():
@@ -33,7 +33,7 @@ def main():
         for station in config["stations"].values():
             if station["kind"] == "agent":
                 station.update(provider_id=provider["id"], model="fixture")
-        call(
+        approved_edit(
             "edit_factory_config",
             factory_id=factory_id,
             value={

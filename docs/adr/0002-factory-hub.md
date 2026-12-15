@@ -76,6 +76,7 @@ kompatibel.
 
 [Board und alte Lesezeichen](../../tests/board-browser.cjs),
 [Gelände, Zoom und Rundgang](../../tests/campus-browser.cjs),
+[Übereinstimmung von Konfiguration, Plan, Linienkarten und Zähler](../../tests/factory-floor-browser.cjs),
 [Linienwahl und parallele Aufträge](../../tests/factory-runs-browser.cjs)
 und [Sprowi](../../tests/sprowi-browser.cjs) prüfen die Übergänge und Begriffe
 in der laufenden Oberfläche.

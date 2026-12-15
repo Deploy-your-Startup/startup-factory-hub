@@ -56,7 +56,7 @@ async function main() {
     await editor.waitFor({state:'hidden'});
     await page.reload();
     await station(title+' bearbeiten','#designer-hall').waitFor();
-    await page.getByRole('button',{name:'Fabrik vergrößern'}).click();
+    await page.getByRole('button',{name:'Standardlinie vergrößern'}).click();
     assert.equal(await page.locator('#designer-zoom-reset').textContent(),'120 %');
 
     // WHEN preparing an order THEN the saved graph is already visible. Editing

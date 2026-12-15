@@ -203,4 +203,10 @@ export function showFloor(model, identity) {
   toggle.onclick=()=>toggleFloor($('floor-map').hidden);
   if (changed) toggleFloor(true);
   $('floor-history').onclick=()=>{ $('runs-content').focus(); $('runs-content').scrollIntoView({block:'start'}); };
+  return id=>{
+    toggleFloor(true);
+    select(id);
+    host.querySelector('.ff-line[aria-pressed=true]')?.scrollIntoView({block:'center',inline:'center'});
+    panel.scrollIntoView({block:'nearest'});
+  };
 }

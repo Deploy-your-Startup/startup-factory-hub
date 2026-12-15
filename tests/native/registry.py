@@ -22,7 +22,10 @@ def main():
         git("init", "-b", "main")
         git("config", "user.name", "Registry test")
         git("config", "user.email", "test@example.invalid")
-        first = {"name": "GeldSpur catalog", "repo": str(source), "ref": "main"}
+        # A catalog commit must not change the connected startup's process revision.
+        startup = source / "startup"
+        (source / ".git/info/exclude").write_text("/startup/\n")
+        first = {"name": "GeldSpur catalog", "repo": str(startup), "ref": "main"}
         second = {"name": "panda-puff", "repo": f"https://example.invalid/{source.name}/panda-puff.git"}
 
         def commit(entries):
@@ -38,19 +41,20 @@ def main():
             git("commit", "-m", "Update catalog")
 
         commit([first, second])
+        subprocess.run(["git", "clone", "-q", str(source), str(startup)], check=True)
         manual = call("create_factory", value={"name": "Existing GeldSpur"})
         call(
             "project",
             value={
                 "factory_id": manual["id"],
                 "name": "Existing GeldSpur",
-                "source": str(source),
+                "source": str(startup),
                 "ref": "main",
             },
         )
         # GIVEN a fresh template WHEN registered THEN its application code is editable.
         before = call("state")
-        project = next(p for p in before["projects"] if p["source"] == str(source))
+        project = next(p for p in before["projects"] if p["source"] == str(startup))
         assert {"frontend/**", "shared/**", "assets/**"} <= set(project["allowed_paths"])
         assert "deployment/**" not in project["allowed_paths"]
         connected = call(
