@@ -515,3 +515,31 @@ def test_designer_reads_local_views_then_updates_only_changed_projects(connected
         patch.setattr(factory_views, "remote_head", lambda project: None)
         assert "Git nicht erreichbar" in views()[0]["contract_error"]
     assert not views()[0]["contract_error"]
+
+
+def test_package_picker_saves_only_reviewed_station_capabilities(connected):
+    # GIVEN a Git-backed startup with a package and a named project action.
+    _, root = connected
+    repo = root / 'alpha'
+    package = repo / 'harness' / 'audit'
+    package.mkdir(parents=True)
+    (package / 'SKILL.md').write_text('Read the checklist.')
+    (package / 'checklist.md').write_text('Check the empty state.')
+    file = repo / 'startup-interface.yaml'
+    interface = yaml.safe_load(file.read_text())
+    interface['resources'] = {'skills.audit': {'path': 'harness/audit'}}
+    file.write_text(yaml.safe_dump(interface))
+    commit(repo)
+    store.invalidate()
+    current = actions.read_factory_config('alpha', 'review')
+    assert current['harness']['packages']['skills.audit']['tree']
+    # WHEN an owner previews and approves the selection THEN only this startup changes.
+    selection = {'available_skills': ['skills.audit'], 'tools': ['checks.test']}
+    request = actions.FactoryEdit(revision=current['revision'], stage='review', selection=selection, preview=True)
+    preview = actions.edit_factory_config(request, 'alpha')
+    request.process_digest = preview['process_change']['digest']
+    request.preview = False
+    actions.edit_factory_config(request, 'alpha')
+    actual = actions.read_factory_config('alpha', 'review')['effective']['stations']['review']
+    assert all(actual[key] == ids for key, ids in selection.items())
+    assert 'skills.audit' not in (root / 'beta/factory.yaml').read_text()

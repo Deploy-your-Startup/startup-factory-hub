@@ -48,7 +48,7 @@ function stationRows(c,stage){
  const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
  const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Modellstandard');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
- return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
+ return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Pakete bei Bedarf',old.available_skills||[],next.available_skills||[]],['Projektaktionen',old.tools??'Standard',next.tools??'Standard'],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
 }
 function display(value){if(value===null||value===undefined||value==='')return 'Nicht festgelegt';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'Keine zusätzlichen Einträge';return String(value);}
 function appendRows(host,rows){
@@ -125,7 +125,7 @@ async function openContract(panel){
     if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
    }
    for(const [id,action] of Object.entries(harness.actions||{})){
-    const users=Object.values(effective.stations).filter(s=>[s.setup,s.checks,s.before,s.after].some(ids=>ids?.includes(id))).map(s=>s.label);
+    const users=Object.values(effective.stations).filter(s=>[s.setup,s.checks,s.before,s.after,s.tools].some(ids=>ids?.includes(id))).map(s=>s.label);
     if(!users.length&&harness.selected?.includes(id)){
      const verify=Object.entries(effective.stations).find(([key,s])=>(s.role||key)==='verify');
      if(verify)users.push(verify[1].label);

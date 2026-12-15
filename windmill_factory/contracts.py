@@ -315,7 +315,14 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     names.update({role: key for role, key in hub_names.items() if key != role and role in project_names})
     layout.replace_aliases(flow, names)
     factory_config.validate_flow(flow)
-    for resource in harness["resources"].values():
+    from .harness import tree
+
+    for key, resource in harness["resources"].items():
+        if key.startswith("skills.") and (package := tree(repo, sha, resource["path"])):
+            if key == "skills.grilling" or key.startswith(local_skills.PREFIX):
+                raise ValueError(f"Reservierte Skill-ID: {key}")
+            harness.setdefault("packages", {})[key] = package
+            continue
         if not read_blob(repo, sha, resource["path"]).strip():
             raise ValueError(f"{resource['path']} ist leer.")
     harness["skills"] = {}
@@ -323,8 +330,16 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: fehlendes Skript {key}.")
+        for key in station.get("tools", []):
+            if key not in harness["actions"]:
+                raise ValueError(f"{stage}: fehlendes Werkzeug {key}.")
+        for key in station.get("available_skills", []):
+            if key in station.get("skills", []) or key not in harness.get("packages", {}):
+                raise ValueError(f"{stage}: {key} muss ein optionales Projektpaket sein.")
         total = 0
         for key in station.get("skills", []):
+            if key in harness.get("packages", {}):
+                continue
             if key.startswith(local_skills.PREFIX):
                 authorized = local_skill_grants if local_skill_grants is not None else base_stations.get(station.get("role", stage), {}).get("skills", [])
                 if key not in authorized:

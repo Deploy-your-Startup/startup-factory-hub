@@ -41,7 +41,8 @@ Skill-Inhalte im Template oder in Windmill pflegen.
 
 ## Explizite Aktivierung als Ziel
 
-Heute hängt der Worker Skill-Text an den Prompt. `skills.grilling` ist eine
+Für einzelne Dateien hängt der Worker Skill-Text an den Prompt.
+[Verzeichnis-Pakete](../project-harness.md) aktiviert der Harness ausdrücklich. `skills.grilling` ist eine
 eingebaute Anweisung. Lokale Codex-Importe speichern einzelne Markdown-Dateien.
 Diese Bestände bleiben als Textanweisungen erkennbar. Sie liefern keinen
 Nachweis, dass eine Laufzeit einen installierten Skill aktiviert hat.

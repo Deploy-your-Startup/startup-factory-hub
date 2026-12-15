@@ -304,7 +304,11 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                 config["prompt"] += integration_line.ANALYSIS_PROMPT
         else:
             config["prompt"] += integration_line.PROMPT
+    from .harness import configure
+    configure(config, station)
     for key in station.get("skills", []):
+        if key in harness.get("packages", {}):
+            continue
         body = (
             local_skills.read(core.DATA, key)
             if key.startswith(local_skills.PREFIX)
@@ -347,6 +351,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "note": "Additional historical local evidence on identical application files.",
             "checks": [verification.historical(check) for check in previous["checks"]],
         }
+    if "tools" in station:
+        config["project_inputs"] = {
+            k: (harness["base_sha"], path) for k, path in config["context"]["inputs"].items()
+        }
+        if operation in {"review_plan", "review_candidate", "build", "build_followup"}:
+            for filename in PLAN_FILES:
+                name = run["spec_path"] + "/" + filename
+                config["project_inputs"][name] = (step["input_sha"], name)
     candidate = None
     if operation in CHECKS and graph.get("publish", {}).get("mode", "none") != "none":
         checkout, candidate = delivery.prepare(work, run, project)
@@ -383,6 +395,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
         result = {
             "status": "questions",
+            **({"harness_events": result["harness_events"]} if "harness_events" in result else {}),
             "draft_offer": True,
             "summary": scope_summary,
             "questions": [

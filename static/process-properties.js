@@ -23,7 +23,7 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
   input.append(card);
  }
  if(station.kind==='agent'){
-  for(const [key,title] of [['skills','Skills'],['inputs','Projektdateien'],['before','Skripte davor'],['after','Skripte danach']]){
+  for(const [key,title] of [['skills','Skills'],['available_skills','Pakete bei Bedarf'],['tools','Projektaktionen'],['inputs','Projektdateien'],['before','Skripte davor'],['after','Skripte danach']]){
    const ids=station[key]||[],prior=old[key]||[];
    if(key!=='skills'&&!ids.length&&!prior.length)continue;
    const card=routeCard(title,ids.map(skillName).join(' · ')||'Keine ausgewählt',JSON.stringify(prior)!==JSON.stringify(ids));

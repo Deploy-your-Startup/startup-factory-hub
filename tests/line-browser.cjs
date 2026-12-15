@@ -72,7 +72,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
           }
         }
         return send({process_change:processChange,revision:'rev-'+owner.id,line:effective.line,effective,local_skills:[{id:'skills.codex.guide.abc',name:'guide',source:'.codex',size:50}],
-          harness:{commands:owner.commands,resources:{'skills.ui':{path:'ui.md'},'policy.ui':{path:'policy.md'}},actions:{'scripts.lint':{argv:['lint']}}}});
+          harness:{commands:owner.commands,packages:{'skills.audit':{tree:'abc123456789'}},resources:{'skills.audit':{path:'harness/audit'},'skills.ui':{path:'ui.md'},'policy.ui':{path:'policy.md'}},actions:{'scripts.lint':{argv:['lint']}}}});
       }
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
         messages.push(request.postDataJSON());
@@ -162,6 +162,8 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await picker.getByRole('checkbox',{name:/guide/}).check();
     await picker.getByRole('checkbox',{name:/skills.ui/}).first().check();
     await picker.getByRole('checkbox',{name:/policy.ui/}).check();
+    await picker.getByRole('group',{name:/Pakete bei Bedarf/}).getByRole('checkbox',{name:/skills.audit/}).check();
+    await picker.getByRole('group',{name:/Projektaktionen/}).getByRole('checkbox',{name:/scripts.lint/}).check();
     await picker.getByRole('checkbox',{name:/scripts.lint/}).last().check();
     await button('Auswahl speichern').click();
     await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
@@ -176,6 +178,8 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     const local=picker.getByRole('checkbox',{name:/guide/});
     await local.waitFor();
     assert.ok(await local.isChecked());
+    assert.ok(await picker.getByRole('group',{name:/Pakete bei Bedarf/}).getByRole('checkbox',{name:/skills.audit/}).isChecked());
+    assert.ok(await picker.getByRole('group',{name:/Projektaktionen/}).getByRole('checkbox',{name:/scripts.lint/}).isChecked());
     assert.ok(await picker.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
     await local.uncheck();
     await picker.getByRole('checkbox',{name:/skills.ui/}).first().uncheck();
