@@ -18,28 +18,29 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   await page.goto('http://127.0.0.1:8877/?fabrik='+alpha.factory+'&view=design#token='+encodeURIComponent(token));
   await page.locator('#auth-wall').waitFor({state:'hidden'});
   await page.locator('#coach-input:enabled').waitFor();
-  const before=git(fixture.common,'rev-parse','HEAD');
-  // GIVEN the common line WHEN chat prepares a change THEN Git stays unchanged until approval.
-  await page.locator('#coach-process-scope').selectOption('shared');
-  await page.locator('#coach-input').fill('Gemeinsame Pipeline: zwei Nacharbeiten.');
+  const registryHead=git(fixture.common,'rev-parse','HEAD');
+  const before=git(alpha.source,'rev-parse','HEAD');
+  assert.equal(fs.existsSync(path.join(fixture.common,'factory.yaml')),false);
+  assert.equal(await page.locator('#coach-process-scope').count(),0);
+  // GIVEN a registry-only workspace WHEN chat prepares a change THEN Git waits for approval.
+  await page.locator('#coach-input').fill('Zwei Nacharbeiten für Alpha.');
   await page.locator('#coach-send').click();
   await page.locator('#coach-apply:enabled').waitFor();
   assert.match(await page.locator('#coach-diff').textContent(),/factory.yaml/);
-  assert.match(await page.locator('#coach-validation').textContent(),/Vorlage für neue Startups/);
-  assert.equal(git(fixture.common,'rev-parse','HEAD'),before);
+  assert.match(await page.locator('#coach-validation').textContent(),/Prozessdatei dieses Startups/);
+  assert.equal(git(alpha.source,'rev-parse','HEAD'),before);
   await page.locator('#coach-apply').click();
   await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
-  assert.notEqual(git(fixture.common,'rev-parse','HEAD'),before);
-  assert.equal(git(fixture.common,'diff','--name-only',before,'HEAD'),'factory.yaml');
-  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 3/);
+  assert.notEqual(git(alpha.source,'rev-parse','HEAD'),before);
+  assert.equal(git(alpha.source,'diff','--name-only',before,'HEAD'),'factory.yaml');
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
   assert.match(fs.readFileSync(path.join(beta.source,'factory.yaml'),'utf8'),/rework: 3/);
-  // WHEN a subsequent proposal is explicitly startup-specific THEN only that repository gets an override.
-  await page.locator('#coach-process-scope').selectOption('startup');
+  // WHEN chat prepares another process change THEN the startup remains the only target.
   await page.locator('#coach-input').fill('Nur dieses Startup: eine Nacharbeit.');
   await page.locator('#coach-send').click();
   await page.locator('#coach-apply:enabled').waitFor();
   assert.match(await page.locator('#coach-validation').textContent(),/Prozessdatei dieses Startups/);
-  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 3/);
+  assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
   await page.locator('#coach-apply').click();
   await page.locator('#coach-saved').filter({hasText:'In Git gespeichert'}).waitFor();
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 1/);
@@ -66,6 +67,8 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   await page.reload();
   await page.locator('#coach-input:enabled').waitFor();
   assert.deepEqual(errors,[]);
-  console.log('PASS browser approval writes common pipeline and independent startup process to real Git');
+  assert.equal(git(fixture.common,'rev-parse','HEAD'),registryHead);
+  assert.equal(fs.existsSync(path.join(fixture.common,'factory.yaml')),false);
+  console.log('PASS browser approval writes only the startup process; workspace needs no factory.yaml');
  }finally{await browser.close();}
 })().catch(error=>{console.error(String(error).replace(/#token=[^\s"']+/g,'#token=[redacted]'));process.exit(1);});

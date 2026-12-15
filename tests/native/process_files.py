@@ -65,7 +65,6 @@ def main():
         common.mkdir()
         core.git(common, 'init', '-q', '-b', 'main')
         (common / 'projects.yaml').write_text('projects: []\n')
-        (common / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows:\n  feature:\n    limits: {rework: 3}\n')
         def commit(repo):
             core.git(repo, 'add', '.')
             core.git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture')
@@ -76,7 +75,7 @@ def main():
             source = folder / name.lower()
             source.mkdir()
             core.git(source, 'init', '-q', '-b', 'main')
-            (source / 'factory.yaml').write_text((common / 'factory.yaml').read_text())
+            (source / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 3}}}\n')
             (source / 'startup-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n')
             commit(source)
             factory = call('create_factory', value={'name': name})
@@ -94,7 +93,7 @@ def main():
             ui.terminate()
             ui.wait(timeout=10)
             model.shutdown()
-    print('PASS native process approval, template isolation and independent startup process', flush=True)
+    print('PASS native process approval, registry-only workspace and independent startup processes', flush=True)
 
 
 if __name__ == '__main__':

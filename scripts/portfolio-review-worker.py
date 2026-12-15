@@ -162,9 +162,7 @@ def admit_order(args, request, directory, heartbeat):
         return {"outcome": "failed", "error": "Lokaler Git-Checkout des Projekts fehlt."}
     if playbook.git(repo, "status", "--porcelain").strip():
         return {"outcome": "failed", "error": "Bitte lokale Projektänderungen zuerst sichern und committen."}
-    fallback = args.hub / "factory.yaml"
-    if not fallback.is_file():
-        fallback = ROOT / "pilot/portfolio.yaml"
+    fallback = ROOT / "pilot/portfolio.yaml"
     line, inputs = playbook.inputs(repo, "HEAD", fallback.read_bytes(), request["brief"])
     if inputs["playbook_sha256"] != request["digest"]:
         return {"outcome": "failed", "error": "Das Playbook hat sich geändert. Bitte neu importieren."}

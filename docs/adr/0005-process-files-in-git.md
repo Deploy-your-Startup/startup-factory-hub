@@ -5,9 +5,11 @@ beschriebene Vererbung aus Portfolio und gespeicherten Hub-Einstellungen.
 
 Jedes Startup besitzt seine eigene `factory.yaml` und `startup-interface.yaml`.
 Die initiale Prozessdatei stammt normalerweise aus dem Startup-Template.
-Die gemeinsame Datei im Startup-Factory-Repository ist ausschließlich eine
-Vorlage für neue Projekte. Bereits eingerichtete Startups entwickeln ihre
-Prozesse unabhängig davon weiter.
+Das Startup-Factory-Repository enthält keine gemeinsame Prozessdatei.
+Die Prozessdefinitionen werden nicht aus dem Workspace geerbt oder kopiert.
+Fehlen einem älteren Startup die Dateien, kann der Hub ihre Anlage gegen seine
+eingebauten Engine-Standardwerte vorbereiten; die Genehmigung schreibt sie
+ausschließlich in dieses Startup.
 
 Der Hub liest die aktive Prozessdefinition aus dem verbundenen Git-Branch.
 Der Chat und die manuellen Designer-Einstellungen erzeugen geprüfte Änderungen
@@ -32,11 +34,11 @@ eine ausdrücklich genehmigte Migration laden. Sie überschreiben Git nicht.
 
 Die generische Engine-Vorlage des Hubs bleibt über `extends: hub` verfügbar.
 Sie beschreibt unterstützte Operationen und verbindliche Freigabegrenzen.
-Das ist keine Verbindung zur privaten Startup-Factory-Prozessvorlage.
+Das ist keine Vererbung einer Prozessdefinition aus dem Workspace.
 
 Verhaltenstests: `tests/native/test_process_files.py` prüft echte lokale
 Git-Repositories, fehlende Schnittstellen, konkurrierende Änderungen,
-unveränderte andere Startups und die Trennung von Vorlage und Projekt.
+unveränderte andere Startups und Workspaces ohne gemeinsame Prozessdatei.
 `tests/native/process_files.py` und `tests/process-files-browser.cjs` prüfen
 Genehmigung und Speicherung durch die Oberfläche und echte Windmill-Jobs
 im isolierten Testworkspace `factory-process-test`. Der Modellanbieter ist

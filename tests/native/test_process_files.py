@@ -42,7 +42,6 @@ def connected(tmp_path, monkeypatch):
             core.git(source, 'init', '-q', '-b', 'main')
             (source / 'README.md').write_text(name)
             if name == 'portfolio':
-                (source / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows:\n  feature:\n    limits: {rework: 3}\n')
                 (source / 'projects.yaml').write_text('projects: []\n')
                 sha = commit(source)
                 core.put('settings', 'project_registry', {'source': str(source), 'ref': 'main', 'sha': sha})
@@ -64,7 +63,7 @@ def connected(tmp_path, monkeypatch):
             store.invalidate()
 
 
-def test_template_approval_changes_only_template_and_existing_startups_stay_independent(connected):
+def test_approval_writes_only_startup_and_legacy_database_settings_remain_a_draft(connected):
     # GIVEN two different repositories and an obsolete DB override.
     server, root = connected
     old = core.get('factories', 'alpha')
@@ -74,27 +73,29 @@ def test_template_approval_changes_only_template_and_existing_startups_stay_inde
     core.put('factories', 'alpha', old)
     before = factory_config.read('alpha')
     frozen = deepcopy(before)
-    head = core.git(root / 'portfolio', 'rev-parse', 'HEAD')
+    head = core.git(root / 'alpha', 'rev-parse', 'HEAD')
+    registry_head = core.git(root / 'portfolio', 'rev-parse', 'HEAD')
     # WHEN a proposal is prepared, no repository or active flow changes.
-    session = coach.discuss('Zwei Nacharbeiten für alle Startups', factory_id='alpha', process_scope='shared')
+    session = coach.discuss('Zwei Nacharbeiten für dieses Startup', factory_id='alpha')
     assert not session['proposal']['error']
     change = session['proposal']['process_change']
     assert change['base'] == head and set(change['files']) == {'factory.yaml'}
-    assert core.git(root / 'portfolio', 'rev-parse', 'HEAD') == head
+    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
     assert yaml.safe_load(factory_config.read('alpha')['content'])['limits']['rework'] == 3
-    # THEN approval changes the template; both existing projects retain their own process.
+    # THEN approval changes only this startup, without creating any workspace process file.
     saved = coach.apply(session['id'], session['proposal']['id'])
-    assert saved['process_commit'] == core.git(root / 'portfolio', 'rev-parse', 'HEAD')
+    assert saved['process_commit'] == core.git(root / 'alpha', 'rev-parse', 'HEAD')
     assert coach.apply(session['id'], session['proposal']['id'])['process_commit'] == saved['process_commit']
-    assert core.git(root / 'portfolio', 'diff', '--name-only', head, 'HEAD') == 'factory.yaml'
-    for name in ('alpha', 'beta'):
-        assert (root / name / 'factory.yaml').exists()
-        assert yaml.safe_load(factory_config.read(name)['content'])['limits']['rework'] == 3
+    assert core.git(root / 'alpha', 'diff', '--name-only', head, 'HEAD') == 'factory.yaml'
+    assert yaml.safe_load(factory_config.read('alpha')['content'])['limits']['rework'] == 2
+    assert yaml.safe_load(factory_config.read('beta')['content'])['limits']['rework'] == 3
+    assert core.git(root / 'portfolio', 'rev-parse', 'HEAD') == registry_head
+    assert not (root / 'portfolio/factory.yaml').exists()
     assert core.get('factories', 'alpha')['config'] == old['config']
-    assert frozen == before
+    assert saved['proposal'] and frozen == before
 
 
-def test_startup_process_changes_independently_of_template_and_other_projects(connected):
+def test_startup_process_ignores_obsolete_workspace_yaml_and_other_projects(connected):
     server, root = connected
     session = coach.discuss('Nur Alpha braucht zwei Nacharbeiten', factory_id='alpha', process_scope='startup')
     assert not session['proposal']['error']
@@ -104,7 +105,7 @@ def test_startup_process_changes_independently_of_template_and_other_projects(co
     assert not value['workflows']['feature'].get('stations')
     assert yaml.safe_load((root / 'beta/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 3
     common = root / 'portfolio/factory.yaml'
-    common.write_text(common.read_text() + '    acceptance: local\n')
+    common.write_text('version: 1\nextends: hub\nworkflows: {feature: {acceptance: local}}\n')
     commit(common.parent)
     store.invalidate()
     assert yaml.safe_load(factory_config.read('alpha')['content'])['acceptance'] == 'plan'
@@ -114,19 +115,20 @@ def test_startup_process_changes_independently_of_template_and_other_projects(co
 
 def test_changed_git_branch_rejects_old_approval(connected):
     server, root = connected
-    session = coach.discuss('Ändere gemeinsame Limits', factory_id='alpha', process_scope='shared')
-    (root / 'portfolio/README.md').write_text('Concurrent change')
-    current = commit(root / 'portfolio')
+    session = coach.discuss('Ändere die Limits dieses Startups', factory_id='alpha', process_scope='startup')
+    (root / 'alpha/README.md').write_text('Concurrent change')
+    current = commit(root / 'alpha')
     with pytest.raises(factory_config.Conflict):
         coach.apply(session['id'], session['proposal']['id'])
-    assert core.git(root / 'portfolio', 'rev-parse', 'HEAD') == current
-    assert yaml.safe_load((root / 'portfolio/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 3
+    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == current
+    assert yaml.safe_load((root / 'alpha/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 3
+    assert not (root / 'portfolio/factory.yaml').exists()
 
 
 def test_dirty_checkout_is_not_overwritten_or_marked_applied(connected):
     server, root = connected
-    session = coach.discuss('Ändere gemeinsame Limits', factory_id='alpha', process_scope='shared')
-    file = root / 'portfolio/factory.yaml'
+    session = coach.discuss('Ändere die Limits dieses Startups', factory_id='alpha', process_scope='startup')
+    file = root / 'alpha/factory.yaml'
     file.write_text(file.read_text() + '# local work\n')
     with pytest.raises(ValueError, match='nicht gespeichert'):
         coach.apply(session['id'], session['proposal']['id'])
@@ -164,7 +166,7 @@ def test_startup_change_cannot_use_another_projects_actions(connected):
     assert core.git(root / 'beta', 'rev-parse', 'HEAD') == head
 
 
-def test_chat_initialization_copies_template_and_creates_interface_after_approval(connected):
+def test_chat_initialization_creates_own_files_without_workspace_template(connected):
     server, root = connected
     (root / 'alpha/startup-interface.yaml').unlink()
     (root / 'alpha/factory.yaml').unlink()
@@ -177,56 +179,62 @@ def test_chat_initialization_copies_template_and_creates_interface_after_approva
     assert not (root / 'alpha/startup-interface.yaml').exists()
     coach.apply(session['id'], session['proposal']['id'])
     assert yaml.safe_load((root / 'alpha/startup-interface.yaml').read_text())['actions']['checks.test']['argv'] == ['python3', '-V']
-    assert yaml.safe_load((root / 'alpha/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 3
+    assert yaml.safe_load((root / 'alpha/factory.yaml').read_text())['workflows']['feature'] == {}
+    assert not (root / 'portfolio/factory.yaml').exists()
 
 
-def test_template_edit_preserves_explicit_publish_opt_out(connected):
+def test_startup_edit_preserves_explicit_publish_opt_out(connected):
     server, root = connected
-    common = root / 'portfolio/factory.yaml'
-    common.write_text(common.read_text() + '    publish: {mode: none}\n')
-    commit(common.parent)
+    own = root / 'alpha/factory.yaml'
+    value = yaml.safe_load(own.read_text())
+    value['workflows']['feature']['publish'] = {'mode': 'none'}
+    own.write_text(yaml.safe_dump(value))
+    commit(own.parent)
     store.invalidate()
-    session = coach.discuss('Zwei Nacharbeiten', factory_id='alpha', process_scope='shared')
+    session = coach.discuss('Zwei Nacharbeiten', factory_id='alpha')
     assert not session['proposal']['error']
     coach.apply(session['id'], session['proposal']['id'])
-    result = yaml.safe_load(common.read_text())
+    result = yaml.safe_load(own.read_text())
     assert result['workflows']['feature']['publish']['mode'] == 'none'
     assert result['workflows']['feature']['limits']['rework'] == 2
 
 
-def test_template_editor_uses_template_even_when_startup_has_other_settings(connected):
+def test_old_shared_scope_is_rejected_by_chat_editor_and_saved_proposals(connected):
+    from windmill_factory import process_files
+
     server, root = connected
-    own = root / 'alpha/factory.yaml'
-    own.write_text('version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 1}}}\n')
-    commit(own.parent)
-    store.invalidate()
-    server.proposal = {'reply': 'Vorlage anpassen.', 'patch': {'limits': {'rework': 1}}}
-    session = coach.discuss('Vorlage auf eine Nacharbeit', factory_id='alpha', process_scope='shared')
-    assert not session['proposal']['error']
-    assert 'rework: 3' in session['proposal']['diff'] and 'rework: 1' in session['proposal']['diff']
-    coach.apply(session['id'], session['proposal']['id'])
-    assert yaml.safe_load((root / 'portfolio/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 1
-    assert yaml.safe_load((root / 'beta/factory.yaml').read_text())['workflows']['feature']['limits']['rework'] == 3
+    current = factory_config.read('alpha')
+    heads = {name: core.git(root / name, 'rev-parse', 'HEAD') for name in ('portfolio', 'alpha', 'beta')}
+    with pytest.raises(ValueError, match='Startup-Repository'):
+        coach.discuss('Gemeinsame Vorlage ändern', factory_id='alpha', process_scope='shared')
+    with pytest.raises(ValueError, match='Startup-Repository'):
+        actions.edit_factory_config(actions.FactoryEdit(content=current['content'], revision=current['revision'], process_scope='shared'), 'alpha')
+    obsolete = process_files.prepare('alpha', current['content'])
+    obsolete['scope'] = 'shared'
+    with pytest.raises(ValueError, match='Startup-Repository'):
+        process_files.apply('alpha', obsolete)
+    for name, head in heads.items():
+        assert core.git(root / name, 'rev-parse', 'HEAD') == head
 
 
-def test_manual_approval_is_bound_to_previewed_template_commit(connected):
+def test_manual_approval_is_bound_to_exact_previewed_diff(connected):
     from windmill_factory.errors import ActionError as HTTPException
 
     server, root = connected
     current = factory_config.read('alpha')
     value = yaml.safe_load(current['content'])
     value['limits']['rework'] = 2
-    request = actions.FactoryEdit(content=yaml.safe_dump(value), revision=current['revision'], process_scope='shared', preview=True)
+    request = actions.FactoryEdit(content=yaml.safe_dump(value), revision=current['revision'], preview=True)
     preview = actions.edit_factory_config(request, 'alpha')
     request.process_digest = preview['process_change']['digest']
-    (root / 'portfolio/README.md').write_text('Template changed after preview')
-    head = commit(root / 'portfolio')
-    store.invalidate()
+    head = core.git(root / 'alpha', 'rev-parse', 'HEAD')
+    value['limits']['rework'] = 1
+    request.content = yaml.safe_dump(value)
     request.preview = False
     with pytest.raises(HTTPException) as error:
         actions.edit_factory_config(request, 'alpha')
     assert error.value.status_code == 409
-    assert core.git(root / 'portfolio', 'rev-parse', 'HEAD') == head
+    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
 
 
 def test_local_skills_require_explicit_hub_selection_before_git_can_use_them(connected):

@@ -13,19 +13,11 @@ import yaml
 from . import core, contracts, factory_config, feature_layout, local_skills, project_registry, store
 
 
-def shared_connection():
-    registry = core.get("settings", "project_registry") or {}
-    return registry if registry.get("source") else (core.get("settings", "portfolio_workflow") or {})
-
-
 def connection(factory_id, scope):
-    if scope not in {"shared", "startup"}:
-        raise ValueError("Vorlage oder eigenen Startup-Prozess wählen.")
-    if scope == "shared":
-        value = shared_connection()
-    else:
-        factory = core.get("factories", factory_id) or {}
-        value = core.get("projects", factory.get("project_id")) or {}
+    if scope != "startup":
+        raise ValueError("Prozessänderungen gehören in das ausgewählte Startup-Repository.")
+    factory = core.get("factories", factory_id) or {}
+    value = core.get("projects", factory.get("project_id")) or {}
     if not value.get("source"):
         raise ValueError("Zuerst das Repository für diese Prozessänderung verbinden.")
     return value
@@ -69,46 +61,25 @@ def snapshot(value, *, fresh=False):
     return copy.deepcopy(result)
 
 
-def portfolio():
-    value = shared_connection()
-    if value.get("source"):
-        return snapshot(value)["files"][contracts.PLAYBOOK]
-    return value.get("content")
-
-
 def read(factory_id):
-    """Git defines connected factories; unconnected factories can only show a draft."""
+    """Use only the startup's Git files; a missing file is an explicit setup draft."""
     factory = core.get("factories", factory_id) if factory_id else None
     project = core.get("projects", factory.get("project_id")) if factory else None
-    shared = shared_connection()
-    if not shared.get("source") and not (project or {}).get("source"):
+    if not project or not project.get("source"):
         return None
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
-    flow = defaults
-    versions = {}
-    initialized = False
-    if project and project.get("source"):
-        snap = snapshot(project)
-        versions["startup"] = snap["sha"]
-        raw = snap["files"][contracts.PLAYBOOK]
-        initialized = raw is not None
-        if raw is None:
-            raw = portfolio()
-            if shared.get("source"):
-                versions["template"] = snapshot(shared)["sha"]
-        flow = contracts.overlay(raw, defaults)
-        core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
-        if project["sha"] != snap["sha"]:
-            project["sha"] = snap["sha"]
-            core.put("projects", project["id"], project)
-    else:
-        flow = contracts.overlay(portfolio(), defaults)
-        if shared.get("source"):
-            versions["template"] = snapshot(shared)["sha"]
-    legacy = factory.get("config") if factory else None
+    snap = snapshot(project)
+    raw = snap["files"][contracts.PLAYBOOK]
+    flow = contracts.overlay(raw, defaults)
+    core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
+    if project["sha"] != snap["sha"]:
+        project["sha"] = snap["sha"]
+        core.put("projects", project["id"], project)
+    legacy = factory.get("config")
     if legacy and factory_config.parse(factory_config.upgrade_document(legacy)) in (defaults, flow):
         legacy = None
-    return {"content": dump(flow), "sources": versions, "initialized": initialized, "legacy_content": legacy}
+    return {"content": dump(flow), "sources": {"startup": snap["sha"]},
+            "initialized": raw is not None, "legacy_content": legacy}
 
 
 def dump(value):
@@ -188,15 +159,12 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
     after = factory_config.validate(content)
     files = {}
     raw = snap["files"][contracts.PLAYBOOK]
-    # A missing startup file starts as a copy of the template. Subsequent reads never
-    # layer that template over the startup, so later template edits cannot change it.
-    seed = raw if raw is not None or scope == "shared" else portfolio()
-    updated = patch_document(seed, before, after)
-    if (scope == "startup" and raw is None) or factory_config.parse(updated) != (factory_config.parse(raw) if raw else {"version": 1, "extends": "hub", "workflows": {"feature": {}}}):
+    # Normal startup creation supplies these files. For an older repository the Hub
+    # can propose a minimal explicit initialization against its own engine defaults.
+    updated = patch_document(raw, before, after)
+    if raw is None or factory_config.parse(updated) != factory_config.parse(raw):
         files[contracts.PLAYBOOK] = updated
     if "interface_additions" in after:
-        if scope != "startup":
-            raise ValueError("Projektbefehle gehören in die Schnittstelle des Startups.")
         harness = contracts.interface(snap["files"][contracts.INTERFACE] or "version: 1\nactions: {}\n")
         for group, items in contracts.additions(after).items():
             for key, item in items.items():
@@ -210,16 +178,15 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
     effective = contracts.overlay(files.get(contracts.PLAYBOOK, raw), defaults)
     grants = set(skill_ids(after)) - set(skill_ids(before))
-    if scope == "startup" and raw is None:
+    if raw is None:
         grants.update(skill_ids(after))
     affected = []
-    projects = [project] if scope == "startup" and project else []
+    projects = [project] if project else []
     for item in projects:
         if not item.get("source"):
             continue
         ps = snapshot(item)
-        interface = files.get(contracts.INTERFACE) if scope == "startup" else None
-        interface = interface or ps["files"][contracts.INTERFACE]
+        interface = files.get(contracts.INTERFACE) or ps["files"][contracts.INTERFACE]
         affected.append({"name": item.get("name", item["id"]), "sha": ps["sha"], "has_interface": bool(interface)})
         if not interface:
             continue
@@ -227,11 +194,10 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
         with tempfile.TemporaryDirectory(dir=core.DATA) as directory:
             core.command(["git", "-c", "core.hooksPath=/dev/null", "clone", "--quiet", "--no-checkout", "--", ps["repo"], directory])
             core.git(directory, "-c", "core.hooksPath=/dev/null", "checkout", "--detach", ps["sha"])
-            if scope == "startup":
-                for name, text in files.items():
-                    Path(directory, name).write_text(text)
-                if files:
-                    core.git(directory, "add", "--", *files)
+            for name, text in files.items():
+                Path(directory, name).write_text(text)
+            if files:
+                core.git(directory, "add", "--", *files)
             tree = core.git(directory, "write-tree")
             sha = core.git(directory, "-c", "user.name=Factory Hub", "-c", "user.email=hub@factory.invalid", "commit-tree", tree, "-p", ps["sha"], "-m", "Validate process proposal")
             candidate, _ = contracts.resolve(directory, sha, defaults, portfolio=None,
@@ -275,9 +241,8 @@ def apply(factory_id, proposal):
         except (RuntimeError, subprocess.TimeoutExpired):
             raise ValueError("Prozessänderung nicht gespeichert. Git-Schreibrechte, Branchschutz und lokale Änderungen prüfen; der Vorschlag bleibt erhalten.") from None
     store.invalidate()
-    if proposal["scope"] == "startup":
-        factory = core.get("factories", factory_id)
-        project = core.get("projects", factory["project_id"])
-        project["local_skill_grants"] = sorted(set(project.get("local_skill_grants", [])) | set(proposal.get("skill_grants", [])))
-        core.put("projects", project["id"], project)
+    factory = core.get("factories", factory_id)
+    project = core.get("projects", factory["project_id"])
+    project["local_skill_grants"] = sorted(set(project.get("local_skill_grants", [])) | set(proposal.get("skill_grants", [])))
+    core.put("projects", project["id"], project)
     return sha

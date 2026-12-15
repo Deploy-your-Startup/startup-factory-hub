@@ -172,15 +172,6 @@ def main():
     if len(set(sources)) != len(entries):
         raise ValueError("Multiple registry entries refer to the same GitHub repository")
     with core.store.FileLock(data / "portfolio-onboard.lock"):
-        from windmill_factory import contracts
-
-        workflow = args.hub / "factory.yaml"
-        raw = workflow.read_text() if workflow.is_file() else None
-        if raw and yaml.safe_load(raw).get("extends") == "hub":
-            contracts.overlay(raw, core.FLOW)
-        else:
-            raw = None
-        core.put("settings", "portfolio_workflow", {"content": raw})
         tokens = {}
         for row in entries:
             register(row, tokens, local_checkout(args.hub, row) if args.local_checkouts else None)
@@ -191,7 +182,7 @@ def main():
                 "--hub",
                 str(args.hub),
                 "--playbook",
-                str(args.playbook or (workflow if workflow.is_file() else ROOT / "pilot/portfolio.yaml")),
+                str(args.playbook or ROOT / "pilot/portfolio.yaml"),
                 "import",
             ],
             check=True,

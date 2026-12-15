@@ -55,8 +55,8 @@ Die Rakete bleibt dort stehen und der Lauf zeigt den Grund. Die Rückmeldung ble
 
 [Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die
 beiden YAML-Dateien. Neue Aufträge benötigen eine versionierte
-`startup-interface.yaml`. Die gemeinsame `factory.yaml` und die optionale
-Projektdatei bestimmen, welche Aktionen und Nachweise der Factory Hub verwendet.
+`factory.yaml` und `startup-interface.yaml` im jeweiligen Startup-Repository.
+Sie bestimmen dessen Prozess, Aktionen und Nachweise.
 
 ## Frische Installation aus GitHub
 
@@ -301,7 +301,7 @@ Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branc
 ### Veröffentlichung konfigurieren
 
 Jedes Startup legt diese Werte in seiner eigenen `factory.yaml` fest.
-Die gemeinsame Datei dient nur als Ausgangsvorlage für neue Startups.
+Die initialen Dateien werden normalerweise vom Startup-Template angelegt.
 Das Beispiel zeigt die Vorgaben für GitHub. Bei einer bestehenden Datei genügt es,
 `publish` im vorhandenen Abschnitt `workflows.feature` anzupassen.
 
@@ -326,21 +326,21 @@ und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
 Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
 
 Jedes Startup besitzt eine eigene `factory.yaml` und `startup-interface.yaml`.
-Die gemeinsame Datei im Startup-Factory-Repository ist eine **Vorlage für neue
-Startups**, keine laufende Vererbung. Der Chat und der Designer lesen den
-Prozess aus dem gewählten Git-Branch. Vor dem Speichern zeigen sie Repository,
+Das Startup-Factory-Repository enthält das Projektverzeichnis und Werkzeug,
+keine gemeinsame Prozessdatei. Der Chat und der Designer lesen ausschließlich
+den Prozess aus dem gewählten Git-Branch des Startups. Vor dem Speichern zeigen sie Repository,
 Branch, Ausgangscommit und den konkreten Dateiunterschied. Erst die Genehmigung
 schreibt einen Commit. Ist der Branch inzwischen weitergelaufen, muss der
 Vorschlag erneut geprüft werden. Branchschutz und fehlende Schreibrechte
 werden als Fehler angezeigt; es gibt keinen stillen Datenbank-Ersatz.
 
-Im Chat ist **Dieses Startup** vorausgewählt. **Vorlage** verändert nur die
-Ausgangsdatei für künftig eingerichtete Projekte. Fehlt die Projektdatei, wird
-die Vorlage bei der ersten genehmigten Einrichtung kopiert. Projektaktionen
-kann der Chat als `startup-interface.yaml` mit vorschlagen. Bis beide Dateien
-im verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf
-beginnen. `extends: hub` verwendet die vertrauenswürdige Engine-Vorlage;
-es importiert keine späteren Änderungen aus dem Startup-Factory-Repository.
+Die initialen Dateien stammen normalerweise aus dem Startup-Template.
+Fehlen sie in einem älteren Projekt, kann der Chat eine ausdrückliche Einrichtung
+mit den eingebauten Engine-Standardwerten und passenden Projektaktionen
+vorschlagen. Erst die Genehmigung legt die Dateien im Startup an; eine
+Workspace-Datei wird weder importiert noch kopiert. Bis beide Dateien im
+verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf beginnen.
+`extends: hub` verwendet die vertrauenswürdigen Engine-Standardwerte.
 
 Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
 Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
@@ -395,7 +395,7 @@ der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
 
 ### Übergabe nach Prüfergebnis steuern
 
-Ein Projekt oder Portfolio kann in `factory.yaml` festlegen, welchen Weg ein
+Ein Startup kann in seiner `factory.yaml` festlegen, welchen Weg ein
 geprüfter Liefercommit nimmt. Unter **Standardlinie → Ergebnisse verknüpfen**
 zeigt der Designer die möglichen Wege. Im Auftrag siehst du die tatsächlich
 besuchten Stationen, ihre Ergebnisse und das jeweilige Ziel.

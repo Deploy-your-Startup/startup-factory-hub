@@ -53,12 +53,12 @@ before/after reference scripts.* actions. To extend startup-interface.yaml, put 
 at the root of configuration with project_id, actions (argv arrays) and resources (path), only new IDs.
 Only register specific project scripts requested by the operator. Inspect the repository first.
 These additions are proposed as startup-interface.yaml changes in the startup repository.
-The operator chooses process_scope: shared edits the common factory.yaml in the Startup Factory repository;
-startup creates or updates this startup's own independent factory.yaml. The shared file is only
-a template for NEW startups; changing it must never change existing startups. New startup files
-start as a copy of that template, then evolve independently.
-Never choose a different scope yourself. Explain the exact file diff and scope. No Git write occurs
-until the operator approves. The Hub then commits the approved files to the configured source branch.
+Process changes always belong to this startup's own independent factory.yaml.
+The startup template normally supplies its initial factory.yaml and startup-interface.yaml.
+The portfolio workspace has no shared process file or template to edit or inherit.
+For a missing startup file, propose explicit initialization using the supplied engine defaults.
+Explain the exact file diff. No Git write occurs until the operator approves.
+The Hub then commits the approved files to the configured startup source branch.
 For optional stations return a separate top-level JSON line_changes object, a partial map of
 plan_review, split_build, review, second_review to booleans. Use additional_checks for the full ordered
 list of extra scripted check stations: [{"id":"empty_state","label":"Leeren Zustand prüfen","checks":["checks.empty_state"]}].
@@ -262,7 +262,7 @@ def validate_proposal(before, editable, after, target, switches=None, additional
         before = editable
     if switches is not None:
         before = feature_layout.configure(editable, {**editable.get("line", {}), **switches}, core.FLOW)
-    project = core.get("projects", target["project_id"]) if process_scope == "startup" else None
+    project = core.get("projects", target["project_id"])
     if additional_checks is not None:
         before = factory_config.edit_checks(before, project, additional_checks)
         role = feature_layout.BUILTIN["primary_check"]
@@ -542,13 +542,9 @@ def discuss(
         from . import process_files
 
         process_scope = process_scope or "startup"
-        if process_scope not in {"shared", "startup"}:
-            raise ValueError("Vorlage oder eigenen Startup-Prozess wählen.")
+        if process_scope != "startup":
+            raise ValueError("Prozessänderungen gehören in das ausgewählte Startup-Repository.")
         run, factory, config, editable = resolve_target(run_id, stage, factory_id)
-        if process_scope == "shared":
-            template = contracts.overlay(process_files.portfolio(), factory_config.parse(core.CONFIG_PATH.read_text()))
-            config = {**config, "content": process_files.dump(template)}
-            editable = template
         scope = "factory" if factory_id else "process"
         session = (
             read(session_id)
@@ -792,7 +788,7 @@ def discuss(
                     raise ValueError("Der Vorschlag darf keine Schreibfreigaben anderer Projekte ändern.")
             with core.LOCK:
                 project = core.get("projects", factory["project_id"])
-                previous = contracts.describe(project, before) if project and process_scope == "startup" else {
+                previous = contracts.describe(project, before) if project else {
                     "effective": feature_layout.resolve_feature(before, factory_config.parse(core.CONFIG_PATH.read_text()))
                 }
                 effective, harness = validate_proposal(before, editable, value, next_meta, switches, additional_checks, process_scope)
@@ -931,15 +927,14 @@ def apply(session_id, proposal_id):
                     "Fabrik oder Projektstand geändert. Bitte einen aktuellen Vorschlag anfordern."
                 )
             target = metadata(proposal.get("factory"), factory)
-            if proposal.get("process_change", {}).get("scope") != "shared":
-                validate_proposal(
-                    factory_config.parse(current["content"]),
-                    factory_config.editable_flow(current, core.get("projects", factory["project_id"])),
-                    factory_config.validate(proposal["content"]),
-                    target,
-                    proposal.get("line_changes"),
-                    proposal.get("additional_checks"),
-                )
+            validate_proposal(
+                factory_config.parse(current["content"]),
+                factory_config.editable_flow(current, core.get("projects", factory["project_id"])),
+                factory_config.validate(proposal["content"]),
+                target,
+                proposal.get("line_changes"),
+                proposal.get("additional_checks"),
+            )
             if target["project_id"] != factory.get("project_id"):
                 from . import lifecycle
 

@@ -139,9 +139,10 @@ Ein Prüffehler verhindert weiterhin den Ergebnisbranch.
 ## Im Portfolio und im Factory Hub
 
 Jedes Startup hat eine eigene `factory.yaml` und `startup-interface.yaml`.
-Die gemeinsame `factory.yaml` ist die Vorlage für die erstmalige Einrichtung.
-Eine genehmigte Einrichtung kopiert sie ins Startup. Danach beeinflussen
-Vorlagenänderungen den bestehenden Startup-Prozess nicht mehr.
+Die Dateien werden normalerweise durch das Startup-Template angelegt.
+Der Workspace enthält keine gemeinsame `factory.yaml`. Fehlen die Dateien
+in einem älteren Startup, kann der Hub ihre Anlage vorschlagen und nach
+Genehmigung in dessen Repository speichern.
 
 Pro Station zeigt **Projekt & YAML** die verfügbaren Aktionen, Dokumente,
 die wirksame Konfiguration und den eingelesenen Git-Stand. Chat und Designer
@@ -231,8 +232,8 @@ Linie und zeigt den Unterschied zum gespeicherten Stand.
   die geprüften Einstellungen für diesen Lauf. Ein neuer Versuch nutzt wieder
   den dann gültigen Standard. Ein veralteter Vorschlag muss erneuert werden.
 - **Änderung genehmigen und in Git speichern** schreibt den angezeigten Diff
-  ins ausgewählte Repository. Standard ist die eigene Startup-Datei; die
-  gemeinsame Vorlage ist eine ausdrücklich getrennte Auswahl.
+  ins ausgewählte Startup-Repository. Eine gemeinsame Workspace-Vorlage
+  wird weder bearbeitet noch für fehlende Werte eingelesen.
 - Für neue Projektfunktionen ergänzt der Chat `interface_additions` in der
   Vorschau. Der Diff zeigt auch die vollständige `startup-interface.yaml`.
   Beide Dateien werden nach Genehmigung in demselben Commit gespeichert.

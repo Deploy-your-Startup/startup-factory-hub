@@ -45,7 +45,7 @@ function toast(message) { $('toast').textContent=message;$('toast').hidden=false
 async function api(path,body,raw=false,method){
  try{
   if(body&&!body.preview&&!body.run_id&&(path.startsWith('/factory/config?')||/^\/factories\/[^/]+\/stations\/[^/]+\/model$/.test(path))){
-   body=await approveProcessChange((p,b)=>nativeApi(p,b,token),path,body,'startup');
+   body=await approveProcessChange((p,b)=>nativeApi(p,b,token),path,body);
    if(!body)throw new Error('Prozessänderung nicht übernommen.');
   }
   return await nativeApi(path,body,token,method);
