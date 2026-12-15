@@ -107,5 +107,8 @@ def record(work, checkout, candidate, job_id, result=None, harness=None):
         raise ChangedCheckout("Die geprüften Screenshots sind nicht mehr verfügbar.") from exc
     core.git(work, "push", "origin", revision + ":refs/heads/candidates/" + job_id + "-" + revision)
     result["delivery"] = {**candidate, "checks": [check["action"] for check in checks]}
+    for check in checks:
+        if "scenes" in check:
+            result["delivery"]["scenes"] = check["scenes"]
     if images:
         result["delivery"]["screenshots"] = images

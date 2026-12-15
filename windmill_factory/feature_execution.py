@@ -288,6 +288,10 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if operation in BUILDERS:
+        from windmill_factory import visual_scenes
+
+        visual_scenes.configure(config)
     if run.get("run_inputs"):
         from windmill_factory import integration_line
 

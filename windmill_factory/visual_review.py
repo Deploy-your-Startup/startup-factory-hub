@@ -7,7 +7,7 @@ import re
 from pathlib import Path
 from urllib.parse import quote
 
-from . import core, visual_evidence
+from . import core, visual_evidence, visual_scenes
 
 
 def configured(harness):
@@ -23,6 +23,12 @@ def retain(root, harness, checks):
     """Only keep validated bytes from the exact successful action, outside Git."""
     records = {record["action"]: record for record in checks}
     for action, spec in configured(harness):
+        if "ai" in spec:
+            scenes, spec = visual_scenes.read(Path(root), spec["ai"])
+            if scenes != records[action].get("scenes"):
+                raise ValueError("Scene manifest changed after verification")
+            if spec is None:
+                return None
         images = visual_evidence.collect(Path(root), spec)
         digests = hashes(images)
         if records[action].get("screenshots") != digests:
@@ -53,6 +59,12 @@ def images_for(run):
     if len(selected) != 1:
         raise ValueError("Keine eindeutige Bildprüfung für diese Übergabe.")
     _, spec = selected[0]
+    if "ai" in spec:
+        spec = visual_scenes.resolve(spec["ai"], run["delivery"].get("scenes"))
+        if spec is None:
+            if run["delivery"].get("screenshots"):
+                raise ValueError("Unexpected screenshots for nonvisual change")
+            return None, {}
     visual_evidence.validate(spec)
     images = {}
     manifest = run["delivery"].get("screenshots", {})
@@ -74,6 +86,8 @@ def images_for(run):
 def attach(client, headers, repo, pr, run):
     bundle = images_for(run)
     spec, images = bundle
+    if spec is None:
+        return
     target = evidence_repo()
     if target.lower() == repo.lower():
         raise ValueError("Bildablage muss getrennt vom Projekt sein.")

@@ -89,8 +89,13 @@ def interface(raw):
 
             if not name.startswith("checks."):
                 raise ValueError("Bildnachweise benötigen eine checks.*-Aktion.")
-            visual_evidence.validate(action["evidence"])
-            for pair in action["evidence"]["screenshots"]:
+            if isinstance(action["evidence"], dict) and set(action["evidence"]) == {"ai"}:
+                from . import visual_scenes
+
+                visual_scenes.validate(action["evidence"]["ai"])
+            else:
+                visual_evidence.validate(action["evidence"])
+            for pair in action["evidence"].get("screenshots", []):
                 file_path(pair["before"])
                 file_path(pair["after"])
         if "report" in action:
