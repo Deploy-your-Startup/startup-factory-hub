@@ -153,10 +153,14 @@ def run_action(workdir, key, action, shell, revision):
     except (OSError, RuntimeError, ValueError):
         return record | {"outcome": "report_invalid", "report_status": "invalid"}
     if "evidence" in action:
-        from . import visual_evidence, visual_review
+        from . import visual_evidence, visual_review, visual_scenes
 
         try:
-            visual_evidence.require_clean(Path(workdir), action["evidence"])
+            spec = action["evidence"]
+            if "ai" in spec:
+                visual_scenes.require_clean(Path(workdir), spec["ai"])
+            else:
+                visual_evidence.require_clean(Path(workdir), spec)
         except (OSError, ValueError):
             return record | {"outcome": "screenshots_stale"}
     try:
@@ -194,7 +198,9 @@ def run_action(workdir, key, action, shell, revision):
             record["scenario_sources"] = sources
     if "evidence" in action and record["outcome"] == "passed":
         try:
-            images = visual_evidence.collect(Path(workdir), action["evidence"])
+            if "ai" in spec:
+                record["scenes"], spec = visual_scenes.read(Path(workdir), spec["ai"])
+            images = visual_evidence.collect(Path(workdir), spec) if spec else {}
             record["screenshots"] = visual_review.hashes(images)
         except (OSError, ValueError):
             record["outcome"] = "screenshots_invalid"
@@ -225,7 +231,12 @@ def require_passing(result, harness, revision, *, legacy=False):
         spec = harness["actions"][key].get("evidence")
         if spec:
             images = check.get("screenshots")
-            paths = {pair[side] for pair in spec["screenshots"] for side in ("before", "after")}
+            if "ai" in spec:
+                from . import visual_scenes
+
+                spec = visual_scenes.resolve(spec["ai"], check.get("scenes"))
+            pairs = spec["screenshots"] if spec else []
+            paths = {pair[side] for pair in pairs for side in ("before", "after")}
             if (not isinstance(images, dict) or set(images) != paths
                     or not all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in images.values())):
                 raise ValueError(f"Unvollständige Bildnachweise für {key}.")
@@ -261,6 +272,7 @@ def historical(check):
             "report",
             "scenario_ids",
             "screenshots",
+            "scenes",
         )
         if key in check
     }

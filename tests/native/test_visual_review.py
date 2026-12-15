@@ -103,3 +103,124 @@ def test_upload_requires_private_destination_and_current_pr(case):
         assert pr["body"].count("![") == 2
         assert f"team/app/7/{sha}/search-tablet-before.png" in pr["body"]
         assert not list(Path(root).glob("**/review-images"))
+
+
+def dynamic(guide="Write browser scenarios in tests/review.ts"):
+    action = {"argv": ["browser"], "evidence": {"ai": {"directory": "shots", "guide": guide}}}
+    harness = contracts.interface(yaml.safe_dump({"version": 1, "actions": {"checks.ui": action}}))
+    return harness | {"selected": ["checks.ui"]}
+
+
+def test_model_guidance_only_for_selected_action():
+    from windmill_factory import visual_scenes
+
+    for selected in ([], ["checks.ui"]):
+        config = {"prompt": "Deliver", "context": {}, "harness": dynamic() | {"selected": selected}}
+        visual_scenes.configure(config)
+        assert ("visual_review" in config["context"]) == bool(selected)
+        assert ("select 1" in config["prompt"]) == bool(selected)
+
+
+@pytest.mark.parametrize("scenes", [
+    [], {"no_ui": ""}, [{"id": "../outside", "title": "Bad"}],
+    [{"id": "ok", "title": "Bad", "before": "other.png"}],
+    [{"id": "ok", "title": "Same"}] * 2,
+    [{"id": str(i), "title": "Many"} for i in range(7)],
+    [{"id": "ok", "title": "Invalid\nTitle"}],
+])
+def test_bad_scenes(case, scenes):
+    root, _, sha, _ = case
+    action = dynamic()["actions"]["checks.ui"]
+
+    def capture(_):
+        (root / "shots").mkdir()
+        (root / "shots/scenes.json").write_text(json.dumps(scenes))
+        return {"exit_code": 0}
+
+    assert verification.run_action(root, "checks.ui", action, capture, sha)["outcome"] == "screenshots_invalid"
+
+
+@pytest.mark.parametrize("scenes", [
+    {"no_ui": "Index change with no visible effects"},
+    [{"id": "cart", "title": "Empty cart"}, {"id": "checkout", "title": "Checkout on tablet"}],
+])
+def test_model_scenes_pinned_to_check_and_delivery(case, scenes):
+    root, _, sha, _ = case
+    harness = dynamic()
+    action = harness["actions"]["checks.ui"]
+    folder = root / "shots"
+
+    def capture(_):
+        folder.mkdir()
+        (folder / "scenes.json").write_text(json.dumps(scenes))
+        if isinstance(scenes, list):
+            for scene in scenes:
+                for side in ("before", "after"):
+                    (folder / (scene["id"] + "-" + side + ".png")).write_bytes(png(int(side == "after")))
+        return {"exit_code": 0}
+
+    check = verification.run_action(root, "checks.ui", action, capture, sha)
+    assert verification.run_action(root, "checks.ui", action, capture, sha)["outcome"] == "screenshots_stale"
+    checks = verification.require_passing({"status": "pass", "checks": [check]}, harness, sha)
+    digests = visual_review.retain(root, harness, checks)
+    delivery = {"scenes": check["scenes"], "screenshots": digests}
+    _, images = visual_review.images_for({"harness": harness, "delivery": delivery})
+    assert len(images) == (4 if isinstance(scenes, list) else 0)
+    (folder / "scenes.json").write_text(json.dumps({"no_ui": "Changed later"}))
+    with pytest.raises(ValueError):
+        visual_review.retain(root, harness, checks)
+
+
+def test_generated_gallery_uses_only_validated_ids(case):
+    root, _, sha, _ = case
+    harness = dynamic()
+    scenes = [{"id": "map", "title": "Wide map"}, {"id": "pin", "title": "Open pin"}]
+
+    def render(_):
+        folder = root / "shots"
+        folder.mkdir()
+        (folder / "scenes.json").write_text(json.dumps(scenes))
+        for scene in scenes:
+            for side in ("before", "after"):
+                (folder / (scene["id"] + "-" + side + ".png")).write_bytes(png(int(side == "after")))
+        return {"exit_code": 0}
+
+    check = verification.run_action(root, "checks.ui", harness["actions"]["checks.ui"], render, sha)
+    delivery = {"sha": sha, "screenshots": visual_review.retain(root, harness, [check]), "scenes": check["scenes"]}
+    pr = {"head": {"repo": {"full_name": "team/app"}, "sha": sha}, "number": 8, "state": "open", "body": "Maps"}
+
+    def github(request):
+        path = request.url.path
+        if path == "/repos/team/app/pulls/8":
+            if request.method == "PATCH":
+                pr.update(json.loads(request.content))
+            return httpx.Response(200, json=pr)
+        assert path.startswith("/repos/team/private-reviews")
+        if path.endswith("private-reviews"):
+            return httpx.Response(200, json={
+                "visibility": "private", "full_name": "team/private-reviews", "default_branch": "main",
+            })
+        return httpx.Response(200, json={"sha": "a" * 40, "object": {"sha": "ref"}, "tree": {"sha": "base"}})
+
+    with httpx.Client(transport=httpx.MockTransport(github)) as client:
+        for _ in range(2):
+            visual_review.attach(client, {}, "team/app", pr, {"harness": harness, "delivery": delivery})
+    assert pr["body"].count("![") == 4
+    for scene in scenes:
+        assert scene["title"] in pr["body"]
+        assert f"team/app/8/{sha}/{scene['id']}-after.png" in pr["body"]
+
+
+def test_bad_guide_and_linked_manifest(case):
+    root, _, sha, _ = case
+    with pytest.raises(ValueError):
+        dynamic(" ")
+    action = dynamic()["actions"]["checks.ui"]
+
+    def capture(_):
+        (root / "shots").mkdir()
+        (root / "other.json").write_text(json.dumps({"no_ui": "skip"}))
+        (root / "shots/scenes.json").symlink_to(root / "other.json")
+        return {"exit_code": 0}
+
+    assert verification.run_action(root, "checks.ui", action, capture, sha)["outcome"] == "screenshots_invalid"
