@@ -152,6 +152,13 @@ def run_action(workdir, key, action, shell, revision):
             return record | {"outcome": "report_stale", "report_status": "stale"}
     except (OSError, RuntimeError, ValueError):
         return record | {"outcome": "report_invalid", "report_status": "invalid"}
+    if "evidence" in action:
+        from . import visual_evidence, visual_review
+
+        try:
+            visual_evidence.require_clean(Path(workdir), action["evidence"])
+        except (OSError, ValueError):
+            return record | {"outcome": "screenshots_stale"}
     try:
         if report:
             # Compare times from the same filesystem, including its timestamp resolution.
@@ -185,6 +192,12 @@ def run_action(workdir, key, action, shell, revision):
             record["scenario_ids"] = scenarios
         if sources:
             record["scenario_sources"] = sources
+    if "evidence" in action and record["outcome"] == "passed":
+        try:
+            images = visual_evidence.collect(Path(workdir), action["evidence"])
+            record["screenshots"] = visual_review.hashes(images)
+        except (OSError, ValueError):
+            record["outcome"] = "screenshots_invalid"
     return record
 
 
@@ -209,6 +222,13 @@ def require_passing(result, harness, revision, *, legacy=False):
         raise ValueError("Für den aktuellen Stand fehlen erfolgreiche Prüfungen.")
     for key, check in zip(selected, checks, strict=True):
         report = harness["actions"][key].get("report")
+        spec = harness["actions"][key].get("evidence")
+        if spec:
+            images = check.get("screenshots")
+            paths = {pair[side] for pair in spec["screenshots"] for side in ("before", "after")}
+            if (not isinstance(images, dict) or set(images) != paths
+                    or not all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in images.values())):
+                raise ValueError(f"Unvollständige Bildnachweise für {key}.")
         if (
             type(check.get("exit_code")) is not int
             or check["exit_code"] != 0
@@ -240,6 +260,7 @@ def historical(check):
             "report_path",
             "report",
             "scenario_ids",
+            "screenshots",
         )
         if key in check
     }

@@ -99,5 +99,13 @@ def record(work, checkout, candidate, job_id, result=None, harness=None):
     if result is None or harness is None:
         raise ValueError("Für die Übergabe fehlen Prüfnachweise.")
     checks = verification.require_passing(result, harness, revision)
+    from . import visual_review
+
+    try:
+        images = visual_review.retain(checkout, harness, checks)
+    except (OSError, ValueError) as exc:
+        raise ChangedCheckout("Die geprüften Screenshots sind nicht mehr verfügbar.") from exc
     core.git(work, "push", "origin", revision + ":refs/heads/candidates/" + job_id + "-" + revision)
     result["delivery"] = {**candidate, "checks": [check["action"] for check in checks]}
+    if images:
+        result["delivery"]["screenshots"] = images

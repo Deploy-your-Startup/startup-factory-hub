@@ -124,6 +124,10 @@ def pull_request(run, project, settings):
             or (pr["head"]["repo"] or {}).get("full_name", "").lower() != repo.lower()
         ):
             raise ValueError("Der PR enthält einen anderen Stand.")
+        from . import visual_review
+
+        if run["delivery"].get("screenshots") or visual_review.configured(run.get("harness", {})):
+            visual_review.attach(client, headers, repo, pr, run)
         return f"https://github.com/{repo}/pull/{int(pr['number'])}"
 
 
@@ -172,6 +176,8 @@ def publish(run_id, *, automatic=False):
             run.pop("publish_error", None)
         except (RuntimeError, ValueError, KeyError, httpx.HTTPError, OSError, subprocess.TimeoutExpired):
             run["publish_error"] = (
+                "PR oder Bildnachweise fehlen. Private Bildablage und Schreibrechte prüfen und erneut veröffentlichen."
+                if run["delivery"].get("screenshots") else
                 "Veröffentlichung fehlgeschlagen. Zielbranch und GitHub-Schreibrechte für "
                 "Contents und Pull requests prüfen und am Ergebnis erneut versuchen."
             )
