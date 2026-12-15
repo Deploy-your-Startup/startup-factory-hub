@@ -425,18 +425,6 @@ def test_publish_opt_out_requires_explicit_git_migration(connected, source):
     assert document["workflows"]["feature"]["publish"]["mode"] == "local"
 
 
-def test_remove_last_station_override():
-    raw = "version: 1\nextends: hub\nworkflows: {feature: {stations: {review: {instructions: Extra}}}}"
-    defaults = factory_config.parse(core.CONFIG_PATH.read_text())
-    before = contracts.overlay(raw, defaults)
-    after = contracts.overlay(None, defaults)
-    updated = process_files.patch_document(raw, before, after)
-    assert (
-        contracts.overlay(updated, defaults)["stations"]["review"]
-        == after["stations"]["review"]
-    )
-
-
 def apply_preview(current, **changes):
     request = actions.FactoryEdit(revision=current['revision'], process_scope='startup', preview=True, **changes)
     preview = actions.edit_factory_config(request, 'alpha')
@@ -460,13 +448,27 @@ def test_named_delivery_and_integration_survive_git_editor(connected):
 
 
 def test_switch_line_with_customized_builder(connected):
-    from line import SPLIT, STANDARD
+    from windmill_factory.feature_layout import DEFAULTS
 
-    split = apply_preview(factory_config.read('alpha'), line=SPLIT, rework=1)
+    options = dict(DEFAULTS, plan_review=False, split_build=True, second_review=True)
+
+    split = apply_preview(factory_config.read('alpha'), line=options, rework=1)
     flow = factory_config.parse(split['content'])
     flow['stations']['frontend']['instructions'] = 'Check keyboard navigation'
     edited = apply_preview(split, content=yaml.safe_dump(flow))
-    saved = apply_preview(edited, line=STANDARD, rework=1)
+    saved = apply_preview(edited, line=DEFAULTS, rework=1)
     assert 'frontend' not in factory_config.parse(saved['content'])['stations']
-    restored = apply_preview(saved, line=SPLIT, rework=1)
+    restored = apply_preview(saved, line=options, rework=1)
     assert factory_config.parse(restored['content'])['stations']['frontend']['instructions'] == 'Check keyboard navigation'
+
+
+def test_remove_last_station_override():
+    raw = "version: 1\nextends: hub\nworkflows: {feature: {stations: {review: {instructions: Extra}}}}"
+    defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+    before = contracts.overlay(raw, defaults)
+    after = contracts.overlay(None, defaults)
+    updated = process_files.patch_document(raw, before, after)
+    assert (
+        contracts.overlay(updated, defaults)["stations"]["review"]
+        == after["stations"]["review"]
+    )
