@@ -90,7 +90,9 @@ export function updateProcessUi(){
   renderRunModel(hooks,menuStage);
   const station=run?.configuration?.flow?.stations?.[menuStage];
   $('process-skills').hidden=station?.kind!=='agent';
-  $('process-skills').textContent='Skills in diesem Versuch · '+((station?.skills||[]).map(skillName).join(', ')||'Keine');
+  const required=(station?.skills||[]).map(skillName);
+  const optional=(station?.available_skills||[]).map(id=>skillName(id)+' (bei Bedarf)');
+  $('process-skills').textContent='Skills in diesem Versuch · '+([...required,...optional].join(', ')||'Keine');
   $('process-coach').hidden=run?.configuration?.flow?.storage==='records'||viewMode==='experiment';
   $('process-stop').hidden=!run||['stopped','completed'].includes(run.state);$('process-stop').disabled=processBusy;
   const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-branch').hidden=!result;
