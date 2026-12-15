@@ -415,10 +415,11 @@ def test_split_reviews_and_repair_receive_only_current_evidence(tmp_path):
                     provider_id=provider["id"], model=provider["model"], instructions="PROOF_" + stage
                 )
         config = actions.read_factory_config(factory_id=factory_id)
-        actions.edit_factory_config(
-            actions.FactoryEdit(revision=config["revision"], content=yaml.safe_dump(flow, sort_keys=False)),
-            factory_id=factory_id,
-        )
+        request = actions.FactoryEdit(revision=config["revision"], content=yaml.safe_dump(flow, sort_keys=False), preview=True)
+        preview = actions.edit_factory_config(request, factory_id=factory_id)
+        request.process_digest = preview["process_change"]["digest"]
+        request.preview = False
+        actions.edit_factory_config(request, factory_id=factory_id)
 
         # GIVEN consistent backend and frontend output WHEN the second review finds a missing
         # exclamation point THEN both builders receive the exact repair and review a fresh candidate.

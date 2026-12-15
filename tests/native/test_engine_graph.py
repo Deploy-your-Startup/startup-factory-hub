@@ -9,6 +9,16 @@ import yaml
 from windmill_factory import contracts, core, factory_config, flow, line
 
 
+def approved_edit(request, factory_id):
+    from windmill_factory import actions
+
+    request.preview = True
+    preview = actions.edit_factory_config(request, factory_id)
+    request.process_digest = preview["process_change"]["digest"]
+    request.preview = False
+    return actions.edit_factory_config(request, factory_id)
+
+
 def test_two_checks_and_renamed_stations_resolve_in_execution_order(isolated_workspace):
     from windmill_factory import actions
 
@@ -68,7 +78,7 @@ def test_two_checks_and_renamed_stations_resolve_in_execution_order(isolated_wor
     current = actions.read_factory_config("search", "hit_state")
     fragment = factory_config.parse(current["station_content"])
     fragment["label"] = "Treffer lokal prüfen"
-    updated = actions.edit_factory_config(actions.FactoryEdit(
+    updated = approved_edit(actions.FactoryEdit(
         revision=current["revision"], stage="hit_state", content=yaml.safe_dump(fragment),
     ), "search")
     stored = factory_config.parse(updated["content"])["stations"]
@@ -255,7 +265,7 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
 
     # An unrelated budget edit must leave the inherited check under project control.
     current = actions.read_factory_config("search")
-    saved = actions.edit_factory_config(
+    saved = approved_edit(
         actions.FactoryEdit(revision=current["revision"], stage="implement", budget={"max_tokens": 2000}), "search"
     )
     stored = factory_config.parse(saved["content"])["stations"]
@@ -266,10 +276,10 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
     current = actions.read_factory_config("explicit", "empty_state")
     station = factory_config.parse(current["station_content"])
     station["label"] = "Lokal bearbeitet"
-    explicit = actions.edit_factory_config(actions.FactoryEdit(
+    explicit = approved_edit(actions.FactoryEdit(
         revision=current["revision"], stage="empty_state", content=yaml.safe_dump(station),
     ), "explicit")
-    explicit = actions.edit_factory_config(actions.FactoryEdit(
+    explicit = approved_edit(actions.FactoryEdit(
         revision=explicit["revision"], content=yaml.safe_dump(factory_config.parse(explicit["content"]), sort_keys=True),
     ), "explicit")
     stored = factory_config.parse(explicit["content"])["stations"]["empty_state"]

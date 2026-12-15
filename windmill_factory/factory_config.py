@@ -69,7 +69,7 @@ def read(factory_id=None):
             ]
         )
     revision = hashlib.sha256(json.dumps(scope).encode()).hexdigest()
-    return {"content": content, "revision": revision, **({"sources": versioned["sources"], "initialized": versioned["initialized"], "missing_files": versioned["missing_files"], "legacy_content": versioned.get("legacy_content")} if versioned else {})}
+    return {**(versioned or {}), "content": content, "revision": revision}
 
 
 def upgrade_document(content):
@@ -525,7 +525,7 @@ def save(content, revision, factory_id=None, process_scope="startup", process_di
         if current["revision"] != revision:
             raise Conflict("Die Fabrik wurde inzwischen geändert. Bitte den Vorschlag erneut prüfen.")
         proposal = process_files.prepare(factory_id, content, process_scope)
-        if process_digest is not None and proposal["digest"] != process_digest:
+        if proposal["digest"] != process_digest:
             raise Conflict("Die Dateiänderung hat sich geändert. Bitte erneut prüfen und genehmigen.")
         sha = process_files.apply(factory_id, proposal)
         return {**read(factory_id), "commit": sha, "process_change": proposal}

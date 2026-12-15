@@ -353,11 +353,16 @@ speichern** legt die Dateien an. Danach verschwindet der Einrichtungshinweis.
 
 Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
 Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
-Entwurf laden und nach Prüfung in Git übernehmen. Der Hub speichert weiterhin
+Entwurf laden und nach Prüfung in Git übernehmen. Wurde bisher nur lokal,
+auf einen Branch oder nur nach manueller Freigabe veröffentlicht, blockiert
+der Hub neue Läufe, bis die betroffenen Einstellungen (`mode`, `automatic`)
+unter `workflows.feature.publish` im Startup ausdrücklich festgelegt sind.
+`mode: local` oder `mode: none` genügt, um externe Veröffentlichung auszuschließen.
+Der Hub speichert weiterhin
 Gespräche, Freigaben, Nachweise und die feste Prozesskonfiguration jedes
 Auftrags. Bereits gestartete Aufträge ändern sich nicht.
 
-[Entscheidung und Abnahmeszenarien](docs/adr/0005-process-files-in-git.md)
+[Entscheidung und Abnahmeszenarien](docs/adr/0006-process-files-in-git.md)
 
 Interne Stationsberichte und Patchkopien bleiben im Hub. Standardmäßig bleibt
 auch der erzeugte Plan intern. Mit `planning_documents: include` übernimmt

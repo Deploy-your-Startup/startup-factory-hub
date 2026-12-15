@@ -61,6 +61,24 @@ def snapshot(value, *, fresh=False):
     return copy.deepcopy(result)
 
 
+def publication_migration(raw, legacy, defaults):
+    """Require a Git decision before losing an inherited publication restriction."""
+    if not raw:
+        return []
+    explicit = factory_config.parse(raw)["workflows"]["feature"].get("publish", {})
+    portfolio = (core.get("settings", "portfolio_workflow") or {}).get("content")
+    prior = dict(defaults["publish"])
+    if portfolio:
+        prior.update(factory_config.parse(portfolio)["workflows"]["feature"].get("publish", {}))
+    if legacy:
+        saved = factory_config.parse(factory_config.upgrade_document(legacy)).get("publish", {})
+        prior.update({k: v for k, v in saved.items() if v != defaults["publish"].get(k)})
+    if explicit.get("mode") in ("none", "local"):
+        return []
+    return [key for key in ("mode", "automatic")
+            if key not in explicit and prior[key] != defaults["publish"][key]]
+
+
 def read(factory_id):
     """Use only the startup's Git files; a missing file is an explicit setup draft."""
     factory = core.get("factories", factory_id) if factory_id else None
@@ -75,12 +93,14 @@ def read(factory_id):
     if project["sha"] != snap["sha"]:
         project["sha"] = snap["sha"]
         core.put("projects", project["id"], project)
-    legacy = factory.get("config")
+    legacy = factory.get("config") or (core.get("settings", "factory_configuration") or {}).get("content")
+    pending = publication_migration(raw, legacy, defaults)
     if legacy and factory_config.parse(factory_config.upgrade_document(legacy)) in (defaults, flow):
         legacy = None
     missing = [name for name, content in snap["files"].items() if content is None]
     return {"content": dump(flow), "sources": {"startup": snap["sha"]},
-            "initialized": not missing, "missing_files": missing, "legacy_content": legacy}
+            "publication_migration": pending,
+            "initialized": not missing and not pending, "missing_files": missing, "legacy_content": legacy}
 
 
 def dump(value):
@@ -142,6 +162,8 @@ def patch_document(raw, before, after):
                 target.pop(dest, None)
         if target:
             patches[name] = target
+        else:
+            patches.pop(name, None)
     if not patches:
         feature.pop("stations", None)
     return dump(document)

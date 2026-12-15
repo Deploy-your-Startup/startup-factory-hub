@@ -1,4 +1,4 @@
-# ADR 0005 · Prozessänderungen genehmigen und in Git speichern
+# ADR 0006 · Prozessänderungen genehmigen und in Git speichern
 
 Entscheidung vom 14. Dezember 2026. Präzisiert ADR 0003 und ersetzt die dort
 beschriebene Vererbung aus Portfolio und gespeicherten Hub-Einstellungen.

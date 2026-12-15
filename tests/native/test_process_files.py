@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 import pytest
 import yaml
 
-from windmill_factory import actions, coach, core, factory_config, store
+from windmill_factory import actions, coach, contracts, core, factory_config, process_files, store
 from test_coach_contracts import Services, commit
 
 
@@ -145,6 +145,7 @@ def test_manual_editor_uses_same_git_path(connected):
     preview = actions.edit_factory_config(request, 'alpha')
     assert 'instructions: Check boundary conditions' in preview['process_change']['diff']
     assert 'instructions' not in (root / 'alpha/factory.yaml').read_text()
+    request.process_digest = preview['process_change']['digest']
     request.preview = False
     saved = actions.edit_factory_config(request, 'alpha')
     assert saved['commit'] == core.git(root / 'alpha', 'rev-parse', 'HEAD')
@@ -366,3 +367,71 @@ def test_initialization_cannot_modify_an_existing_process_file(connected):
         coach.apply(session['id'], session['proposal']['id'])
     assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
     assert not interface.exists()
+
+
+def test_missing_digest_cannot_bypass_preview(connected):
+    from windmill_factory.errors import ActionError
+
+    _, root = connected
+    current = factory_config.read("alpha")
+    flow = factory_config.parse(current["content"])
+    flow["limits"]["rework"] = 2
+    req = actions.FactoryEdit(
+        content=process_files.dump(flow), revision=current["revision"], preview=True
+    )
+    assert actions.edit_factory_config(req, "alpha")
+    flow["limits"]["rework"] = 1
+    req.content = process_files.dump(flow)
+    req.preview = False
+    with pytest.raises(ActionError) as error:
+        actions.edit_factory_config(req, "alpha")
+    assert error.value.status_code == 409
+    assert (
+        factory_config.parse((root / "alpha/factory.yaml").read_text())["workflows"][
+            "feature"
+        ]["limits"]["rework"]
+        == 3
+    )
+
+
+@pytest.mark.parametrize("source", ["factory", "global", "portfolio"])
+def test_publish_opt_out_requires_explicit_git_migration(connected, source):
+    _, root = connected
+    old = core.get("factories", "alpha")
+    cfg = factory_config.parse(old["config"])
+    cfg["publish"].update(mode="local", automatic=False)
+    if source == "portfolio":
+        raw = "version: 1\nextends: hub\nworkflows: {feature: {publish: {automatic: false}}}"
+        core.put("settings", "portfolio_workflow", {"content": raw})
+    elif source == "global":
+        core.put("settings", "factory_configuration", {"content": process_files.dump(cfg)})
+        old["config"] = None
+    else:
+        old["config"] = process_files.dump(cfg)
+    core.put("factories", "alpha", old)
+    core.put("settings", "windmill", {"configured": True})
+    current = factory_config.read("alpha")
+    assert not current["initialized"] and "automatic" in current["publication_migration"]
+    with pytest.raises(ValueError, match="workflows.feature.publish"):
+        core.start_run("alpha", "Check publication migration", "alpha")
+
+    # A reviewed Git choice unblocks the project without deleting historical settings.
+    req = actions.FactoryEdit(content=process_files.dump(cfg), revision=current["revision"], preview=True)
+    req.process_digest = actions.edit_factory_config(req, "alpha")["process_change"]["digest"]
+    req.preview = False
+    saved = actions.edit_factory_config(req, "alpha")
+    assert saved["initialized"] and not saved["publication_migration"]
+    document = factory_config.parse((root / "alpha/factory.yaml").read_text())
+    assert document["workflows"]["feature"]["publish"]["mode"] == "local"
+
+
+def test_remove_last_station_override():
+    raw = "version: 1\nextends: hub\nworkflows: {feature: {stations: {review: {instructions: Extra}}}}"
+    defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+    before = contracts.overlay(raw, defaults)
+    after = contracts.overlay(None, defaults)
+    updated = process_files.patch_document(raw, before, after)
+    assert (
+        contracts.overlay(updated, defaults)["stations"]["review"]
+        == after["stations"]["review"]
+    )

@@ -353,6 +353,12 @@ def start_run(
         from windmill_factory import budgets, contracts, factory_config, model_registry, usage
 
         process_document = factory_config.read(factory["id"])
+        if process_document.get("publication_migration"):
+            fields = ", ".join(process_document["publication_migration"])
+            raise ValueError(
+                "Vor dem ersten Lauf die bisherige Veröffentlichung prüfen und in factory.yaml "
+                f"unter workflows.feature.publish ausdrücklich festlegen: {fields}."
+            )
         if process_document.get("initialized") is False:
             raise ValueError("Zuerst die fehlenden Prozessdateien initialisieren und genehmigen: "
                              + ", ".join(process_document.get("missing_files", ["factory.yaml"])))

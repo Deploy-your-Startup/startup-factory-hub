@@ -3,7 +3,7 @@
 Entscheidung vom 13. Dezember 2026. Gilt für neue Versuche.
 Die Begriffe folgen [ADR 0002](0002-factory-hub.md).
 Die Vererbung aus Portfolio und Hub-Einstellungen wurde durch
-[ADR 0005](0005-process-files-in-git.md) ersetzt: jedes Startup besitzt
+[ADR 0006](0006-process-files-in-git.md) ersetzt: jedes Startup besitzt
 seine unabhängige Prozessdatei.
 
 ## Anlass
