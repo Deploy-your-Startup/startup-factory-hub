@@ -19,6 +19,7 @@ services:
       db: {condition: service_healthy}
     ports: ['127.0.0.1:${ENGINE_D_WM_PORT:-18961}:8000']
   worker:
+    scale: 4
     image: ${ENGINE_D_WORKER_IMAGE:-startup-factory-worker:latest}
     working_dir: /opt/factory
     environment:
@@ -28,7 +29,7 @@ services:
       DISABLE_NSJAIL: 'true'
       ENABLE_UNSHARE_PID: 'false'
       FORCE_WORKER_TAGS: factory-work,factory-control,flow,dependency
-      NUM_WORKERS: '4'
+      NUM_WORKERS: '1'
     volumes:
       - ./windmill:/opt/factory/windmill:ro
       - ./windmill_factory:/opt/factory/windmill_factory:ro

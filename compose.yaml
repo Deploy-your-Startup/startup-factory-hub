@@ -40,17 +40,19 @@ services:
     restart: unless-stopped
   worker:
     <<: *worker
-    mem_limit: ${FACTORY_WORKER_MEMORY:-4g}
+    scale: ${FACTORY_WORKERS:-4}
+    mem_limit: ${FACTORY_WORKER_MEMORY:-1g}
     environment:
       MODE: worker
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/windmill
       DISABLE_NSJAIL: "true"
       ENABLE_UNSHARE_PID: "false"
       FORCE_WORKER_TAGS: factory-work,flow,dependency
-      NUM_WORKERS: "4"
+      NUM_WORKERS: "1"
   control:
     <<: *worker
-    mem_limit: ${FACTORY_CONTROL_MEMORY:-1g}
+    scale: ${FACTORY_CONTROLS:-2}
+    mem_limit: ${FACTORY_CONTROL_MEMORY:-512m}
     environment:
       MODE: worker
       WORKER_GROUP: factory-control
@@ -58,7 +60,7 @@ services:
       DISABLE_NSJAIL: "true"
       ENABLE_UNSHARE_PID: "false"
       FORCE_WORKER_TAGS: factory-control,flow,dependency
-      NUM_WORKERS: "2"
+      NUM_WORKERS: "1"
   ui:
     build: .
     ports: ["127.0.0.1:8787:8787"]

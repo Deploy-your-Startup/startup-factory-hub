@@ -641,11 +641,13 @@ Compose startet PostgreSQL, Windmill, dauerhafte Projekt-/Bedien-Worker und die 
 RAM wird am Worker eingestellt, beispielsweise in `.local/compose.env`:
 
 ```dotenv
-FACTORY_WORKER_MEMORY=8g
-FACTORY_CONTROL_MEMORY=1g
+FACTORY_WORKERS=4
+FACTORY_CONTROLS=2
+FACTORY_WORKER_MEMORY=1g
+FACTORY_CONTROL_MEMORY=512m
 ```
 
-Anschließend `docker compose --env-file .local/compose.env up -d worker control` ausführen. Änderungen können Worker neu starten; laufende Arbeit vorher abschließen. Die Standardwerte sind 4 GiB für vier Projekt-Workerprozesse gemeinsam und 1 GiB für zwei Bedien-Workerprozesse gemeinsam. Es gibt keine RAM- oder tmpfs-Limits pro Job. Beim lokalen Start gelten die Ressourcen der Host-Instanz.
+Anschließend `docker compose --env-file .local/compose.env up -d worker control` ausführen. Änderungen können Worker neu starten; laufende Arbeit vorher abschließen. Windmill startet je Container einen Worker. Die Standardwerte verteilen 4 GiB auf vier Projekt-Worker und 1 GiB auf zwei Bedien-Worker. Die Speicherwerte gelten **pro Container**. Prüfe bei einem Upgrade die bisherigen Werte in `.local/compose.env`, damit sich das Gesamtlimit nicht ungewollt vervielfacht. Für speicherintensive Jobs kannst du die Anzahl reduzieren und den Speicher pro Container erhöhen.
 
 `Worker.Dockerfile` enthält Python, Node/npm, Git, Codex, mise, uv und grundlegende Build-Werkzeuge. Projektabhängige Dienste oder zusätzliche Systempakete müssen dort ergänzt werden. Lokale Git-Quellen müssen für die Compose-Worker unter demselben Pfad eingebunden sein; alternativ HTTPS-Remotes verwenden. `HOME` liegt auf dem ausführbaren persistenten Datenträger, nicht auf einem `noexec`-tmpfs.
 
