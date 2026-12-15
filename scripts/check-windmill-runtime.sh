@@ -11,12 +11,12 @@ job=$(curl -fsS -H "$auth" -H 'Content-Type: application/json' --data-binary @- 
   "value": {"modules": [
     {"id":"prepare","value":{
       "type":"rawscript","language":"bash","tag":"factory-control",
-      "content":"# payload\nset -eu\necho \"$1\" > result.json\n",
+      "content":"payload=\"$1\"\nset -eu\necho \"$payload\" > result.json\n",
       "input_transforms":{"payload":{"type":"javascript","expr":"JSON.stringify({n:flow_input.n+1})"}}
     }},
     {"id":"finish","value":{
       "type":"rawscript","language":"bash","tag":"factory-work",
-      "content":"# payload\nset -eu\necho \"$1\" > result.json\n",
+      "content":"payload=\"$1\"\nset -eu\necho \"$payload\" > result.json\n",
       "input_transforms":{"payload":{"type":"javascript","expr":"JSON.stringify({n:results.prepare.n+1})"}}
     }}
   ]}
