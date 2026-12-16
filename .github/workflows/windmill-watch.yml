@@ -1,0 +1,39 @@
+name: Watch Windmill releases
+on:
+  schedule:
+    - cron: '23 5 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/windmill-watch.yml
+      - scripts/windmill_watch.py
+      - scripts/test_windmill_watch.py
+      - Windmill.Dockerfile
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 -m unittest discover -s scripts -p test_windmill_watch.py
+  watch:
+    needs: test
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency: windmill-watch
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: python3 scripts/windmill_watch.py --publish
+        env:
+          GH_TOKEN: ${{ github.token }}
