@@ -44,7 +44,7 @@ const state = {
         if (url.pathname === '/api/runs') {
           if (request.postDataJSON().factory_id === 'kursplan') {
             return route.fulfill({status:400,json:{
-              detail:'startup-interface.yaml fehlt oder ist keine reguläre Datei am gewählten Git-Stand.'
+              detail:'factory-interface.yaml fehlt oder ist keine reguläre Datei am gewählten Git-Stand.'
             }});
           }
           await pendingRun;
@@ -339,7 +339,7 @@ const state = {
     const rejected = await task.inputValue();
     assert.match(rejected,/Anderer Inhalt/);
     await page.locator('#start').click();
-    await page.locator('#toast').filter({hasText:'startup-interface.yaml fehlt'}).waitFor();
+    await page.locator('#toast').filter({hasText:'factory-interface.yaml fehlt'}).waitFor();
     assert.equal(await task.inputValue(),rejected);
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.deepEqual(writes,['/api/factories','/api/runs']);

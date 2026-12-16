@@ -97,7 +97,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(await form.locator('[name=source]').inputValue(),'https://example.invalid/panda-puff.git');
   assert.equal(await form.locator('[name=name]').inputValue(),'panda-puff');
   await form.locator('[name=git_token]').fill('project-token');
-  await form.locator('details').first().locator('summary').click();await form.getByText(/Lege die Befehle in startup-interface.yaml/).waitFor();
+  await form.locator('details').first().locator('summary').click();await form.getByText(/Lege die Befehle in factory-interface.yaml/).waitFor();
   await page.locator('#repo-submit').click();await page.locator('#project-result').filter({hasText:'Verbunden'}).waitFor();
   assert.equal(await form.locator('[name=git_token]').inputValue(),'');
   await page.getByRole('button',{name:'Repository schließen',exact:true}).click();

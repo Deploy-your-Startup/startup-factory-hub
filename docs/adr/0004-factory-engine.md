@@ -56,7 +56,7 @@ die geprüften Ergebnisse.
 
 ## Was bei der Auslieferung erhalten bleibt
 
-1. Der Hub löst Vorgaben, explizite Abwahlen und `startup-interface.yaml`
+1. Der Hub löst Vorgaben, explizite Abwahlen und `factory-interface.yaml`
    je Versuch auf. Linienstruktur, Aktionen, Rechte und Basiscommit stehen
    für diesen Versuch fest. Modellwechsel für spätere Besuche bleiben im
    Verlauf sichtbar. Bestehende Läufe behalten ihren bisherigen Stand.

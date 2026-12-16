@@ -43,7 +43,7 @@ export async function openSkills(panel,c,stage,hooks,equal){
    const selected=draft[key]=[...(station[key]||[])];
    const options=groups[key];
    for(const id of selected)if(!options.some(o=>o[0]===id))options.unshift([id,skillName(id),'Gespeicherte Auswahl · nicht im aktuellen Katalog']);
-   if(!options.length)group.append(el('p',key==='skills'?'Keine Skills verfügbar. Lokale Skills im Hub synchronisieren oder im Projekt hinterlegen.':'Keine passenden Einträge in startup-interface.yaml.','hint'));
+   if(!options.length)group.append(el('p',key==='skills'?'Keine Skills verfügbar. Lokale Skills im Hub synchronisieren oder im Projekt hinterlegen.':'Keine passenden Einträge in factory-interface.yaml.','hint'));
    const rows=[];
    function number(){
     legend.textContent=title+' · '+selected.length;

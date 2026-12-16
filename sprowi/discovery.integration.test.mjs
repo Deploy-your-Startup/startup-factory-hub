@@ -389,9 +389,9 @@ if (process.env.LINE_TEST_DATA) test("GIVEN a connected portfolio WHEN ordering 
     await page.locator("#portfolio-receipt").filter({hasText:"Eingangsprüfung gestoppt"}).waitFor();
     const receipt = JSON.parse(readFileSync(join(data,"portfolio-latest/board-club.json")));
     assert.equal(receipt.revision,git("rev-parse","HEAD").trim());
-    assert.match(receipt.findings.join(" "),/startup-interface/);
+    assert.match(receipt.findings.join(" "),/factory-interface/);
     // A second order runs against a new commit with a valid interface.
-    writeFileSync(join(repo,"startup-interface.yaml"),"version: 1\nactions: {checks.test: {argv: [test]}}\nresources: {testing.review-policy: {path: policy.md}}\n");
+    writeFileSync(join(repo,"factory-interface.yaml"),"version: 1\nactions: {checks.test: {argv: [test]}}\nresources: {testing.review-policy: {path: policy.md}}\n");
     writeFileSync(join(repo,"policy.md"),"Check the calendar.");
     git("add","-A"); git("commit","-qm","Add checks");
     await page.locator("#line-new").click();

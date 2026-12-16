@@ -47,7 +47,7 @@ def commit(repo):
 def repo(tmp_path):
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     (tmp_path / "policy.md").write_text("Require a passing test")
-    (tmp_path / "startup-interface.yaml").write_text(INTERFACE)
+    (tmp_path / "factory-interface.yaml").write_text(INTERFACE)
     (tmp_path / "factory.yaml").write_text(WORKFLOW)
     (tmp_path / "test.py").write_text(
         "from pathlib import Path\nimport sys\n"
@@ -66,7 +66,7 @@ def verify(repo, harness):
 def test_pinned_actions(repo):
     # GIVEN a project without mise WHEN its checkout changes THEN only pinned argument vectors run.
     sha = commit(repo)
-    (repo / "startup-interface.yaml").write_text("version: 9")
+    (repo / "factory-interface.yaml").write_text("version: 9")
     portfolio = WORKFLOW.replace("agent_turns: 71", "agent_turns: 55\n        label: Audit")
     flow, harness = contracts.resolve(repo, sha, core.FLOW, portfolio=portfolio)
     assert flow["acceptance"] == "local"
@@ -86,12 +86,12 @@ def test_pinned_actions(repo):
     "name,content",
     [
         ("factory.yaml", WORKFLOW.replace("to: stop", "to: result")),
-        ("startup-interface.yaml", None),
-        ("startup-interface.yaml", INTERFACE.replace("policy.md", "../outside")),
-        ("startup-interface.yaml", INTERFACE.replace("policy.md", "unknown.md")),
-        ("startup-interface.yaml", INTERFACE.replace("checks.unit", "checks.other")),
-        ("startup-interface.yaml", INTERFACE + "  checks.unit: {argv: [true]}\n"),
-        ("startup-interface.yaml", INTERFACE + "  checks.extra: {argv: [echo]}\n"),
+        ("factory-interface.yaml", None),
+        ("factory-interface.yaml", INTERFACE.replace("policy.md", "../outside")),
+        ("factory-interface.yaml", INTERFACE.replace("policy.md", "unknown.md")),
+        ("factory-interface.yaml", INTERFACE.replace("checks.unit", "checks.other")),
+        ("factory-interface.yaml", INTERFACE + "  checks.unit: {argv: [true]}\n"),
+        ("factory-interface.yaml", INTERFACE + "  checks.extra: {argv: [echo]}\n"),
         ("factory.yaml", WORKFLOW.replace("checks.unit", "checks.unknown")),
         ("factory.yaml", WORKFLOW.replace("testing.policy", "missing.policy")),
         ("factory.yaml", WORKFLOW.replace("agent_turns: 71", "agent_turns: 0")),
@@ -597,7 +597,7 @@ def test_compare_project_skill_and_line_independently(repo):
         "resources:",
         "resources:\n  skills.policy: {path: review/SKILL.md}\n  skills.extra: {path: extra.md}",
     )
-    (repo / "startup-interface.yaml").write_text(interface)
+    (repo / "factory-interface.yaml").write_text(interface)
     (repo / "extra.md").write_text("Unused instructions")
     skill = repo / "review" / "SKILL.md"
     skill.parent.mkdir()
@@ -622,3 +622,18 @@ def test_compare_project_skill_and_line_independently(repo):
     assert second["actions"] == third["actions"]
     assert c["stations"]["review"]["agent_turns"] == 42
     assert b["stations"]["review"]["agent_turns"] == 71
+
+
+def test_interface_migration_preserves_historical_runs(repo):
+    current = repo / contracts.INTERFACE
+    legacy = repo / contracts.LEGACY_INTERFACE
+    current.rename(legacy)
+    old = commit(repo)
+    legacy.rename(current)
+    new = commit(repo)
+    legacy.write_text(INTERFACE)
+    both = commit(repo)
+    for sha in (old, new):
+        assert contracts.resolve(repo, sha, core.FLOW)[1]["selected"] == ["checks.unit"]
+    with pytest.raises(ValueError, match="Zwei Projektverträge"):
+        contracts.resolve(repo, both, core.FLOW)

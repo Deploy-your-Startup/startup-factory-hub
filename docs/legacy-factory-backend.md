@@ -29,7 +29,7 @@ Die Oberfläche verwendet den Hallen- und Raketen-Renderer der veröffentlichten
 
 Die Startseite konzentriert sich auf Auftrag, Status und Fabrik. Repository und Prüfkommandos sind über den Repository-Dialog in der Bearbeitungsansicht der jeweiligen Factory erreichbar. Ein Klick auf eine Station öffnet ihre Prozesse. Unter „Prozess anschauen“ lassen sich einzelne Stationsbesuche auswählen, auch frühere Besuche einer Nacharbeitsschleife. Eingangscommit, Ausgangscommit, Stationsresultat, Dauer und Jobausgabe gehören zum gewählten Besuch. Dateien und Gesamtdiff bleiben Ansichten des vollständigen Laufs. Modell und YAML werden bei bestehenden Läufen aus deren gespeicherter Konfiguration angezeigt; Kosten und Tokens heißen ausdrücklich „Nicht erfasst“.
 
-Der [Vergleich mit Philipps Website und PRs](docs/vergleich-philipp.md) beschreibt Gemeinsamkeiten, Unterschiede und eine gemeinsame Zielarchitektur. Der PoC übernimmt damit noch nicht das `uses`-/`startup-interface.yaml`-Schema, Kostenbudgets, Versuchsreihen oder den T3/Kubernetes-Betrieb aus den Konzepten. Es gibt keine funktionslosen Regler für diese Möglichkeiten.
+Der [Vergleich mit Philipps Website und PRs](docs/vergleich-philipp.md) beschreibt Gemeinsamkeiten, Unterschiede und eine gemeinsame Zielarchitektur. Der PoC übernimmt damit noch nicht das `uses`-/`factory-interface.yaml`-Schema, Kostenbudgets, Versuchsreihen oder den T3/Kubernetes-Betrieb aus den Konzepten. Es gibt keine funktionslosen Regler für diese Möglichkeiten.
 
 ## Factories, Aufträge und Monitoring
 

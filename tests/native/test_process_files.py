@@ -47,7 +47,7 @@ def connected(tmp_path, monkeypatch):
                 core.put('settings', 'project_registry', {'source': str(source), 'ref': 'main', 'sha': sha})
             else:
                 (source / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 3}}}\n')
-                (source / 'startup-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -c, "print(123)"]}\n')
+                (source / 'factory-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -c, "print(123)"]}\n')
                 sha = commit(source)
                 project = {'id': name, 'name': name, 'source': str(source), 'ref': 'main', 'sha': sha, 'allowed_paths': ['app/**']}
                 core.mirror(project).parent.mkdir(exist_ok=True)
@@ -154,7 +154,7 @@ def test_manual_editor_uses_same_git_path(connected):
 
 def test_startup_change_cannot_use_another_projects_actions(connected):
     server, root = connected
-    interface = root / 'alpha/startup-interface.yaml'
+    interface = root / 'alpha/factory-interface.yaml'
     interface.write_text(interface.read_text() + '  setup.alpha: {argv: [python3, -V]}\n')
     commit(interface.parent)
     store.invalidate()
@@ -169,17 +169,17 @@ def test_startup_change_cannot_use_another_projects_actions(connected):
 
 def test_chat_initialization_creates_own_files_without_workspace_template(connected):
     server, root = connected
-    (root / 'alpha/startup-interface.yaml').unlink()
+    (root / 'alpha/factory-interface.yaml').unlink()
     (root / 'alpha/factory.yaml').unlink()
     commit(root / 'alpha')
     store.invalidate()
     server.proposal = {'reply': 'Testschnittstelle vorbereiten.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
     session = coach.discuss('Testschnittstelle anlegen', factory_id='alpha', process_scope='startup')
     assert not session['proposal']['error']
-    assert set(session['proposal']['process_change']['files']) == {'startup-interface.yaml', 'factory.yaml'}
-    assert not (root / 'alpha/startup-interface.yaml').exists()
+    assert set(session['proposal']['process_change']['files']) == {'factory-interface.yaml', 'factory.yaml'}
+    assert not (root / 'alpha/factory-interface.yaml').exists()
     coach.apply(session['id'], session['proposal']['id'])
-    assert yaml.safe_load((root / 'alpha/startup-interface.yaml').read_text())['actions']['checks.test']['argv'] == ['python3', '-V']
+    assert yaml.safe_load((root / 'alpha/factory-interface.yaml').read_text())['actions']['checks.test']['argv'] == ['python3', '-V']
     assert yaml.safe_load((root / 'alpha/factory.yaml').read_text())['workflows']['feature'] == {}
     assert not (root / 'portfolio/factory.yaml').exists()
 
@@ -283,20 +283,20 @@ def test_chat_cannot_reconnect_and_write_another_process_in_one_approval(connect
         assert core.git(root / name, 'rev-parse', 'HEAD') == head
 
 
-@pytest.mark.parametrize('missing', [('factory.yaml',), ('startup-interface.yaml',), ('factory.yaml', 'startup-interface.yaml')])
+@pytest.mark.parametrize('missing', [('factory.yaml',), ('factory-interface.yaml',), ('factory.yaml', 'factory-interface.yaml')])
 def test_initialization_reports_missing_files_reads_project_and_preserves_existing_contract(connected, missing):
     server, root = connected
     repo = root / 'alpha'
     # Existing contracts can use project-specific action IDs, not just checks.test.
     if missing == ('factory.yaml',):
-        interface = repo / 'startup-interface.yaml'
+        interface = repo / 'factory-interface.yaml'
         interface.write_text(interface.read_text().replace('checks.test', 'checks.project'))
-    if missing == ('startup-interface.yaml',):
+    if missing == ('factory-interface.yaml',):
         factory = repo / 'factory.yaml'
         value = yaml.safe_load(factory.read_text())
         value['workflows']['feature']['stations'] = {'verify': {'checks': ['checks.project']}}
         factory.write_text(yaml.safe_dump(value))
-    existing = {name: (repo / name).read_bytes() for name in ('factory.yaml', 'startup-interface.yaml') if name not in missing}
+    existing = {name: (repo / name).read_bytes() for name in ('factory.yaml', 'factory-interface.yaml') if name not in missing}
     for name in missing:
         (repo / name).unlink()
     (repo / 'README.md').write_text('Run ./scripts/check --ci to test this project.\n')
@@ -311,7 +311,7 @@ def test_initialization_reports_missing_files_reads_project_and_preserves_existi
     assert view['process_setup']['missing_files'] == list(missing)
     assert not factory_config.read('alpha')['initialized']
     action = 'checks.project' if len(missing) == 1 else 'checks.test'
-    patch = {'interface_additions': {'actions': {action: {'argv': ['./scripts/check', '--ci']}}}} if 'startup-interface.yaml' in missing else {'stations': {'verify': {'checks': [action]}}}
+    patch = {'interface_additions': {'actions': {action: {'argv': ['./scripts/check', '--ci']}}}} if 'factory-interface.yaml' in missing else {'stations': {'verify': {'checks': [action]}}}
     server.proposal = {'reply': 'Projekt analysiert: Testskript aus README.md und package.json.', 'patch': patch}
     session = actions.coach_message(actions.CoachRequest(factory_id='alpha', message='Initialize', initialize=True))
     proposal = session['proposal']
@@ -339,7 +339,7 @@ def test_initialization_reports_missing_files_reads_project_and_preserves_existi
 
 def test_initialization_can_ask_for_missing_command_and_continue_after_answer(connected):
     server, root = connected
-    for name in ('factory.yaml', 'startup-interface.yaml'):
+    for name in ('factory.yaml', 'factory-interface.yaml'):
         (root / 'alpha' / name).unlink()
     head = commit(root / 'alpha')
     store.invalidate()
@@ -350,12 +350,12 @@ def test_initialization_can_ask_for_missing_command_and_continue_after_answer(co
     server.proposal = {'reply': 'Befehl aus deiner Antwort übernommen.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['./check']}}}}}
     continued = coach.discuss('Use ./check', factory_id='alpha', session_id=session['id'])
     assert continued['proposal']['initialization'] and not continued['proposal']['error']
-    assert set(continued['proposal']['process_change']['files']) == {'factory.yaml', 'startup-interface.yaml'}
+    assert set(continued['proposal']['process_change']['files']) == {'factory.yaml', 'factory-interface.yaml'}
 
 
 def test_initialization_cannot_modify_an_existing_process_file(connected):
     server, root = connected
-    interface = root / 'alpha/startup-interface.yaml'
+    interface = root / 'alpha/factory-interface.yaml'
     interface.unlink()
     head = commit(root / 'alpha')
     store.invalidate()
@@ -525,7 +525,7 @@ def test_package_picker_saves_only_reviewed_station_capabilities(connected):
     package.mkdir(parents=True)
     (package / 'SKILL.md').write_text('Read the checklist.')
     (package / 'checklist.md').write_text('Check the empty state.')
-    file = repo / 'startup-interface.yaml'
+    file = repo / 'factory-interface.yaml'
     interface = yaml.safe_load(file.read_text())
     interface['resources'] = {'skills.audit': {'path': 'harness/audit'}}
     file.write_text(yaml.safe_dump(interface))

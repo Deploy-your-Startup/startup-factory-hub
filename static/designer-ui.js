@@ -87,7 +87,7 @@ function appendScriptProperties(host,c,stage){
  section.append(parameters);
  const button=node('button','Runner-Skript ansehen ↗','quiet');button.type='button';button.classList.add('station-script-source');
  button.onclick=async()=>{button.disabled=true;const owner=factoryId;try{const source=await hooks.api('/factory/runner-script',undefined,true);if(factoryId===owner&&propertiesStage===stage&&$('designer-properties').open)await hooks.showReader('Aktuelles Windmill-Worker-Skript',source);}catch(error){hooks.toast(error.message);}finally{button.disabled=false;}};
- section.append(button,node('p','Die Befehle stammen aus startup-interface.yaml. Die Auswahl steht in factory.yaml.','hint'));host.append(section);
+ section.append(button,node('p','Die Befehle stammen aus factory-interface.yaml. Die Auswahl steht in factory.yaml.','hint'));host.append(section);
 }
 async function openContract(panel){
  if(panel.childElementCount)return;
@@ -108,7 +108,7 @@ async function openContract(panel){
    return;
   }
   if(harness){
-   status.textContent='startup-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
+   status.textContent='factory-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
    const station=effective.stations[stage];
    const rows=[['Abnahme',(station?.acceptance||effective.acceptance)==='local'?'Lokal für den Ergebnisbranch':'Gemäß freigegebenem Plan']];
    const policy=effective.publish;

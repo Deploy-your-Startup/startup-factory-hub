@@ -81,7 +81,7 @@ def workspace(tmp_path, monkeypatch):
             interface = "version: 1\nactions:\n  checks.test: {argv: [make, test]}\n"
             if key == "original":
                 interface += "  setup.dev: {argv: [make, setup]}\n"
-            (repo / "startup-interface.yaml").write_text(interface)
+            (repo / "factory-interface.yaml").write_text(interface)
             (repo / "factory.yaml").write_text(
                 "version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 1}}}\n"
             )
@@ -272,7 +272,7 @@ def test_chat_trial_and_saved_line(workspace, tmp_path):
     session = coach.discuss("Add a second review", factory_id="hall")
     proposal = session["proposal"]
     assert not proposal["error"]
-    assert "b/startup-interface.yaml" in proposal["diff"]
+    assert "b/factory-interface.yaml" in proposal["diff"]
     assert "scripts.pre" in yaml.safe_load(proposal["interface_yaml"])["actions"]
     trial = coach.for_order(factory, session["id"], proposal["id"])
     assert factory_config.read("hall") == original

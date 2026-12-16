@@ -85,7 +85,7 @@ zu einer sichtbaren Fehlermeldung, nie zu einer anderen Veröffentlichungsart.
 Die [Hub-Konfiguration](../../factory.yaml) enthält die gemeinsamen Vorgaben.
 Jedes Startup wählt über [seine Konfiguration](../../README.md#veröffentlichung-konfigurieren)
 die Auslieferung, die Darstellung im PR und den Umgang mit seinem Plan.
-`startup-interface.yaml` stellt ausführbare Prüfkommandos und benannte
+`factory-interface.yaml` stellt ausführbare Prüfkommandos und benannte
 Projektressourcen bereit. Der Hub kennt die Bedeutung dieser Schnittstellen,
 aber keine Liste bestimmter Startups, Frameworks, Produktaufgaben oder Run-IDs.
 

@@ -60,7 +60,7 @@ class Model(BaseHTTPRequestHandler):
             # External model stand-in: derive the command from actual repository evidence.
             package = json.loads('\n'.join(setup['documents']['package.json']['items']))
             patch = {}
-            if 'startup-interface.yaml' in setup['missing_files']:
+            if 'factory-interface.yaml' in setup['missing_files']:
                 patch['interface_additions'] = {'actions': {'checks.test': {'argv': shlex.split(package['scripts']['test'])}}}
 
         self.reply({'choices': [{'message': {'role': 'assistant', 'content': json.dumps({'reply': 'Dateiänderung vorbereitet.', 'patch': patch})}}]})
@@ -87,7 +87,7 @@ def main():
             source.mkdir()
             core.git(source, 'init', '-q', '-b', 'main')
             (source / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {limits: {rework: 3}}}\n')
-            (source / 'startup-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n')
+            (source / 'factory-interface.yaml').write_text('version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n')
             (source / 'package.json').write_text(json.dumps({'scripts': {'test': './scripts/check --ci'}}))
             (source / 'README.md').write_text('Test this project with ./scripts/check --ci.\n')
             (source / 'scripts').mkdir()
@@ -97,7 +97,7 @@ def main():
             if name in ('New project', 'Missing process'):
                 missing.append('factory.yaml')
             if name in ('New project', 'Missing interface'):
-                missing.append('startup-interface.yaml')
+                missing.append('factory-interface.yaml')
             for filename in missing:
                 (source / filename).unlink()
             commit(source)

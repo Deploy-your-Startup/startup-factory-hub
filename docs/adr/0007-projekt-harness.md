@@ -31,7 +31,7 @@ Private Konten, lokale Freigaben und Secrets bleiben außerhalb von Git.
 | Bereich | Verantwortung |
 | --- | --- |
 | Produktionslinie | Die aufgelöste `factory.yaml` legt Reihenfolge, Modell, Limits, Skill-Auswahl und erlaubte Aktionen je Station fest. |
-| Projekt-Harness | Das Startup versioniert `startup-interface.yaml`, Skill-Pakete, Skripte, Tests, Architekturkontext und weitere Projektaktionen zusammen mit seinem Code. Die Schnittstelle ordnet stabilen Namen die konkreten Ressourcen und Befehle zu. |
+| Projekt-Harness | Das Startup versioniert `factory-interface.yaml`, Skill-Pakete, Skripte, Tests, Architekturkontext und weitere Projektaktionen zusammen mit seinem Code. Die Schnittstelle ordnet stabilen Namen die konkreten Ressourcen und Befehle zu. |
 | Laufzeit | Ein Adapter übergibt den gewählten Skill an die unterstützte Agentenlaufzeit. Der Ausführer prüft Rechte, protokolliert Aufrufe und begrenzt Ausgaben. |
 
 Eine neue Projektaktion braucht keine Fallunterscheidung im Hub. Interaktive

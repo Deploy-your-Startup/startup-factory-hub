@@ -9,7 +9,8 @@ from pathlib import PurePosixPath
 
 from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes
 
-INTERFACE = "startup-interface.yaml"
+INTERFACE = "factory-interface.yaml"
+LEGACY_INTERFACE = "startup-interface.yaml"
 PLAYBOOK = "factory.yaml"
 IDENTIFIER = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,99}")
 MAX_BYTES = 262144
@@ -40,7 +41,16 @@ def file_path(name):
     return name
 
 
+def interface_name(repo, sha):
+    names = core.git(repo, "ls-tree", "--name-only", sha, "--", INTERFACE, LEGACY_INTERFACE).splitlines()
+    if len(names) > 1:
+        raise ValueError(f"Zwei Projektverträge gefunden. Bitte nur {INTERFACE} behalten.")
+    return names[0] if names else INTERFACE
+
+
 def read_blob(repo, sha, name, optional=False):
+    if name == INTERFACE:
+        name = interface_name(repo, sha)
     file_path(name)
     entry = core.git(repo, "ls-tree", sha, "--", ":(literal)" + name)
     if optional and not entry:
@@ -233,12 +243,12 @@ def overlay(raw, base):
 
 def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants=None):
     ref = sha
-    if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE):
+    if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE, LEGACY_INTERFACE):
         # A local, explicitly pinned preview may only add the two contracts to this exact base.
         if not re.fullmatch("[0-9a-f]{40}", preview) or core.git(repo, "rev-parse", preview + "^") != sha:
             raise ValueError("Die Vorschau der Projektverträge passt nicht mehr zum Ausgangscommit.")
         changes = set(core.git(repo, "diff", "--name-status", sha, preview).splitlines())
-        if changes != {"A\t" + INTERFACE, "A\t" + PLAYBOOK}:
+        if changes != {"A\t" + interface_name(repo, preview), "A\t" + PLAYBOOK}:
             raise ValueError("Eine Vertragsvorschau darf nur die beiden YAML-Dateien hinzufügen.")
         ref = preview
     harness = interface(read_blob(repo, ref, INTERFACE))
@@ -425,7 +435,7 @@ def validate_target(project, base):
     """Allow configuring unconnected projects, but validate any available contract before saving."""
     if project and (
         project.get("contract_preview")
-        or core.git(core.mirror(project), "ls-tree", project["sha"], "--", INTERFACE)
+        or core.git(core.mirror(project), "ls-tree", project["sha"], "--", INTERFACE, LEGACY_INTERFACE)
     ):
         return snapshot(project, project["sha"], base)
     return layout.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text())), None

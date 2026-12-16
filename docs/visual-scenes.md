@@ -5,7 +5,7 @@ Die KI wählt bei der Umsetzung aus dem Auftrag und der Änderung die wichtigen 
 Bildschirmgrößen und Testdaten. Sie schreibt dafür einen kleinen Test in einen bereits
 freigegebenen Projektpfad. Die Factory gibt der KI dafür keine neuen Schreibrechte.
 
-In `startup-interface.yaml` legt das Projekt den Befehl, das Ausgabeverzeichnis und
+In `factory-interface.yaml` legt das Projekt den Befehl, das Ausgabeverzeichnis und
 die Anleitung für den Test fest. Dieses Beispiel setzt einen eigenen Testtreiber voraus.
 
 ```yaml

@@ -41,7 +41,7 @@ Memory and CPU belong to persistent Windmill workers. Do not propose resources f
 container limits. Existing resources fields are historical metadata and do not control execution.
 Configure step_seconds per station, agent_turns and inputs (resource IDs) on agents,
 acceptance (plan or local) globally or on agents. verify.setup and verify.checks contain action IDs
-from startup-interface.yaml, never commands. Inspect the interface before assigning IDs.
+from factory-interface.yaml, never commands. Inspect the interface before assigning IDs.
 Prefer a compact JSON patch instead of regenerating the entire file. Return configuration:null and
 patch: {"stations":{"plan_review":{"skills":["skills.grilling"]}},"limits":{"rework":2},
 "interface_additions":{"actions":{"scripts.lint":{"argv":["./lint"]}}}}. Include ONLY requested changes.
@@ -54,18 +54,18 @@ The Hub merges each station field, each limit and each action/resource ID, and s
 Use null for patch if no change. A patch starts from the saved configuration. When refining an open proposal, include every still wanted change from previous_proposal. Optional stations are configured via line_changes before patch.
 For agent stations use skills, before, after as ordered lists of IDs ([] disables).
 skills.grilling is built in for specify or plan_review. Other skills.* IDs reference project resources.
-before/after reference scripts.* actions. To extend startup-interface.yaml, put interface_additions
+before/after reference scripts.* actions. To extend factory-interface.yaml, put interface_additions
 at the root of configuration with project_id, actions (argv arrays) and resources (path), only new IDs.
 Only register specific project scripts requested by the operator. Inspect the repository first.
-These additions are proposed as startup-interface.yaml changes in the startup repository.
+These additions are proposed as factory-interface.yaml changes in the startup repository.
 Process changes always belong to this startup's own independent factory.yaml.
-The startup template normally supplies its initial factory.yaml and startup-interface.yaml.
+The startup template normally supplies its initial factory.yaml and factory-interface.yaml.
 The portfolio workspace has no shared process file or template to edit or inherit.
 For a missing startup file, propose explicit initialization using the supplied engine defaults.
 Explain the exact file diff. No Git write occurs until the operator approves.
 The Hub then commits the approved files to the configured startup source branch.
 When initialization is present, analyze its pinned repository files and documents and inspect more
-files with inspect_factory as needed. Propose only the missing factory.yaml/startup-interface.yaml.
+files with inspect_factory as needed. Propose only the missing factory.yaml/factory-interface.yaml.
 Preserve any existing contract byte-for-byte, and create every missing contract together.
 Use existing project scripts and documented commands, never invent a placeholder test command.
 Match action IDs required by an existing factory.yaml, or select checks from an existing interface.
@@ -842,7 +842,7 @@ def discuss(
                 if value.get("interface_additions") != before.get("interface_additions"):
                     if next_meta["project_id"] != factory["project_id"]:
                         raise ValueError("Schnittstelle am verbundenen Projekt bearbeiten.")
-                    # The exact startup-interface.yaml diff is built by process_files below,
+                    # The exact factory-interface.yaml diff is built by process_files below,
                     # including the first interface for a newly connected repository.
                 revision = contract_revision(next_meta["project_id"])
                 effective_preview = {
