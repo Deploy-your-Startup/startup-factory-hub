@@ -832,3 +832,12 @@ prüfen. Geschlossene Meldungen werden für denselben Tag bzw. dieselbe GHSA
 nicht erneut angelegt. Der Workflow aktualisiert die Laufzeit nicht automatisch.
 
 Lokaler Probelauf mit angemeldeter GitHub CLI: `python3 scripts/windmill_watch.py`.
+
+## Markenfarben
+
+Die Website pflegt die [Farbvarianten und Logos](https://github.com/Deploy-your-Startup/deploy-your-startup-website/tree/main/frontend/brand).
+Kopiere die exportierte Datei `frontend/public/brand.css` als `static/palette.css` in den Hub.
+Der Hub lädt sie lokal ohne Zugriff auf die Website. Zum Umschalten im Hub genügt
+`data-brand="blue"` oder `data-brand="gold"` am HTML-Wurzelelement in `static/index.html`.
+Ohne Attribut gilt die exportierte Vorgabe. Die Farben der Maschinen und der
+Auftragszustände bleiben davon unabhängig.
