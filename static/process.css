@@ -12,8 +12,8 @@
 #process-status:is([data-tone=stopped],[data-tone=findings]) strong{color:var(--status-problem)}
 #process-status p{margin:5px 0 0;color:var(--muted);font-size:13px;line-height:1.55;white-space:pre-wrap}
 /* Match the live application's status semantics without changing the shared hall renderer. */
-#factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .lamp{fill:var(--r);animation:none}
-#factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .glow{fill:var(--r);opacity:.2;animation:none}
+#factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .lamp{fill:var(--status-problem);animation:none}
+#factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .glow{fill:var(--status-problem);opacity:.2;animation:none}
 #factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .cell-t{fill:#c9a19c}
 #factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .cell-l{fill:#a27f7b}
 #factory-hall .hall-station:is([data-state='findings'],[data-state='failed'],[data-state='stopped']) .cell-r{fill:#7d605d}
@@ -56,3 +56,12 @@
 .process-setup:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0;padding:18px;border:1px solid var(--accent);border-radius:12px;overflow-wrap:anywhere}
 .process-setup p{margin:8px 0 0}.process-setup .dialog-error:empty{display:none}.process-setup button{flex-shrink:0}
 @media(max-width:600px){.process-setup:not([hidden]){flex-direction:column;align-items:stretch}}
+
+.process-setup>div{flex:1;min-width:0}
+.process-setup button:disabled{background:var(--border);border-color:var(--border);color:var(--muted);opacity:1;cursor:wait}
+.process-setup-progress{margin-top:12px;color:var(--muted);font-size:13px}
+.process-setup-track{position:relative;height:66px;overflow:hidden;border-bottom:1px dashed var(--border)}
+.process-setup-walker{position:absolute;bottom:2px;left:0;width:44px;height:62px}
+.process-setup-walker svg{display:block;width:100%;height:100%}
+@media(prefers-reduced-motion:no-preference){.process-setup-walker{animation:setup-walk 6s linear infinite}}
+@keyframes setup-walk{from{left:0;transform:translateX(0)}to{left:100%;transform:translateX(-100%)}}

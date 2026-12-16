@@ -44,6 +44,8 @@ function mount(container) {
   floor.reset = () => {
     zoom(.90);
     view.scrollTo(floor.homeX*floor.scale-view.clientWidth*.44,floor.homeY*floor.scale-192);
+    const station=floor.focusStation&&[...world.querySelectorAll('[data-station]')].find(el=>el.dataset.station===floor.focusStation);
+    if(station&&view.clientWidth){const box=station.getBoundingClientRect(),frame=view.getBoundingClientRect();view.scrollTo(view.scrollLeft+box.x+box.width/2-frame.x-frame.width/2,view.scrollTop+box.y+box.height/2-frame.y-frame.height/2);}
   };
   minus.onclick=()=>zoom(floor.scale-.15);
   plus.onclick=()=>zoom(floor.scale+.15);
@@ -89,15 +91,20 @@ function mount(container) {
     target.setAttribute('aria-pressed','true');
     floor.select(target.dataset.line,target.dataset.station);
   });
+  const resize=new ResizeObserver(()=>{
+    if(!view.clientWidth||!floor.width)return;
+    if(floor.pendingReset){floor.pendingReset=false;floor.reset();}else floor.adjust();
+  });
+  resize.observe(container);
   floors.set(container,floor);
   return floor;
 }
 export function renderFloor(container,model,onSelect) {
   const previous = floors.get(container);
   const floor = previous && container.contains(previous.view) ? previous : mount(container);
-  floor.select=onSelect;
+  floor.select=onSelect;floor.focusStation=model.focusStation;
   const {identity, lines, edges} = model;
-  const key=JSON.stringify([identity,lines.map(({id,label,active,stations})=>[id,label,active,stations]),edges]);
+  const key=JSON.stringify([identity,lines.map(({id,label,active,stations,travelled,parts,liveStage,working,stopped})=>[id,label,active,stations,travelled,parts,liveStage,working,stopped]),edges]);
   if (floor.key===key) return;
   floor.key=key;
   const changed = floor.identity !== identity;
@@ -108,6 +115,7 @@ export function renderFloor(container,model,onSelect) {
   Object.assign(floor,dimensions);
   floor.world.replaceChildren(map);
   if (changed) {
+    floor.pendingReset=!floor.view.clientWidth;
     floor.reset();
     return;
   }

@@ -23,7 +23,8 @@ function showGraph(config, base, name) {
   detail.textContent = 'Choose a station to see what it does.';
   function inspect(id) {
     const station = flow.stations[id];
-    for (const link of hall.querySelectorAll('a')) link.dataset.selected = String(link.getAttribute('href') === '#configure-'+id);
+    if(!station)return;
+    for (const link of hall.querySelectorAll('[data-station]')) link.dataset.selected = String(link.dataset.station === id);
     for (const step of route.children) step.firstChild.setAttribute('aria-pressed',String(step.dataset.id === id));
     const description = station.kind === 'agent' ? station.model || 'Workspace default' :
       station.checks?.length ? [...(station.setup || []), ...station.checks].join(' · ') :
@@ -32,15 +33,15 @@ function showGraph(config, base, name) {
     detail.textContent = station.number+' · '+station.label+' · '+description;
   }
   renderConfigurationHall(hall,flow,name,null,inspect);
-  for (const link of hall.querySelectorAll('a')) {
-    const id = link.getAttribute('href').slice('#configure-'.length);
+  for (const link of hall.querySelectorAll('[data-station]')) {
+    const id = link.dataset.station;
     const previous = base.effective.stations[id];
     const station = flow.stations[id];
     link.dataset.changed = String(!previous || previous.label !== station.label ||
       previous.number !== station.number || String(previous.checks) !== String(station.checks));
     const label = link.dataset.label+' · View';
     link.setAttribute('aria-label',label);
-    link.querySelector('title').textContent = label;
+    link.querySelector('title')?.replaceChildren(document.createTextNode(label));
     if (link.classList.contains('branch')) continue;
     const step = document.createElement('li'), button = document.createElement('button');
     step.dataset.id = id;

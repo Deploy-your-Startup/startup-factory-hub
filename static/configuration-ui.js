@@ -1,3 +1,4 @@
+import {setupNotice} from './process-setup.js';
 import {initLifecycle,updateLifecycle} from './factory-lifecycle.js';
 import {initProjectRegistryUi,updateProjectRegistryUi} from './project-registry-ui.js';
 const $=id=>document.getElementById(id);
@@ -5,6 +6,15 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=te
 let hooks,signature='',slackLoaded=false;
 export function updateConfigurationUi(){
  const state=hooks?.getContext().state;if(!state)return;
+ const host=$('configuration-startups');
+ const startupSignature=JSON.stringify(state.factories.map(f=>[f.id,f.name,f.process_setup,f.project_id]));
+ if(host.dataset.signature!==startupSignature){host.dataset.signature=startupSignature;host.replaceChildren();
+  for(const factory of state.factories){const card=node('article','','startup-setup-card');card.append(node('h3',factory.name));
+   const notice=setupNotice();notice.dataset.setupOwner=factory.id;card.append(notice);
+   if(!factory.process_setup?.missing_files?.length)card.append(node('p',factory.project_id?'Process files are available.':'Connect a repository in the factory properties first.','hint'));
+   host.append(card);
+  }
+ }
  updateProjectRegistryUi();updateLifecycle(state);
  const providers=state.model_providers||[],next=JSON.stringify([providers,state.provider?.id]);
  if(next!==signature){signature=next;const list=$('configuration-providers');list.replaceChildren();

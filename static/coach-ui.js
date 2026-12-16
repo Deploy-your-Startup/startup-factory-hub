@@ -9,12 +9,14 @@ const drafts=new Map();
 let embedded=false,openingSaved=false,initializing=false;
 const saveDraft=()=>{if(target)drafts.set(draftKey(),$('coach-input').value);};
 export function isCoachBusy(){return busy;}
-export function factoryCoachPreview(id){return target?.scope==='factory'&&target.factoryId===id?{preview:session?.preview,proposal:session?.proposal,applied:!!session?.applied_revision}:{};}
+export function factoryCoachPreview(id){return target?.scope==='factory'&&target.factoryId===id?{factoryId:target.factoryId,preview:session?.preview,proposal:session?.proposal,applied:!!session?.applied_revision}:{};}
 function showCoach(){const dialog=$('factory-coach');if(!dialog.open){embedded?dialog.show():dialog.showModal();}}
 export function mountFactoryCoach(host){
  const next=!!host;if(next===embedded)return;
  const dialog=$('factory-coach');saveDraft();if(dialog.open)dialog.close();embedded=next;(host||document.body).append(dialog);dialog.classList.toggle('embedded-coach',next);
  dialog.querySelector('[data-close="factory-coach"]').hidden=next;
+ (next?$('designer-changes'):dialog.querySelector('.coach-workbench')).append($('coach-preview'));
+ $('coach-preview').hidden=false;
 }
 
 const key=()=>target.scope==='factory'?`factory-coach:factory:${target.factoryId}`:`factory-coach:${target.runId}:${target.stage}`;
@@ -67,7 +69,7 @@ function render(){
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.disabled=busy;
  $('coach-progress').hidden=!busy;
  $('coach-preview').setAttribute('aria-busy',String(busy));
- document.dispatchEvent(new Event('factory-coach-updated'));
+ document.dispatchEvent(new CustomEvent('factory-coach-updated',{detail:{busy,factoryId:target?.factoryId,initializing:!!pendingMessage&&(initializing||!!session?.initialization)}}));
 }
 function closeOtherDialogs(){for(const id of ['process-menu','process-chat','factory-editor','factory-settings'])if($(id).open)$(id).close();}
 function showTarget(next,description,flow){

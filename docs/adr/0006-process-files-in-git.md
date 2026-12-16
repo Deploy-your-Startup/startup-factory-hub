@@ -10,7 +10,8 @@ inherited nor copied from the workspace. If an older startup lacks the files, th
 Hub can prepare their creation against its built-in engine defaults; the approval
 writes them to this startup only.
 
-The designer and order form show the missing file names with the action
+The factory overview, designer and order form show missing file names and link
+to **Configuration → Startup setup**. Initialization starts there with
 **Initialize**. For this, the Hub reads project files and common build and test
 definitions at the current Git revision; the agent can research further files or
 ask about missing commands. The proposal may only create the missing contracts.
