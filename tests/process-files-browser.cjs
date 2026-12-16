@@ -105,7 +105,7 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   for(const [index,project] of fixture.projects.slice(2).entries()){
    await page.setViewportSize({width:index===1?390:1500,height:1100});
    const missing=project.missing;
-   const existing=Object.fromEntries(['factory.yaml','startup-interface.yaml'].filter(file=>!missing.includes(file)).map(file=>[file,fs.readFileSync(path.join(project.source,file),'utf8')]));
+   const existing=Object.fromEntries(['factory.yaml','factory-interface.yaml'].filter(file=>!missing.includes(file)).map(file=>[file,fs.readFileSync(path.join(project.source,file),'utf8')]));
    const original=git(project.source,'rev-parse','HEAD');
    await page.goto('http://127.0.0.1:8877/?fabrik='+project.factory+'&view=order');
    const notice=page.locator('#composer [data-process-setup]');
@@ -128,7 +128,7 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
    await page.locator('#factory-designer [data-process-setup]').waitFor({state:'hidden'});
    assert.deepEqual(git(project.source,'diff','--name-only',original,'HEAD').split('\n').sort(),[...missing].sort());
    for(const [file,content] of Object.entries(existing))assert.equal(fs.readFileSync(path.join(project.source,file),'utf8'),content);
-   if(missing.includes('startup-interface.yaml'))assert.match(fs.readFileSync(path.join(project.source,'startup-interface.yaml'),'utf8'),/scripts\/check/);
+   if(missing.includes('factory-interface.yaml'))assert.match(fs.readFileSync(path.join(project.source,'factory-interface.yaml'),'utf8'),/scripts\/check/);
    await page.goto('http://127.0.0.1:8877/?fabrik='+project.factory+'&view=order');
    await page.waitForFunction(()=>!document.getElementById('start').disabled);
    assert.ok(await page.locator('#composer [data-process-setup]').isHidden());

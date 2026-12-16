@@ -260,6 +260,8 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
     if raw is None or factory_config.parse(updated) != factory_config.parse(raw):
         files[contracts.PLAYBOOK] = updated
     if "interface_additions" in after:
+        if contracts.interface_name(snap["repo"], snap["sha"]) != contracts.INTERFACE:
+            raise ValueError("Vor Änderungen am Projektvertrag bitte git mv startup-interface.yaml factory-interface.yaml ausführen und committen.")
         harness = contracts.interface(snap["files"][contracts.INTERFACE] or "version: 1\nactions: {}\n")
         for group, items in contracts.additions(after).items():
             for key, item in items.items():

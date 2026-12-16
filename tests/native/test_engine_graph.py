@@ -221,7 +221,7 @@ def test_raw_yaml_keeps_assigned_checks_and_renamed_hidden_handoff(isolated_work
     project = {"id": "search"}
     repo = core.mirror(project)
     shutil.copytree(core.ROOT / "tests/fixtures/engine-check", repo)
-    interface = repo / "startup-interface.yaml"
+    interface = repo / "factory-interface.yaml"
     spec = factory_config.parse(interface.read_text())
     spec["actions"]["checks.empty_state"]["selectable"] = True
     interface.write_text(yaml.safe_dump(spec))

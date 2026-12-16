@@ -111,7 +111,7 @@ def make_repo(parent, name, problem=None):
     git("config", "user.email", "test@example.invalid")
     git("config", "user.name", "Factory engine fixture")
     if problem == "missing":
-        (repo / "startup-interface.yaml").write_text(
+        (repo / "factory-interface.yaml").write_text(
             "version: 1\nactions:\n  checks.test: {argv: [python3, -B, check_search.py]}\n"
         )
     if problem == "shortcut":

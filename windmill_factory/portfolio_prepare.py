@@ -15,7 +15,7 @@ def prepare(value):
         findings.append("Der Auftrag ist leer.")
     checks = []
     if not isinstance(contract, dict) or contract.get("version") != 1:
-        findings.append("startup-interface.yaml fehlt oder hat keine unterstützte Version.")
+        findings.append("factory-interface.yaml fehlt oder hat keine unterstützte Version.")
     else:
         actions = contract.get("actions")
         for name, action in actions.items() if isinstance(actions, dict) else []:

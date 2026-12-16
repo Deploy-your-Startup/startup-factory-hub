@@ -347,7 +347,7 @@ def initialization_context(reader, missing):
     listing = reader.inspect("repository_list")
     sources = [{"action": "repository_list", "sha": project["sha"]}]
     names = {"readme.md", "agents.md", "package.json", "pyproject.toml", "mise.toml",
-             "makefile", "justfile", "factory.yaml", "startup-interface.yaml"}
+             "makefile", "justfile", "factory.yaml", "factory-interface.yaml"}
     paths = sorted(reader.tree(project, project["sha"]), key=lambda path: (path.count("/"), path))
     documents = {}
     for path in paths:

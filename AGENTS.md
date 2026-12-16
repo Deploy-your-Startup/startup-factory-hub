@@ -18,7 +18,7 @@ before release. Preserve the matte palette and simple line art. Avoid glossy res
 
 - Put reusable defaults in the Hub's `factory.yaml`. Configure a startup's
   choices in its `factory.yaml` and declare its commands and named resources
-  in `startup-interface.yaml`. Never branch on a particular startup, account,
+  in `factory-interface.yaml`. Never branch on a particular startup, account,
   repository name, task, provider customer or run ID.
 - Resolve and validate the contracts once per attempt. Use the same snapshot
   in the designer, Windmill graph, workers and publication. Preserve explicit
