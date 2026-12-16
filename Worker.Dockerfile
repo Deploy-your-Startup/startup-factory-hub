@@ -1,6 +1,7 @@
 FROM node:26.15.0-bookworm-slim AS node_tools
 ARG CODEX_VERSION=0.167.0
-RUN npm install --global @openai/codex@${CODEX_VERSION}
+ARG CLAUDE_CODE_VERSION=2.1.311
+RUN npm install --global @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 FROM ghcr.io/astral-sh/uv:0.13.16 AS uv_tools
 FROM windmill-base
 COPY --from=uv_tools /uv /usr/local/bin/uv
@@ -11,7 +12,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl
     libpango-1.0-0 libcairo2 fonts-liberation && rm -rf /var/lib/apt/lists/*
 COPY --from=node_tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_tools /usr/local/lib/node_modules /usr/local/lib/node_modules
-RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && ln -sf /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex
+RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && ln -sf /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex && ln -sf /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude && claude --version
 ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN set -eu; arch="${TARGETARCH:-$(uname -m)}"; case "$arch" in arm64|aarch64) misearch=arm64;; amd64|x86_64) misearch=x64;; *) exit 1;; esac; \

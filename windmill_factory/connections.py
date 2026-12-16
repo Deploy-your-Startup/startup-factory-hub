@@ -12,6 +12,8 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from windmill_factory import claude_client
+
 
 def candidates():
     found = []
@@ -86,15 +88,9 @@ def candidates():
                 "available": False,
             }
         )
-    if shutil.which("claude") and not os.environ.get("ANTHROPIC_API_KEY"):
-        found.append(
-            {
-                "id": "claude-cli",
-                "name": "Claude Code",
-                "detail": "Installed. This connection needs an Anthropic API key; a CLI login is not used as an API key.",
-                "available": False,
-            }
-        )
+    claude = claude_client.connection()
+    if claude:
+        found.append(claude)
     try:
         response = httpx.get("http://127.0.0.1:11434/api/tags", timeout=0.4, trust_env=False)
         response.raise_for_status()
@@ -158,6 +154,8 @@ def models(provider, *, efforts=None):
         from windmill_factory.codex_client import models as codex_models
 
         return codex_models(provider, efforts=efforts)
+    if provider.get("protocol") == "claude":
+        return claude_client.models(efforts)
     headers = {}
     if provider.get("protocol") == "anthropic":
         headers = {"x-api-key": provider.get("api_key", ""), "anthropic-version": "2023-06-01"}
