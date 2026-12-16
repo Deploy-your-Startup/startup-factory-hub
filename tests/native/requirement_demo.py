@@ -285,7 +285,7 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
     core.git(source, "init", "-b", "main")
     core.git(source, "config", "user.name", "Factory Fixture")
     core.git(source, "config", "user.email", "fixture@example.invalid")
-    (source / "startup-interface.yaml").write_text(interface if verbose else interface.replace("-v,", "-q,"))
+    (source / "factory-interface.yaml").write_text(interface if verbose else interface.replace("-v,", "-q,"))
     (source / "factory.yaml").write_text(workflow)
     (source / "pytest.ini").write_text("[pytest]\njunit_family = xunit1\n")
     (source / ".gitignore").write_text("results.xml\n__pycache__/\n.pytest_cache/\n")

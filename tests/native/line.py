@@ -28,7 +28,7 @@ def project(repo):
         "version: 1\nextends: hub\nworkflows:\n  feature:\n    stations:\n"
         "      feedback: {}\n      stop: {}\n      rework: {inputs: [repair.rules]}\n"
     )
-    (repo / "startup-interface.yaml").write_text(
+    (repo / "factory-interface.yaml").write_text(
         "version: 1\nresources: {repair.rules: {path: repair.md}}\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"
     )
     (repo / ".gitignore").write_text("junit.xml\n")

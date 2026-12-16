@@ -140,7 +140,7 @@ def test_local_order_uses_startup_contract_without_workspace_process_file(tmp_pa
     repo.mkdir(parents=True)
     core.git(repo, 'init', '-q', '-b', 'main')
     (repo / 'factory.yaml').write_text('version: 1\nextends: hub\nworkflows: {feature: {}}\n')
-    (repo / 'startup-interface.yaml').write_text('version: 1\nactions: {}\n')
+    (repo / 'factory-interface.yaml').write_text('version: 1\nactions: {}\n')
     core.git(repo, 'add', '.')
     core.git(repo, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', 'commit', '-qm', 'Fixture')
     request = {'kind': 'portfolio', 'project': 'garden', 'brief': 'Read the project', 'title': 'Garden',

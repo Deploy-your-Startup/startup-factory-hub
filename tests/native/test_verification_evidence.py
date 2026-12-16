@@ -181,7 +181,7 @@ def project_at(path, *, rework=False):
         {
             ".gitignore": "junit.xml\n",
             "check.py": CHECK,
-            "startup-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
+            "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
             "factory.yaml": (
                 "version: 1\nextends: hub\nworkflows:\n  feature:\n    line: {plan_review: false}\n"
                 + failed_route
@@ -394,7 +394,7 @@ def test_split_reviews_and_repair_receive_only_current_evidence(tmp_path):
                 "check.py": GREETING_CHECK,
                 "repair.md": "Preserve the greeting.",
                 "frontend.md": "PRIVATE_UI_GUIDE",
-                "startup-interface.yaml": (
+                "factory-interface.yaml": (
                     "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"
                     "resources: {repair.rules: {path: repair.md}, skills.frontend: {path: frontend.md}}\n"
                 ),

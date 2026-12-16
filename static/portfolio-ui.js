@@ -13,14 +13,14 @@ export const visiblePortfolioHall = () => element('portfolio-line').hidden ? nul
 const starting = new Set();
 
 const labels = new Map([
-  ['Check the brief and startup interface','Auftrag prüfen'], ['Review the plan','Planreview'],
+  ['Check the brief and factory interface','Auftrag prüfen'], ['Review the plan','Planreview'],
   ['Approve the brief','Freigabe'], ['Build the change','Bauen'], ['Run checks and prove scenarios','Prüfen'],
   ['Review the change','Review'], ['Verified patch ready','Übergabe'], ['Rework','Nacharbeit'], ['Stop','Stopp'],
   ['Research','Recherche'], ['Build and review ideas','Ideen entwickeln'], ['Choose an idea','Idee auswählen']
 ]);
 export const labelOf = station => labels.get(station.label) || station.label;
 const captions = new Map([
-  ['Check the brief and startup interface', 'Auftrag'], ['Build and review ideas', 'Ideen'],
+  ['Check the brief and factory interface', 'Auftrag'], ['Build and review ideas', 'Ideen'],
   ['Choose an idea', 'Auswahl']
 ]);
 function shortOf(station) {

@@ -14,7 +14,7 @@ Bei einer mehrdeutigen Zuordnung bleiben die Fabriken getrennt.
 | Portfolio | Die **Ideenwerkstatt** zeigt Vorschläge aus `ideas/NNN-*.md`. **Ideenlinie ansehen** öffnet den Ablauf `discovery` des Portfolios. |
 | Idee | Eine Idee kann Input für ein Startup, der Keim eines neuen Startups oder noch offen sein. Im optionalen Markdown-Abschnitt `## Ziel` steht dafür der registrierte Projektname oder `new-startup`. Vorschläge ohne Zuordnung bleiben im Portfolio. Ein Owner entscheidet über die Auswahl. |
 | Portfoliolinie | Die Fabrik zeigt `workflows.feature` aus der `factory.yaml` des jeweiligen Startups. Ohne eigene Datei gilt die Vorgabe des Portfolios. Bedingungen und Übergänge stehen unter `on`. |
-| Startup-Schnittstelle | `startup-interface.yaml` bindet benannte Aktionen an Befehle und Ressourcen an Dateien im Startup-Repo. Die Vorprüfung liest sie aus dem gepinnten Git-Commit. Projektmetadaten einer vorhandenen `startup.yaml` können dort bleiben. |
+| Startup-Schnittstelle | `factory-interface.yaml` bindet benannte Aktionen an Befehle und Ressourcen an Dateien im Startup-Repo. Die Vorprüfung liest sie aus dem gepinnten Git-Commit. Projektmetadaten einer vorhandenen `startup.yaml` können dort bleiben. |
 | Ausführung | Windmill führt die Eingangsstation aus und übergibt einen erfolgreichen Auftrag am Ausgang zu `sprowi.plan-review` an den lokalen Sprowi-Worker. Ein Job hält Commit, Playbook- und Auftragshash sowie die nächste Station fest. |
 | Weitere Stationen | Der Entwurf sieht Sprowi für Ideenvorschläge, Planung, Umsetzung und Review vor. Projektcode und Checks sollen in separaten, kurzlebigen Sandboxes laufen. Das Planreview läuft in einer Sprowi-Sandbox. Umsetzung und Veröffentlichung nach Freigabe sind für diesen Importpfad noch offen. |
 

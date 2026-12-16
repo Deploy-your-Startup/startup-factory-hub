@@ -111,7 +111,7 @@ def project(parent, name, extra_check):
         line["stations"].pop("empty_state")
         line["stations"].pop("implement")
     config_path.write_text(yaml.safe_dump(config, sort_keys=False), encoding="utf-8")
-    interface_path = repo / "startup-interface.yaml"
+    interface_path = repo / "factory-interface.yaml"
     interface = yaml.safe_load(interface_path.read_text())
     actions = interface["actions"]
     actions["checks.test"]["report"] = "results.xml"

@@ -141,7 +141,7 @@ def inputs(repo, revision, fallback, brief):
     fallback = pilot_source(fallback, Path(__file__).with_name("portfolio.yaml").read_bytes())
     raw = pilot_source(source, fallback)
     line = playbook(raw)["feature"]
-    interface = blob(repo, sha, "startup-interface.yaml")
+    interface = blob(repo, sha, "factory-interface.yaml")
     resources = {}
     if interface is not None:
         parsed = yaml.load(interface, Loader=Loader)

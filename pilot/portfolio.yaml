@@ -21,7 +21,7 @@ workflows:
     stations:
       prepare:
         uses: feature.prepare
-        label: Check the brief and startup interface
+        label: Check the brief and factory interface
         crew: machine
         on: {ready: {to: plan-review}, failed: {to: stop}}
       plan-review:

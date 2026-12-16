@@ -3,7 +3,7 @@
 Entscheidung vom 14. Dezember 2026. Präzisiert ADR 0003 und ersetzt die dort
 beschriebene Vererbung aus Portfolio und gespeicherten Hub-Einstellungen.
 
-Jedes Startup besitzt seine eigene `factory.yaml` und `startup-interface.yaml`.
+Jedes Startup besitzt seine eigene `factory.yaml` und `factory-interface.yaml`.
 Die initiale Prozessdatei stammt normalerweise aus dem Startup-Template.
 Das Startup-Factory-Repository enthält keine gemeinsame Prozessdatei.
 Die Prozessdefinitionen werden nicht aus dem Workspace geerbt oder kopiert.
@@ -22,7 +22,7 @@ Der Hub liest die aktive Prozessdefinition aus dem verbundenen Git-Branch.
 Der Chat und die manuellen Designer-Einstellungen erzeugen geprüfte Änderungen
 an diesen Dateien. Die menschliche Genehmigung gilt für Repository, Branch,
 Ausgangscommit und Dateiunterschied. Der feste Schreibpfad darf ausschließlich
-`factory.yaml` und `startup-interface.yaml` ändern. Der Agent selbst erhält
+`factory.yaml` und `factory-interface.yaml` ändern. Der Agent selbst erhält
 keine allgemeine Shell oder zusätzliche Git-Schreibrechte.
 
 Die Übernahme erstellt einen Commit und überträgt ihn ohne Force-Push auf den

@@ -19,10 +19,10 @@ from windmill_factory import requirement_evaluation as scorer
 WORKSPACE = "review-comparison-demo"
 MODEL = "fixture-search-review-v1"
 # The synthetic deck is built from source and checked against the fixed trial inputs.
-BASE = "9a335629bce3b517fe4fdd235ff360fd39065d25"
-APPROVED = "75f5bc99875d3b40ce45955fa2622d505fba878c"
-CANDIDATE = "67428dcca8354de65ce6e5679e2b66a7d2bf1c2b"
-WORKING = "ebd7063708e6d8e0be8c392243232887b12025ba"
+BASE = "b3f9e92415a5c4fa160c89d11c62df6c974481cb"
+APPROVED = "7dbd8715b79752bb9f488e841cb6440e909efe29"
+CANDIDATE = "72b9e777240c2d1004311edff409bbbb15bdac94"
+WORKING = "01ed9155399c77c8545854a4e830b3a795b6740b"
 ACTION = "checks.test"
 REPORT = "results.xml"
 HELDOUT = Path(__file__).with_name("heldout_search_behavior.py").resolve()

@@ -92,7 +92,7 @@ def connected_factory(name="Native smoke", *, feature_options="", station_option
     (repo / "app.py").write_text('def greeting():\n    return "Before"\n')
     (repo / "test_app.py").write_text('from app import greeting\nassert greeting() == "Hello"\n')
     (repo / ".gitignore").write_text("__pycache__/\n")
-    (repo / "startup-interface.yaml").write_text(
+    (repo / "factory-interface.yaml").write_text(
         "version: 1\nactions:\n  checks.greeting: {argv: [python3, test_app.py]}\n"
     )
     (repo / "factory.yaml").write_text(

@@ -46,7 +46,7 @@ git status --short
    Skills auf. Entferne veraltete lokale Kopien von `sprowi-task` und
    `idea-personas` aus den Agentenverzeichnissen, nachdem du sie gesichert hast.
    Übertrage projektspezifische Prüfungen aus `projects/*.json` bewusst in
-   `startup-interface.yaml`. Der Hub aktiviert keine importierten Shellbefehle
+   `factory-interface.yaml`. Der Hub aktiviert keine importierten Shellbefehle
    als Feature-Prüfungen. Ideen bleiben als Markdown unter `ideas/`.
    Ein Rückweg ist ein separater Checkout des vorherigen Commits mit der
    gesicherten privaten Historie. Stoppe vor einem Wechsel den neuen Zeitplan.
