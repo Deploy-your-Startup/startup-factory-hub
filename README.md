@@ -840,9 +840,13 @@ Approvals and publication stay unchanged.
 
 ### Approvals with Windmill OSS 1.910
 
-The authenticated Hub action checks the decision and requests a native Windmill
-signature for the current waiting step. The UI never receives a signature. When
-resuming, the flow checks the decision and the plan revision again. Windmill's
-separate option for signed-in approvers requires Enterprise in this build. Flows that
-have already started keep their previous graph. If an approval step is blocked there,
-a new attempt is needed.
+The authenticated Hub action validates the decision and checks that the current
+module of the nested flow is waiting for the recorded gate job. It uses Windmill's
+owner resume endpoint. A separate decision job cannot sign another run's gate.
+The UI keeps its scoped token and the flow rechecks the decision and plan revision.
+Existing suspended flows keep their graph and can accept answers after the update.
+
+Run `bash scripts/test-gate-resume.sh` with Docker Compose to exercise a synthetic
+Git project, a local model fixture and both worker pools in a disposable stack.
+The test submits a stale answer, a valid reply and a duplicate through the same
+scoped Windmill actions as the Hub and verifies the independent approval pause.

@@ -34,3 +34,7 @@ before release. Preserve the matte palette and simple line art. Avoid glossy res
   the UI changes. Include projects with different choices, negative cases
   and retries. Use synthetic data. See [local checks](README.md#checks).
 - Work on a branch and open a PR. Keep private runtime files out of Git.
+- For bug fixes, add an end-to-end regression test whenever feasible. Reproduce
+  the failure before the fix and verify the user-visible outcome afterwards.
+  Exercise real service boundaries with production permissions in CI. Document
+  any gap that requires a narrower test.
