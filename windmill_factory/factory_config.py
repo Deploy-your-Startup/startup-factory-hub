@@ -480,12 +480,13 @@ def validate_flow(value):
 
             if (
                 station["kind"] != "agent"
-                or not isinstance(station.get("provider_id"), str)
+                or ("provider_id" in station and not isinstance(station["provider_id"], str))
                 or not isinstance(station.get("model"), str)
                 or not 1 <= len(station["model"].strip()) <= 200
             ):
-                raise ValueError(f"{key}: Anbieter und Modell sind gemeinsam nur für KI-Stationen erlaubt.")
-            model_registry.require(station["provider_id"])
+                raise ValueError(f"{key}: Nur KI-Stationen dürfen ein Modell mit optionalem Anbieter wählen.")
+            if "provider_id" in station:
+                model_registry.require(station["provider_id"])
         if "resources" in station:
             if station["kind"] == "human" or station["resources"] is None:
                 raise ValueError(f"{key}: Ressourcen sind nur für KI- und Skript-Jobs erlaubt.")

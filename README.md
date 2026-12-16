@@ -180,6 +180,12 @@ Kennung und Revision. Eine Änderung am verbundenen Projekt erfordert eine
 erneute Bestätigung des Standardplans. Ein offener Vorgänger desselben
 Standardplans verhindert den nächsten Start. Freigaben bleiben erhalten.
 
+In der `factory.yaml` genügt an einer KI-Station beispielsweise
+`review: {model: claude-sonnet-5-5}` unter `workflows.feature.stations`.
+Der Hub verwendet beim Start den Standardanbieter. Dieser muss das gewählte
+Modell unterstützen. Mit `provider_id` neben `model` lässt sich ein anderer
+verbundener Anbieter festlegen. Ein laufender Auftrag behält seine Auswahl.
+
 Ohne Modellwahl gelten die Vorgaben der Linie. Eine ausdrückliche Wahl auf
 der Standardlinie gilt für alle KI-Stationen des Laufs. Die Budgetprüfung
 erfolgt zwischen Modellaufrufen. Ein Aufruf kann das Limit überschreiten.

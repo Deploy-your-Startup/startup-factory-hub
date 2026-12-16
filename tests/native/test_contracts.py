@@ -4,7 +4,7 @@ import subprocess
 
 import pytest
 
-from windmill_factory import contracts, core, worker
+from windmill_factory import contracts, core, model_registry, worker
 
 INTERFACE = """version: 1
 resources:
@@ -637,3 +637,27 @@ def test_interface_migration_preserves_historical_runs(repo):
         assert contracts.resolve(repo, sha, core.FLOW)[1]["selected"] == ["setup.local", "checks.unit"]
     with pytest.raises(ValueError, match="Zwei Projektverträge"):
         contracts.resolve(repo, both, core.FLOW)
+
+
+def test_station_model_uses_default_or_explicit_provider(repo, monkeypatch):
+    default = {"id": "default", "model": "base"}
+    other = {"id": "other", "model": "base"}
+    monkeypatch.setattr(model_registry, "all_providers", lambda: {"other": other})
+    (repo / "factory.yaml").write_text(WORKFLOW + "        model: audit\n      implement: {provider_id: other, model: build}\n")
+    portfolio = WORKFLOW + "        provider_id: other\n        model: inherited\n"
+    flow, _ = contracts.resolve(repo, commit(repo), core.FLOW, portfolio=portfolio)
+    chosen = model_registry.snapshot(flow, default)
+    assert chosen["review"] == {**default, "model": "audit", "effort": "medium"}
+    assert chosen["implement"] == {**other, "model": "build", "effort": "medium"}
+    assert chosen["specify"]["model"] == "base"
+    assert model_registry.snapshot(flow, other)["review"]["id"] == "other"
+    assert chosen["review"]["id"] == "default"
+
+
+@pytest.mark.parametrize("setting", ["model: ' '", "provider_id: other", "model: audit, provider_id: null",
+                                     "model: audit, provider_id: missing"])
+def test_invalid_station_provider(repo, monkeypatch, setting):
+    monkeypatch.setattr(model_registry, "all_providers", lambda: {})
+    (repo / "factory.yaml").write_text(WORKFLOW + f"      implement: {{{setting}}}\n")
+    with pytest.raises(ValueError, match="Modell"):
+        contracts.resolve(repo, commit(repo), core.FLOW)

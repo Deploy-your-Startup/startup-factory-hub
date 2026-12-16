@@ -418,9 +418,11 @@ def station_model(factory_id: str, stage: str, value: StationModel | RunStationM
             station.pop("provider_id", None)
             station.pop("model", None)
         else:
-            station.update(
-                provider_id=value.provider_id, model=value.model.strip() if value.model else value.model
-            )
+            station["model"] = value.model.strip() if value.model else value.model
+            if value.provider_id is None:
+                station.pop("provider_id", None)
+            else:
+                station["provider_id"] = value.provider_id
         content = yaml.safe_dump(flow, allow_unicode=True, sort_keys=False)
         if value.preview:
             from . import process_files
