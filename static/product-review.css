@@ -1,0 +1,17 @@
+dialog.product-review{width:min(980px,95vw);max-height:92dvh;background:#171c20;color:var(--text);border:1px solid #49545d;border-radius:16px;padding:clamp(14px,3vw,30px);overflow:auto;overflow-wrap:anywhere}
+.product-review::backdrop{background:#05090dd6}
+.product-review h2{margin:8px 0;font-size:clamp(20px,3vw,28px)}
+.product-review .prv-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.product-review .prv-row:first-child{justify-content:space-between;color:#efc881}
+.product-review a{color:#abd9f3}
+.product-review select,.product-review textarea{max-width:100%;width:100%;min-width:0;padding:10px;border:1px solid #46515a;border-radius:8px;background:#242a30;color:inherit}
+.product-review .prv-row select{flex:1}
+.product-review textarea{margin:8px 0;min-height:84px}
+.product-review .prv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
+.product-review figure{margin:0;background:#101416;border-radius:8px;padding:8px}
+.product-review figcaption{font-size:13px;font-weight:600;color:#c5d3d9;margin-bottom:8px}
+.product-review img{display:block;width:100%;max-height:43dvh;object-fit:contain;cursor:zoom-in}
+.product-review .expanded{grid-column:1/-1}
+.product-review .expanded img{max-height:none;cursor:zoom-out}
+#sprowi-desk .sd-actions{flex-wrap:wrap}
+@media(max-width:600px){.product-review .prv-pair{grid-template-columns:1fr}}

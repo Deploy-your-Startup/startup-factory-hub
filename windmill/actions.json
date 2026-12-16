@@ -198,6 +198,18 @@
     "body": "Decision"
   },
   {
+    "method": "GET",
+    "path": "/runs/{run_id}/product",
+    "action": "inspect_product",
+    "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/runs/{run_id}/product",
+    "action": "review_product",
+    "body": "Decision"
+  },
+  {
     "method": "POST",
     "path": "/runs/{run_id}/publish",
     "action": "publish",

@@ -6,6 +6,9 @@ publish:
   mode: pull_request
   automatic: true
   draft: true
+  on_accept: record
+  on_reject: record
+  preview_resource: ""
   target: main
   branch_prefix: feat/
   commit_prefix: "feat: "

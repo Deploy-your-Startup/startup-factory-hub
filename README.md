@@ -300,7 +300,7 @@ ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Wind
 Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Standardmäßig öffnet der Hub nach erfolgreichem Abschluss für GitHub-Projekte einen Draft-PR gegen `main`.
 Der GitHub-Zugang braucht Schreibrechte für Contents und Pull requests. Die Ergebnisstation
 verlinkt den PR und erlaubt nach Übertragungsfehlern einen erneuten Versuch.
-Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
+Die [Produktabnahme](docs/product-review.md) speichert standardmäßig nur die Entscheidung. Optional kann eine Linie nach Bestätigung den PR mergen oder einen Entwurf schließen. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
 
 ### Veröffentlichung konfigurieren
 

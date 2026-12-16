@@ -497,7 +497,7 @@ def start_run(
         return public_run(run)
 
 
-def retry_run(run_id, *, allow_waiting=False):
+def retry_run(run_id, *, allow_waiting=False, revised_task=None):
     """One successor per latest attempt; repeated clicks open it instead of creating duplicates."""
     with LOCK:
         source = get("runs", run_id)
@@ -514,6 +514,8 @@ def retry_run(run_id, *, allow_waiting=False):
         ]
         latest = max(attempts, key=lambda r: (r["created"], r["id"]))
         if latest["id"] != source["id"]:
+            if revised_task:
+                raise ValueError("Es gibt bereits einen neueren Versuch.")
             return public_run(latest)
         allowed_states = {"stopped", "completed"}
         if allow_waiting:
@@ -522,7 +524,7 @@ def retry_run(run_id, *, allow_waiting=False):
             r["state"] in ("queued", "running") for r in attempts
         ):
             raise ValueError("Dieser Auftrag ist noch aktiv. Den laufenden Versuch zuerst beenden.")
-        return start_run(source["project_id"], source["task"], factory_id, retry_source=source)
+        return start_run(source["project_id"], revised_task or source["task"], factory_id, retry_source=source)
 
 
 def public_run(run):
