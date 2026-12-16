@@ -7,7 +7,7 @@ from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
 data = root / ".local"
-for name in ("ui.pid", "wm-control.pid", "wm-worker.pid", "wm-server.pid"):
+for name in ("ui.pid", "wm-control-2.pid", "wm-control.pid", "wm-worker-4.pid", "wm-worker-3.pid", "wm-worker-2.pid", "wm-worker.pid", "wm-server.pid"):
     path = data / name
     if path.exists():
         pid = int(path.read_text())

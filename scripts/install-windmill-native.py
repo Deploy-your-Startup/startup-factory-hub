@@ -7,6 +7,7 @@ import secrets
 import shutil
 import json
 import os
+import re
 import shlex
 import sqlite3
 import sys
@@ -24,7 +25,8 @@ parser.add_argument("--import-legacy", action="store_true")
 parser.add_argument("--base-url", default=os.environ.get("WM_BASE_URL", "http://127.0.0.1:8800"))
 parser.add_argument("--password-file", type=Path, default=ROOT / ".local/windmill-admin-password")
 args = parser.parse_args()
-if not os.environ.get("WM_TOKEN"):
+local_admin = not os.environ.get("WM_TOKEN")
+if local_admin:
     password = args.password_file.read_text().strip() if args.password_file.exists() else "changeme"
     for attempt in range(60):
         try:
@@ -64,6 +66,32 @@ certificate_exports = runtime_environment.certificate_exports()
 
 if not store.request("POST", "/workspaces/exists", {"id": args.workspace}):
     store.request("POST", "/workspaces/create", {"id": args.workspace, "name": "Factory"})
+# Windmill v1.910 prioritizes stored tags over CUSTOM_TAGS and checks scoped UI tokens.
+# An external token must never implicitly change its instance's global settings.
+if local_admin:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]+", args.workspace):
+        raise ValueError("Invalid workspace ID for Factory worker tags")
+    endpoint = "/settings/global/custom_tags"
+    tags = store.request("GET", endpoint)
+    if tags is not None:
+        if not isinstance(tags, list) or not all(isinstance(item, str) for item in tags):
+            raise ValueError("Invalid Windmill custom_tags setting")
+        updated = tags.copy()
+        for tag in ("factory-control", "factory-work"):
+            if tag in tags:
+                continue
+            scoped = [item for item in tags if item.startswith(tag + "(")]
+            if not scoped:
+                updated.append(f"{tag}({args.workspace})")
+                continue
+            if len(scoped) != 1 or not re.fullmatch(r"[a-z-]+\([a-zA-Z0-9_*+-]+\)", scoped[0]):
+                raise ValueError(f"Check the existing Windmill workspace policy for {tag}")
+            previous = scoped[0]
+            allowed = previous[len(tag) + 1:-1].split("+")
+            if args.workspace not in [item.rstrip("*") for item in allowed]:
+                updated[updated.index(previous)] = previous[:-1] + f"+{args.workspace})"
+        if updated != tags:
+            store.request("POST", endpoint, {"value": updated})
 if not store.request("GET", store.api("/folders/exists/factory")):
     store.request("POST", store.api("/folders/create"), {"name": "factory", "owners": [], "extra_perms": {}})
 if not store.request("GET", store.api("/resources/type/exists/factory_record")):

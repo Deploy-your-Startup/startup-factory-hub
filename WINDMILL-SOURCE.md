@@ -3,25 +3,25 @@
 The package `ghcr.io/deploy-your-startup/windmill-oss` contains the Linux
 Windmill executable and notices for arm64 and amd64. Windmill Labs, Inc.
 licenses this source build without the enterprise feature under the
-[GNU Affero General Public License, version 3](https://github.com/windmill-labs/windmill/blob/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7/LICENSE-AGPL).
+[GNU Affero General Public License, version 3](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/LICENSE-AGPL).
 It comes without warranty. Dependencies retain their original licenses.
-See [Windmill's licensing terms](https://github.com/windmill-labs/windmill/blob/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7/LICENSE)
+See [Windmill's licensing terms](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/LICENSE)
 and the copies of the licenses, copyright notices and dependency notices in
 `/usr/share/doc/windmill/` in each image.
 
 ## Corresponding source and installation
 
-- [Upstream source at v1.600.0](https://github.com/windmill-labs/windmill/tree/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7)
-  ([download source](https://github.com/windmill-labs/windmill/archive/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7.tar.gz)).
+- [Upstream source at v1.910.0](https://github.com/windmill-labs/windmill/tree/b809c0bffb5356d8b3554f96725aa12c6f855c25)
+  ([download source](https://github.com/windmill-labs/windmill/archive/b809c0bffb5356d8b3554f96725aa12c6f855c25.tar.gz)).
   The build uses the unmodified backend, with default features disabled and
-  only `deno_core` selected. The [Cargo lockfile](https://github.com/windmill-labs/windmill/blob/ce45cf442a19dec4fb6b877b7ae760ca8288fdd7/backend/Cargo.lock)
+  `deno_core` and `quickjs` selected. The [Cargo lockfile](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/backend/Cargo.lock)
   identifies dependency versions, checksums and Git revisions.
 - [Build scripts and installation files](https://github.com/Deploy-your-Startup/startup-factory-hub).
   For each image, the tag suffix and the OCI revision label identify the exact
   Hub commit. Download that revision from GitHub or follow the commands below.
   These sources are freely accessible without a registry account.
 
-Replace REVISION with the full Hub commit after `1.600.0-` in the image tag.
+Replace REVISION with the full Hub commit after `1.910.0-` in the image tag.
 Use a Linux Docker builder for the desired architecture.
 
 ```sh

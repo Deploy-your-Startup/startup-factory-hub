@@ -53,14 +53,16 @@ base = dict(
     PORT="8800",
     RUST_LOG="info",
     DISABLE_NSJAIL="true",
-    DISABLE_UNSHARE_PID="true",
+    ENABLE_UNSHARE_PID="false",
     NUM_WORKERS="1",
     HOME=str(LOCAL / "wm-home"),
 )
 path = LOCAL / "windmill" / "windmill"
-for mode in ("server", "worker", "control"):
+# Windmill runs one non-native worker per process. Preserve the first three ports.
+for port, instance in enumerate(("server", "worker", "control", "worker-2", "worker-3", "worker-4", "control-2"), 8800):
+    mode = instance.split("-")[0]
     worker_mode = mode != "server"
-    pidfile = LOCAL / f"wm-{mode}.pid"
+    pidfile = LOCAL / f"wm-{instance}.pid"
     if pidfile.exists():
         try:
             os.kill(int(pidfile.read_text()), 0)
@@ -68,9 +70,9 @@ for mode in ("server", "worker", "control"):
         except ProcessLookupError:
             pass
     # Keep prior output; QEMU on this host can fail when appending to an existing log.
-    log_path = LOCAL / f"wm-{mode}.log"
+    log_path = LOCAL / f"wm-{instance}.log"
     if log_path.exists():
-        log_path.rename(LOCAL / f"wm-{mode}.{time.time_ns()}.log")
+        log_path.rename(LOCAL / f"wm-{instance}.{time.time_ns()}.log")
     log = log_path.open("wb")
     argv = [str(path)]
     if os.sysconf("SC_PAGE_SIZE") != 4096:
@@ -86,8 +88,7 @@ for mode in ("server", "worker", "control"):
         env=dict(
             base,
             MODE="worker" if worker_mode else "server",
-            PORT={"server": "8800", "worker": "8801", "control": "8802"}[mode],
-            NUM_WORKERS="4" if mode == "worker" else "2" if mode == "control" else "1",
+            PORT=str(port),
             WORKER_GROUP="factory-control" if mode == "control" else "default",
             FORCE_WORKER_TAGS="factory-control,flow,dependency"
             if mode == "control"
