@@ -201,6 +201,8 @@ def models(provider, *, efforts=None):
 
 
 def completion(provider, payload, *, write_workspace=None):
+    from .providers import image_blocks
+
     tools = {t["function"]["name"]: t["function"] for t in payload.get("tools", [])}
     system = "\n\n".join(m["content"] for m in payload["messages"] if m["role"] == "system")
     history = [m for m in payload["messages"] if m["role"] != "system"]
@@ -239,7 +241,10 @@ def completion(provider, payload, *, write_workspace=None):
                 "threadId": thread,
                 **({"effort": provider["effort"]} if provider.get("effort") else {}),
                 "environments": [],
-                "input": [{"type": "text", "text": json.dumps(history, ensure_ascii=False)}],
+                "input": [
+                    {"type": "text", "text": json.dumps(history, ensure_ascii=False)},
+                    *image_blocks(payload.get("review_images", {}), "codex"),
+                ],
             },
         )["turn"]["id"]
         usage = None

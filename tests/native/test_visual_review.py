@@ -224,3 +224,24 @@ def test_bad_guide_and_linked_manifest(case):
         return {"exit_code": 0}
 
     assert verification.run_action(root, "checks.ui", action, capture, sha)["outcome"] == "screenshots_invalid"
+
+
+def test_review_only_sees_opted_in_verified_images(case):
+    from windmill_factory.providers import image_blocks
+    root, harness, sha, check = case
+    record = check()
+    digests = visual_review.retain(root, harness, [record])
+    evidence = {"status": "pass", "checks": [record], "delivery": {"sha": sha, "screenshots": digests}}
+    assert not visual_review.review_input(harness, evidence)
+    harness["actions"]["checks.search"]["review_images"] = True
+    images = visual_review.review_input(harness, evidence)
+    assert images == {"search-tablet-before.png": png(0), "search-tablet-after.png": png(255)}
+    for protocol, kind in [("responses", "input_image"), ("openai", "image_url"),
+                           ("anthropic", "image"), ("codex", "image")]:
+        blocks = image_blocks(images, protocol)
+        assert [b["type"] for b in blocks[1::2]] == [kind, kind]
+        assert [b["text"] for b in blocks[::2]] == list(images)
+    with pytest.raises(ValueError):
+        visual_review.review_input(harness, evidence | {"delivery": {"sha": sha, "screenshots": {}}})
+    with pytest.raises(ValueError):
+        visual_review.review_input(harness, evidence | {"delivery": evidence["delivery"] | {"sha": "a" * 40}})

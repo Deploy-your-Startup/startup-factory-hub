@@ -138,3 +138,18 @@ def attach(client, headers, repo, pr, run):
     body = current()
     if marker not in body:
         request("PATCH", f"{repo}/pulls/{number}", json={"body": body.rstrip() + "\n\n" + "\n".join(lines)})
+
+
+def review_input(harness, evidence):
+    """Only opt-in, verified action output may leave the Hub for model review."""
+    actions = [key for key, _ in configured(harness) if harness["actions"][key].get("review_images")]
+    delivery = evidence.get("delivery") or {}
+    if not actions or not delivery:
+        return {}
+    from .verification import require_passing
+
+    checks = require_passing(evidence, harness, delivery["sha"])
+    check = next(c for c in checks if c["action"] == actions[0])
+    if check.get("screenshots") != delivery.get("screenshots", {}) or check.get("scenes") != delivery.get("scenes"):
+        raise ValueError("Bildnachweis passt nicht zum geprüften Stand.")
+    return images_for({"harness": harness, "delivery": delivery})[1]

@@ -206,7 +206,10 @@ def execute_agent(config, model_request):
             config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
             if runtime.access:
                 config["resume"]["harness_events"] = runtime.events.copy()
-            response = model_request({"messages": messages, "tools": runtime.tools(tools)})
+            payload = {"messages": messages, "tools": runtime.tools(tools)}
+            if config.get("review_images"):
+                payload["review_images"] = config["review_images"]
+            response = model_request(payload)
             message = response["choices"][0]["message"]
             if response.get("_factory_pause"):
                 from windmill_factory.budgets import Pause

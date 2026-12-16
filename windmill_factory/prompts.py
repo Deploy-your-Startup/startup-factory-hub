@@ -26,6 +26,8 @@ and vertical implementation tasks including tests. In specs/feature/spec.md give
 a heading of the form "#### Scenario: SEARCH-EMPTY — Clear notice with zero matches". Use a unique
 ID of at most 64 ASCII letters, digits, dots, underscores or hyphens, beginning with a letter
 or digit. Preserve the ID of each existing scenario across revisions and cite it in tasks.md.
+Prefer executable browser assertions for layout, overflow, focus visibility and navigation.
+Require visual inspection only where needed. Never assume a screenshot capture action exists.
 If a necessary product decision is unresolved,
 return questions and ask one focused question; do not invent a decision. Otherwise return pass.""",
     "plan_review": """Read the plan in context.spec_path and trace it against the repository.
@@ -47,7 +49,9 @@ Use the action, checked revision, outcome and report status to locate the failur
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.
 Return pass with a truthful description of changes. Return failed if unable to implement.""",
     "review": """Review the complete candidate diff against context.base_sha and the approved plan.
-Read test evidence in context.previous. Do not edit code or planning files.
+Read test evidence in context.previous. If required images cannot be inspected and only
+visual confirmation is outstanding, return questions with the exact missing evidence instead of
+sending the same code back to implementation. Never claim to see images based on hashes alone. Do not edit code or planning files.
 Return pass only when requirements and tests are satisfied, otherwise revise with actionable findings.""",
 }
 
