@@ -58,7 +58,7 @@ body.drawer-open #drawer-toggle{display:none}
 #factory-designer[data-conversation=false] #coach-send svg{width:18px;height:18px}
 #factory-designer[data-conversation=false] .coach-model-toolbar{margin-top:7px;gap:6px;flex-wrap:nowrap}
 #factory-designer[data-conversation=false] .coach-model-toolbar label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-#factory-designer[data-conversation=false] #coach-model{flex:1;max-width:100%;padding:5px 8px;font-size:11px}
+#factory-designer[data-conversation=false] #coach-model{flex:1;max-width:100%;padding-block:5px;padding-left:8px;font-size:11px}
 #factory-designer[data-conversation=false] .coach-model-toolbar button{padding:5px 8px;font-size:11px}
 #factory-designer[data-conversation=false] #coach-keyboard-hint{display:none}
 #factory-designer[data-conversation=false] #coach-error{margin:5px 0;font-size:11px}
