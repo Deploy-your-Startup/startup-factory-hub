@@ -30,7 +30,7 @@ und lokalen Modellantworten aus.
 Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie startet mit acht Stationen und lässt sich um Projektprüfungen erweitern. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
 
 - **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
-- **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `startup-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
+- **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `factory-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
 - **Ein nachvollziehbarer Lauf.** Der Owner gibt Brief und Szenarien vor dem Build frei. Die Prüfung läuft isoliert auf einer frischen Kopie. Zu jedem Szenario gehört ein bestandener Test. Befunde gehen mit ihrem Nachweis in eine begrenzte Nacharbeit. Ein unabhängiges Review geht der Übergabe des geprüften Patches voraus. Der Owner entscheidet über PR und Merge.
 
 Die Fabrik soll für jeden Stationsbesuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt.
@@ -57,7 +57,7 @@ Die Rakete bleibt dort stehen und der Lauf zeigt den Grund. Die Rückmeldung ble
 
 [Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die
 beiden YAML-Dateien. Neue Aufträge benötigen eine versionierte
-`factory.yaml` und `startup-interface.yaml` im jeweiligen Startup-Repository.
+`factory.yaml` und `factory-interface.yaml` im jeweiligen Startup-Repository.
 Sie bestimmen dessen Prozess, Aktionen und Nachweise.
 
 ## Frische Installation aus GitHub
@@ -300,7 +300,7 @@ ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Wind
 Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Standardmäßig öffnet der Hub nach erfolgreichem Abschluss für GitHub-Projekte einen Draft-PR gegen `main`.
 Der GitHub-Zugang braucht Schreibrechte für Contents und Pull requests. Die Ergebnisstation
 verlinkt den PR und erlaubt nach Übertragungsfehlern einen erneuten Versuch.
-Der Hub führt keinen Merge aus. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
+Die [Produktabnahme](docs/product-review.md) speichert standardmäßig nur die Entscheidung. Optional kann eine Linie nach Bestätigung den PR mergen oder einen Entwurf schließen. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
 
 ### Veröffentlichung konfigurieren
 
@@ -329,7 +329,7 @@ Bei lokalen Git-Quellen bleibt die Branch-Übertragung manuell. Die Modi `none`
 und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
 Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
 
-Jedes Startup besitzt eine eigene `factory.yaml` und `startup-interface.yaml`.
+Jedes Startup besitzt eine eigene `factory.yaml` und `factory-interface.yaml`.
 Das Startup-Factory-Repository enthält das Projektverzeichnis und Werkzeug,
 keine gemeinsame Prozessdatei. Der Chat und der Designer lesen ausschließlich
 den Prozess aus dem gewählten Git-Branch des Startups. Vor dem Speichern zeigen sie Repository,
@@ -377,7 +377,7 @@ und `$sha`. Ein wörtliches Dollarzeichen schreibt man als `$$`.
 
 Für wiederkehrende PR-Hinweise kann ein Startup beispielsweise die Ressource
 `release.notes: {path: docs/review-notes.md}` unter `resources` in
-`startup-interface.yaml` eintragen und `notes_resource: release.notes` unter
+`factory-interface.yaml` eintragen und `notes_resource: release.notes` unter
 `workflows.feature.publish` setzen. Der Inhalt erscheint über `$notes` im PR.
 Nur zur Veröffentlichung vorgesehene Texte auswählen. Die Prüfungen stammen
 aus den zugeordneten Aktionen des Startups. Rohprotokolle bleiben intern.

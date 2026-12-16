@@ -11,7 +11,7 @@ function node(tag, value) {
 }
 
 const stepNames = {prepare:'Auftrag prüfen', plan_review:'Planreview', route_ready:'Übergabe', route_failed:'Übergabe'};
-const inputNames = {brief:'Auftrag', interface:'Startup-Interface', resources:'Ressourcen', receipt:'Eingangsprüfung', request:'Review-Auftrag', edges:'Ausgänge'};
+const inputNames = {brief:'Auftrag', interface:'Factory-Interface', resources:'Ressourcen', receipt:'Eingangsprüfung', request:'Review-Auftrag', edges:'Ausgänge'};
 let selectedStep;
 function traceView(run, step) {
   const host = el('report-trace');

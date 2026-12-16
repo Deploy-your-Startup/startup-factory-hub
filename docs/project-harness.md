@@ -6,7 +6,7 @@ Der Einstieg ist ein Git-Commit im Startup. Lege zum Beispiel
 die Referenz lesen und die Aktion `scripts.policy` aufrufen soll. Der Ordner
 darf auch Assets enthalten. Ein Paket erteilt keine Ausführungsrechte.
 
-In der `startup-interface.yaml` des Startups stehen die verfügbaren Ressourcen
+In der `factory-interface.yaml` des Startups stehen die verfügbaren Ressourcen
 und festen Befehle. Passe den Testbefehl an dein Projekt an.
 
 ```yaml
@@ -93,3 +93,10 @@ Lokale Ergebnisse sind keine Freigaben.
   Git-Snapshot, Werkzeugfreigabe und Aktivierungsbeleg liegen im gemeinsamen
   Harness, weil der lokale Weg ohne Dienst funktionieren muss. Es ist keine
   anbieterspezifische Slash-Command-Integration erforderlich.
+
+## Bestehende Projekte umstellen
+
+Mit `git mv startup-interface.yaml factory-interface.yaml` den Projektvertrag
+umbenennen und die Änderung committen. Inhalt und Version bleiben gleich.
+Hub und CLI zuerst aktualisieren. Alte Commits bleiben lesbar. Liegen beide
+Namen vor, die Inhalte zusammenführen und nur `factory-interface.yaml` behalten.

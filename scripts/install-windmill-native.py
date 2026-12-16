@@ -167,6 +167,7 @@ for operation in operations:
         "tag": "factory-work"
         if operation
         in {
+            "inspect_product",
             "scheduled_start",
             "line_order",
             "discovery",

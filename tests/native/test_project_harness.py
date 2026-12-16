@@ -17,7 +17,7 @@ def project(tmp_path):
     (package / "SKILL.md").write_text("Use read_skill_file for guide.md")
     (package / "guide.md").write_text("Version one")
     (package / "count.py").write_text("open('count','a').write('x'); print('counted')")
-    (tmp_path / "startup-interface.yaml").write_text("""version: 1
+    (tmp_path / "factory-interface.yaml").write_text("""version: 1
 resources:
   skills.sample: {path: harness/sample}
 actions:

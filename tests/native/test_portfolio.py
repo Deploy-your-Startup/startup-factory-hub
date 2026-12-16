@@ -58,7 +58,7 @@ def test_import_and_pin(tmp_path):
     source.git(project, "init", "-q")
     source.git(project, "add", ".")
     source.git(project, "-c", "user.name=Test", "-c", "user.email=t@example.org", "commit", "-qm", "base")
-    (project / "startup-interface.yaml").write_text("version: 1\nactions: {}")
+    (project / "factory-interface.yaml").write_text("version: 1\nactions: {}")
     line, args = source.inputs(project, "HEAD", PLAYBOOK.encode(), "A brief")
     assert args["interface"] is None
     assert prepare(args)["outcome"] == "failed"

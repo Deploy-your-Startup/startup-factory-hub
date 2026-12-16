@@ -98,6 +98,7 @@ export function updateProcessUi(){
   const result=run?.state==='completed'&&(station?.role||menuStage)==='result';$('process-branch').hidden=!result;
   const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
   const withheld=releasePending(run)||(run?.release_decision&&run.release_decision.target!=='complete');
+  $('process-product').hidden=!result||withheld||!run?.delivery?.sha;
   button.hidden=!result||withheld||mode==='local'||mode==='none';
   button.disabled=withheld||processBusy||(mode==='branch'&&!!run?.published);
   button.textContent=run?.pr_url?'Pull Request öffnen ↗':mode==='pull_request'?'Pull Request erstellen ↗':run?.published?'Branch wurde übertragen ✓':'Branch ins Repository übertragen ↗';

@@ -47,7 +47,7 @@ def make_designer_repo(parent):
     stations = value["workflows"]["feature"]["stations"]
     del stations["implement"], stations["empty_state"]
     playbook.write_text(yaml.safe_dump(value, sort_keys=False))
-    interface = repo / "startup-interface.yaml"
+    interface = repo / "factory-interface.yaml"
     value = yaml.safe_load(interface.read_text())
     value["actions"]["checks.empty_state"].update(report="empty-state.xml", selectable=True)
     interface.write_text(yaml.safe_dump(value, sort_keys=False))

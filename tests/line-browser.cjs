@@ -286,7 +286,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
         await page.getByText('Nur für einen Auftrag',{exact:true}).click();
         await page.locator('#coach-task').fill('Einen Entwurf erarbeiten');
         assert.ok(await button('Mit Vorschlag starten').isEnabled());
-        assert.equal(await page.locator('#coach-interface').getAttribute('download'),'startup-interface.yaml');
+        assert.equal(await page.locator('#coach-interface').getAttribute('download'),'factory-interface.yaml');
         assert.ok(await button('Änderung genehmigen und in Git speichern').isEnabled());
       }
     }

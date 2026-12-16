@@ -554,6 +554,16 @@ def decision(run_id: str, value: Decision):
     return core.decide(run_id, **value.model_dump())
 
 
+def inspect_product(run_id: str, sha: str, scene: str = "", side: str = ""):
+    from . import product_review
+    return product_review.inspect_result(run_id, sha, scene, side)
+
+
+def review_product(run_id: str, value: Decision):
+    from . import product_review
+    return product_review.decide(run_id, value.digest or "", value.action, value.feedback)
+
+
 def publish(run_id: str):
     return core.publish(run_id)
 

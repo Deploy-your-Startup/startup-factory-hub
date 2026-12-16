@@ -3,7 +3,7 @@
 Diese Anleitung beschreibt die **Standardlinie** einer Fabrik. Windmill
 führt die für den jeweiligen Auftrag gespeicherte Produktionslinie aus.
 Sie wählt Aktionen über IDs. Jedes Startup legt die dazugehörigen Programme
-und Argumente in `startup-interface.yaml` fest. Ein Projekt ohne Schnittstelle
+und Argumente in `factory-interface.yaml` fest. Ein Projekt ohne Schnittstelle
 bleibt im Factory Hub sichtbar. Der erste Auftrag erfordert einen gültigen Vertrag.
 
 ## Die Standardlinie einer Fabrik bearbeiten
@@ -138,7 +138,7 @@ Ein Prüffehler verhindert weiterhin den Ergebnisbranch.
 
 ## Im Portfolio und im Factory Hub
 
-Jedes Startup hat eine eigene `factory.yaml` und `startup-interface.yaml`.
+Jedes Startup hat eine eigene `factory.yaml` und `factory-interface.yaml`.
 Die Dateien werden normalerweise durch das Startup-Template angelegt.
 Der Workspace enthält keine gemeinsame `factory.yaml`. Fehlen die Dateien
 in einem älteren Startup, kann der Hub ihre Anlage vorschlagen und nach
@@ -174,7 +174,7 @@ von Freigabe, Tests oder Review zurück.
 
 Der Factory Hub holt den gewählten Git-Ref bei jedem Start. Er prüft die Verträge,
 Ressourcen und Aktionsnamen vor dem ersten Modellaufruf. Alle `checks.*`
-müssen zugewiesen sein oder in `startup-interface.yaml` ausdrücklich
+müssen zugewiesen sein oder in `factory-interface.yaml` ausdrücklich
 `selectable: true` erlauben. Eine Aktion, die nur zur Auswahl steht, wird bis
 zu ihrer Zuweisung nicht ausgeführt. Der Worker startet `argv` direkt im frischen
 Checkout. Ein fehlgeschlagenes Setup stoppt die Prüfung. Wer einen
@@ -235,7 +235,7 @@ Linie und zeigt den Unterschied zum gespeicherten Stand.
   ins ausgewählte Startup-Repository. Eine gemeinsame Workspace-Vorlage
   wird weder bearbeitet noch für fehlende Werte eingelesen.
 - Für neue Projektfunktionen ergänzt der Chat `interface_additions` in der
-  Vorschau. Der Diff zeigt auch die vollständige `startup-interface.yaml`.
+  Vorschau. Der Diff zeigt auch die vollständige `factory-interface.yaml`.
   Beide Dateien werden nach Genehmigung in demselben Commit gespeichert.
   Bestehende Aktions-IDs dürfen nicht still ersetzt werden. Vor der Übernahme
   die Argumente prüfen. Auch die erste Schnittstelle kann so angelegt werden.
@@ -254,7 +254,7 @@ workflows:
         after: []
 ```
 
-Dazu gehört im Projekt zum Beispiel diese `startup-interface.yaml`.
+Dazu gehört im Projekt zum Beispiel diese `factory-interface.yaml`.
 
 ```yaml
 version: 1
@@ -288,7 +288,7 @@ ein Prüfbefund zu `rework` oder `stop`. Weitere Prüfungen lassen sich auf
 demselben Erfolgsweg verketten. Die Reihenfolge folgt den Übergängen. Der
 Anzeigename darf sich ändern, die Stations-ID bleibt in Links und Besuchen
 eindeutig. Die zugehörige
-[Projektaktion](../tests/fixtures/engine-check/startup-interface.yaml)
+[Projektaktion](../tests/fixtures/engine-check/factory-interface.yaml)
 führt einen Test für eine Suche ohne Treffer aus.
 
 Der Hub löst die Projektdateien vom festgehaltenen Git-Stand auf.
@@ -331,7 +331,7 @@ prüft die Vorschau und öffnet beide Besuche derselben klickbaren Maschine.
 ### Zusätzliche Prüfungen im Designer vorführen
 
 Öffne in der Standardlinie **Linie bearbeiten** und füge eine Prüfung hinzu.
-Die Liste bietet zugewiesene `checks.*` aus `startup-interface.yaml` sowie
+Die Liste bietet zugewiesene `checks.*` aus `factory-interface.yaml` sowie
 frei auswählbare Prüfaktionen aus demselben Vertrag. Freie Prüfaktionen
 kennzeichnest du dort zum Beispiel so:
 
