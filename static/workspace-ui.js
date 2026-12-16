@@ -5,7 +5,7 @@ import {checkIdea, prepareIdeaOrder} from './idea-handoff.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
 let hooks,navSignature='',scopeSignature='',editing=null,initial=false,monitoring=false,monitorBusy=false,lastReport=0,reportGeneration=0;
-let deletingChat=null,deleteBusy=false;
+let deletingChat=null,deleteBusy=false,deletingOrder=null,orderDeleteBusy=false;
 const states={budget_paused:'Budget approval needed',queued:'Waiting',running:'Working',needs_input:'Answer needed',awaiting_approval:'Approval needed',completed:'Result ready',stopped:'Stopped'};
 const stateLabel=run=>releaseStatus(run)?.[1]||states[run.state]||run.state;
 const wide=()=>matchMedia('(min-width:1400px)').matches;
@@ -41,7 +41,12 @@ export function updateWorkspace(){
    group.append(row);
    if(f.id===activeFactoryId){const runs=state.runs.filter(r=>r.factory_id===f.id).sort((a,b)=>a.created-b.created);const orders=new Map();for(const run of runs){const id=run.order_id||run.id;if(!orders.has(id))orders.set(id,[]);orders.get(id).push(run);}
     const orderList=node('details','','drawer-orders');rememberDisclosure(orderList,'orders:'+f.id,true);orderList.append(node('summary',orders.size+(orders.size===1?' order':' orders'),'drawer-caption'));group.append(orderList);
-    for(const [id,attempts] of [...orders].reverse()){const latest=attempts.at(-1);const order=node('div','','drawer-order');const title=actionButton('',async()=>{await hooks.selectRun(latest.id);closeMobile();},'order-link');title.dataset.orderId=id;title.dataset.runId=latest.id;title.title=latest.task;title.append(node('span',latest.task),node('small',stateLabel(latest)));title.classList.toggle('selected',attempts.some(r=>r.id===activeId));order.append(title);
+    for(const [id,attempts] of [...orders].reverse()){const latest=attempts.at(-1);const order=node('div','','drawer-order');const title=actionButton('',async()=>{await hooks.selectRun(latest.id);closeMobile();},'order-link');title.dataset.orderId=id;title.dataset.runId=latest.id;title.title=latest.task;title.append(node('span',latest.task),node('small',stateLabel(latest)));title.classList.toggle('selected',attempts.some(r=>r.id===activeId));const row=node('div','','drawer-order-row');row.append(title);
+     const remove=actionButton('',()=>{deletingOrder={factoryId:f.id,id,task:latest.task};$('delete-order-title').textContent=latest.task;$('delete-order-description').textContent=attempts.length+' attempts will be deleted.';$('delete-order-error').textContent='';$('delete-order-dialog').showModal();},'drawer-chat-delete');
+     remove.setAttribute('aria-label','Delete order: '+latest.task);remove.dataset.deleteOrderId=id;
+     remove.disabled=attempts.some(r=>!['completed','stopped'].includes(r.state)||releaseStatus(r)?.[0]==='running');remove.title=remove.disabled?'Stop all active attempts before deleting this order.':'Delete order';
+     remove.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7"/></svg>';
+     row.append(remove);order.append(row);
      if(attempts.length>1){const history=node('details','','drawer-attempts');rememberDisclosure(history,'attempts:'+f.id+':'+id);history.append(node('summary',attempts.length+(attempts.length===1?' attempt':' attempts')));for(let i=attempts.length-1;i>=0;i--){const run=attempts[i];const b=actionButton('Attempt '+(i+1)+' · '+stateLabel(run),async()=>{await hooks.selectRun(run.id);});b.dataset.runId=run.id;b.classList.toggle('selected',run.id===activeId);history.append(b);}order.append(history);}
      orderList.append(order);
     }
@@ -172,6 +177,14 @@ async function saveFactorySettings(event,idea){
 }
 export function initWorkspaceUi(value){
  hooks=value;
+ $('delete-order-dialog').addEventListener('cancel',e=>{if(orderDeleteBusy)e.preventDefault();});
+ $('delete-order-confirm').onclick=async()=>{
+  if(orderDeleteBusy||!deletingOrder)return;
+  orderDeleteBusy=true;$('delete-order-confirm').disabled=$('delete-order-cancel').disabled=true;
+  try{await hooks.deleteOrder(deletingOrder);$('delete-order-dialog').close();hooks.toast('Order and all attempts deleted.');}
+  catch(error){$('delete-order-error').textContent=error.message;}
+  finally{orderDeleteBusy=false;$('delete-order-confirm').disabled=$('delete-order-cancel').disabled=false;}
+ };
  $('delete-chat-dialog').addEventListener('cancel',e=>{if(deleteBusy)e.preventDefault();});
  $('delete-chat-confirm').onclick=async()=>{if(deleteBusy||!deletingChat)return;deleteBusy=true;$('delete-chat-confirm').disabled=true;$('delete-chat-cancel').disabled=true;
   try{await hooks.deleteSavedCoach(deletingChat.id);$('delete-chat-dialog').close();hooks.toast('Chat deleted.');}

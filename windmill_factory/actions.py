@@ -942,3 +942,11 @@ def _run_discovery(request):
     if result["outcome"] != "passed":
         raise HTTPException(409, result.get("error", "Discovery failed."))
     return {"job": job, "ideas": len(result["ideas"])}
+
+
+class DeleteOrder(BaseModel):
+    task: str = Field(min_length=1, max_length=16000)
+
+
+def delete_order(factory_id: str, order_id: str, value: DeleteOrder):
+    return lifecycle.delete_order(factory_id, order_id, value.task)

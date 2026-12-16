@@ -25,12 +25,14 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   // GIVEN a registry-only workspace WHEN chat prepares a change THEN Git waits for approval.
   await page.locator('#coach-input').fill('Two rework rounds for Alpha.');
   await page.locator('#coach-send').click();
-  await page.locator('#coach-apply:enabled').waitFor();
+  await page.locator('#coach-apply:enabled').waitFor({state:'attached'});
   assert.match(await page.locator('#coach-diff').textContent(),/factory.yaml/);
   assert.match(await page.locator('#coach-validation').textContent(),/Process file of this startup/);
   assert.equal(git(alpha.source,'rev-parse','HEAD'),before);
+  await page.getByRole('tab',{name:/Changes/}).click();
   await page.locator('#coach-apply').click();
   await page.locator('#coach-saved').filter({hasText:'Saved in Git'}).waitFor();
+  await page.getByRole('tab',{name:'Factory',exact:true}).click();
   assert.notEqual(git(alpha.source,'rev-parse','HEAD'),before);
   assert.equal(git(alpha.source,'diff','--name-only',before,'HEAD'),'factory.yaml');
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
@@ -38,11 +40,13 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   // WHEN chat prepares another process change THEN the startup remains the only target.
   await page.locator('#coach-input').fill('This startup only: one rework round.');
   await page.locator('#coach-send').click();
-  await page.locator('#coach-apply:enabled').waitFor();
+  await page.locator('#coach-apply:enabled').waitFor({state:'attached'});
   assert.match(await page.locator('#coach-validation').textContent(),/Process file of this startup/);
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 2/);
+  await page.getByRole('tab',{name:/Changes/}).click();
   await page.locator('#coach-apply').click();
   await page.locator('#coach-saved').filter({hasText:'Saved in Git'}).waitFor();
+  await page.getByRole('tab',{name:'Factory',exact:true}).click();
   assert.match(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/rework: 1/);
   assert.doesNotMatch(fs.readFileSync(path.join(alpha.source,'factory.yaml'),'utf8'),/stations:/);
   assert.match(fs.readFileSync(path.join(beta.source,'factory.yaml'),'utf8'),/rework: 3/);
@@ -70,26 +74,28 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
   const observer=await browser.newPage({viewport:{width:1500,height:1100}});
   observer.setDefaultTimeout(60000);
   await observer.goto('http://127.0.0.1:8877/?fabrik='+alpha.factory+'&view=design#token='+encodeURIComponent(token));
-  const review=(tab,name)=>tab.locator('#designer-hall a[href="#configure-review"][aria-label^="'+name+' · Edit"]');
+  const review=(tab,name)=>tab.locator('#designer-hall [data-station="review"][aria-label^="'+name+' · Edit"]');
   await review(observer,'Review').waitFor();
   const rename=async()=>{
    await page.locator('#coach-input:enabled').fill('Name the review station Live check.');
    await page.locator('#coach-send').click();
-   await page.locator('#coach-apply:enabled').waitFor();
+   await page.locator('#coach-apply:enabled').waitFor({state:'attached'});
    await review(page,'Live check').waitFor();
   };
   const oldHead=git(alpha.source,'rev-parse','HEAD');
   await rename();
   assert.equal(git(alpha.source,'rev-parse','HEAD'),oldHead);
   assert.ok(await review(observer,'Review').isVisible());
+  await page.getByRole('tab',{name:/Changes/}).click();
   await page.locator('#coach-apply').click();
   await page.locator('#coach-saved').filter({hasText:'Saved in Git'}).waitFor();
+  await page.getByRole('tab',{name:'Factory',exact:true}).click();
   await review(observer,'Live check').waitFor();
   assert.equal(await review(page,'Live check').getAttribute('data-changed'),'false');
   // A new commit invalidates approval even if neither YAML file changed.
   await page.locator('#coach-input:enabled').fill('One rework round for this startup.');
   await page.locator('#coach-send').click();
-  await page.locator('#coach-apply:enabled').waitFor();
+  await page.locator('#coach-apply:enabled').waitFor({state:'attached'});
   const commit=()=>git(alpha.source,'-c','user.name=Fixture','-c','user.email=test@example.invalid','commit','-am','External edit');
   fs.appendFileSync(path.join(alpha.source,'README.md'),'External update\n');
   commit();
@@ -114,8 +120,9 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
    for(const file of Object.keys(existing))assert.ok(!(await notice.locator('[data-setup-missing]').textContent()).includes(file));
    assert.ok(await page.locator('#start').isDisabled());
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Setup notice fits viewport');
-   await notice.getByRole('button',{name:'Initialize',exact:true}).click();
-   await page.locator('#coach-apply:enabled').waitFor();
+   await notice.getByRole('button',{name:'Open configuration',exact:true}).click();
+   await page.locator('[data-setup-owner="'+project.factory+'"] [data-setup-initialize]').click();
+   await page.locator('#coach-apply:enabled').waitFor({state:'attached'});
    assert.match(await page.locator('#coach-messages').textContent(),/package.json/);
    const diff=await page.locator('#coach-diff').textContent();
    for(const file of missing)assert.ok(diff.includes('b/'+file));
@@ -123,8 +130,10 @@ const git=(repo,...args)=>execFileSync('git',['-C',repo,...args],{encoding:'utf8
    assert.equal(git(project.source,'rev-parse','HEAD'),original);
    for(const file of missing)assert.equal(fs.existsSync(path.join(project.source,file)),false);
    assert.equal(fs.existsSync(path.join(project.source,'executed-during-setup')),false);
-   await page.locator('#coach-apply').click();
+   await page.getByRole('tab',{name:/Changes/}).click();
+  await page.locator('#coach-apply').click();
    await page.locator('#coach-saved').filter({hasText:'Saved in Git'}).waitFor();
+  await page.getByRole('tab',{name:'Factory',exact:true}).click();
    await page.locator('#factory-designer [data-process-setup]').waitFor({state:'hidden'});
    assert.deepEqual(git(project.source,'diff','--name-only',original,'HEAD').split('\n').sort(),[...missing].sort());
    for(const [file,content] of Object.entries(existing))assert.equal(fs.readFileSync(path.join(project.source,file),'utf8'),content);

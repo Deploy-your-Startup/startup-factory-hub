@@ -19,7 +19,7 @@ export function renderCoachHall(host,context){
  const viewport=node('div',undefined,'coach-hall-viewport'),hall=node('div',undefined,'hall-canvas new-hall');hall.id='coach-hall';viewport.append(hall);host.append(viewport);
  const select=id=>{state.selected=id;state.open=true;state.signature=null;renderCoachHall(host,context);host.querySelector('.coach-hall-properties').scrollIntoView({block:'nearest'});};
  renderConfigurationHall(hall,after,afterMeta.name,state.selected,select,true,globals.some(([,a,b])=>!equal(a,b)));
- for(const a of hall.querySelectorAll('a')){const id=a.getAttribute('href').replace('#configure-',''),changed=!equal(before.stations[id],after.stations[id]);a.dataset.changed=String(changed);a.setAttribute('aria-label',after.stations[id].label+' · Properties'+(changed?' · Change proposed':''));}
+ for(const a of hall.querySelectorAll('[data-station]')){const id=a.dataset.station,changed=!equal(before.stations[id],after.stations[id]);a.dataset.changed=String(changed);a.setAttribute('aria-label',after.stations[id].label+' · Properties'+(changed?' · Change proposed':''));}
  const details=node('details',undefined,'coach-hall-properties');details.open=state.open;
  const selected=state.selected&&after.stations[state.selected];details.append(node('summary',selected?selected.label+' · Properties':'Factory properties'));details.ontoggle=()=>{state.open=details.open;};
  let rows=globals;

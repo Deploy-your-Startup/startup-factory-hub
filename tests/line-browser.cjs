@@ -127,7 +127,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     }
     await designer('studio');
     await page.locator('#designer-line:enabled').waitFor();
-    await hall.locator('a[href="#configure-brief"]').click();
+    await hall.locator('[data-station="brief"]').click();
     await page.locator('#property-tab-skills').click();
     await page.getByRole('checkbox',{name:/Grilling/}).waitFor();
     await page.keyboard.press('Escape');
@@ -136,7 +136,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await designer('studio');
     await page.locator('#designer-line:enabled').waitFor();
     const frontend = async () => {
-      await hall.getByRole('link',{name:'Implement frontend · Edit'}).click();
+      await hall.getByRole('button',{name:'Implement frontend · Edit',exact:true}).click();
       await page.getByRole('tab',{name:'Task & model'}).click();
     };
     // A newer revision cannot be paired with an old station from /state.
@@ -192,7 +192,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.keyboard.press('Escape');
     await page.setViewportSize({width:1366,height:900});
 
-    await hall.locator('a[href="#configure-verify"]').click();
+    await hall.locator('[data-station="verify"]').click();
     await page.getByRole('tab',{name:'Script',exact:true}).click();
     await page.locator('#property-panel-execution').getByText('npm run check',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
@@ -206,7 +206,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await toggle('Second opinion').click();
     await waiting;
     await toggle('Plan review').click();
-    await scene.locator('a[href="#configure-second_review"]').waitFor();
+    await scene.locator('[data-station="second_review"]').waitFor();
     const late = page.waitForResponse(async response => {
       if (!response.url().includes('/jobs_u/get/')) return false;
       const line = (await response.json()).result?.data?.line;
@@ -214,7 +214,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     });
     release();
     await (await late).finished();
-    assert.equal(await scene.locator('a[href="#configure-plan_review"]').count(),0);
+    assert.equal(await scene.locator('[data-station="plan_review"]').count(),0);
     await toggle('Second opinion').click();
     await toggle('Code-Review').click();
     assert.ok(await save.isDisabled());
@@ -222,7 +222,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await button('Cancel').click();
     assert.equal(saves.length,0);
     assert.ok(previews.every(p => p.line.review || p.line.second_review));
-    assert.equal(await hall.locator('a[href="#configure-second_review"]').count(),0);
+    assert.equal(await hall.locator('[data-station="second_review"]').count(),0);
 
     // WHEN accepting a validated graph THEN all links, including both
     // reviews and the split build, belong to this Factory alone.
@@ -230,14 +230,14 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await toggle('Second opinion').click();
     await button('One round fewer').click();
     await page.locator('#line-save:enabled').waitFor();
-    assert.equal(await scene.locator('a').count(),10);
-    await scene.locator('a[href="#configure-frontend"]').click();
+    assert.equal(await scene.locator('[data-station]').count(),10);
+    await scene.locator('[data-station="frontend"]').click();
     assert.match(await page.locator('#line-detail').innerText(),/frontend/i);
     assert.deepEqual(saves,[]);
     await save.click();
     await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
-    await hall.locator('a[href="#configure-second_review"]').waitFor();
+    await hall.locator('[data-station="second_review"]').waitFor();
     assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false,process_scope:'startup',process_digest:'fixture-digest'}]);
     assert.equal(await hall.locator('a').count(),10);
     assert.match(await page.locator('#line-rounds').textContent(),/2 rounds/);
@@ -254,7 +254,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.locator('#task').waitFor();
     assert.ok(await page.locator('#start').isEnabled());
     assert.equal(await page.locator('#stations [data-station]').count(),10);
-    assert.ok(await page.locator('#factory-hall').getByRole('link',{name:'Second opinion'}).isVisible());
+    assert.ok(await page.locator('#factory-hall').getByRole('button',{name:'Second opinion',exact:true}).isVisible());
 
     // Removing the selected station must also update the embedded chat,
     // both for the existing conversation and a new one.
@@ -269,7 +269,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.locator('#line-save:enabled').click();
     await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
-    await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
+    await hall.locator('[data-station="frontend"]').waitFor({state:'detached'});
     assert.equal(await page.locator('#designer-selection').textContent(),'Entire standard line');
     assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
     assert.doesNotMatch(await page.locator('#coach-context').textContent(),/frontend/i);
@@ -285,6 +285,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
       assert.equal(messages[n-1].factory_id,'studio');
       assert.equal(messages[n-1].stage,null);
       if(n===2){
+        await page.getByRole('tab',{name:/Changes/}).click();
         await page.getByText('For one order only',{exact:true}).click();
         await page.locator('#coach-task').fill('Work out a draft');
         assert.ok(await button('Start with proposal').isEnabled());
@@ -299,7 +300,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await designer('new');
     await edit();
     assert.ok(!await toggle('Split build').isChecked());
-    assert.equal(await scene.locator('a').count(),8);
+    assert.equal(await scene.locator('[data-station]').count(),8);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     const rounds = page.getByRole('spinbutton',{name:'Rework'});
     await rounds.fill('11');

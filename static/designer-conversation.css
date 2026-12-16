@@ -25,8 +25,6 @@ body.drawer-open #drawer-toggle{display:none}
 #factory-designer[data-conversation=true] #factory-coach>.dialog-head{flex-shrink:0;margin-bottom:12px}
 #factory-designer[data-conversation=true] .coach-workbench{display:flex;flex-direction:column;gap:16px;overflow:auto;min-height:100px;scrollbar-width:thin}
 #factory-designer[data-conversation=true] #coach-messages{max-height:none;min-height:120px;overflow:visible}
-#factory-designer[data-conversation=true] .coach-preview{max-height:none;padding:14px}
-#factory-designer[data-conversation=true] .coach-preview:has(#coach-proposal[hidden]):has(#coach-saved[hidden]){display:none}
 #factory-designer[data-conversation=true] #coach-form{flex-shrink:0;margin-top:18px;padding-top:16px}
 #factory-designer[data-conversation=true] #coach-input{min-height:92px}
 #factory-designer[data-conversation=true] .coach-tools{margin-top:12px;flex-shrink:0}
@@ -96,3 +94,27 @@ body.drawer-open #drawer-toggle{display:none}
 #line-form h2,#line-form p{margin:0}
 #line-error{color:var(--red)}
 #line-error:empty{display:none}
+
+/* Conversation and review share a workspace, not a narrow stacked preview. */
+#designer-inspector{min-width:0}
+.designer-tabs{display:flex;gap:6px;margin-bottom:12px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.designer-tabs button{font-size:13px;background:transparent;color:var(--muted)}
+.designer-tabs [aria-selected=true]{background:var(--panel);color:var(--text);border-color:var(--accent)}
+#factory-designer[data-conversation=true] #designer-inspector{grid-column:2;grid-row:1;position:sticky;top:20px}
+#factory-designer .coach-workbench>section{flex-shrink:0}
+#factory-designer #designer-changes .coach-preview{max-height:calc(100dvh - 100px);padding:20px;overflow:auto}
+#designer-changes #coach-proposal pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#designer-changes #coach-diff span{min-width:0}
+#designer-changes .coach-change-values{grid-template-columns:1fr}
+#designer-changes .coach-change-values .after{border-left:0;border-top:1px solid var(--border)}
+#designer-changes button{max-width:100%;white-space:normal}
+#designer-hall.factory-floor{--floor-height:clamp(460px,65vh,820px);aspect-ratio:auto}
+#factory-designer #designer-hall-viewport{max-height:none;overflow:visible}
+#factory-designer .designer-toolbar>div{display:none}
+#factory-hall.factory-floor{aspect-ratio:auto;--floor-height:clamp(460px,70vh,900px)}
+@media(max-width:850px){
+ #factory-designer[data-conversation=true] #designer-inspector{position:static;grid-column:1;grid-row:2}
+ #factory-designer #designer-changes .coach-preview{max-height:none;padding:14px}
+}
+
+:is(#designer-hall,#coach-hall) .ff-line[data-changed=true] rect{stroke:#8ce5b5;fill:#214a38}

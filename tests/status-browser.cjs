@@ -317,9 +317,9 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#factory-hall').boundingBox()).y<350);
  await page.setViewportSize({width:1279,height:955});
  await page.locator('#factory-hall a[aria-label="Plan review"]').click();await page.locator('#process-coach').click();
- await page.locator('#coach-hall .topdown-hall').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),8);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
+ await page.locator('#coach-hall .ff-world').waitFor();assert.equal(await page.locator('#coach-hall .hall-station').count(),8);assert.equal(await page.locator('#coach-hall .pallet').count(),0);
  await page.screenshot({path:path.join(root,'.local','process-coach-topdown.png'),fullPage:true});
- await page.locator('#coach-hall a[href="#configure-plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Plan review'));
+ await page.locator('#coach-hall [data-station="plan_review"]').click();assert.ok(await page.locator('.coach-hall-properties').evaluate(e=>e.open));assert.ok((await page.locator('.coach-hall-properties').innerText()).includes('Plan review'));
  await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Close factory agent'}).click();
  const after=structuredClone(flow);after.stations.plan_review.instructions='Check write paths.';after.project_access={'abcdef123456':{write_paths:['deployment/keycloak-theme/geldspur/**']}};
  const meta={name:'GeldSpur',project_id:connected?'repo-a':null};adviser={id:'preview-fixture',messages:[],preview:{before:flow,after,factory_before:meta,factory_after:meta,stale:false},proposal:{content:'Preview',diff:'Changes',changes:[],write_paths:[],error:''}};
@@ -331,9 +331,9 @@ const server=http.createServer((req,res)=>{
  adviser={...adviser,preview:{...adviser.preview,stale:true}};
  await page.locator('#factory-hall a[aria-label="Plan review"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Close factory agent'}).click();
  await page.setViewportSize({width:1279,height:955});
- await page.getByRole('button',{name:'Open factory configuration',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ await page.locator('#factory-hall .ff-line').focus();await page.keyboard.press('Enter');await page.locator('#factory-runs').waitFor();await page.locator('#runs-designer').click();await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
- await page.locator('#designer-hall a[href="#configure-implement"]').click();
+ await page.locator('#designer-hall [data-station="implement"]').click();
  await page.getByRole('tab',{name:'Budget',exact:true}).click();
  await page.getByLabel('Station budget · euros').fill('4.25');
  await page.getByRole('button',{name:'Save budget'}).click();
@@ -343,7 +343,7 @@ const server=http.createServer((req,res)=>{
  assert.deepEqual(savedBudget.budget,{max_cost:4.25});
  await page.keyboard.press('Escape');
  // GIVEN a configured project WHEN opening its verification station THEN see the selected action and scope.
- await page.locator('#designer-hall a[href="#configure-verify"]').click();
+ await page.locator('#designer-hall [data-station="verify"]').click();
  await page.getByRole('tab',{name:'Project & YAML'}).click();
  const contract=page.locator('#property-panel-contract');
  await contract.getByText('Local for the result branch').waitFor();

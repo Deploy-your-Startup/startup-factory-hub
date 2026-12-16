@@ -77,3 +77,18 @@ layouts and Windmill interfaces stay compatible.
 [line selection and parallel orders](../../tests/factory-runs-browser.cjs)
 and [Sprowi](../../tests/sprowi-browser.cjs) check the transitions and terms in
 the running interface.
+
+## Workspace controls
+
+The overview, designer and order view use the shared isometric floor renderer.
+The overview shows all configured lines; the order view shows its selected line
+and, for an existing run, the saved process snapshot and actual activity.
+The designer keeps the conversation on the left and switches the right pane
+between **Factory** and **Changes**. Tabs preserve the draft and proposal; viewing
+or switching never approves a change.
+
+Owners can delete a stopped or completed order from the sidebar after confirmation.
+Deletion covers all attempts, step records and process chats. Factory conversations,
+repository content, delivered branches, pull requests and Windmill job history remain.
+The server rejects active attempts and results referenced by other orders, including
+integration inputs and experiment handoffs. Deleting a chat remains a separate action and never deletes its order.

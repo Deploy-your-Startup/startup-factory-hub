@@ -106,7 +106,7 @@ async function main() {
     await page.locator('#runs-designer').waitFor();
     assert.ok(await card.isHidden());
     await openDesigner('studio');
-    await page.locator('#designer-hall').getByRole('link',{name:'Implement · Edit'}).waitFor();
+    await page.locator('#designer-hall').getByRole('button',{name:'Implement · Edit'}).waitFor();
     assert.deepEqual(requests,[]);
     await button('Link results').click();
     await enable.waitFor();
@@ -162,7 +162,7 @@ async function main() {
     assert.equal(new URL(page.url()).search,'?run=integration');
     assert.match(await page.locator('#run-line').innerText(),/Integration line/);
     assert.match(await sourceList.innerText(),/Revision 111111111111\s+Base aaaaaaaaaaaa/);
-    const merge = page.locator('#factory-hall').getByRole('link',{name:'Combine results'});
+    const merge = page.locator('#factory-hall').getByRole('button',{name:'Combine results'});
     assert.equal(await merge.getAttribute('data-station'),'merge_candidates');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await merge.click();
@@ -170,7 +170,7 @@ async function main() {
     await page.keyboard.press('Escape');
     await sourceList.getByRole('link',{name:/Check form/}).click();
     await page.waitForURL(origin+'/?run=form');
-    await page.locator('#factory-hall').getByRole('link',{name:'Implement'}).waitFor();
+    await page.locator('#factory-hall').getByRole('button',{name:'Implement'}).waitFor();
     assert.ok(await sourceList.isHidden());
 
     await page.goto(origin+'/?fabrik=studio&view=runs');
@@ -235,7 +235,7 @@ async function main() {
     const integrationLink = receipt.getByRole('link',{name:'Open integration run →'});
     await page.getByRole('region',{name:'Current run status'}).getByText('Delivery check running',{exact:true}).waitFor();
     assert.ok(await receipt.isHidden());
-    const handoff = page.locator('#factory-hall').getByRole('link',{name:'Handoff',exact:true});
+    const handoff = page.locator('#factory-hall').getByRole('button',{name:'Handoff',exact:true});
     const process = page.getByRole('dialog',{name:'Handoff'});
     const publish = button('Create pull request ↗');
     await handoff.click();
