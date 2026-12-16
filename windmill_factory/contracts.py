@@ -369,6 +369,14 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
                 raise ValueError(f"{stage} benötigt die fehlende Ressource {key}.")
+    preview_key = flow["publish"].get("preview_resource")
+    if preview_key:
+        from . import product_review
+        if preview_key not in harness["resources"]:
+            raise ValueError("Fehlende Vorschau-Ressource: " + preview_key)
+        raw = read_blob(repo, ref, harness["resources"][preview_key]["path"])
+        product_review.preview(raw, ref)
+        harness["preview"] = raw
     notes = flow["publish"]["notes_resource"]
     if notes:
         if notes not in harness["resources"]:

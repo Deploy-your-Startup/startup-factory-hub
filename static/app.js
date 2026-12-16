@@ -395,6 +395,8 @@ showFactoryView(viewMode);
 initBrowserLogin({api,refresh:()=>refresh(true)});
 initCoachUi({api,getContext,openProvider,refresh:()=>refresh(true),toast,selectRun,selectFactory,openEditor:stage=>openFactoryEditor(stage||state.factory.start)});
 initExperimentUi({api,selectRun,refresh:()=>refresh(true)});
+import {initProductReview} from './product-review.js';
+initProductReview({api,getContext,refresh:()=>refresh(true)});
 initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader,focusExperimentGate});
 entryStatus('Factory Hub wird geöffnet …');
 config().then(settings => {

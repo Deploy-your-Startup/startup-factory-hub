@@ -76,6 +76,7 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
       <div class="sd-rows"></div>
     </div>
     <div class="sd-actions">
+      <button type="button" class="sd-results">Produktabnahme</button>
       <button type="button" class="sd-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h11a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h10m-3-3 3 3-3 3"/><circle cx="5" cy="6" r="2"/></svg>Kontrollgang</button>
       <button type="button" class="sd-idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Eigene Idee</button>
       <button type="button" class="sd-catalog">Ideenwerkstatt</button>
@@ -184,6 +185,7 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
 
   el('.sd-close').onclick = () => dialog.close();
   el('.sd-idea').onclick = () => showIdea(input.value.trim());
+  el('.sd-results').onclick=()=>{dialog.close();document.dispatchEvent(new CustomEvent('factory-review'))};
   el('.sd-catalog').onclick = showCatalog;
   el('.sd-check').onclick = () => {
     dialog.close();

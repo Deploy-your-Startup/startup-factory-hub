@@ -142,3 +142,61 @@ def test_individual_delivery_requires_clean_receipt(result):
         with pytest.raises(ValueError, match="Einzelveröffentlichung"):
             publication.publish("abc")
     assert not commands
+
+
+def test_product_review_is_bound_to_commit_and_never_implicitly_merges(result, monkeypatch):
+    from windmill_factory import product_review
+    run, _ = result
+    sha = "a" * 40
+    run["delivery"]["sha"] = sha
+    with pytest.raises(ValueError):
+        product_review.decide("abc", "b" * 40, "accept", "")
+    assert product_review.decide("abc", sha, "accept", "")["effect"] == "record"
+    with pytest.raises(ValueError):
+        product_review.decide("abc", sha, "reject", "")
+
+
+@pytest.mark.parametrize("effect", ["merge", "close_draft"])
+def test_product_review_checks_target_and_refuses_changed_head(result, monkeypatch, effect):
+    from windmill_factory import product_review
+    run, _ = result
+    sha = "a" * 40
+    run.update(pr_url="https://github.com/org/repo/pull/42", base_sha="b" * 40)
+    run["delivery"]["sha"] = sha
+    merging = effect == "merge"
+    run["flow"]["publish"] = {"draft": not merging, "on_accept" if merging else "on_reject": effect}
+    pr = {"head": {"sha": "c" * 40, "ref": run["branch"], "repo": {"full_name": "org/repo"}},
+          "base": {"ref": "main", "sha": run["base_sha"]}, "state": "open", "draft": not merging,
+          "mergeable": True, "mergeable_state": "clean"}
+    writes = []
+
+    def github(request):
+        if request.method == "GET":
+            return httpx.Response(200, json=pr)
+        writes.append((request.method, json.loads(request.content)))
+        return httpx.Response(200, json={"merged": True, "state": "closed"})
+
+    client = httpx.Client
+    monkeypatch.setattr(httpx, "Client", lambda **kw: client(transport=httpx.MockTransport(github), **kw))
+    decision = "accept" if merging else "reject"
+    with pytest.raises(ValueError):
+        product_review.decide("abc", sha, decision, "")
+    assert not writes
+    pr["head"]["sha"] = sha
+    product_review.decide("abc", sha, decision, "")
+    assert writes == ([("PUT", {"sha": sha, "merge_method": "merge"})] if merging else [("PATCH", {"state": "closed"})])
+
+
+def test_preview_is_optional_and_constrained(result, monkeypatch, tmp_path):
+    from windmill_factory import product_review
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    run, _ = result
+    sha = "a" * 40
+    run["delivery"]["sha"] = sha
+    assert product_review.inspect_result("abc", sha)["items"] == []
+    run["harness"]["preview"] = '{"url":"https://demo.example.org/{sha}"}'
+    assert product_review.inspect_result("abc", sha)["items"][0]["url"].endswith(sha)
+    for url in ("javascript:alert(1)", "http://example.org", "https://user:pass@example.org", "//bad"):
+        with pytest.raises(ValueError):
+            product_review.preview(json.dumps({"url": url}), sha)
+    assert product_review.preview('{"url":"http://localhost:3000","expires":1}', sha) is None

@@ -21,6 +21,14 @@ def validate(settings):
         raise ValueError("publish.mode benötigt none, local, branch oder pull_request.")
     if any(type(options[k]) is not bool for k in ("automatic", "draft")):
         raise ValueError("publish.automatic und draft benötigen true oder false.")
+    if options["on_accept"] not in ("record", "merge") or options["on_reject"] not in ("record", "close_draft"):
+        raise ValueError("Ungültige Produktabnahme.")
+    if not isinstance(options["preview_resource"], str):
+        raise ValueError("preview_resource benötigt eine Ressourcen-ID.")
+    if options["on_accept"] == "merge" and (options["draft"] or options["mode"] != "pull_request"):
+        raise ValueError("Merge benötigt einen Pull Request ohne Draft.")
+    if options["on_reject"] == "close_draft" and (not options["draft"] or options["mode"] != "pull_request"):
+        raise ValueError("close_draft benötigt einen Draft-PR.")
     if options["planning_documents"] not in ("internal", "include"):
         raise ValueError("planning_documents benötigt internal oder include.")
     for key in ("branch_prefix", "commit_prefix", "notes_resource", "body"):
@@ -136,6 +144,8 @@ def publish(run_id, *, automatic=False):
         run = core.get("runs", run_id)
         if not run or run["state"] != "completed" or not run["branch"]:
             raise ValueError("Nur abgeschlossene Ergebnisbranches können übertragen werden.")
+        if (run.get("product_review") or {}).get("choice") in ("reject", "revise"):
+            raise ValueError("Dieses Ergebnis wurde zurückgestellt.")
         routed = result_routes.configured(run["flow"]) or "workflow_route" in run
         if routed and run.get("release_decision", {}).get("target") != "complete":
             raise ValueError("Die Übergabeprüfung hat keine Einzelveröffentlichung freigegeben.")
@@ -183,3 +193,61 @@ def publish(run_id, *, automatic=False):
             )
         core.put("runs", run_id, run)
         return core.public_run(run)
+
+
+def links(run):
+    url = run.get("pr_url")
+    if not url or not re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/pull/\d+", url):
+        return []
+    try:
+        status = _request_action(run, "status")
+    except (ValueError, KeyError, httpx.HTTPError):
+        status = "Status unbekannt"
+    return [{"type": "link", "url": url, "title": "GitHub PR #" + url.split("/")[-1], "status": status}]
+
+
+def effect_label(effect):
+    return {"merge": "Freigeben und mergen", "close_draft": "Verwerfen und Entwurf schließen"}[effect]
+
+
+def apply_review(run, effect, choice):
+    if effect != "record" or (choice == "accept" and run.get("pr_url")):
+        try:
+            _request_action(run, effect)
+        except httpx.HTTPError as error:
+            raise ValueError("GitHub konnte die Aktion nicht bestätigen. Status und Rechte prüfen.") from error
+
+
+def _request_action(run, effect):
+    project = core.get("projects", run["project_id"])
+    repo = github_repo(project)
+    match = re.fullmatch(r"https://github\.com/" + re.escape(repo or "") + r"/pull/(\d+)", run.get("pr_url") or "")
+    if not match or not repo or not project.get("git_token"):
+        raise ValueError("Verbundener Pull Request und GitHub-Zugang erforderlich.")
+    endpoint = f"https://api.github.com/repos/{repo}/pulls/{match[1]}"
+    sha = run["delivery"]["sha"]
+    target = options(run, project)["target"]
+    with httpx.Client(headers={"Authorization": "Bearer " + project["git_token"]}, timeout=15, trust_env=False) as client:
+        pr = client.get(endpoint).raise_for_status().json()
+        if effect == "status":
+            if pr["head"]["sha"] != sha:
+                return "Stand geändert"
+            return "Integriert" if pr["merged"] else "Geschlossen" if pr["state"] != "open" else "Entwurf" if pr["draft"] else "Offen"
+        if (pr["head"]["sha"] != sha or pr["head"]["ref"] != run["branch"]
+                or (pr["head"]["repo"] or {}).get("full_name") != repo or pr["base"]["ref"] != target):
+            raise ValueError("Der PR hat sich geändert. Bitte neu prüfen.")
+        if pr["state"] != "open":
+            if (effect == "merge" and pr["merged"]) or (effect == "close_draft" and not pr["merged"]):
+                return
+            raise ValueError("Der PR ist nicht mehr offen.")
+        if effect == "close_draft":
+            if not pr["draft"]:
+                raise ValueError("Nur eigene Draft-PRs können verworfen werden.")
+            client.patch(endpoint, json={"state": "closed"}).raise_for_status()
+        elif effect == "merge":
+            if (pr["draft"] or pr["base"]["sha"] != run["base_sha"] or pr.get("mergeable_state") != "clean"
+                    or pr.get("mergeable") is not True):
+                raise ValueError("Merge blockiert. Zielstand, Draft, Reviews und CI prüfen.")
+            result = client.put(endpoint + "/merge", json={"sha": sha, "merge_method": "merge"}).raise_for_status()
+            if not result.json().get("merged"):
+                raise ValueError("GitHub hat den Merge nicht bestätigt.")
