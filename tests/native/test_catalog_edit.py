@@ -97,3 +97,25 @@ def test_local_portfolio_roundtrip(tmp_path, text):
     expected = yaml.safe_load(TEXT)
     expected["projects"].append(NEW)
     assert yaml.safe_load(path.read_text()) == expected
+
+
+def test_mounted_repository_uses_github_identity_for_local_catalog(tmp_path):
+    from windmill_factory import lifecycle
+
+    # GIVEN the worker reads from a local checkout of the owner's SSH repository
+    root = tmp_path / "projects/startups/first"
+    root.mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", root], check=True)
+    subprocess.run(["git", "-C", root, "remote", "add", "origin", "git@github.com:example/first.git"], check=True)
+    (tmp_path / "projects.yaml").write_text(TEXT)
+    (tmp_path / "ideas").mkdir()
+    project = {"name": "first", "source": str(root), "catalog_source": "https://github.com/example/first.git"}
+    # WHEN the existing portfolio is registered twice
+    for _ in range(2):
+        local_catalog.process(tmp_path, tmp_path / "data", {
+            "entry": lifecycle.project_entry(project), "remove": False, "expires": time.time() + 10,
+        })
+    # THEN the YAML stays byte-identical and no local path becomes a registry URL.
+    assert (tmp_path / "projects.yaml").read_text() == TEXT
+    assert project["source"] == str(root)
+    assert len(read(tmp_path / "data/portfolio.json")["halls"]) == 1

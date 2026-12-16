@@ -20,7 +20,7 @@ def portfolio():
 
 
 def project_entry(project):
-    entry = {"name": project["name"], "repo": project["source"]}
+    entry = {"name": project["name"], "repo": project.get("catalog_source") or project["source"]}
     if project.get("ref", "HEAD") != "HEAD":
         entry["ref"] = project["ref"]
     return entry
@@ -62,7 +62,7 @@ def link(factory, project):
         write(entry)
     factory["registry"] = {
         "name": entry["name"],
-        "source": project["source"],
+        "source": entry["repo"],
         "ref": project.get("ref", "HEAD"),
         "active": True,
         "catalog": connection["source"] if connection else "portfolio",

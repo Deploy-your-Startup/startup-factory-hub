@@ -115,11 +115,15 @@ def register(row, tokens, checkout=None):
         elif not any(f.get("project_id") == project["id"] for f in core.all_items("factories")):
             factories.create(name, project["id"])
     else:
-        actions.project(
-            actions.Project(
-                name=name, source=source, git_token=token, factory_id=named[0]["id"] if named else None
-            )
+        value = actions.Project(
+            name=name, source=source, git_token=token, factory_id=named[0]["id"] if named else None
         )
+        if checkout is None:
+            actions.project(value)
+        else:
+            # local_checkout verified the origin against the owner registry.
+            # Keep reads on the mounted checkout and never resolve a registry token.
+            core.save_project(value.model_dump() | {"catalog_source": url(row["repo"])})
     core.store.invalidate()
     persisted = [
         p
