@@ -41,7 +41,7 @@ def version(tag):
 
 def pinned():
     dockerfile = Path("Windmill.Dockerfile").read_text()
-    (tag,) = re.findall(rf"^ADD .*{re.escape(URL)}\.git#(v{VERSION})\s+/src$", dockerfile, re.M)
+    (tag,) = re.findall(rf"^ADD .*{re.escape(URL)}\.git#(v{VERSION})\s+/src$", dockerfile, re.MULTILINE)
     return tag
 
 
@@ -66,17 +66,21 @@ def notices(current, latest, advisories):
             yield (
                 key,
                 f"[Security] Windmill {key} ({advisory['severity']})",
-                f"Check Windmill {current} against the [security advisory]({URL}/security/advisories/{key}). "
-                "Confirm the affected edition and prioritize remediation before routine updates.",
+                (
+                    f"Check Windmill {current} against the [security advisory]({URL}/security/advisories/{key}). "
+                    "Confirm the affected edition and prioritize remediation before routine updates."
+                ),
             )
     if version(latest) > version(current):
         yield (
             latest,
             f"Windmill {latest} available",
-            f"Hub pin: {current} → {latest}. [Release notes]({URL}/releases/tag/{latest}) · "
-            f"[Compare changes]({URL}/compare/{current}...{latest})\n\n"
-            "Review intermediate releases, update the source checksum and version pins together, "
-            "then verify migrations, permissions and both worker pools on both architectures.",
+            (
+                f"Hub pin: {current} → {latest}. [Release notes]({URL}/releases/tag/{latest}) · "
+                f"[Compare changes]({URL}/compare/{current}...{latest})\n\n"
+                "Review intermediate releases, update the source checksum and version pins together, "
+                "then verify migrations, permissions and both worker pools on both architectures."
+            ),
         )
 
 
