@@ -818,3 +818,17 @@ und die Freigabe. Die Git-Vererbung prüft `tests/native/test_contracts.py`.
 [Von der Idee zum beobachtbaren Experiment](VISION.md) beschreibt die
 Aufgaben von Sprowi, Factory Hub und Startup-CLI. Zum Ausprobieren siehe
 [Recherche und Übergabe](docs/sprowi.md#vom-recherchelauf-zum-auftrag).
+
+### Updates auf GitHub
+
+Dependabot prüft Docker-Images, Python, npm und GitHub Actions wöchentlich.
+Sicherheitsupdates laufen unabhängig davon. Den Git-Verweis in der ADD-Zeile
+von `Windmill.Dockerfile` prüft [Watch Windmill releases](.github/workflows/windmill-watch.yml)
+täglich um 05:23 UTC und bei manuellem Start auf main. Für die neueste stabile
+Version erscheint ein Issue mit Versionsvergleich und Release Notes. Möglicherweise
+zutreffende Sicherheitsmeldungen erhalten je ein eigenes Issue mit dem Präfix
+`[Security]`, auch ohne neue Version. Unklare Versionsbereiche bitte manuell
+prüfen. Geschlossene Meldungen werden für denselben Tag bzw. dieselbe GHSA
+nicht erneut angelegt. Der Workflow aktualisiert die Laufzeit nicht automatisch.
+
+Lokaler Probelauf mit angemeldeter GitHub CLI: `python3 scripts/windmill_watch.py`.
