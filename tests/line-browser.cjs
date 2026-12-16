@@ -37,7 +37,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     const page = await browser.newPage({viewport:{width:1366,height:900},reducedMotion:'reduce'});
     page.setDefaultTimeout(12000);
     const errors = [], saves = [], previews = [], messages = [], models = [];
-    let conflict = false, release, concurrent;
+    let conflict = false, release, concurrent, coachSession;
     const slow = new Promise(resolve => { release = resolve; });
     page.on('pageerror',error => { console.error(error.message);errors.push(error.message);});
     await page.route('http://line.test/**', route => {
@@ -76,8 +76,18 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
       }
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
         messages.push(request.postDataJSON());
-        const proposal=messages.length===2?{id:'trial',content:'version: 1',diff:'+ skills: [skills.grilling]',interface_yaml:'version: 1',write_paths:[]}:null;
-        return send({id:'consultation',proposal,messages:[{role:'assistant',content:'Answer '+messages.length}]});
+        const proposal=messages.length===2?{id:'trial',content:'version: 1',
+          diff:Array.from({length:40},(_,i)=>'+ check_'+i+': '+('Run the project checks before delivery. '.repeat(3))).join('\n'),
+          changes:[{title:'Project checks',before:'Use the standard checks.',after:'Run the project-specific test command before delivery.'}],
+          interface_yaml:'version: 1',write_paths:[]}:null;
+        const explanation=proposal?'\n\n'+('The repository has been analyzed. These changes add the project test command and preserve the approval before publication. Review the before and after values and the exact file changes below.\n\n').repeat(8):'';
+        coachSession={id:'consultation',proposal,messages:[{role:'assistant',content:'Answer '+messages.length+explanation}]};
+        return send(coachSession);
+      }
+      if(url.pathname==='/api/factory/coach/consultation/apply'){
+        assert.equal(request.postDataJSON().proposal_id,'trial');
+        coachSession={...coachSession,applied_revision:'saved',process_commit:'b'.repeat(40)};
+        return send(coachSession);
       }
       if (url.pathname === '/api/factories/studio/stations/frontend/model') {
         const value = request.postDataJSON();
@@ -290,6 +300,34 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
         assert.ok(await button('Start with proposal').isEnabled());
         assert.equal(await page.locator('#coach-interface').getAttribute('download'),'factory-interface.yaml');
         assert.ok(await button('Approve change and save in Git').isEnabled());
+      }
+    }
+
+    // A long agent answer must not compress pending or saved changes into a tiny nested scroller.
+    await page.getByText('For one order only',{exact:true}).click();
+    await page.locator('.coach-tools summary').click();
+    for(const saved of [false,true]){
+      if(saved){
+        await page.locator('#coach-apply').click();
+        await page.locator('#coach-saved').waitFor();
+        assert.equal(await page.locator('#coach-change-title').textContent(),'Applied changes');
+      }
+      for(const viewport of [{width:1614,height:1315},{width:390,height:844}]){
+        await page.setViewportSize(viewport);
+        const preview=page.locator('#coach-preview');
+        const metrics=await preview.evaluate(el=>({height:el.clientHeight,content:el.scrollHeight,width:el.clientWidth,scrollWidth:el.scrollWidth}));
+        assert.ok(metrics.height>500,'The full proposal keeps its reading height');
+        assert.ok(metrics.content<=metrics.height+1,'No nested vertical preview scrollbar');
+        assert.ok(metrics.scrollWidth<=metrics.width+1,'Long diff lines wrap inside the preview');
+        assert.ok(await page.locator('#coach-diff').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'The file diff uses the shared reading area');
+        await page.locator('#coach-change-title').scrollIntoViewIfNeeded();
+        assert.ok(await page.locator('#coach-change-title').isVisible());
+        assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal page overflow');
+        if(process.env.PREVIEW_SCREENSHOTS){
+          await page.screenshot({path:process.env.PREVIEW_SCREENSHOTS+'/'+(saved?'saved':'pending')+'-'+viewport.width+'.png'});
+        }
+        await page.locator(saved?'#coach-saved':'#coach-apply').scrollIntoViewIfNeeded();
+        assert.ok(await page.locator('#coach-input').isVisible(),'The composer remains available');
       }
     }
 

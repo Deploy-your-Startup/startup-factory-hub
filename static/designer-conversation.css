@@ -25,7 +25,11 @@ body.drawer-open #drawer-toggle{display:none}
 #factory-designer[data-conversation=true] #factory-coach>.dialog-head{flex-shrink:0;margin-bottom:12px}
 #factory-designer[data-conversation=true] .coach-workbench{display:flex;flex-direction:column;gap:16px;overflow:auto;min-height:100px;scrollbar-width:thin}
 #factory-designer[data-conversation=true] #coach-messages{max-height:none;min-height:120px;overflow:visible}
-#factory-designer[data-conversation=true] .coach-preview{max-height:none;padding:14px}
+/* The workbench owns scrolling; a long conversation must not squeeze the review. */
+#factory-designer[data-conversation=true] .coach-workbench>section{flex-shrink:0}
+#factory-designer[data-conversation=true] .coach-preview{max-height:none;overflow:visible;padding:18px}
+#factory-designer[data-conversation=true] #coach-proposal pre{max-height:none;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#factory-designer[data-conversation=true] #coach-diff span{min-width:0}
 #factory-designer[data-conversation=true] .coach-preview:has(#coach-proposal[hidden]):has(#coach-saved[hidden]){display:none}
 #factory-designer[data-conversation=true] #coach-form{flex-shrink:0;margin-top:18px;padding-top:16px}
 #factory-designer[data-conversation=true] #coach-input{min-height:92px}
