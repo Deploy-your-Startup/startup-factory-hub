@@ -1,7 +1,7 @@
 FROM node:26.15.0-bookworm-slim AS node_tools
 ARG CODEX_VERSION=0.167.0
 RUN npm install --global @openai/codex@${CODEX_VERSION}
-FROM ghcr.io/astral-sh/uv:0.9.26 AS uv_tools
+FROM ghcr.io/astral-sh/uv:0.13.16 AS uv_tools
 FROM windmill-base
 COPY --from=uv_tools /uv /usr/local/bin/uv
 USER root
