@@ -42,7 +42,7 @@ def test_review_chain_without_plan_review(reviewers, split):
     jobs = modules(flow.definition({"flow": {"stations": stations}}))
     assert "plan_review" not in jobs
     assert jobs["after_specify"]["value"]["branches"][1]["modules"][0]["id"] == "approval"
-    assert jobs["approval"]["suspend"]["user_auth_required"]
+    assert jobs["approval"]["suspend"]["user_auth_required"] is False
     assert jobs["build"]["value"]["branches"][0]["expr"].endswith(".status === 'approve'")
     assert ("frontend" in jobs) == split
     if split:

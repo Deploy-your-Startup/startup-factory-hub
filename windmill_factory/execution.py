@@ -303,11 +303,9 @@ def decide(run_id, action, **decision):
                 (core.DATA / "jobs" / run["budget_step"] / "budget-resume.json").unlink(missing_ok=True)
             return core.public_run(run)
         validate_decision(run, action, **decision)
-        # Resume is authenticated. The subsequent native flow step independently revalidates the digest.
-        gate = store.request("GET", store.api("/jobs_u/get/" + run["gate_job_id"]))
-        store.request(
-            "POST", store.api("/jobs/flow/resume/" + gate["parent_job"]), {"action": action, **decision}
-        )
+        # Only the authenticated decision script requests a one-use Windmill
+        # signature. The flow independently rechecks the gate and plan digest.
+        store.resume_gate(run["gate_job_id"], {"action": action, **decision})
         return core.public_run(run)
 
 
