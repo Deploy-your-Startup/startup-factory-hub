@@ -72,18 +72,37 @@ die geprüften Ergebnisse.
 
 ## Verhältnis zur Open Factory Spec
 
-Wir übernehmen Ideen aus [OFS v0.1](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md).
-Dazu zählen getrennte Worker und Aufgaben, wiederverwendbare Skills,
-versionierte Bewertungskriterien und Vergleichsläufe ab festen Git-Ständen.
-Unser heutiges `factory.yaml` und der Projektvertrag bleiben gültig.
+Stand 16. Dezember 2026. Wir behalten unser `factory.yaml` und den
+Projektvertrag `factory-interface.yaml`, jeweils in Version 1. Das Feld
+`schemaVersion: "0.2.0"` der [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md)
+würde eine andere Syntax und Ausführungssemantik versprechen. Wir geben es
+daher nicht aus. Bestehende Projekte brauchen keine OFS-Migration.
 
 Die [Blueprints](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/blueprints.md)
-kennen direkte Ziele, sprachliche Bedingungen und menschliche Gates.
-Ein portabler Skriptschritt, der einen Befehl ausführt und dessen Ergebnis
-verbindlich auswertet, fehlt in v0.1. Ein
-[Vorschlag für Prüf-Gates](https://github.com/warpdotdev/open-factory-spec/issues/2)
-beschreibt einen Teil des Bedarfs. Ein erlaubtes Feld wie `x-dys` allein
-garantiert keine Ausführung durch andere Runtimes.
+bieten ein gutes Modell für Stationen, Übergänge und menschliche Entscheidungen.
+Eine Produktabnahme kann als Gate über einer geprüften Lieferung beschrieben
+werden. Ihre Antwort gilt nur für den gezeigten Commit. Der Hub trennt die
+Anzeige eines PR-Links von der Berechtigung, diesen PR zu verändern.
+Beschreibende Stage Outputs allein legen weder den Typ eines Bildpaars
+noch die Lebensdauer einer interaktiven Vorschau fest. Diese fachlichen
+Anforderungen gehören in den Hub und den Projektvertrag.
+
+### Was wir von Hooks übernehmen
+
+[OFS 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md#hook-sources-and-enforcement)
+ordnet Hook-Quellen und schützt Factory-Vorgaben vor dem Entfernen durch
+Worker. Worker können ihre geerbte Liste explizit leeren. Wir übernehmen
+als Entwurfsregeln die Trennung von optionalen Stationsvorgaben und
+verbindlichen Regeln sowie die Prüfung der Quelle vor Ausführung.
+Eine Deklaration verleiht keine Rechte. Für einen künftigen Import müssen
+Reihenfolge, explizite Abwahl und zwingende Vorgaben separat geprüft werden.
+
+Das Hook-Profil der jeweiligen Runtime bestimmt Ereignisse, Nutzdaten,
+Befehle und Freigaben. Damit garantiert ein Hook allein keine bestandene
+Pflichtprüfung am Liefercommit. Unsere festen Aktionen, Exitcodes und
+gebundenen Nachweise bleiben maßgeblich. Ein unbekanntes Pflichtprofil
+blockiert die Ausführung. Ein Feld wie `x-dys` könnte die Darstellung
+beschreiben, garantiert aber keine portable Ausführung.
 
 Wir trennen daher das Eingabeformat von der aufgelösten Linie. Ein späterer
 OFS-Importer kann dieselbe Linie erzeugen. Von ihr lesen Windmill,
