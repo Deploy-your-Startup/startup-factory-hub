@@ -5,12 +5,15 @@
 
 /* Keep the native menu and reserve a separate lane for its indicator. */
 @media (forced-colors: none) {
+  :root {
+    --dropdown-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23c2cbd4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  }
   select:not([multiple]):not([size]), select[size="1"]:not([multiple]) {
     appearance: none;
     padding-right: 52px;
     text-overflow: ellipsis;
     background-image:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='m3 6 5 5 5-5' fill='none' stroke='%23c2cbd4' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"),
+      var(--dropdown-chevron),
       linear-gradient(#ffffff24, #ffffff24);
     background-position: right 12px center, right 40px center;
     background-size: 16px 16px, 1px 48%;
@@ -24,5 +27,21 @@
   }
   select:disabled {
     cursor: not-allowed;
+  }
+  .revision-split #chat-revise-options {
+    font-size: 0;
+    align-self: stretch;
+    min-width: 40px;
+  }
+  #chat-revise-options::before {
+    content: "";
+    display: block;
+    margin: auto;
+    width: 16px;
+    height: 16px;
+    background: var(--dropdown-chevron) center / contain no-repeat;
+  }
+  #chat-revise-options[aria-expanded="true"]::before {
+    transform: rotate(180deg);
   }
 }
