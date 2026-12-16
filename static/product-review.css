@@ -4,7 +4,7 @@ dialog.product-review{width:min(980px,95vw);max-height:92dvh;background:#171c20;
 .product-review .prv-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
 .product-review .prv-row:first-child{justify-content:space-between;color:#efc881}
 .product-review a{color:#abd9f3}
-.product-review select,.product-review textarea{max-width:100%;width:100%;min-width:0;padding:10px;border:1px solid #46515a;border-radius:8px;background:#242a30;color:inherit}
+.product-review select,.product-review textarea{max-width:100%;width:100%;min-width:0;padding:10px;border:1px solid #46515a;border-radius:8px;background-color:#242a30;color:inherit}
 .product-review .prv-row select{flex:1}
 .product-review textarea{margin:8px 0;min-height:84px}
 .product-review .prv-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0 18px}
