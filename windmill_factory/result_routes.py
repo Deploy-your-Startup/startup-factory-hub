@@ -4,6 +4,7 @@ import re
 from copy import deepcopy
 
 OPERATIONS = {
+    "action": ({"action"}, {"pass", "failed"}),
     "git_merge": (set(), {"clean", "conflict", "failed"}),
     "changed_files": ({"paths"}, {"matched", "unmatched", "failed"}),
     "workflow": ({"workflow"}, {"completed", "failed"}),
@@ -124,6 +125,15 @@ def _validate_node(key, node):
         raise ValueError(f"routing: Unknown operation at {key}.")
     fields, outcomes = OPERATIONS[operation]
     routes = node.get("next")
+    if operation == "action":
+        if not isinstance(node.get("action"), str) or not re.fullmatch(r"scripts\.[\w.-]+", node["action"]):
+            raise ValueError("A release action needs a scripts.* ID.")
+        if "preview" in node:
+            if type(node["preview"]) is not bool:
+                raise ValueError("preview needs a boolean.")
+            fields = fields | {"preview"}
+        if not isinstance(routes, dict) or routes.get("pass") != "complete":
+            raise ValueError("A release action must finish the line on success.")
     if (
         set(node) != fields | {"uses", "next"}
         or not isinstance(routes, dict)
@@ -201,6 +211,8 @@ def integration_route(graph):
             raise ValueError("routing: The resolved handoff may contain at most 64 stations.")
         active.add(name)
         for key, node in line["stations"].items():
+            if node["uses"] == "action" and terminal != "complete":
+                raise ValueError("A release action must be the final delivery step.")
             if node["uses"] != "workflow":
                 continue
             target = node["workflow"]

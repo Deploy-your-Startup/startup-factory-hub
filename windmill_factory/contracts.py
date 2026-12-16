@@ -375,6 +375,11 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
                 raise ValueError(f"{stage} needs the missing resource {key}.")
+    routing = flow.get("routing") or {}
+    for graph in [routing, *routing.get("workflows", {}).values()]:
+        for node in graph.get("stations", {}).values():
+            if node["uses"] == "action" and node["action"] not in harness["actions"]:
+                raise ValueError("Missing release action: " + node["action"])
     preview_key = flow["publish"].get("preview_resource")
     if preview_key:
         from . import product_review

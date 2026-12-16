@@ -65,10 +65,10 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
           const child = called && graph.workflows?.[s.workflow];
           const target = child ? 'workflow:'+s.workflow : 'integration';
           const caption = called ? child?.label || (child ? s.workflow : 'Integration') :
-            s.uses==='git_merge' ? 'Git check' : 'File paths';
+            s.uses==='action' ? s.action : s.uses==='git_merge' ? 'Git check' : 'File paths';
           if (!direct) line.stations.push({id:key(name),label:caption+' · '+name,short:caption,
             kind:'script',crew:'machine',role:'station',icon:called?'launch':'scan',next,paths:s.paths,
-            advance:called?'completed':s.uses==='git_merge'?'clean':'matched',
+            advance:called?'completed':s.uses==='action'?'pass':s.uses==='git_merge'?'clean':'matched',
             destination:called ? target : null,active:false});
           for (const v of Object.values(s.next)) if (Object.hasOwn(block.stations,v)) queue.add(v);
           if (!called) continue;

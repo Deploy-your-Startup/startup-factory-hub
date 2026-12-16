@@ -267,6 +267,14 @@ def decide(run):
                 run_id, summary = delivery.launch(route)
                 steps.append(receipt("started", "integration", summary, **current))
                 return receipt("conflict", "integration", summary, run_id=run_id, **evidence)
+            if uses == "action":
+                from . import release_actions
+
+                if delivery.existing:
+                    raise ValueError("This delivery is already used in an integration line.")
+                outcome, summary, _ = release_actions.submit(run, delivery.repo, station)
+                steps.append(receipt(outcome, "pending", summary, action=station["action"], **current))
+                return receipt(outcome, "pending", summary, **evidence)
             outcome, summary, details = operations[uses](station)
             name = station["next"][outcome]
             if name == "stop":

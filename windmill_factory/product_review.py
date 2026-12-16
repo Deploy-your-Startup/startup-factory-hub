@@ -58,6 +58,12 @@ def inspect_result(run_id, sha, scene="", side=""):
     raw = (run.get("harness") or {}).get("preview")
     if re.fullmatch("[a-f0-9]{12}", run_id) and receipt.is_file() and not receipt.is_symlink():
         raw = receipt.read_text()
+    managed = (run.get("release_decision") or {}).get("managed_preview")
+    if managed:
+        from . import release_actions
+
+        root = release_actions.directory(run)
+        raw = None if run.get("product_review") or (root / "ended").exists() else managed
     if raw and (item := preview(raw, sha)):
         items.append(item)
     policy = publication.validate(run["flow"].get("publish", {}))
@@ -92,4 +98,7 @@ def decide(run_id, sha, choice, feedback):
             raise ValueError("Unknown product review.")
         run["product_review"] = review
         core.put("runs", run_id, run)
+        from . import release_actions
+
+        release_actions.stop(run)
         return review

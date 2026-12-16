@@ -46,3 +46,44 @@ volume. This entry takes precedence. Optionally, `expires` hides the link from t
 given time, as Unix time in seconds. Delete the file to remove the assignment.
 Shutting the preview down remains the operator's task. The Hub renders the link in
 a new tab and does not call the URL on the server side.
+
+## Run a project action at the end of delivery
+
+For trusted projects, include `compose.preview.yaml` after the base Compose file
+in COMPOSE_FILE when starting the Hub. This opts in one local slot, bound to
+127.0.0.1:18993 (override FACTORY_PREVIEW_PORT). Keep this port free.
+Windmill OSS 1.910 runs the existing checkpoint and stores the owner's decision.
+A preview outlives that job. The separate service supervises the process without
+a Docker socket, Windmill credentials or access to the Hub data outside its queue.
+It is for trusted projects only. Use synthetic data and no secrets.
+
+An example of the final station in a release line in factory.yaml:
+
+```yaml
+preview:
+  uses: action
+  action: scripts.preview
+  preview: true
+  on: {pass: publish, failed: stop}
+```
+
+Declare the command under actions in factory-interface.yaml:
+
+```yaml
+scripts.preview: {argv: [bash, scripts/demo.sh]}
+```
+
+The service extracts the verified delivery from Git into a temporary directory.
+The command receives FACTORY_SHA, FACTORY_RUN_ID, FACTORY_PORT and
+FACTORY_PREVIEW_FILE. Bind the HTTP server to 0.0.0.0 on that port and keep it
+in the foreground. Atomically write a small JSON file to FACTORY_PREVIEW_FILE,
+for example `{"path":"/demo/","hint":"Explore the sample team."}`.
+The service supplies the origin. Only HTTP 200 on that path unlocks publication.
+Without preview: true the command must exit with code zero instead.
+
+Allow up to 180 seconds including queue time. A busy or absent slot can block
+publication. Open Product review after startup. Approval, discard, rework or
+24 hours ends the process group and removes its temporary files. Handle SIGTERM
+for any child services. A restart ends the preview. A fresh attempt gets its own
+directory. This action is terminal and does not run on a separate integration
+handoff. Existing manual preview links continue to work on unmanaged runs.
