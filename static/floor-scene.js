@@ -50,7 +50,7 @@ function workshop(line,back) {
   const {markup}=renderHallScene(scene,{
     html:escape,shortOf:scene.shortOf,labelOf:s=>s.label,hrefOf:()=>'',
     stateOf:s=>s.active?'active':'pending',live:Boolean(line.active),workpiece:'plan',
-    sign:fit(line.label,21),name:line.stations.length+' stations'+(line.active?' · '+line.active+' open':'')
+    sign:fit(line.label,21),name:line.stations.length+(line.stations.length===1?' station':' stations')+(line.active?' · '+line.active+' open':'')
   });
   template.innerHTML=markup;
   const svg=template.content.querySelector('svg');

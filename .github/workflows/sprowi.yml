@@ -21,7 +21,7 @@ jobs:
           uv venv --python 3.12
           uv pip install -r requirements-dev.txt
           .venv/bin/ruff check windmill_factory tests/native
-          .venv/bin/python -m pytest -q tests/native/test_portfolio*.py \
+          .venv/bin/python -m pytest -q tests/native/test_english.py tests/native/test_portfolio*.py \
             tests/native/test_process_files.py tests/native/test_coach_contracts.py tests/native/test_visual*.py \
             tests/native/test_contracts.py tests/native/test_project_harness.py tests/native/test_worker.py tests/native/test_monitoring.py \
             tests/native/test_engine_graph.py tests/native/test_product_measurement.py tests/native/test_verification_evidence.py \

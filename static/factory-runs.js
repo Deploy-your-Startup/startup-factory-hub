@@ -105,7 +105,7 @@ function lineCard(line, target, explore) {
   link.dataset.line = line.id;
   const count = line.stations.length;
   const info = node('span','line-copy');
-  info.append(node('strong','',line.label),node('small','',count+(count===1?' Station':' stations')+' · '+
+  info.append(node('strong','',line.label),node('small','',count+(count===1?' station':' stations')+' · '+
     (line.active ? line.active+' open' : 'No open runs')));
   const scene = sceneOf(line);
   if (scene.entry) link.append(linePreview(scene));
