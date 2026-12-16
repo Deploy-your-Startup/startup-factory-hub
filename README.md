@@ -847,3 +847,14 @@ Der Hub lädt sie lokal ohne Zugriff auf die Website. Zum Umschalten im Hub gen�
 `data-brand="blue"` oder `data-brand="gold"` am HTML-Wurzelelement in `static/index.html`.
 Ohne Attribut gilt die exportierte Vorgabe. Die Farben der Maschinen und der
 Auftragszustände bleiben davon unabhängig.
+
+### Bilder in der automatischen Abnahme
+
+Für eine ausgewählte `checks.*`-Aktion mit `evidence` kann das Projekt in
+`factory-interface.yaml` zusätzlich `review_images: true` setzen. Das erlaubt
+die Übertragung der Vorher- und Nachherbilder an den Modellanbieter der
+Reviewstation. Nur synthetische Daten verwenden und ein bildfähiges Modell wählen.
+Ohne diese Option bleiben die Bilder aus den Modellanfragen heraus.
+Der Worker prüft die Belege am Liefercommit und bindet die PNGs bei jedem
+Reviewaufruf in der Reihenfolge der Szenen ein. Bei abweichenden Hashes
+stoppt die Prüfung. Freigaben und Veröffentlichung bleiben unverändert.
