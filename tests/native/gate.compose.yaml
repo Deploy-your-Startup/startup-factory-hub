@@ -1,0 +1,13 @@
+services:
+  windmill:
+    build:
+      args:
+        WINDMILL_DIST: ghcr.io/deploy-your-startup/windmill-oss:1.910.0-cd733c1b1cb0ecd87cebf1f3085acd250817f96d@sha256:2c4be37b720b3c02b56255649224aaaff00ca7ebea12db6846f8908aaddda29f
+  worker:
+    volumes:
+      - ./tests:/opt/factory/tests:ro
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${GATE_SUBNET:-10.231.98.160/28}
