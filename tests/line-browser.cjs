@@ -131,6 +131,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.locator('#property-tab-skills').click();
     await page.getByRole('checkbox',{name:/Grilling/}).waitFor();
     await page.keyboard.press('Escape');
+    original.stations.frontend.model = 'portable-model';
     factory.effective = original;
     await designer('studio');
     await page.locator('#designer-line:enabled').waitFor();
@@ -153,6 +154,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     concurrent = null;
     await frontend();
     await page.locator('#station-model-choice:enabled').waitFor();
+    assert.equal(await page.locator('#station-model-choice').inputValue(),JSON.stringify([null,'portable-model']));
     assert.match(await page.locator('#station-model-choice').textContent(),/review-model/);
     // Select a local and project skill, then remove both on mobile.
     await page.locator('#property-tab-overview').click();

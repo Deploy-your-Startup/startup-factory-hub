@@ -226,6 +226,9 @@ def overlay(raw, base):
                     entry = target
                 else:
                     station["next"][outcome] = active.get(target, target)
+            # A new model without a provider follows the workspace default, even over a pinned parent.
+            if "model" in patch and "provider_id" not in patch:
+                station.pop("provider_id", None)
             merge_options(station, {k: v for k, v in patch.items() if k not in {"on", "role", "kind"}})
         choices = {"routing": {"start": entry, "stations": routes}} if routes else line
         result_routes.merge(flow, choices, workflows=workflows)
