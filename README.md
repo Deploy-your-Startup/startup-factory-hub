@@ -858,3 +858,12 @@ Ohne diese Option bleiben die Bilder aus den Modellanfragen heraus.
 Der Worker prüft die Belege am Liefercommit und bindet die PNGs bei jedem
 Reviewaufruf in der Reihenfolge der Szenen ein. Bei abweichenden Hashes
 stoppt die Prüfung. Freigaben und Veröffentlichung bleiben unverändert.
+
+### Freigaben unter Windmill OSS 1.910
+
+Die authentifizierte Hub-Aktion prüft die Entscheidung und fordert für den
+aktuellen Warteschritt eine native Windmill-Signatur an. Die UI erhält keine
+Signatur. Der Flow prüft die Entscheidung und den Planstand beim Fortsetzen
+erneut. Die separate Windmill-Option für angemeldete Genehmiger verlangt in
+diesem Build Enterprise. Bereits gestartete Flows behalten ihren bisherigen
+Graphen. Bei einem dort blockierten Freigabeschritt ist ein neuer Versuch nötig.

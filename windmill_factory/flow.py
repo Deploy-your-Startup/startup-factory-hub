@@ -50,7 +50,7 @@ def gate(id, kind, station=None):
     prepare["suspend"] = {
         "required_events": 1,
         "timeout": 2592000,
-        "user_auth_required": True,
+        "user_auth_required": False,
         "resume_form": {
             "schema": {
                 "type": "object",

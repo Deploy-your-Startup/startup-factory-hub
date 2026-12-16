@@ -30,7 +30,7 @@ const root=path.resolve(__dirname,'../..');
    const response=await fetch('/api/w/'+settings.workspace+'/variables/list',{headers:{Authorization:'Bearer '+token}});
    return response.status;
   },token);
-  assert.equal(jobs,401,'UI token must not grant direct secret management');
+  assert.ok([401,403].includes(jobs),'UI token must not grant direct secret management');
   await page.screenshot({path:path.join(root,live?'.local/native-live-home.png':'.local/native-test/browser.png'),fullPage:true});
   if (!live) {
    // GIVEN a new draft WHEN archived, restored and deleted THEN it stays absent after reload.
