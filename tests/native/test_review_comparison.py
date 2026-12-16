@@ -30,7 +30,7 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
         # A matching approval must not let another base or candidate into history.
         for key in ("base_revision", "candidate_revision", "approved_revision"):
             foreign = report | {key: "0" * 40}
-            with pytest.raises(ValueError, match="Candidate"):
+            with pytest.raises(ValueError, match="(?i)candidate"):
                 review_comparison.save(RUN, foreign)
         first = json.loads(review_comparison.save(RUN, report).read_text())
         folder = tmp_path / "review-comparisons" / RUN
@@ -112,7 +112,7 @@ def test_paired_search_review_has_independent_behavior_evidence(tmp_path, monkey
                     arm["start_revision"] = "f" * 40
             (folder / f"foreign-{index}.json").write_text(json.dumps(foreign))
             assert foreign not in review_comparison.reports_for_run(RUN)
-        with pytest.raises(ValueError, match="Candidate"):
+        with pytest.raises(ValueError, match="(?i)candidate"):
             review_comparison.save(RUN, legacy)
         core.put("runs", RUN, {**run, "approved_sha": None})
         assert entry.call("run_review_comparisons", {"run_id": RUN}) == {"data": []}

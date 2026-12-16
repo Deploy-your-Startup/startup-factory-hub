@@ -113,10 +113,10 @@ async function openContract(panel){
    const rows=[['Acceptance',(station?.acceptance||effective.acceptance)==='local'?'Local for the result branch':'According to the approved plan']];
    const policy=effective.publish;
    if(policy){
-    const target={none:'No delivery',local:'Local branch only',branch:'Push branch',pull_request:(policy.draft?'Draft-PR':'Pull Request')+' → '+policy.target}[policy.mode];
+    const target={none:'No delivery',local:'Local branch only',branch:'Push branch',pull_request:(policy.draft?'Draft PR':'Pull request')+' → '+policy.target}[policy.mode];
     const trigger=['branch','pull_request'].includes(policy.mode)?(policy.automatic?' · automatic':' · manual'):'';
     rows.push(['Delivery',target+trigger]);
-    if(policy.mode!=='none')rows.push(['Planning documents',policy.planning_documents==='include'?'In the branch':'Intern']);
+    if(policy.mode!=='none')rows.push(['Planning documents',policy.planning_documents==='include'?'In the branch':'Internal']);
    }
    if(station){
     rows.push(['Time limit (seconds)',station.step_seconds??effective.limits.step_seconds]);

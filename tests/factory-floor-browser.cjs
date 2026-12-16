@@ -113,7 +113,7 @@ async function visit(browser,mobile,flow) {
     const card=nav.locator('.production-line[data-line="'+id+'"]');
     assert.ok(stations>0,id);
     assert.equal(await card.locator('small').innerText(),
-      stations+(stations===1?' Station':' stations')+' · '+(id==='feature'?'1 open':'No open runs'),id);
+      stations+(stations===1?' station':' stations')+' · '+(id==='feature'?'1 open':'No open runs'),id);
   }
   assert.equal(await map.locator('.ff-station .cell-t').count(),Object.keys(flow.stations).length+
     Object.keys(integration.stations).length+Object.keys(experiment.stations).length+1+

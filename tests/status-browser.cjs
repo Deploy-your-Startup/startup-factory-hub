@@ -348,7 +348,7 @@ const server=http.createServer((req,res)=>{
  const contract=page.locator('#property-panel-contract');
  await contract.getByText('Local for the result branch').waitFor();
  await contract.getByText('Draft PR → main · automatic').waitFor();
- await contract.getByText(/checks.test · Patch/).waitFor();
+ await contract.getByText(/checks.test · Check patch/).waitFor();
  assert.match(await contract.innerText(),/scripts\/check/);
  await page.keyboard.press('Escape');
  const line = {entry:'intake',spine:['intake','inspect','accept'],stations:{
