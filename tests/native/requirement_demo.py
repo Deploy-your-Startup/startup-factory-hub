@@ -33,19 +33,7 @@ workflows:
   feature:
     publish: {mode: local, automatic: false}
 """
-SPEC = """# Suche
-
-### Requirement: Suchergebnisse zeigen
-
-#### Scenario: SEARCH-MATCH — Passender Eintrag
-- GIVEN die Liste enthält Birne und Apfel
-- WHEN ich nach Birne suche
-- THEN erscheint nur Birne
-
-#### Scenario: SEARCH-EMPTY — Verständlicher Hinweis bei null Treffern
-- GIVEN die Liste enthält Birne und Apfel
-- WHEN ich nach Pflaume suche
-- THEN erscheint der Hinweis „Keine Treffer“
+SPEC = """# Search\n\n### Requirement: Show search results\n\n#### Scenario: SEARCH-MATCH — Matching entry\n- GIVEN the list contains Pear and Apple\n- WHEN I search for Pear\n- THEN only Pear appears\n\n#### Scenario: SEARCH-EMPTY — Clear notice with zero matches\n- GIVEN the list contains Pear and Apple\n- WHEN I search for Plum\n- THEN the notice “No matches” appears
 """
 APP = """def search(entries, query):
     return [entry for entry in entries if query.casefold() in entry.casefold()]
@@ -55,17 +43,17 @@ TEST = """from search import search
 
 def test_scenario_search_match(record_property):
     record_property("factory.scenario", "SEARCH-MATCH")
-    assert search(["Birne", "Apfel"], "Birne") == ["Birne"]
+    assert search(["Pear", "Apple"], "Pear") == ["Pear"]
 """
 
 
 def line_reply(server, context, messages):
     stage = context["station"]
-    answer = {"status": "pass", "summary": "Lokale Modellgegenstelle meldet keinen Befund."}
+    answer = {"status": "pass", "summary": "Local model endpoint reports no finding."}
     if stage == "specify" and context["phase"] == "specify":
         answer["documents"] = {
-            "proposal.md": "# Suche\n\nTreffer und leeren Zustand anzeigen.\n",
-            "tasks.md": "- [ ] Suche prüfen\n",
+            "proposal.md": "# Search\n\nShow matches and an empty state.\n",
+            "tasks.md": "- [ ] Check search\n",
             "specs/feature/spec.md": server.spec,
         }
     elif stage == "implement":
@@ -93,7 +81,7 @@ def line_reply(server, context, messages):
         assert "output" not in check
         if server.rework_once:
             server.rework_once = False
-            answer.update(status="revise", summary="Erneute Prüfung dieses Stands angefordert.")
+            answer.update(status="revise", summary="Requested another check of this revision.")
     else:
         assert stage in {"specify", "plan_review"}
     return {"role": "assistant", "content": json.dumps(answer)}
@@ -106,17 +94,17 @@ def reply(server, model, payload):
     if model == "fixture-line":
         return {"choices": [{"message": line_reply(server, data, payload["messages"])}]}
     if model == "fixture-invented":
-        answer = {"verdict": "supported", "reason": "Erfundener Beleg.", "evidence": [99]}
+        answer = {"verdict": "supported", "reason": "Invented evidence.", "evidence": [99]}
     elif model == "fixture-missing":
-        answer = {"verdict": "supported", "reason": "Beleg wurde weggelassen.", "evidence": []}
+        answer = {"verdict": "supported", "reason": "Evidence was left out.", "evidence": []}
     else:
         assert model == "fixture-evaluator"
         if data["scenario"] == "SEARCH-MATCH":
             assert "assert search" in data["tests"][0]["source"]
-            answer = {"verdict": "supported", "reason": "Der Test prüft die Trefferliste.", "evidence": [1]}
+            answer = {"verdict": "supported", "reason": "The test checks the list of matches.", "evidence": [1]}
         else:
             assert data["scenario"] == "SEARCH-EMPTY" and not data["tests"]
-            answer = {"verdict": "open", "reason": "Für den Hinweis fehlt ein Test.", "evidence": []}
+            answer = {"verdict": "open", "reason": "A test for the notice is missing.", "evidence": []}
     return {"choices": [{"message": {"role": "assistant", "content": json.dumps(answer)}}]}
 
 
@@ -294,7 +282,7 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
     base = core.git(source, "rev-parse", "HEAD")
     project = {
         "id": PROJECT,
-        "name": "Beispielfabrik Suche",
+        "name": "Sample factory Search",
         "source": str(source),
         "ref": "main",
         "sha": base,
@@ -315,7 +303,7 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
         "base_sha": base,
         "sha": base,
         "state": "queued",
-        "task": "Suche mit Treffern und verständlichem Leerzustand",
+        "task": "Search with matches and a clear empty state",
         "flow": flow,
         "harness": harness,
         "spec_path": "openspec/changes/factory-" + RUN,
@@ -396,7 +384,7 @@ def serve(data, endpoint):
         try:
             line = ui.stdout.readline()
             if "Factory UI ready" not in line:
-                raise RuntimeError("Die lokale Factory-Oberfläche konnte nicht starten.")
+                raise RuntimeError("The local Factory interface could not start.")
             url = f"http://127.0.0.1:{port}/?run={RUN}"
             print(url, flush=True)
             ui.wait()

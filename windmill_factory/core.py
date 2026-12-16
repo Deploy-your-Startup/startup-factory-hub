@@ -37,12 +37,12 @@ def runner_resources(value=None):
     if value is None:
         value = get("settings", "runner_resources") or {"memory_mb": 1024, "tmp_mb": 256}
     if not isinstance(value, dict) or set(value) != {"memory_mb", "tmp_mb"}:
-        raise ValueError("Bitte memory_mb und tmp_mb als ganze MiB-Werte angeben.")
+        raise ValueError("Please specify memory_mb and tmp_mb as whole MiB values.")
     memory, temporary = value["memory_mb"], value["tmp_mb"]
     if type(memory) is not int or type(temporary) is not int or memory < 256 or temporary < 64:
-        raise ValueError("Mindestens 256 MiB RAM und 64 MiB temporärer Speicher sind nötig.")
+        raise ValueError("At least 256 MiB of RAM and 64 MiB of temporary storage are required.")
     if temporary > memory - 256:
-        raise ValueError("Neben dem temporären Speicher müssen mindestens 256 MiB RAM für Prozesse bleiben.")
+        raise ValueError("At least 256 MiB of RAM must remain for processes alongside temporary storage.")
     return dict(value)
 
 
@@ -85,18 +85,18 @@ def mirror(project):
 def validate_url(value):
     u = urlparse(value)
     if not u.hostname or u.username or u.password or u.query or u.fragment:
-        raise ValueError("Keine Zugangsdaten oder Parameter in der Adresse hinterlegen.")
+        raise ValueError("Do not put credentials or parameters in the address.")
     if u.scheme != "https" and not (
         u.scheme == "http" and u.hostname in ("localhost", "127.0.0.1", "host.docker.internal")
     ):
-        raise ValueError("HTTPS verwenden; HTTP ist nur für lokale Anbieter erlaubt.")
+        raise ValueError("Use HTTPS; HTTP is allowed for local providers only.")
     return value.rstrip("/")
 
 
 def save_provider(value):
     validate_url(value["base_url"])
     if not value["model"].strip():
-        raise ValueError("Modellname fehlt.")
+        raise ValueError("The model name is missing.")
     old = get("settings", "provider") or {}
     same_endpoint = value["base_url"].rstrip("/") == old.get("base_url", "").rstrip("/") and value.get(
         "protocol", "openai"
@@ -118,7 +118,7 @@ def public_provider(value=None):
 def model_request(payload, provider=None, *, write_workspace=None):
     provider = provider or get("settings", "provider")
     if not provider:
-        raise ValueError("Bitte zuerst einen Modellanbieter verbinden.")
+        raise ValueError("Please connect a model provider first.")
     from windmill_factory.providers import chat_completion
 
     return chat_completion(provider, payload, write_workspace=write_workspace)
@@ -141,7 +141,7 @@ def save_project(value):
     if source.startswith("https://"):
         validate_url(source)
     elif not Path(source).is_absolute() or not (Path(source) / ".git").exists():
-        raise ValueError("Eine HTTPS-Git-Adresse oder einen absoluten Repository-Pfad angeben.")
+        raise ValueError("Specify an HTTPS Git address or an absolute repository path.")
     value.pop("checks", None)
     value["id"] = uuid.uuid4().hex[:12]
     target = mirror(value)
@@ -149,7 +149,7 @@ def save_project(value):
     command(["git", "clone", "--bare", "--no-hardlinks", "--", source, str(target)], env=git_auth_env(value))
     ref = value.get("ref", "HEAD").strip() or "HEAD"
     if ref.startswith("-"):
-        raise ValueError("Ungültiger Git-Ref.")
+        raise ValueError("Invalid Git ref.")
     sha = git(target, "rev-parse", "--verify", ref + "^{commit}")
     value.update(ref=ref, sha=sha, source=source)
     from windmill_factory import contracts
@@ -205,7 +205,7 @@ def recover_approved_plan(run, source):
     if (
         source["state"] != "stopped"
         or not source.get("approved_sha")
-        or source.get("error") == "Vom Menschen gestoppt."
+        or source.get("error") == "Stopped by a human."
         or approval_configuration(run["flow"]) != approval_configuration(source["flow"])
         or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
     ):
@@ -229,7 +229,7 @@ def recover_approved_plan(run, source):
     approval = last_plan_decision(source)
     if (
         not approval
-        or approval["text"] != "Plan freigegeben."
+        or approval["text"] != "Plan approved."
         or digest != approval["digest"]
         or digest != source.get("approval_digest")
     ):
@@ -244,7 +244,7 @@ def recover_approved_plan(run, source):
         return
     summary = approval["text"]
     if candidate != approved_sha:
-        summary += " Die bisherigen Codeänderungen sind im Checkout. Prüfe den Diff und setze die offenen Aufgaben fort."
+        summary += " The code changes so far are in the checkout. Review the diff and continue the open tasks."
     run.update(
         sha=candidate,
         resume_sha=candidate,
@@ -262,7 +262,7 @@ def recover_verified_candidate(run, source):
     if (
         source["state"] not in ("stopped", "completed")
         or not source.get("approved_sha")
-        or source.get("error") == "Vom Menschen gestoppt."
+        or source.get("error") == "Stopped by a human."
         or any(run[key] != source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
         or approval_configuration(run["flow"]) | {"publish": None}
         != approval_configuration(source["flow"]) | {"publish": None}
@@ -270,7 +270,7 @@ def recover_verified_candidate(run, source):
     ):
         return
     approval = last_plan_decision(source)
-    if not approval or approval["text"] != "Plan freigegeben.":
+    if not approval or approval["text"] != "Plan approved.":
         return
     digest = source.get("approval_digest")
     if approval["digest"] != digest or plan_digest({**source, "sha": source["approved_sha"]}) != digest:
@@ -329,18 +329,18 @@ def start_run(
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
-            raise ValueError("Bitte ein Feature mit maximal 16.000 Zeichen beschreiben.")
+            raise ValueError("Please describe a feature using at most 16,000 characters.")
         factory = factories.require(factory_id) if factory_id else factories.default_for_project(project_id)
         if project_id and factory["project_id"] != project_id:
-            raise ValueError("Repository und Fabrik gehören nicht zusammen.")
+            raise ValueError("The repository and factory do not belong together.")
         project_id = factory["project_id"]
         project = get("projects", project_id)
         if not project:
-            raise ValueError("Repository nicht gefunden.")
+            raise ValueError("Repository not found.")
         if not get("settings", "provider"):
-            raise ValueError("Zuerst einen Modellanbieter verbinden.")
+            raise ValueError("Connect a model provider first.")
         if not get("settings", "windmill"):
-            raise ValueError("Windmill ist nicht verbunden.")
+            raise ValueError("Windmill is not connected.")
         # Fetch the selected source ref for each run. Dirty working files never enter a run.
         command(
             ["git", "-C", str(mirror(project)), "fetch", "--no-tags", "origin", project["ref"]],
@@ -357,24 +357,24 @@ def start_run(
         if process_document.get("publication_migration"):
             fields = ", ".join(process_document["publication_migration"])
             raise ValueError(
-                "Vor dem ersten Lauf die bisherige Veröffentlichung prüfen und in factory.yaml "
-                f"unter workflows.feature.publish ausdrücklich festlegen: {fields}."
+                "Before the first run, review the previous publication and set it explicitly in factory.yaml "
+                f"under workflows.feature.publish: {fields}."
             )
         if process_document.get("initialized") is False:
-            raise ValueError("Zuerst die fehlenden Prozessdateien initialisieren und genehmigen: "
+            raise ValueError("Initialize and approve the missing process files first: "
                              + ", ".join(process_document.get("missing_files", ["factory.yaml"])))
         if process_document.get("sources", {}).get("startup", sha) != sha:
-            raise factory_config.Conflict("Projektstand geändert. Bitte den Auftrag erneut starten.")
+            raise factory_config.Conflict("The project revision has changed. Please start the order again.")
         base = factory_config.validate(process_document["content"])
         if coach_session is not None or proposal_id is not None:
             from windmill_factory import coach
 
             if not coach_session or sha != project["sha"]:
-                raise ValueError("Projektstand geändert. Bitte den Vorschlag aktualisieren.")
+                raise ValueError("The project revision has changed. Please update the proposal.")
             base = coach.for_order(factory, coach_session, proposal_id)
         flow, harness = contracts.snapshot(project, sha, base)
         if experiment_source and flow.get("experiment_handoff") != {"workflow": "feature"}:
-            raise ValueError("Die Fabrik hat die Übergabe aus dem Experiment deaktiviert.")
+            raise ValueError("The factory has disabled the handoff from the experiment.")
         if retry_source:
             experiment_source = retry_source.get("experiment_source")
             run_inputs = retry_source.get("run_inputs")
@@ -467,7 +467,7 @@ def start_run(
                 or (
                     m.get("station") == approval
                     and m.get("digest")
-                    and m.get("text", "").startswith("Plan zur Überarbeitung zurückgegeben:")
+                    and m.get("text", "").startswith("Plan returned for revision:")
                 )
             ]
             feedback = retry_source.get("feedback")
@@ -502,9 +502,9 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
     with LOCK:
         source = get("runs", run_id)
         if not source:
-            raise ValueError("Auftrag nicht gefunden.")
+            raise ValueError("Order not found.")
         if source["flow"].get("storage") == "records":
-            raise ValueError("Starte einen neuen Versuch über den ursprünglichen Auftrag.")
+            raise ValueError("Start a new attempt from the original order.")
         factory_id = factories.for_run(source)
         order_id = factories.order_id(source)
         attempts = [
@@ -515,7 +515,7 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
         latest = max(attempts, key=lambda r: (r["created"], r["id"]))
         if latest["id"] != source["id"]:
             if revised_task:
-                raise ValueError("Es gibt bereits einen neueren Versuch.")
+                raise ValueError("A newer attempt already exists.")
             return public_run(latest)
         allowed_states = {"stopped", "completed"}
         if allow_waiting:
@@ -523,7 +523,7 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
         if source["state"] not in allowed_states or any(
             r["state"] in ("queued", "running") for r in attempts
         ):
-            raise ValueError("Dieser Auftrag ist noch aktiv. Den laufenden Versuch zuerst beenden.")
+            raise ValueError("This order is still active. End the current attempt first.")
         return start_run(source["project_id"], revised_task or source["task"], factory_id, retry_source=source)
 
 
@@ -570,7 +570,7 @@ def human_request(run):
             "questions": [],
             "summary": (
                 run["flow"]["stations"][run["stage"]]["label"] if run.get("gate_kind") == "decision"
-                else "Prüfe den Plan und entscheide, ob die Umsetzung starten darf."
+                else "Review the plan and decide whether implementation may start."
             ),
         }
     if run["state"] != "needs_input":
@@ -629,7 +629,7 @@ def plan_digest(run, *, repo=None):
         repo = mirror(get("projects", run["project_id"]))
     tree = git(repo, "ls-tree", "-r", run["sha"], "--", run["spec_path"])
     if not tree:
-        raise ValueError("Der Spezifikationsentwurf fehlt.")
+        raise ValueError("The specification draft is missing.")
     if run.get("run_inputs"):
         tree += "\n" + json.dumps([run["base_sha"], run["run_inputs"]], sort_keys=True)
     if run.get("workflow_route"):
@@ -639,7 +639,7 @@ def plan_digest(run, *, repo=None):
 
 def safe_read(path, root):
     if not path.resolve().is_relative_to(root.resolve()) or path.is_symlink():
-        raise ValueError("Ungültiger Artefaktpfad.")
+        raise ValueError("Invalid artifact path.")
     return path.read_text()
 
 

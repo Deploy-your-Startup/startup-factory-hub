@@ -49,7 +49,7 @@ def reconcile(entry):
     if job["success"]:
         entry.update(job["result"])
     else:
-        entry.update(outcome="error", findings=["Windmill konnte den Lauf nicht abschließen."])
+        entry.update(outcome="error", findings=["Windmill could not complete the run."])
     save(core.DATA / "portfolio-runs" / (entry["job"] + ".json"), entry)
     path = core.DATA / "portfolio-latest" / (entry["project"] + ".json")
     if (read(path) or {}).get("job") == entry["job"]:
@@ -186,18 +186,18 @@ def start(project, key, *, prepared=None):
         catalog = read(core.DATA / "portfolio.json") or {}
         hall = next((h for h in catalog.get("halls", []) if h["name"] == project), None)
         if not hall or (prepared and prepared["inputs"]["playbook_sha256"] != hall["digest"]):
-            raise ActionError(409, "Die Linie hat sich geändert. Bitte neu laden.")
+            raise ActionError(409, "The line has changed. Please reload.")
         previous = latest(hall)
         order = prepared or current_order(hall, previous)
         if not prepared and order and order != order_for(hall):
             prepared = order
         if not order or order_key(order) != key:
             raise ActionError(
-                409, "Der vorbereitete Auftrag hat sich geändert. Bitte öffne die Fabrik erneut."
+                409, "The prepared order has changed. Please open the factory again."
             )
         if previous and previous.get("outcome") == "running":
             if previous.get("order_key", key) != key:
-                raise ActionError(409, "Auf dieser Produktionslinie läuft bereits ein anderer Auftrag.")
+                raise ActionError(409, "Another order is already running on this production line.")
             return previous
         job = str(uuid.uuid4())
         request = {"job": job, "project": project, "order_key": key, "revision": order["inputs"]["revision"]}

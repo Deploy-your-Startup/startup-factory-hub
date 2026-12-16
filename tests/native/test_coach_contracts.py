@@ -89,7 +89,7 @@ def workspace(tmp_path, monkeypatch):
             (repo / "spec/plan.md").write_text("Agreed work")
             project.update(sha=commit(repo), source=str(repo))
             server.records[store.record_path("projects", key)] = project
-        server.proposal = {"reply": "Änderungen vorbereitet."}
+        server.proposal = {"reply": "Changes prepared."}
         thread = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
         thread.start()
         store.invalidate()
@@ -130,12 +130,12 @@ def test_coach_previews_workflow_then_refuses_a_different_commit(workspace):
     assert preview["commands_before"] == ["make test"]
     assert preview["commands_after"] == ["make setup", "make test"]
     edits = {item["title"].split(" · ")[-1]: item["after"] for item in session["proposal"]["changes"]}
-    assert edits["Einrichtung"] == "setup.dev"
-    assert edits["Modellaufrufe"] == "7"
-    assert edits["Zeitlimit (Sekunden)"] == "150"
-    assert edits["Freigabefrist (Sekunden)"] == "1200"
-    assert edits["Abnahme"] == "local"
-    assert "failed → stop" in edits["Übergänge"]
+    assert edits["Setup"] == "setup.dev"
+    assert edits["Model calls"] == "7"
+    assert edits["Time limit (seconds)"] == "150"
+    assert edits["Approval deadline (seconds)"] == "1200"
+    assert edits["Acceptance"] == "local"
+    assert "failed → stop" in edits["Transitions"]
     project = workspace.records[store.record_path("projects", "original")]
     repo = core.mirror(project)
     (repo / "different").write_text("New revision")
@@ -163,7 +163,7 @@ def test_coach_edits_active_stations_without_changing_the_line(workspace):
     store.invalidate()
     workspace.proposal.update(configuration=core.CONFIG_PATH.read_text())
     invalid = coach.discuss("Reset the line", factory_id="hall")
-    assert "Produktionslinie" in invalid["proposal"]["error"]
+    assert "production line" in invalid["proposal"]["error"]
     config["stations"]["second_review"]["instructions"] = "Read the browser results"
     workspace.proposal.update(configuration=yaml.safe_dump(config))
     session = coach.discuss("Use browser results", factory_id="hall")
@@ -203,7 +203,7 @@ def test_coach_edits_inherited_line_without_changing_the_graph(workspace):
     wrong = line.configure(config, {**config["line"], "review": True}, core.FLOW)
     workspace.proposal.update(configuration=yaml.safe_dump(wrong))
     invalid = coach.discuss("Add a reviewer", factory_id="hall", stage="frontend")
-    assert "Produktionslinie" in invalid["proposal"]["error"]
+    assert "production line" in invalid["proposal"]["error"]
     config["stations"]["frontend"]["instructions"] = "Read the browser results"
     workspace.proposal.update(configuration=yaml.safe_dump(config))
     session = coach.discuss("Edit frontend", factory_id="hall", stage="frontend")
@@ -242,7 +242,7 @@ def test_verify_retry_requires_same_approval_terms(workspace):
     }
     digest = core.plan_digest(source)
     source["approval_digest"] = digest
-    source["messages"] = [{"station": "approval", "text": "Plan freigegeben.", "digest": digest}]
+    source["messages"] = [{"station": "approval", "text": "Plan approved.", "digest": digest}]
     retry = {**source, "messages": [], "flow": deepcopy(core.FLOW)}
     retry["flow"]["stations"]["review"]["instructions"] = "Use different review criteria"
     core.recover_verified_candidate(retry, source)
@@ -313,21 +313,21 @@ def test_coach_rejects_missing_skills_and_required_review_removal(workspace):
     workspace.proposal.update(configuration=yaml.safe_dump(config))
     assert "skills.missing" in coach.discuss("Review", factory_id="hall")["proposal"]["error"]
     workspace.proposal.update(configuration=None, line_changes={"review": False})
-    assert "Review" in coach.discuss("Remove", factory_id="hall")["proposal"]["error"]
+    assert "review" in coach.discuss("Remove", factory_id="hall")["proposal"]["error"]
 
 
 def test_rename_inherited_station_preserves_template(workspace):
     repo = core.mirror({"id": "original"})
     head = core.git(repo, "rev-parse", "HEAD")
     before = yaml.safe_load((repo / "factory.yaml").read_text())
-    workspace.proposal.update(patch={"stations": {"specify": {"label": "Einführung"}}})
-    session = coach.discuss("Benenne die erste Station um", factory_id="hall")
+    workspace.proposal.update(patch={"stations": {"specify": {"label": "Introduction"}}})
+    session = coach.discuss("Rename the first station", factory_id="hall")
     proposal = session["proposal"]
     assert not proposal["error"]
     assert core.git(repo, "rev-parse", "HEAD") == head
     assert set(proposal["process_change"]["files"]) == {"factory.yaml"}
     coach.apply(session["id"], proposal["id"])
-    before["workflows"]["feature"]["stations"] = {"specify": {"label": "Einführung"}}
+    before["workflows"]["feature"]["stations"] = {"specify": {"label": "Introduction"}}
     assert yaml.safe_load((repo / "factory.yaml").read_text()) == before
     assert core.FLOW["workflow"]["sequence"][0]["display"]["short"] == "Brief"
 

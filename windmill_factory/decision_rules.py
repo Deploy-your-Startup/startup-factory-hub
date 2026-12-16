@@ -13,5 +13,5 @@ def for_graph(graph):
         return None
     validators = {product_experiment.DECISION_RULE: product_experiment.decision_feedback}
     if name not in validators:
-        raise ValueError(f"Unbekannte Regel für menschliche Entscheidungen: {name}")
+        raise ValueError(f"Unknown rule for human decisions: {name}")
     return validators[name]

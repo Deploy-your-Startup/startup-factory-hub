@@ -88,10 +88,10 @@ def test_rejects_mismatched_parentage_and_missing_objects(results):
     before = files(repo)
 
     # WHEN the comparison is requested, THEN invalid or technically unavailable inputs do not look clean.
-    with pytest.raises(ValueError, match="abweichende Git-Basis"):
+    with pytest.raises(ValueError, match="different Git base"):
         release_check.compare(repo, base, one, descendant)
-    with pytest.raises(ValueError, match="nicht vergleichen"):
+    with pytest.raises(ValueError, match="not compare"):
         release_check.compare(repo, base, one, missing)
-    with pytest.raises(ValueError, match="derselben Git-Basis"):
+    with pytest.raises(ValueError, match="same Git base"):
         release_check.compare(repo, base, one, {**descendant, "base_sha": one["sha"]})
     assert files(repo) == before

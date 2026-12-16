@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 instance="${ENGINE_SEARCH_INSTANCE:-}"
 if [[ -n "$instance" && ! "$instance" =~ ^[a-z][a-z0-9-]*$ ]]; then
-  printf 'ENGINE_SEARCH_INSTANCE benötigt Kleinbuchstaben, Ziffern oder Bindestriche.\n' >&2
+  printf 'ENGINE_SEARCH_INSTANCE needs lowercase letters, digits or hyphens.\n' >&2
   exit 2
 fi
 project="factory-engine-search${instance:+-$instance}"
@@ -60,7 +60,7 @@ PY
 case "${1:-}" in
   seed)
     if ! mkdir "$local_dir/seed.lock"; then
-      printf 'Eine Demo wird bereits erzeugt.\n' >&2
+      printf 'A demo is already being created.\n' >&2
       exit 1
     fi
     trap 'rmdir "$local_dir/seed.lock"' EXIT
@@ -89,5 +89,5 @@ case "${1:-}" in
     worker -B tests/native/verify_experiment_demo.py --data /factory-data --output /factory-data/experiment-test
     ;;
   stop) "${compose[@]}" stop;;
-  *) printf 'Verwendung: %s {seed|links|browser|experiment-test|stop}\n' "$0" >&2; exit 2;;
+  *) printf 'Usage: %s {seed|links|browser|experiment-test|stop}\n' "$0" >&2; exit 2;;
 esac

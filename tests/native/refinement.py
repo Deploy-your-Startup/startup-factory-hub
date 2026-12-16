@@ -78,21 +78,21 @@ def main():
                 time.sleep(0.5)
             raise AssertionError("No new gate")
 
-        offer = reply(run, "Hallo")
+        offer = reply(run, "Hello")
         assert offer["previous"]["draft_offer"]
         # WHEN the owner edits the proposed scope THEN the next offer reflects it and still has no draft.
-        edited = reply(offer, "Nur auf der Startseite.")
-        assert "Startseite" in edited["previous"]["questions"][0]["context"]
+        edited = reply(offer, "Only on the home page.")
+        assert "Home page" in edited["previous"]["questions"][0]["context"]
         assert edited["revision"] == 0
         # WHEN review identifies a missing choice THEN it goes back to the brief before approval.
         question = reply(edited, edited["previous"]["questions"][0]["options"][0])
         assert question["state"] == "needs_input" and question["stage"] == "specify"
         assert not question.get("approved_sha")
-        approval = reply(question, "Ohne Ausrufezeichen")
+        approval = reply(question, "Without exclamation mark")
         assert approval["state"] == "awaiting_approval" and not approval.get("approved_sha")
         call("decision", run_id=run_id, value={"action": "reject", "digest": approval["approval_digest"]})
         stopped = until(run_id, {"stopped"})
-        assert stopped["stage"] == "approval" and "abgelehnt" in stopped["error"]
+        assert stopped["stage"] == "approval" and "rejected" in stopped["error"]
         stages = [step["stage"] for step in call("run", run_id=run_id)["steps"]]
         assert "implement" not in stages and "stop" not in stages and "feedback" not in stages
         server.shutdown()

@@ -26,7 +26,7 @@ def connection():
     url = os.environ.get("BASE_INTERNAL_URL", os.environ.get("WM_BASE_URL", "http://127.0.0.1:8800"))
     token = os.environ.get("WM_TOKEN", "")
     if not token:
-        raise RuntimeError("Windmill-Jobzugang fehlt.")
+        raise RuntimeError("The Windmill job access is missing.")
     return url.rstrip("/"), token
 
 
@@ -67,7 +67,7 @@ def api(path):
 
 def record_path(table, key):
     if not re.fullmatch(r"[a-z_]+", table) or not re.fullmatch(r"[A-Za-z0-9_-]+", str(key)):
-        raise ValueError("Ungültiger Datensatzschlüssel.")
+        raise ValueError("Invalid record key.")
     return f"f/factory/state_{table}_{key}"
 
 

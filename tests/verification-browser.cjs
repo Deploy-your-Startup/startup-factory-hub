@@ -9,14 +9,14 @@ const { install } = require('./native/fixture.cjs');
 const root = path.resolve(__dirname, '..');
 const demo = path.join(root, '.local/demo');
 const reasons = {
-  exit: 'Der Prüfbefehl ist fehlgeschlagen.',
-  failed: 'Der JUnit-Bericht meldet Fehler.',
-  invalid: 'Der JUnit-Bericht ist ungültig.',
-  stale: 'Der JUnit-Bericht stammt aus einem früheren Schritt.',
-  skipped: 'Der JUnit-Bericht enthält keine ausgeführten Tests.',
-  missing: 'Der vereinbarte JUnit-Bericht fehlt.',
-  mutated: 'Der Checkout weicht vom vorgesehenen Commit ab.',
-  retry: 'Bestanden',
+  exit: 'The check command failed.',
+  failed: 'The JUnit report contains errors.',
+  invalid: 'The JUnit report is invalid.',
+  stale: 'The JUnit report comes from an earlier step.',
+  skipped: 'The JUnit report contains no executed tests.',
+  missing: 'The agreed JUnit report is missing.',
+  mutated: 'The checkout differs from the intended commit.',
+  retry: 'Passed',
 };
 
 const contentTypes = {
@@ -79,11 +79,11 @@ async function main() {
       await station.click();
       await page.locator('#process-view').click();
       const dialog = page.getByRole('dialog', { name: detail.run.configuration.flow.stations.verify.label });
-      const evidence = dialog.getByRole('region', { name: 'Prüfnachweise' });
+      const evidence = dialog.getByRole('region', { name: 'Check evidence' });
       await evidence.getByText(reasons[name], { exact: true }).waitFor();
       const text = await evidence.innerText();
       assert.match(text, /checks\.test/);
-      assert.match(text, new RegExp('Exit-Code\\s+' + (name === 'exit' ? '1' : '0')));
+      assert.match(text, new RegExp('Exit code\\s+' + (name === 'exit' ? '1' : '0')));
       assert.ok(text.includes('junit.xml') && text.includes(proof.revision));
       assert.ok(await dialog.locator('#chat-log').isHidden() && await dialog.locator('#chat-result').isHidden());
       assert.doesNotMatch(await dialog.innerText(), /DEMO-(PRIVATE|XML|UNFILTERED)/);
@@ -91,7 +91,7 @@ async function main() {
         const previous = runs.exit.steps.find(visit => visit.stage === 'verify').result.checks[0].revision;
         assert.ok(!text.includes(previous));
       } else {
-        assert.match(text, /Prüfung korrigieren|neuen Versuch|erneut/);
+        assert.match(text, /Fix the check|new attempt|again/);
       }
       if (!show) await dialog.screenshot({ path: path.join(demo, 'verification-' + name + '.png') });
       if (!show && name === 'failed') {
@@ -106,7 +106,7 @@ async function main() {
       await page.goto('http://127.0.0.1:' + server.address().port + '/?run=' + runs.retry.run.id);
       // WHEN opening monitoring THEN both attempts link back to the original evidence.
       await page.getByRole('button', {name:/Monitoring/}).click();
-      const pairs = page.getByRole('region', {name:'Versuche desselben Auftrags'});
+      const pairs = page.getByRole('region', {name:'Attempts at the same order'});
       const links = pairs.getByRole('link');
       await links.first().waitFor();
       assert.equal(await links.count(), 2);

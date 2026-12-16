@@ -20,12 +20,12 @@ class MissingInheritedChecks(ValueError):
     def __init__(self, checks):
         self.checks = checks
         names = ", ".join(checks)
-        super().__init__(f"{names}: Die referenzierte Prüfung fehlt im Projektvertrag.")
+        super().__init__(f"{names}: The referenced check is missing in the project contract.")
 
 
 def mapping(value, name):
     if not isinstance(value, dict):
-        raise ValueError(f"{name} muss eine Zuordnung sein.")
+        raise ValueError(f"{name} must be a mapping.")
     return value
 
 
@@ -37,14 +37,14 @@ def file_path(name):
         or any(part in {"", ".", "..", ".git", ".factory"} for part in name.split("/"))
         or any(char in name for char in "\\:\n\r\0")
     ):
-        raise ValueError("Erwartet wird ein relativer Dateipfad im Projekt.")
+        raise ValueError("Expected a relative file path in the project.")
     return name
 
 
 def interface_name(repo, sha):
     names = core.git(repo, "ls-tree", "--name-only", sha, "--", INTERFACE, LEGACY_INTERFACE).splitlines()
     if len(names) > 1:
-        raise ValueError(f"Zwei Projektverträge gefunden. Bitte nur {INTERFACE} behalten.")
+        raise ValueError(f"Found two project contracts. Please use only {INTERFACE}.")
     return names[0] if names else INTERFACE
 
 
@@ -56,10 +56,10 @@ def read_blob(repo, sha, name, optional=False):
     if optional and not entry:
         return None
     if not entry.startswith(("100644 blob ", "100755 blob ")):
-        raise ValueError(f"{name} fehlt oder ist keine reguläre Datei am gewählten Git-Stand.")
+        raise ValueError(f"{name} is missing or is not a regular file at the selected Git revision.")
     blob = entry.split()[2]
     if int(core.git(repo, "cat-file", "-s", blob)) > MAX_BYTES:
-        raise ValueError(f"{name} ist größer als 256 KiB.")
+        raise ValueError(f"{name} is larger than 256 KiB.")
     # Keep trailing whitespace in block scalars, including literal command arguments.
     return subprocess.check_output(["git", "-C", str(repo), "cat-file", "blob", blob]).decode("utf-8")
 
@@ -67,7 +67,7 @@ def read_blob(repo, sha, name, optional=False):
 def document(raw, name, keys):
     value = mapping(factory_config.parse(raw), name)
     if type(value.get("version")) is not int or value["version"] != 1 or set(value) - keys - {"version"}:
-        raise ValueError(f"{name} benötigt Version 1 und bekannte Felder.")
+        raise ValueError(f"{name} needs version 1 and known fields.")
     return value
 
 
@@ -76,7 +76,7 @@ def interface(raw):
     actions = mapping(value.get("actions"), "actions")
     resources = mapping(value.get("resources", {}), "resources")
     if len(actions) + len(resources) > 100:
-        raise ValueError("Die Schnittstelle ist auf 100 Einträge begrenzt.")
+        raise ValueError("The interface is limited to 100 entries.")
     for name, action in actions.items():
         mapping(action, name)
         argv = action.get("argv")
@@ -92,13 +92,13 @@ def interface(raw):
             or not all(isinstance(arg, str) and arg and "\0" not in arg for arg in argv)
         ):
             raise ValueError(
-                f"{name} benötigt setup.*, scripts.* oder checks.* und eine argv-Liste aus Text."
+                f"{name} needs setup.*, scripts.* or checks.* and an argv list of text."
             )
         if "evidence" in action:
             from . import visual_evidence
 
             if not name.startswith("checks."):
-                raise ValueError("Bildnachweise benötigen eine checks.*-Aktion.")
+                raise ValueError("Image evidence needs a checks.* action.")
             if isinstance(action["evidence"], dict) and set(action["evidence"]) == {"ai"}:
                 from . import visual_scenes
 
@@ -116,7 +116,7 @@ def interface(raw):
             or not IDENTIFIER.fullmatch(name)
             or set(mapping(resource, name)) != {"path"}
         ):
-            raise ValueError(f"Ungültige Ressource {name}.")
+            raise ValueError(f"Invalid resource {name}.")
         file_path(resource["path"])
     return {"actions": actions, "resources": resources}
 
@@ -124,7 +124,7 @@ def interface(raw):
 def additions(base):
     extra = mapping(base["interface_additions"], "interface_additions")
     if set(extra) - {"project_id", "actions", "resources"} or not isinstance(extra.get("project_id"), str):
-        raise ValueError("Die Erweiterung der Schnittstelle braucht eine Projekt-ID.")
+        raise ValueError("The interface extension needs a project ID.")
     data = interface(
         yaml.safe_dump(
             {"version": 1, "actions": extra.get("actions", {}), "resources": extra.get("resources", {})}
@@ -134,13 +134,13 @@ def additions(base):
         any(not key.startswith(("scripts.", "checks.", "setup.")) for key in data["actions"])
         or "skills.grilling" in data["resources"]
     ):
-        raise ValueError("Ungültige Schnittstellenerweiterung.")
+        raise ValueError("Invalid interface extension.")
     return data
 
 
 GRILLING = """Challenge the planned feature before approval. Investigate facts in the repository first.
 Identify unresolved product decisions and dependencies. For each independent open decision ask a
-concrete German question with alternatives and a recommendation via status questions. Use prior answers,
+concrete English question with alternatives and a recommendation via status questions. Use prior answers,
 revisit dependent decisions next round and never invent user consent. Once settled, evaluate the plan
 against the answers and request revision if necessary. Preserve the station output format and approval."""
 
@@ -163,10 +163,10 @@ def overlay(raw, base):
 
         research_settings(value)
         if value.get("extends") != "hub" or "feature" not in lines:
-            raise ValueError("factory.yaml benötigt extends: hub und workflows.feature.")
+            raise ValueError("factory.yaml needs extends: hub and workflows.feature.")
         line = mapping(lines["feature"], "feature")
         if set(line) - {"acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
-            raise ValueError("Unbekannte Workflow-Einstellung in workflows.feature.")
+            raise ValueError("Unknown workflow setting in workflows.feature.")
         workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
             template = factory_config.parse(core.CONFIG_PATH.read_text())
@@ -181,13 +181,13 @@ def overlay(raw, base):
         for key, patch in mapping(line.get("inactive_stations", {}), "inactive_stations").items():
             mapping(patch, key)
             if key in patches or key in flow["stations"]:
-                raise ValueError(f"{key} kann nicht gleichzeitig aktiv und inaktiv sein.")
+                raise ValueError(f"{key} cannot be active and inactive at the same time.")
         active = layout.aliases(flow["stations"])
         # Delivery operations need the verified commit. Compile their edges after the
         # handoff, outside the trusted approval, verification and review sequence.
         routes = {key: patch for key, patch in patches.items() if "uses" in mapping(patch, key)}
         if routes and result_routes.KEYS.intersection(line):
-            raise ValueError("routing: Übergänge entweder an den Stationen oder als eigene Regel definieren.")
+            raise ValueError("routing: Define transitions either on the stations or as a separate rule.")
         patches = {key: patch for key, patch in patches.items() if key not in routes}
         entry = None
         renames = {}
@@ -196,7 +196,7 @@ def overlay(raw, base):
                 continue
             role = patch["role"]
             if not isinstance(role, str) or role not in active or role in renames:
-                raise ValueError(f"{stage}: Unbekannte oder doppelte Rolle.")
+                raise ValueError(f"{stage}: Unknown or duplicate role.")
             renames[role] = stage
         layout.replace_aliases(flow, renames)
         active = layout.aliases(flow["stations"])
@@ -207,19 +207,19 @@ def overlay(raw, base):
                 continue
             stage = active.get(stage, stage)
             if stage in patched:
-                raise ValueError(f"{stage}: Stationsoptionen müssen eindeutig sein.")
+                raise ValueError(f"{stage}: Station options must be unique.")
             patched.add(stage)
             if stage not in flow["stations"]:
                 if patch.get("role") != "check" or patch.get("kind") != "script":
-                    raise ValueError(f"{stage} ist keine gültige zusätzliche Prüfung.")
+                    raise ValueError(f"{stage} is not a valid additional check.")
                 flow["stations"][stage] = {"role": "check", "kind": "script", "next": {}}
             station = flow["stations"][stage]
             if "role" in patch and patch["role"] != station.get("role", stage):
-                raise ValueError(f"{stage}: Die Stationsrolle darf sich nicht ändern.")
+                raise ValueError(f"{stage}: The station role must not change.")
             if "kind" in patch and patch["kind"] != station["kind"]:
-                raise ValueError(f"{stage}: Die Stationsart darf sich nicht ändern.")
+                raise ValueError(f"{stage}: The station type must not change.")
             if set(patch) - factory_config.OPTIONS - {"on", "role", "kind"}:
-                raise ValueError(f"{stage} enthält unzulässige Einstellungen.")
+                raise ValueError(f"{stage} contains settings that are not allowed.")
             for outcome, edge in mapping(patch.get("on", {}), "on").items():
                 target = result_routes.destination(edge, stage)
                 if routes and stage == active[layout.BUILTIN["handoff"]] and outcome == "pass":
@@ -246,10 +246,10 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE, LEGACY_INTERFACE):
         # A local, explicitly pinned preview may only add the two contracts to this exact base.
         if not re.fullmatch("[0-9a-f]{40}", preview) or core.git(repo, "rev-parse", preview + "^") != sha:
-            raise ValueError("Die Vorschau der Projektverträge passt nicht mehr zum Ausgangscommit.")
+            raise ValueError("The project contract preview no longer matches the base commit.")
         changes = set(core.git(repo, "diff", "--name-status", sha, preview).splitlines())
         if changes != {"A\t" + interface_name(repo, preview), "A\t" + PLAYBOOK}:
-            raise ValueError("Eine Vertragsvorschau darf nur die beiden YAML-Dateien hinzufügen.")
+            raise ValueError("A contract preview may only add the two YAML files.")
         ref = preview
     harness = interface(read_blob(repo, ref, INTERFACE))
     check_catalog = sorted(key for key in harness["actions"] if key.startswith("checks."))
@@ -257,7 +257,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for group, items in additions(base).items():
             for name, item in items.items():
                 if name in harness[group] and item != harness[group][name]:
-                    raise ValueError(f"{name} ist im Projekt bereits anders definiert.")
+                    raise ValueError(f"{name} is already defined differently in the project.")
                 harness[group][name] = item
         harness = interface(yaml.safe_dump({"version": 1, **harness}))
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
@@ -304,7 +304,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         elif inherited and any(
             station.get(field, []) != inherited.get(field, []) for field in ("setup", "checks")
         ):
-            raise ValueError(f"{key}: Die Prüfaktionen aus dem Projektvertrag bleiben erforderlich.")
+            raise ValueError(f"{key}: The check actions from the project contract remain required.")
         checks[key] = station
     checks.update({key: station for key, station in project_checks.items() if key not in checks})
     layout.install_checks(flow["stations"], checks)
@@ -330,22 +330,22 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     for key, resource in harness["resources"].items():
         if key.startswith("skills.") and (package := tree(repo, sha, resource["path"])):
             if key == "skills.grilling" or key.startswith(local_skills.PREFIX):
-                raise ValueError(f"Reservierte Skill-ID: {key}")
+                raise ValueError(f"Reserved skill ID: {key}")
             harness.setdefault("packages", {})[key] = package
             continue
         if not read_blob(repo, sha, resource["path"]).strip():
-            raise ValueError(f"{resource['path']} ist leer.")
+            raise ValueError(f"{resource['path']} is empty.")
     harness["skills"] = {}
     for stage, station in flow["stations"].items():
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
-                raise ValueError(f"{stage}: fehlendes Skript {key}.")
+                raise ValueError(f"{stage}: missing script {key}.")
         for key in station.get("tools", []):
             if key not in harness["actions"]:
-                raise ValueError(f"{stage}: fehlendes Werkzeug {key}.")
+                raise ValueError(f"{stage}: missing tool {key}.")
         for key in station.get("available_skills", []):
             if key in station.get("skills", []) or key not in harness.get("packages", {}):
-                raise ValueError(f"{stage}: {key} muss ein optionales Projektpaket sein.")
+                raise ValueError(f"{stage}: {key} must be an optional project package.")
         total = 0
         for key in station.get("skills", []):
             if key in harness.get("packages", {}):
@@ -353,7 +353,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             if key.startswith(local_skills.PREFIX):
                 authorized = local_skill_grants if local_skill_grants is not None else base_stations.get(station.get("role", stage), {}).get("skills", [])
                 if key not in authorized:
-                    raise ValueError("Lokale Skills müssen im Hub an der Station ausgewählt werden.")
+                    raise ValueError("Local skills must be selected on the station in the Hub.")
                 total += len(local_skills.read(core.DATA, key))
                 continue
             if key == "skills.grilling":
@@ -361,29 +361,29 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             elif key in harness["resources"]:
                 body = read_blob(repo, sha, harness["resources"][key]["path"])
             else:
-                raise ValueError(f"{stage}: fehlender Skill {key}.")
+                raise ValueError(f"{stage}: missing skill {key}.")
             harness["skills"][key] = body
             total += len(body)
         if total > local_skills.LIMIT:
-            raise ValueError(f"{stage}: Skills sind auf {local_skills.LIMIT} Zeichen begrenzt.")
+            raise ValueError(f"{stage}: Skills are limited to {local_skills.LIMIT} characters.")
         for key in station.get("inputs", []):
             if key not in harness["resources"]:
-                raise ValueError(f"{stage} benötigt die fehlende Ressource {key}.")
+                raise ValueError(f"{stage} needs the missing resource {key}.")
     preview_key = flow["publish"].get("preview_resource")
     if preview_key:
         from . import product_review
         if preview_key not in harness["resources"]:
-            raise ValueError("Fehlende Vorschau-Ressource: " + preview_key)
+            raise ValueError("Missing preview resource: " + preview_key)
         raw = read_blob(repo, ref, harness["resources"][preview_key]["path"])
         product_review.preview(raw, ref)
         harness["preview"] = raw
     notes = flow["publish"]["notes_resource"]
     if notes:
         if notes not in harness["resources"]:
-            raise ValueError("Fehlende Ressource für die PR-Beschreibung: " + notes)
+            raise ValueError("Missing resource for the PR description: " + notes)
         harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
         if len(harness["delivery_notes"]) > 8000:
-            raise ValueError("PR-Hinweise sind auf 8000 Zeichen begrenzt.")
+            raise ValueError("PR notes are limited to 8000 characters.")
     primary_check = layout.aliases(flow["stations"])[layout.BUILTIN["primary_check"]]
     verify = flow["stations"][primary_check]
     verify.setdefault("checks", ["checks.test"])
@@ -394,18 +394,18 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     visual = [(stage, key) for stage, keys in station_actions.items() for key in keys
               if "evidence" in harness["actions"].get(key, {})]
     if len(visual) > 1 or (visual and visual[0][0] != primary_check):
-        raise ValueError("Genau eine Bildprüfung in der abschließenden Prüfstation auswählen.")
+        raise ValueError("Select exactly one image check in the final check station.")
     ids = list(dict.fromkeys(action for actions in station_actions.values() for action in actions))
     for stage, actions in station_actions.items():
         for key in actions:
             if key not in harness["actions"]:
-                raise ValueError(f"{stage} benötigt die fehlende Aktion {key} in {INTERFACE}.")
+                raise ValueError(f"{stage} needs the missing action {key} in {INTERFACE}.")
     unused = [
         key for key, action in harness["actions"].items()
         if key.startswith("checks.") and key not in ids and not (key in check_catalog and action.get("selectable"))
     ]
     if unused:
-        raise ValueError("Keiner Station zugewiesene Checks: " + ", ".join(unused))
+        raise ValueError("Checks not assigned to any station: " + ", ".join(unused))
     return layout.resolve_feature(flow, defaults), {
         **harness,
         "sha": ref,
@@ -425,7 +425,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
 
 def snapshot(project, sha, base):
     if "interface_additions" in base and base["interface_additions"]["project_id"] != project["id"]:
-        raise ValueError("Die Schnittstellenerweiterung gehört zu einem anderen Projekt.")
+        raise ValueError("The interface extension belongs to another project.")
     from windmill_factory import publication
 
     # Existing startups own their workflow. Portfolio defaults are only copied during setup.

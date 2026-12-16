@@ -53,7 +53,7 @@ def recorded_digest(run):
 
 def stale_decision_message(run):
     if run.get("gate_kind", "approval") == "approval":
-        return "Der Planstand hat sich geändert. Bitte neu laden."
+        return "The plan revision has changed. Please reload."
     return human_decisions.stale_decision_message(run)
 
 
@@ -62,9 +62,9 @@ def apply_decision(run, action, feedback):
         return human_decisions.apply_decision(run, action, feedback)
     run["approved_sha"] = run["sha"] if action == "approve" else None
     return {
-        "approve": "Plan freigegeben.",
-        "revise": "Plan zur Überarbeitung zurückgegeben: " + feedback,
-        "reject": "Plan abgelehnt.",
+        "approve": "Plan approved.",
+        "revise": "Plan returned for revision: " + feedback,
+        "reject": "Plan rejected.",
     }[action]
 
 
@@ -97,7 +97,7 @@ def authorize(run, station):
         "draft_plan", "review_plan", "approve_plan",
     })
     if required and (not run.get("approved_sha") or core.plan_digest(run) != run.get("approval_digest")):
-        raise ValueError("Für diesen Planstand fehlt eine gültige Freigabe.")
+        raise ValueError("A valid approval is missing for this plan revision.")
     if operation in {"review_candidate", "handoff"}:
         return verified_evidence(run, station)
     return None
@@ -149,7 +149,7 @@ SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff}
 def review_stages(stations):
     reviews = [name for name in ("review", "second_review") if name in stations]
     if not reviews:
-        raise ValueError("Mindestens ein Code-Review ist erforderlich.")
+        raise ValueError("At least one code review is required.")
     return reviews
 
 
@@ -158,7 +158,7 @@ PLAN_FILES = ("proposal.md", "tasks.md", "specs/feature/spec.md")
 
 def save_plan_documents(work, spec_path, documents):
     if not isinstance(documents, dict) or set(documents) != set(PLAN_FILES):
-        raise ValueError("Spezifikation benötigt proposal.md, tasks.md und specs/feature/spec.md.")
+        raise ValueError("The specification needs proposal.md, tasks.md and specs/feature/spec.md.")
     for name in PLAN_FILES:
         target = work / spec_path / name
         if (
@@ -167,7 +167,7 @@ def save_plan_documents(work, spec_path, documents):
             or not isinstance(documents[name], str)
             or not documents[name].strip()
         ):
-            raise ValueError("Ungültiges Spezifikationsdokument: " + name)
+            raise ValueError("Invalid specification document: " + name)
     for name in PLAN_FILES:
         target = work / spec_path / name
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -184,12 +184,12 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
     if graph.get("engine"):
         sequence = graph.get("required_passes", [])
         if stage not in sequence:
-            raise ValueError("Für die Übergabe fehlt die durchgehende Prüfkette.")
+            raise ValueError("The continuous chain of checks is missing for the handoff.")
     else:
         sequence = ["verify", *review_stages(graph["stations"]), "result"]
     required = sequence[: sequence.index(stage)]
     if len(run["history"]) < len(required):
-        raise ValueError(f"{stage}: Für die Übergabe fehlen Prüfungen oder Reviews.")
+        raise ValueError(f"{stage}: Checks or reviews are missing for the handoff.")
     visits = [core.get("steps", step_id) for step_id in run["history"][-len(required) :]] if required else []
     candidate = run["sha"]
     for name, visit in zip(reversed(required), reversed(visits), strict=True):
@@ -201,7 +201,7 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
             or visit.get("output_sha") != candidate
             or (visit.get("result") or {}).get("status") != "pass"
         ):
-            raise ValueError(f"{stage}: Erfolgreicher Schritt {name} für den aktuellen Stand fehlt.")
+            raise ValueError(f"{stage}: Successful step {name} is missing for the current revision.")
         candidate = visit["input_sha"]
     evidence = None
     harness = run["harness"]
@@ -213,16 +213,16 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
             selected = harness["station_actions"][name]
             revision = visit["result"].get("verification_sha")
             if not revision:
-                raise ValueError(f"{name}: Für die Prüfung fehlt der geprüfte Stand.")
+                raise ValueError(f"{name}: The checked revision is missing for the check.")
             verification.require_passing(visit["result"], harness | {"selected": selected}, revision)
     if evidence is None:
-        raise ValueError("Für den aktuellen Stand fehlt die abschließende Prüfung.")
+        raise ValueError("The final check is missing for the current revision.")
     delivered = (evidence.get("delivery") or {}).get("sha")
     if graph.get("engine") and delivered and any(
         visit["result"].get("verification_sha") != delivered
         for visit in visits if operation_for(graph, visit["stage"]) == "check_candidate"
     ):
-        raise ValueError("Die zusätzliche Prüfung belegt einen anderen Lieferstand.")
+        raise ValueError("The additional check proves a different delivery revision.")
     return evidence
 
 
@@ -266,7 +266,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         "harness": harness,
         "max_turns": station.get("agent_turns", run["flow"]["limits"]["agent_turns"]),
         "command_timeout": seconds,
-        "message": run["previous"].get("summary", "Ergebnisbranch erstellt."),
+        "message": run["previous"].get("summary", "Result branch created."),
         "prompt": BASE
         + write_policy.prompt(run)
         + ("" if exploring else station_prompt(role, {line.role(graph, key) for key in graph["stations"]}))
@@ -375,8 +375,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
 
         changes = candidate_merge.prepare(work, run, project)
         result = dict(changes, status="pass", summary=(
-            f"{len(changes['files'])} Dateien zusammengeführt. "
-            f"{len(changes['conflicts'])} Textkonflikte im nächsten Schritt zu lösen."
+            f"{len(changes['files'])} files merged. "
+            f"{len(changes['conflicts'])} text conflicts to resolve in the next step."
         ))
     else:
         result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
@@ -392,7 +392,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     if exploring and result["status"] == "pass":
         scope_summary = result.get("summary")
         if not isinstance(scope_summary, str) or not scope_summary.strip():
-            raise ValueError("Der gemeinsame Brief braucht eine Zusammenfassung.")
+            raise ValueError("The joint brief needs a summary.")
         result = {
             "status": "questions",
             **({"harness_events": result["harness_events"]} if "harness_events" in result else {}),
@@ -400,7 +400,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "summary": scope_summary,
             "questions": [
                 {
-                    "question": "Passt dieser Arbeitsauftrag? Du kannst ihn noch ändern.",
+                    "question": "Does this work order fit? You can still change it.",
                     "context": scope_summary,
                     "options": [draft_action],
                 }
@@ -430,11 +430,11 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             or (operation != "draft_plan" and path.startswith(run["spec_path"] + "/"))
             or not allowed
         ):
-            raise ValueError("Unerlaubte Dateiänderung: " + path)
+            raise ValueError("Forbidden file change: " + path)
     if operation == "draft_plan" and result["status"] == "pass":
         for path in PLAN_FILES:
             if not core.safe_read(work / run["spec_path"] / path, work).strip():
-                raise ValueError("Spezifikation unvollständig.")
+                raise ValueError("Specification incomplete.")
     if operation == "analyze_conflicts" and result["status"] == "pass":
         # The read-only model cannot supply file changes or attest the merge.
         # Only the trusted composer stages changes after the analysis has passed.
@@ -443,7 +443,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         result.update(candidate_merge.prepare(work, run, project))
     artifact = work / ".factory" / run_id / job_id
     if not artifact.resolve().is_relative_to(work.resolve()):
-        raise ValueError("Ungültiges Artefaktverzeichnis.")
+        raise ValueError("Invalid artifact directory.")
     artifact.mkdir(parents=True, exist_ok=True)
     if operation == "handoff":
         result.update(
@@ -470,7 +470,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             or latest["state"] != "running"
             or latest["sha"] != step["input_sha"]
         ):
-            raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
+            raise ValueError("Late result from a stopped job.")
         # Persist the validated result before making its commit visible in the mirror.
         step["pending"] = {"sha": sha, "result": result}
         core.put("steps", job_id, step)
@@ -490,7 +490,7 @@ def finish(latest, step, evidence):
     current = core.git(mirror, "for-each-ref", "--format=%(objectname)", ref)
     if current != sha:
         if not pending or current not in ("", step["input_sha"]):
-            raise ValueError("Abweichender Git-Stand im Lauf.")
+            raise ValueError("Unexpected Git revision in the run.")
         work = core.DATA / "jobs" / job_id / "repo"
         core.git(work, "push", str(mirror), sha + ":" + ref)
     if pending:
@@ -512,7 +512,7 @@ def finish(latest, step, evidence):
         existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
         if existing != result["candidate_sha"]:
             if existing:
-                raise ValueError("Abweichender Git-Stand im Ergebnis.")
+                raise ValueError("Unexpected Git revision in the result.")
             core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], "")
         if not latest["flow"].get("engine"):
             latest.update(state="completed", step=None, finished=time.time())
@@ -535,7 +535,7 @@ def on_complete(run, step):
             except (RuntimeError, ValueError, OSError, KeyError, TypeError):
                 decision = {
                     "outcome": "failed", "target": "stop",
-                    "summary": "Übergabeprüfung fehlgeschlagen. Die Veröffentlichung bleibt gesperrt.",
+                    "summary": "The handoff check failed. Publication stays blocked.",
                 }
             run["release_decision"] = decision
             if decision["target"] == "stop":
@@ -564,11 +564,11 @@ def legacy_checkpoint(run, status):
     if status == "stopped":
         if run["state"] != "stopped":
             previous = run.get("previous") or {}
-            reason = previous.get("summary") or "Der Lauf wurde beendet."
+            reason = previous.get("summary") or "The run was ended."
             if operation == "approve_plan":
                 reason = run["messages"][-1]["text"]
             elif previous.get("status") in {"revise", "questions"} and operation in {"draft_plan", "review_plan"}:
-                reason = "Limit für Planüberarbeitungen erreicht."
+                reason = "Limit for plan revisions reached."
             elif (
                 operation in {"verify_candidate", "review_candidate"}
                 and previous.get("error_kind") != "environment"
@@ -578,7 +578,7 @@ def legacy_checkpoint(run, status):
                     routes.get(previous.get("status")) == station_for(graph, "relay_feedback")
                     and run["rework"] >= run["flow"]["limits"]["rework"]
                 ):
-                    reason = "Limit für Nacharbeit erreicht."
+                    reason = "Rework limit reached."
             run.update(state="stopped", stopped=True, finished=time.time(), error=reason)
             core.put("runs", run["id"], run)
     if status == "completed":
@@ -588,6 +588,6 @@ def legacy_checkpoint(run, status):
             or operation != "review_candidate"
             or run["previous"]["status"] != "pass"
         ):
-            raise ValueError("Abschluss ohne erfolgreiche Prüfung nicht möglich.")
+            raise ValueError("Completion is not possible without a successful check.")
         run.update(state="completed", step=None, finished=time.time())
         core.put("runs", run["id"], run)

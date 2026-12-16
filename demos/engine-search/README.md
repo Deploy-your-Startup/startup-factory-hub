@@ -1,87 +1,64 @@
-# Suche mit echten Windmill-Läufen vorführen
+# Demonstrate a search with real Windmill runs
 
-Zwei Beispielfabriken zeigen den Designer, eine eigene Prüfstation, die
-Nacharbeit nach einem fehlgeschlagenen JUnit-Bericht, Anforderungsnachweise,
-einen Vergleich von Review-Anweisungen und ein Produktexperiment. Git-Projekte,
-Pläne und Modellantworten sind synthetisch. Windmill führt die Produktionslinien
-und Worker-Jobs aus. Der lokale Versuchsrunner speichert den Vergleich zum
-abgeschlossenen Suchlauf im selben Workspace.
-Der Browser verwendet den normalen Hub und dessen lokale Anmeldung.
+Two sample factories show the designer, a custom check station, rework after a failed JUnit report,
+requirement evidence, a comparison of review instructions and a product experiment. Git projects, plans and
+model responses are synthetic. Windmill executes the production lines and worker jobs. The local trial runner
+saves the comparison for the completed search run in the same workspace. The browser uses the normal Hub and
+its local sign-in.
 
-## Starten
+## Start
 
-Docker Compose mit Unterstützung für `!override` und Python 3 müssen verfügbar
-sein. Aus dem Factory-Hub-Checkout ausführen:
+Docker Compose with support for `!override` and Python 3 must be available. Run from the Factory Hub checkout:
 
 ```sh
 demos/engine-search/run.sh seed
 demos/engine-search/run.sh links
 ```
 
-Der erste Aufruf baut die Images mit den Dockerfiles des Hubs, startet das
-Compose-Projekt `factory-engine-search` und installiert den gleichnamigen
-Windmill-Workspace. Beide Worker und PostgreSQL verwenden ein internes Netz.
-Die Oberfläche ist auf [127.0.0.1:18863](http://127.0.0.1:18863/) erreichbar.
-Der Hub liest den eingeschränkten UI-Schlüssel serverseitig. Die ausgegebenen
-Links enthalten lokale Lauf- und Fabrik-IDs der Demo.
+The first call builds the images with the Hub's Dockerfiles, starts the Compose project
+`factory-engine-search` and installs the Windmill workspace of the same name. Both workers and PostgreSQL use
+an internal network. The interface is available at [127.0.0.1:18863](http://127.0.0.1:18863/). The Hub reads
+the restricted UI key on the server side. The links printed contain local run and factory IDs of the demo.
 
-`seed` erzeugt pro Aufruf einen gestoppten ersten Versuch, dessen abgeschlossenen
-zweiten Versuch, einen Suchlauf für die Anforderungsnachweise und ein Experiment,
-das auf die Entscheidung des Owners wartet. Dazu speichert es den
-Anforderungsbericht und zwei Vergleichspaare je Aufgabe. Die Modellendpunkte
-laufen nur während der Vorbereitung im Projektworker. Die Git-Repositories
-haben keine Remote-Verbindung und die Produktionslinie ist ausdrücklich auf
-lokale Übergabe eingestellt.
+With every call, `seed` creates a stopped first attempt, its completed second attempt, a search run for the
+requirement evidence and an experiment waiting for the owner's decision. It also saves the requirement report
+and two comparison pairs per task. The model endpoints run in the project worker only during preparation. The
+Git repositories have no remote connection, and the production line is explicitly set to local handoff.
 
-Für die Abnahme eines Release-Tags kann im Checkout dieses Tags
-`ENGINE_SEARCH_INSTANCE=release` gesetzt werden. Das erzeugt ein eigenes
-Compose-Projekt und schreibt nach `.local/engine-search-release/`. Dieselben
-Einstellungen bei `seed`, `links`, `browser` und `stop` verwenden. Wenn die
-Branch-Demo parallel läuft, für den Tag einen eigenen Loopback-Port und zwei
-freie Subnetze setzen.
+To accept a release tag, `ENGINE_SEARCH_INSTANCE=release` can be set in that tag's checkout. This creates a
+separate Compose project and writes to `.local/engine-search-release/`. Use the same settings for `seed`,
+`links`, `browser` and `stop`. If the branch demo is running in parallel, set a separate loopback port and two
+free subnets for the tag.
 
-`ENGINE_SEARCH_PORT` ändert den Loopback-Port. Bei einem Konflikt mit bereits
-vergebenen Docker-Subnetzen können `ENGINE_SEARCH_WORKER_SUBNET` und
-`ENGINE_SEARCH_UI_SUBNET` auf freie IPv4-Subnetze gesetzt werden. Für bereits
-verfügbare Images kann `ENGINE_SEARCH_PREBUILT=1` mit
-`ENGINE_SEARCH_WINDMILL_IMAGE`, `ENGINE_SEARCH_WORKER_IMAGE`,
-`ENGINE_SEARCH_CONTROL_IMAGE` und `ENGINE_SEARCH_UI_IMAGE` verwendet werden.
-`demos/engine-search/run.sh stop` stoppt die Demo und erhält ihre Daten.
+`ENGINE_SEARCH_PORT` changes the loopback port. If there is a conflict with Docker subnets already in use,
+`ENGINE_SEARCH_WORKER_SUBNET` and `ENGINE_SEARCH_UI_SUBNET` can be set to free IPv4 subnets. For images that are
+already available, `ENGINE_SEARCH_PREBUILT=1` can be used with `ENGINE_SEARCH_WINDMILL_IMAGE`,
+`ENGINE_SEARCH_WORKER_IMAGE`, `ENGINE_SEARCH_CONTROL_IMAGE` and `ENGINE_SEARCH_UI_IMAGE`.
+`demos/engine-search/run.sh stop` stops the demo and keeps its data.
 
-## Rundgang
+## Tour
 
-1. Öffne den **Factory Hub** und wähle **Beispielfabrik · Suche und Nacharbeit**.
-   Öffne über **Produktionslinien** die **Standardlinie**. **Suchhinweis bei
-   null Treffern prüfen** liegt zwischen Umsetzung und abschließender Prüfung.
-   Der erste Versuch im Verlauf zeigt weiterhin die ursprüngliche Bezeichnung
-   **Leeren Zustand prüfen**.
-2. Öffne den zweiten Versuch **Suchfunktion mit Nacharbeit**. Wähle
-   **Suchhinweis bei null Treffern prüfen** und anschließend
-   **Prozess anschauen**. Über **Stationsbesuch auswählen** lassen
-   sich die erste fehlgeschlagene Prüfung und die bestandene Wiederholung
-   öffnen. **Prüfnachweise** zeigt zweimal Exit-Code 0, den Fehler im ersten
-   JUnit-Bericht, die Nacharbeit und die beiden geprüften Git-Stände. Wähle
-   **Anforderungsnachweise** und **Jetzt lokal auswerten**. Die beiden
-   bestandenen Prüfbesuche unter `empty_state` und `search_release_check`
-   zeigen denselben freigegebenen Lieferstand und die zugeordneten Tests.
-3. Öffne im Factory Hub **Beispielfabrik · Anforderungsnachweise** und
-   dort im abgeschlossenen Suchlauf **Anforderungsnachweise**. Der ausgeführte
-   JUnit-Test referenziert für **SEARCH-MATCH** die Testfunktion am geprüften
-   Git-Stand. Für **SEARCH-EMPTY** fehlt ein zugeordneter Test.
-   **Laufdaten** zeigt Prüfbesuch, Freigabe und Lieferstand.
-4. Öffne im selben Suchlauf **Review-Varianten vergleichen**. Der lokale
-   Vergleich zeigt unter anderem ein verbessertes Verhalten, nur einen
-   gestiegenen Score, einen Fehlalarm und den Abbruch bei Modellausfall.
-   **Versuchsaufbau und Review-Anweisungen** zeigt denselben Lieferstand wie
-   der Anforderungsbericht. Der [Versuchsaufbau](../../docs/review-comparison.md)
-   beschreibt den Score und den zurückgehaltenen Verhaltenstest.
-5. Öffne im Verlauf von **Beispielfabrik · Suche und Nacharbeit** das
-   **Produktexperiment**. Die erste Beobachtung zeigt **0 von 2**
-   und **Zu wenige Daten**, die zweite **3 von 10** und **Ziel erreicht**.
-   **Weitermachen und Lauf abschließen** bleibt für den Owner anklickbar.
-   Über **Messung auswerten** sind beide Stationsbesuche sichtbar.
+1. Open the **Factory Hub** and choose **Sample factory · Search and rework**. Under **Production lines**, open
+   the **Standard line**. **Check search hint with zero matches** is between the implementation and the final
+   check. The first attempt in the history still shows the original label **Check empty state**.
+2. Open the second attempt **Search function with rework**. Choose **Check search hint with zero matches** and then
+   **View process**. With **Choose station visit** you can open the first failed check and the passed repetition.
+   **Check evidence** shows exit code 0 twice, the failure in the first JUnit report, the rework and the two Git
+   revisions checked. Choose **Requirement evidence** and **Evaluate locally now**. The two passed check visits
+   under `empty_state` and `search_release_check` show the same approved delivery revision and the assigned tests.
+3. In the Factory Hub, open **Sample factory · Requirement evidence** and, in its completed search run,
+   **Requirement evidence**. For **SEARCH-MATCH**, the executed JUnit test refers to the test function at the checked
+   Git revision. For **SEARCH-EMPTY**, an assigned test is missing. **Run data** shows the check visit, approval and
+   delivery revision.
+4. In the same search run, open **Compare review variants**. Among other things, the local comparison shows improved
+   behavior, a case where only the score increased, a false positive and the abort after a model failure.
+   **Experiment setup and review instructions** shows the same delivery revision as the requirement report. The
+   [trial setup](../../docs/review-comparison.md) describes the score and the held-back behavior test.
+5. In the history of **Sample factory · Search and rework**, open the **Product experiment**. The first observation
+   shows **0 of 2** and **Not enough data**, the second **3 of 10** and **Goal reached**. **Continue and complete run**
+   stays clickable for the owner. Both station visits are visible through **Evaluate measurement**.
 
-## Browserprüfung
+## Browser check
 
 ```sh
 npm ci
@@ -89,15 +66,11 @@ npx playwright install chromium
 demos/engine-search/run.sh browser
 ```
 
-Mit installiertem Chrome lässt sich `CHROMIUM_PATH` auf dessen ausführbare
-Datei setzen. Der Browsertest öffnet beide Fabriken im laufenden Hub, folgt
-dem Designer und den älteren Versuchen, prüft die beiden echten Besuche und
-öffnet beide Berichte zum gleichen Lieferstand. Er speichert die Ansichten unter
-`.local/engine-search/screenshots/`. Laufdaten und Links liegen unter
+If Chrome is installed, `CHROMIUM_PATH` can be set to its executable. The browser test opens both factories in the
+running Hub, follows the designer and the older attempts, checks the two real visits and opens both reports for the
+same delivery revision. It saves the views under `.local/engine-search/screenshots/`. Run data and links are under
 `.local/engine-search/data/`.
 
-`demos/engine-search/run.sh experiment-test` erzeugt eigene Läufe über die
-gleiche Oberfläche. Der Test prüft ungültige Eingaben, Abbruch, erneute
-Beobachtung, die Owner-Entscheidung und die gespeicherten Windmill-Besuche.
-Er lässt den vorbereiteten Demo-Lauf zur Entscheidung offen. Die Bilder und
-Nachweise liegen unter `.local/engine-search/data/experiment-test/`.
+`demos/engine-search/run.sh experiment-test` creates its own runs through the same interface. The test checks invalid
+inputs, cancellation, another observation, the owner decision and the saved Windmill visits. It leaves the prepared
+demo run open for a decision. The images and evidence are under `.local/engine-search/data/experiment-test/`.

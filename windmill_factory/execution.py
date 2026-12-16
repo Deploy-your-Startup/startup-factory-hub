@@ -45,10 +45,10 @@ def start_flow(run):
                 continue
             selected = backend.actions(run, key)
             if selected is not None and (not selected or any(action not in actions for action in selected)):
-                raise ValueError(f"{key}: Keine vollständige Zuordnung zu ausführbaren Aktionen.")
+                raise ValueError(f"{key}: No complete mapping to executable actions.")
     start = backend.start_station(run)
     if start not in graph["stations"]:
-        raise ValueError("Ungültiger Einstieg in die gespeicherte Linie.")
+        raise ValueError("Invalid entry point into the saved line.")
     definition = flow.for_run(run)
     path = "f/factory/order_" + run["id"]
     store.request("POST", store.api("/flows/create"), {"path": path, **definition})
@@ -68,7 +68,7 @@ def start_flow(run):
     except Exception:
         # A lost response must not start a second flow. The preassigned job ID is stable.
         if not store.request("GET", store.api("/jobs_u/get/" + job_id), missing=True):
-            mark_stopped(run, "Windmill-Flow konnte nicht gestartet werden.")
+            mark_stopped(run, "The Windmill flow could not be started.")
             core.put("runs", run["id"], run)
             raise
 
@@ -85,12 +85,12 @@ def start_record_run(factory_id, graph, actions, values, task, *, provider=None,
         station.get("requires_approval") or line.grants_approval(station)
         for station in snapshot["stations"].values()
     ):
-        raise ValueError("Diese Stationen benötigen einen Git-basierten Lauf.")
+        raise ValueError("These stations need a Git-based run.")
     if set(capture_output) - actions.keys():
-        raise ValueError("Aufzeichnung benötigt eine bekannte Aktion.")
+        raise ValueError("Recording needs a known action.")
     factories.require(factory_id)
     if provider is None and any(station["kind"] == "agent" for station in snapshot["stations"].values()):
-        raise ValueError("Für die Agentenstation wird ein Modell benötigt.")
+        raise ValueError("The agent station needs a model.")
     run_id = uuid.uuid4().hex[:12]
     sha = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
     run = {
@@ -108,7 +108,7 @@ def start_record_run(factory_id, graph, actions, values, task, *, provider=None,
 def require_run(run_id):
     run = core.get("runs", run_id)
     if not run:
-        raise ValueError("Auftrag nicht gefunden.")
+        raise ValueError("Order not found.")
     return run
 
 
@@ -116,7 +116,7 @@ def require_flow(run_id):
     run = require_run(run_id)
     root = os.environ.get("WM_ROOT_FLOW_JOB_ID") or os.environ.get("WM_FLOW_JOB_ID")
     if root != run.get("windmill_job_id"):
-        raise ValueError("Dieser Schritt gehört nicht zum Windmill-Flow des Auftrags.")
+        raise ValueError("This step does not belong to the Windmill flow of the order.")
     return run
 
 
@@ -127,7 +127,7 @@ def checkpoint(run_id, status, stage=None):
     if status == "advance":
         return advance(run_id, stage)
     if status == "invalid_stage":
-        raise ValueError("Keine ausführbare Station für den gespeicherten Übergang.")
+        raise ValueError("No executable station for the saved transition.")
     if status == "budget_result":
         run = require_flow(run_id)
         return {"run_id": run_id, **run["previous"], "rework": run["rework"]}
@@ -137,7 +137,7 @@ def checkpoint(run_id, status, stage=None):
             graph = run["flow"]
             operation = getattr(backend_for(graph), "legacy_checkpoint", None)
             if graph.get("engine") or operation is None:
-                raise ValueError("Nur ein gültiger Übergang kann diese Linie abschließen.")
+                raise ValueError("Only a valid transition can complete this line.")
             operation(run, status)
     run = require_flow(run_id)
     return {"run_id": run_id, "status": status, "revision": run["revision"], "rework": run["rework"]}
@@ -156,19 +156,19 @@ def advance(run_id, stage):
                 backend_for(graph).on_complete(run, core.get("steps", transition["visit_id"]))
             return transition
         if stage != run["cursor"] or run["state"] not in {"running", "completed"}:
-            raise ValueError("Veralteter Stationsübergang.")
+            raise ValueError("Outdated station transition.")
         visit = core.get("steps", run["history"][-1]) if run["history"] else None
         if (
             not visit or visit["run_id"] != run_id or visit["stage"] != stage
             or visit["state"] != "completed" or visit["output_sha"] != run["sha"]
         ):
-            raise ValueError("Für den Übergang fehlt ein gültiger Stationsbesuch.")
+            raise ValueError("A valid station visit is missing for the transition.")
         result = visit["result"]
         status = result["status"]
         station = graph["stations"][stage]
         target = station["next"].get(status)
         if target is None:
-            raise ValueError("Ungültiges Prozessergebnis.")
+            raise ValueError("Invalid process result.")
         reason = None
         quota = station.get("retry", {}).get(status)
         if result.get("error_kind") == "environment":
@@ -179,7 +179,7 @@ def advance(run_id, stage):
             counter = graph.get("retry_counters", {}).get(quota)
             if used >= limit or (counter and run[counter] >= limit):
                 target = "stop"
-                reason = graph.get("retry_labels", {}).get(quota, "Limit für den Rückweg erreicht.")
+                reason = graph.get("retry_labels", {}).get(quota, "The limit for the return path has been reached.")
             else:
                 run["transition_limits"][quota] = used + 1
         transition = {
@@ -210,21 +210,21 @@ def prepare_gate(run_id, kind, station=None):
         run = require_flow(run_id)
         job_id = os.environ["WM_JOB_ID"]
         if run["state"] == "stopped":
-            raise ValueError("Der Lauf ist bereits beendet.")
+            raise ValueError("The run has already ended.")
         graph = run["flow"]
         backend = backend_for(graph)
         human_visit = kind == "station"
         if graph.get("engine"):
             if station != run["cursor"] or kind not in {"station", "questions", "budget"}:
-                raise ValueError("Diese Station erwartet keine menschliche Entscheidung.")
+                raise ValueError("This station does not expect a human decision.")
             if run.get("gate_job_id") not in (None, job_id):
-                raise ValueError("Für diese Station ist bereits eine Entscheidung offen.")
+                raise ValueError("A decision is already open for this station.")
             if kind == "questions" and (run["stage"] != station or run["previous"].get("status") != "questions"):
-                raise ValueError("Diese Station hat keine offene Rückfrage.")
+                raise ValueError("This station has no open question.")
         if human_visit:
             definition = graph["stations"][station]
             if definition["kind"] != "human":
-                raise ValueError("Keine menschliche Station.")
+                raise ValueError("Not a human station.")
             kind = backend.human_gate_kind(graph, station)
             if run.get("gate_job_id") == job_id:
                 return {"run_id": run_id, "gate_job_id": job_id, "digest": run["gate_digest"]}
@@ -236,7 +236,7 @@ def prepare_gate(run_id, kind, station=None):
         )
         if kind == "budget":
             if not run.get("budget_step") or not budgets.blocked(run):
-                raise ValueError("Keine offene Budgetentscheidung.")
+                raise ValueError("No open budget decision.")
             run["state"] = "budget_paused"
         if kind in {"approval", "decision"}:
             run["step"] = job_id if human_visit else None
@@ -256,43 +256,43 @@ def prepare_gate(run_id, kind, station=None):
 def validate_decision(run, action, digest=None, feedback="", question_id=None, **fields):
     if run["state"] == "budget_paused" and action == "extend_budget":
         if not question_id or question_id != run.get("gate_job_id"):
-            raise ActionError(409, "Diese Budgetfrage ist veraltet.")
+            raise ActionError(409, "This budget question is outdated.")
         return budgets.extend(run, fields.get("budgets"))
     if run["state"] == "awaiting_approval" and action in {"approve", "revise", "reject"}:
         if run["flow"].get("engine") and action not in run["flow"]["stations"][run["stage"]]["outcomes"]:
-            raise ActionError(409, "Diese Entscheidung ist für diese Station nicht möglich.")
+            raise ActionError(409, "This decision is not possible for this station.")
         backend = backend_for(run["flow"])
         if digest != backend.recorded_digest(run) or digest != backend.decision_digest(run):
             raise ActionError(409, backend.stale_decision_message(run))
         if action == "revise" and not feedback.strip():
-            raise ValueError("Bitte den Änderungswunsch beschreiben.")
+            raise ValueError("Please describe the requested change.")
         return backend.validate_human_input(run, action, digest, feedback)
     elif run["state"] == "needs_input" and action == "reply":
         if not feedback.strip():
-            raise ValueError("Bitte die offene Frage beantworten.")
+            raise ValueError("Please answer the open question.")
         request = core.human_request(run)
         if not request or (question_id and question_id != request["step_id"]):
-            raise ActionError(409, "Die Rückfrage hat sich geändert. Bitte erneut öffnen.")
+            raise ActionError(409, "The question has changed. Please open it again.")
     else:
-        raise ActionError(409, "Diese Entscheidung ist für den aktuellen Stand nicht möglich.")
+        raise ActionError(409, "This decision is not possible for the current revision.")
 
 
 def decide(run_id, action, **decision):
     with core.LOCK:
         run = require_run(run_id)
         if not run.get("windmill_job_id"):
-            raise ValueError("Dieser historische Lauf ist archiviert. Bitte einen neuen Versuch starten.")
+            raise ValueError("This historical run is archived. Please start a new attempt.")
         if action == "stop":
             if decision.get("question_id") and (
                 run["state"] != "budget_paused" or decision["question_id"] != run.get("gate_job_id")
             ):
-                raise ActionError(409, "Diese Budgetfrage ist veraltet.")
+                raise ActionError(409, "This budget question is outdated.")
             store.request(
                 "POST",
                 store.api("/jobs_u/queue/cancel/" + run["windmill_job_id"]),
-                {"reason": "Vom Menschen gestoppt."},
+                {"reason": "Stopped by a human."},
             )
-            mark_stopped(run, "Vom Menschen gestoppt.", finished=time.time())
+            mark_stopped(run, "Stopped by a human.", finished=time.time())
             if run.get("step"):
                 step = core.get("steps", run["step"])
                 if step and step["state"] == "running":
@@ -319,9 +319,9 @@ def consume_gate(run_id, decision, gate_job_id):
         if consumed and consumed["job_id"] == job_id and consumed["gate_job_id"] == gate_job_id:
             return checkpoint(run_id, consumed["status"])
         if run.get("gate_job_id") != gate_job_id:
-            raise ActionError(409, "Diese Entscheidung wurde bereits verarbeitet.")
+            raise ActionError(409, "This decision has already been processed.")
         if not isinstance(decision, dict):
-            raise ValueError("Ungültige Entscheidung.")
+            raise ValueError("Invalid decision.")
         validated = validate_decision(run, **decision)
         backend = backend_for(run["flow"])
         action, feedback = decision["action"], decision.get("feedback", "")
@@ -378,12 +378,12 @@ def _execute_stage(run_id, stage, job_id):
     with core.LOCK:
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
-            raise ValueError("Auftrag gestoppt oder Prozess unbekannt.")
+            raise ValueError("The order has stopped or the process is unknown.")
         graph = run["flow"]
         station = graph["stations"][stage]
         backend = backend_for(graph)
         if graph.get("engine") and (run["cursor"] != stage or station["kind"] == "human"):
-            raise ValueError("Diese Station ist im gespeicherten Graph noch nicht an der Reihe.")
+            raise ValueError("It is not yet this station’s turn in the saved graph.")
         # A budget grant creates a new native job for the same logical step.
         # Its redelivery must still find that step after budget_step was cleared.
         native_job = job_id
@@ -394,17 +394,17 @@ def _execute_stage(run_id, stage, job_id):
             job_id = run["history"][-1]
         elif resuming:
             if run["stage"] != stage or run["state"] != "running" or run["step"] != resuming:
-                raise ValueError("Ungültige Budgetfortsetzung.")
+                raise ValueError("Invalid budget continuation.")
             job_id = resuming
         prior = core.get("steps", job_id)
         if prior and (prior["run_id"] != run_id or prior["stage"] != stage):
-            raise ValueError("Dieser Job gehört zu einem anderen Schritt.")
+            raise ValueError("This job belongs to another step.")
         recorded = run["history"][-1:] == [job_id]
         if prior and prior["state"] == "completed" and run["sha"] == prior.get("output_sha") and recorded:
             backend.on_complete(run, prior)
             return line.stage_response(run, prior)
         if run["state"] == "completed":
-            raise ValueError("Auftrag bereits abgeschlossen.")
+            raise ValueError("The order has already been completed.")
         if prior and (
             prior["input_sha"] != run["sha"]
             or prior["state"] not in ("running", "completed")
@@ -412,7 +412,7 @@ def _execute_stage(run_id, stage, job_id):
             or (recorded and (run["step"] != job_id or run["state"] != "running" or run["stage"] != stage))
             or (not recorded and job_id in run["history"])
         ):
-            raise ValueError("Der unterbrochene Schritt ist veraltet.")
+            raise ValueError("The interrupted step is outdated.")
         evidence = backend.authorize({**run, "history": run["history"][:-1]} if recorded else run, stage)
         if prior and not resuming:
             prior["redeliveries"] = prior.get("redeliveries", 0) + 1
@@ -452,14 +452,14 @@ def _execute_stage(run_id, stage, job_id):
     def current():
         latest = require_flow(run_id)
         if latest["state"] != "running" or latest.get("step") != job_id or latest["sha"] != step["input_sha"]:
-            raise ValueError("Verspätetes Ergebnis eines gestoppten Jobs.")
+            raise ValueError("Late result from a stopped job.")
         return latest
 
     def execute_worker(config, script=None):
         if resuming:
             config["resume"] = portfolio_storage.read(saved)
             if not config["resume"]:
-                raise ValueError("Gesicherter Arbeitsstand fehlt oder ist veraltet.")
+                raise ValueError("The saved working state is missing or outdated.")
         try:
             write_workspace = backend.model_write_workspace(run, stage, work)
             if config.get("access", {}).get("tools") is not None:
@@ -499,43 +499,43 @@ def _execute_stage(run_id, stage, job_id):
 # error payloads can contain credentials, model responses or shell commands.
 FAILURES = {
     "paths": (
-        "Eine Änderung liegt außerhalb des erlaubten Schreibbereichs.",
-        "Prüfe Auftrag und erlaubte Pfade vor einem neuen Versuch.",
+        "A change is outside the allowed write area.",
+        "Check the order and allowed paths before a new attempt.",
     ),
     "git": (
-        "Der Git-Stand konnte nicht sicher übernommen werden.",
-        "Vergleiche den letzten gespeicherten Commit mit dem Laufbranch. Überschreibe keine Änderungen.",
+        "The Git revision could not be applied safely.",
+        "Compare the last saved commit with the run branch. Do not overwrite any changes.",
     ),
     "timeout": (
-        "Die verfügbare Zeit ist abgelaufen.",
-        "Prüfe Stationsdauer und Zeitlimit vor einem neuen Versuch.",
+        "The available time has run out.",
+        "Check the station duration and time limit before a new attempt.",
     ),
     "worker": (
-        "Windmill hat den Kontakt zum Worker verloren.",
-        "Prüfe den Worker und ob noch ein Job aktiv ist, bevor du den Auftrag erneut versuchst.",
+        "Windmill lost contact with the worker.",
+        "Check the worker and whether a job is still active before you try the order again.",
     ),
     "cancel": (
-        "Windmill hat den Auftrag abgebrochen.",
-        "Prüfe den Abbruchgrund und starte nur bei Bedarf einen neuen Versuch.",
+        "Windmill cancelled the order.",
+        "Check the reason for the cancellation and start a new attempt only if needed.",
     ),
     "model": (
-        "Die Modellantwort konnte nicht verarbeitet werden.",
-        "Prüfe die Modellkonfiguration und teste die Verbindung vor einem neuen Versuch.",
+        "The model response could not be processed.",
+        "Check the model configuration and test the connection before a new attempt.",
     ),
     "station": (
-        "Die Station konnte ihre Arbeit nicht abschließen.",
-        "Prüfe das Jobprotokoll in Windmill und behebe die Ursache vor einem neuen Versuch.",
+        "The station could not complete its work.",
+        "Check the job log in Windmill and fix the cause before a new attempt.",
     ),
     "flow": (
-        "Windmill hat den Ablauf ohne verwertbares Ergebnis beendet.",
-        "Prüfe den letzten Flow-Schritt in Windmill und ob noch Jobs aktiv sind.",
+        "Windmill ended the flow without a usable result.",
+        "Check the last flow step in Windmill and whether any jobs are still active.",
     ),
 }
 
 
 def failure_code(error):
     text = str(error).lower()
-    if "unerlaubte dateiänderung" in text or "unzulässige datei" in text:
+    if "forbidden file change" in text or "forbidden file" in text:
         return "paths"
     if "timeout" in text or "timed out" in text or "duration limit" in text:
         return "timeout"
@@ -543,9 +543,9 @@ def failure_code(error):
         return "worker"
     if "cancel" in text:
         return "cancel"
-    if "git failed" in text or "abweichender git-stand" in text:
+    if "git failed" in text or "unexpected git revision" in text:
         return "git"
-    if "invalid status" in text or "prozessergebnis" in text or isinstance(error, json.JSONDecodeError):
+    if "invalid status" in text or "process result" in text or isinstance(error, json.JSONDecodeError):
         return "model"
     return "station" if isinstance(error, Exception) else "flow"
 

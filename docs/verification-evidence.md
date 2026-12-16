@@ -1,22 +1,16 @@
-# Prüfnachweise am Stationsbesuch
+# Check evidence on the station visit
 
-Die Pflichtprüfung speichert ihre Nachweise in `step.result.checks`. Jeder
-Eintrag nennt die Aktions-ID in `action`, den geprüften vollständigen Git-Hash
-in `revision`, das Ergebnis in `outcome` und den tatsächlichen Prozesscode
-in `exit_code`. Bei einem fehlenden Prozesscode ist der Wert `null`.
-`report_status` beschreibt die Auswertung des vereinbarten JUnit-Berichts.
-`report_path` ist der relative Vertragspfad, `report` enthält, sofern lesbar,
-die Anzahl der Testfälle und der übersprungenen Fälle. Befehlsargumente,
-Konsolenausgabe, Testnamen und XML-Texte werden hier nicht gespeichert.
-Deklarierte Anzahlen aller und übersprungener Tests müssen zu den
-enthaltenen Testfällen passen, auch in verschachtelten Suites.
-Bei JUnit-Testfällen mit gültigen Python-Quellkoordinaten können zusätzlich
-der relative Git-Pfad, die Quellzeile und ein Digest des Testnamens in
-`scenario_sources` stehen. Der Scorer prüft sie vor der Verknüpfung am
-tatsächlich geprüften Git-Commit.
+The mandatory check saves its evidence in `step.result.checks`. Every entry names the action ID in
+`action`, the full Git hash checked in `revision`, the result in `outcome` and the actual process code in
+`exit_code`. If there is no process code, the value is `null`. `report_status` describes the evaluation of
+the agreed JUnit report. `report_path` is the relative contract path; `report` contains, where readable, the
+number of test cases and of skipped cases. Command arguments, console output, test names and XML texts are
+not stored here. Declared numbers of all tests and of skipped tests must match the test cases contained,
+including in nested suites. For JUnit test cases with valid Python source coordinates, `scenario_sources` can
+additionally contain the relative Git path, the source line and a digest of the test name. The scorer checks
+them against the Git commit actually checked before linking them.
 
-Ein Projekt kann für den Scorer an einem JUnit-Testfall explizit eine
-freigegebene Szenario-ID hinterlegen:
+For the scorer, a project can explicitly store an approved scenario ID on a JUnit test case:
 
 ```xml
 <testcase name="empty search">
@@ -26,34 +20,26 @@ freigegebene Szenario-ID hinterlegen:
 </testcase>
 ```
 
-Der Worker übernimmt diese Referenz als `scenario_ids` am Aktionseintrag,
-wenn der Bericht bestanden wurde und der Testfall ausgeführt wurde. IDs
-bestehen aus maximal 64 ASCII-Buchstaben, Ziffern, Punkten, Unterstrichen
-oder Bindestrichen und beginnen mit einem Buchstaben oder einer Ziffer.
-Je Aktion bleiben die IDs eindeutig und sortiert. Der Scorer kann auf
-Besuchs-ID, Aktions-ID, Commit und Szenario-ID verweisen und den Bezug mit
-dem freigegebenen Plan abgleichen. Der Bezug allein bewertet die fachliche
-Aussagekraft eines Tests noch nicht. Ein Scorer kann keine Übergabe
-freigeben.
+The worker takes over this reference as `scenario_ids` on the action entry if the report passed and the test
+case was executed. IDs consist of at most 64 ASCII letters, digits, dots, underscores or hyphens and begin with
+a letter or digit. For each action, the IDs stay unique and sorted. The scorer can refer to the visit ID, action
+ID, commit and scenario ID and compare the reference with the approved plan. The reference alone does not yet
+assess how meaningful a test is for the domain. A scorer cannot approve a handoff.
 
-Die Revision eines Lieferkandidaten weicht vom internen Commit des
-Stationsbesuchs ab. Die Übergabe verlangt die vollständige Liste
-erfolgreicher Aktionen für den Liefercommit und den aktuellen Prüf- und
-Reviewverlauf. Ein früherer Versuch bleibt als eigener Lauf sichtbar.
+The revision of a delivery candidate differs from the internal commit of the station visit. The handoff requires
+the complete list of successful actions for the delivery commit and the current history of checks and reviews. An
+earlier attempt stays visible as its own run.
 
-## Lokal nachstellen
+## Reproduce locally
 
 ```sh
 PYTHONPATH=. .venv/bin/python tests/native/test_verification_evidence.py
 node tests/verification-browser.cjs
 ```
 
-Der erste Befehl erzeugt unter `.local/demo/` temporäre Git-Projekte und
-Testdaten aus echten Worker-Besuchen. Der zweite öffnet diese Besuche in
-der Hub-Oberfläche und sichert Browser-Ansichten. Beide Befehle verwenden
-lokale Testgegenstellen für Modell und Windmill, ohne einen gemeinsamen
-Windmill-Workspace oder eine externe Veröffentlichung zu verwenden.
+The first command creates temporary Git projects and test data from real worker visits under `.local/demo/`. The
+second opens these visits in the Hub interface and saves browser views. Both commands use local test doubles for
+the model and Windmill, without a shared Windmill workspace or an external publication.
 
-Zum interaktiven Öffnen eines gespeicherten Besuchs, zum Beispiel mit einem
-JUnit-Fehler, dient `node tests/verification-browser.cjs --show failed`.
-Mit `--show retry` öffnet sich die erfolgreiche Wiederholung.
+To open a saved visit interactively, for example one with a JUnit failure, use
+`node tests/verification-browser.cjs --show failed`. `--show retry` opens the successful repetition.

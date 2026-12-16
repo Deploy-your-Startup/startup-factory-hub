@@ -10,12 +10,12 @@ from windmill_factory.errors import ActionError
 
 
 MINIMUM = 2
-TASK = "Geprüfte Ergebnisse integrieren."
+TASK = "Integrate checked results."
 COMPLETED = "production_line.completed"
 COMMIT = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
 TABLE = "linked_lines"
-START_FAILED = "Die Integrationslinie konnte nicht gestartet werden."
-SOURCE_INVALID = "Ein gewählter Lauf hat keinen passenden geprüften Liefercommit in dieser Fabrik."
+START_FAILED = "The integration line could not be started."
+SOURCE_INVALID = "A selected run has no matching checked delivery commit in this factory."
 LOGGER = logging.getLogger(__name__)
 
 
@@ -168,14 +168,14 @@ def save(factory_id, revision, enabled, automatic):
     with core.LOCK:
         factory, project = target(factory_id)
         if configured_policy(factory, project):
-            raise ActionError(409, "Die Übergabe ist in factory.yaml konfiguriert.")
+            raise ActionError(409, "The handoff is configured in factory.yaml.")
         current = definition(factory)
         if revision != current["revision"]:
-            raise ActionError(409, "Die Integrationslinie wurde inzwischen geändert. Bitte neu öffnen.")
+            raise ActionError(409, "The integration line has changed in the meantime. Please open it again.")
         if enabled and not project:
-            raise ActionError(409, "Für die Integrationslinie fehlt ein Git-Repository.")
+            raise ActionError(409, "A Git repository is missing for the integration line.")
         if automatic and not enabled:
-            raise ValueError("Für automatische Starts muss die Integrationslinie aktiviert sein.")
+            raise ValueError("The integration line must be enabled for automatic starts.")
         if automatic != (current["trigger"] == COMPLETED):
             current.update(automatic_since=time.time() if automatic else None, pending=[])
         current.update(
@@ -187,7 +187,7 @@ def save(factory_id, revision, enabled, automatic):
 
 def validated_inputs(run_ids, factory, project):
     if len(run_ids) != MINIMUM or len(set(run_ids)) != len(run_ids):
-        raise ValueError("Wähle genau zwei verschiedene abgeschlossene Läufe.")
+        raise ValueError("Choose exactly two different completed runs.")
     inputs = []
     for run_id in run_ids:
         source = source_input(core.get("runs", run_id), factory, project)
@@ -195,7 +195,7 @@ def validated_inputs(run_ids, factory, project):
             raise ActionError(409, SOURCE_INVALID)
         inputs.append(source)
     if len({source["sha"] for source in inputs}) != len(inputs):
-        raise ValueError("Wähle Läufe mit unterschiedlichen Liefercommits.")
+        raise ValueError("Choose runs with different delivery commits.")
     return inputs
 
 
@@ -204,11 +204,11 @@ def validate_inputs(project_id, factory_id, inputs):
     with core.LOCK:
         factory, project = target(factory_id)
         if not project or project["id"] != project_id:
-            raise ActionError(409, "Repository und Fabrik gehören nicht zusammen.")
+            raise ActionError(409, "The repository and factory do not belong together.")
         if not isinstance(inputs, list) or not all(
             isinstance(item, dict) and isinstance(item.get("run_id"), str) for item in inputs
         ):
-            raise ValueError("Für die Integrationslinie fehlen festgehaltene Laufergebnisse.")
+            raise ValueError("Recorded run results are missing for the integration line.")
         resolved = validated_inputs([item["run_id"] for item in inputs], factory, project)
         if resolved != inputs:
             raise ActionError(409, SOURCE_INVALID)
@@ -237,16 +237,16 @@ def start(factory_id, run_ids):
         policy = configured_policy(factory, project) or {}
         route = workflow_route(policy.get("routing"))
         if not project or ("routing" in policy and not route) or not (current["enabled"] or policy):
-            raise ActionError(409, "Aktiviere die Integrationslinie für ein verbundenes Git-Repository.")
+            raise ActionError(409, "Enable the integration line for a connected Git repository.")
         inputs = validated_inputs(run_ids, factory, project)
         for run_id in run_ids:
             run = core.get("runs", run_id)
             if not selectable(run):
-                raise ActionError(409, "Die Auslieferungsregel sperrt dieses Ergebnis.")
+                raise ActionError(409, "The delivery rule blocks this result.")
             decision = run.get("release_decision") or {}
             if decision.get("selection_required") and run.get("flow", {}).get("routing"):
                 if not set(run_ids).intersection(decision["partners"]) or route != decision["workflow_route"]:
-                    raise ActionError(409, "Wähle einen Konfliktpartner mit passender Auslieferungsregel.")
+                    raise ActionError(409, "Choose a conflict partner with a matching delivery rule.")
         return launch(factory, project, current, inputs, workflow_route=route)
 
 
@@ -257,7 +257,7 @@ def launch(factory, project, current, inputs, *, workflow_route=None):
         core.put(TABLE, factory["id"], current)
         return core.public_run(existing)
     # Record the launch before requesting the job. The run is saved before Windmill receives it.
-    current.update(last_run_id=None, error="Der Start der Integrationslinie wurde noch nicht bestätigt.")
+    current.update(last_run_id=None, error="The start of the integration line has not been confirmed yet.")
     core.put(TABLE, factory["id"], current)
     try:
         run = core.start_run(
@@ -304,4 +304,4 @@ def on_completed(run):
                 current["pending"] = current["pending"][MINIMUM:]
                 core.put(TABLE, factory_id, current)
     except Exception:
-        LOGGER.warning("Ein Abschluss konnte nicht an die Integrationslinie übergeben werden.")
+        LOGGER.warning("A completed run could not be handed over to the integration line.")

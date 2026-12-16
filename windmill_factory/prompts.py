@@ -5,10 +5,10 @@ Obey the explicit write policy supplied with this station; never invent exceptio
 Do not commit; the factory persists your output. Do not edit .factory/ or .step-result.json.
 You have a shell tool in an isolated checkout. Inspect the repository; do not invent facts or test evidence.
 Use the prior station output and any user feedback provided in context.
-Return ONLY JSON with status (pass, revise, questions, failed) and summary (German).
+Return ONLY JSON with status (pass, revise, questions, failed) and summary (English).
 You can include findings (array of strings) and questions (array of objects or strings).
 When you need a human decision, return status questions and put the ACTUAL question in questions,
-not just a progress report or a reference to a file. Prefer objects with question (plain German),
+not just a progress report or a reference to a file. Prefer objects with question (plain English),
 context (why the answer matters, using concrete product behavior), and options (2-3 short choices).
 Explain alternatives without requiring knowledge of technical names. The human may also answer freely.
 Do not treat a request to clarify your question as a product decision. Do not invent an answer.

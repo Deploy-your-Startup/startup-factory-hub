@@ -23,7 +23,7 @@ def wait(attempt_id):
             or not result.get("userCode")
             or not result.get("loginId")
         ):
-            raise ValueError("Codex hat eine ungültige Anmeldeseite zurückgegeben.")
+            raise ValueError("Codex returned an invalid sign-in page.")
         with core.LOCK:
             attempt = login.require(attempt_id)
             if attempt["status"] != "starting":
@@ -42,7 +42,7 @@ def wait(attempt_id):
                 continue
             if not params.get("success"):
                 raise ValueError(
-                    "OpenAI-Anmeldung nicht abgeschlossen. Bitte Gerätecode-Anmeldung in ChatGPT prüfen."
+                    "OpenAI sign-in not completed. Please check the device code sign-in in ChatGPT."
                 )
             account = codex_client.require_account(client)
             with core.LOCK:
@@ -53,12 +53,12 @@ def wait(attempt_id):
                 if attempt["previous_account_id"]:
                     old = login.read(attempt["previous_account_id"])
                     if old.get("email") and old["email"] != email:
-                        raise ValueError("Bitte mit dem ursprünglich verbundenen ChatGPT-Konto anmelden.")
+                        raise ValueError("Please sign in with the ChatGPT account that was originally connected.")
                 login.write(attempt["account_id"], {"auth_type": "codex", "email": email})
                 attempt.update(status="authorized", email=email)
                 core.put("logins", attempt_id, attempt)
             return {"status": "authorized"}
-        raise ValueError("Die Anmeldung ist abgelaufen. Bitte erneut starten.")
+        raise ValueError("The sign-in has expired. Please start again.")
     except Exception as error:
         with core.LOCK:
             attempt = core.get("logins", attempt_id)
@@ -67,7 +67,7 @@ def wait(attempt_id):
                     status="failed",
                     error=str(error)
                     if isinstance(error, ValueError)
-                    else "Anmeldung fehlgeschlagen. Bitte erneut starten.",
+                    else "Sign-in failed. Please start again.",
                 )
                 core.put("logins", attempt_id, attempt)
         raise

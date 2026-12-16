@@ -117,7 +117,7 @@ def test_symlink_resource_denied(repo):
     # GIVEN a linked resource WHEN reading the pinned tree THEN the worker never follows the link.
     (repo / "policy.md").unlink()
     (repo / "policy.md").symlink_to("test.py")
-    with pytest.raises(ValueError, match="reguläre Datei"):
+    with pytest.raises(ValueError, match="regular file"):
         contracts.resolve(repo, commit(repo), core.FLOW)
 
 
@@ -137,7 +137,7 @@ def test_feature_line_uses_pinned_project_and_hub_choices(repo):
         WORKFLOW.replace(
             "    stations:",
             "    line: {plan_review: false, split_build: true, second_review: true}\n"
-            "    stations:\n      frontend: {label: Oberfläche, agent_turns: 9}",
+            "    stations:\n      frontend: {label: Interface, agent_turns: 9}",
         )
     )
     sha = commit(repo)
@@ -154,7 +154,7 @@ def test_feature_line_uses_pinned_project_and_hub_choices(repo):
         "rework",
     ]
     assert flow["stations"]["specify"]["next"]["pass"] == "approval"
-    assert flow["stations"]["frontend"]["label"] == "Oberfläche"
+    assert flow["stations"]["frontend"]["label"] == "Interface"
     assert flow["stations"]["review"]["next"]["pass"] == "second_review"
     assert flow["stations"]["second_review"]["next"]["pass"] == "result"
     assert flow["stations"]["verify"]["next"]["failed"] == "stop"
@@ -272,7 +272,7 @@ def test_clean_delivery_history(repo, planning, tmp_path_factory):
     assert (candidate / "openspec/original.md").read_text() == "project file"
     assert (candidate / "app.py").exists() and (work / ".factory/result.patch").exists()
     (candidate / "app.py").write_text("changed by checks")
-    with pytest.raises(ValueError, match="verändert"):
+    with pytest.raises(ValueError, match="changed"):
         delivery.record(work, candidate, result, "check")
 
 
@@ -284,7 +284,7 @@ def test_brief_and_repair_contract(repo):
             "      approval:",
             """      specify:
         crew: pair
-        draft_action: Ticket entwerfen
+        draft_action: Draft ticket
         refinement: Ask about scope first.
       approval:""",
         )
@@ -292,7 +292,7 @@ def test_brief_and_repair_contract(repo):
     flow, _ = contracts.resolve(repo, commit(repo), core.FLOW)
     stations = flow["stations"]
     assert len(stations) == 8 and "feedback" not in stations
-    assert stations["specify"]["draft_action"] == "Ticket entwerfen"
+    assert stations["specify"]["draft_action"] == "Draft ticket"
     assert stations["specify"]["refinement"] == "Ask about scope first."
     assert stations["rework"]["kind"] == "script"
     assert "stop" not in stations
@@ -315,9 +315,9 @@ def test_upgrade_saved_line_keeps_owner_choices():
     stations["plan_review"]["next"]["questions"] = "feedback"
     stations["plan_review"]["next"]["revise"] = "stop"
     stations["result"]["next"]["pass"] = "feedback"
-    stations["stop"] = {"number": 9, "kind": "script", "label": "Stopp", "next": {"pass": "feedback"}}
+    stations["stop"] = {"number": 9, "kind": "script", "label": "Stop", "next": {"pass": "feedback"}}
     stations["rework"].update(kind="agent", agent_turns=21)
-    stations["feedback"] = {"number": 10, "kind": "script", "label": "Rückmeldung", "next": {}}
+    stations["feedback"] = {"number": 10, "kind": "script", "label": "Feedback", "next": {}}
     prior["limits"]["rework"] = 2
     content = factory_config.upgrade_document(yaml.safe_dump(prior))
     current = factory_config.validate(content)
@@ -388,7 +388,7 @@ def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
     key = items[0]["id"]
     (repo / "factory.yaml").write_text(WORKFLOW + f"        skills: [{key}]\n")
     sha = commit(repo)
-    with pytest.raises(ValueError, match="im Hub"):
+    with pytest.raises(ValueError, match="in the Hub"):
         contracts.resolve(repo, sha, core.FLOW)
     base = deepcopy(core.FLOW)
     base["stations"]["review"]["skills"] = [key]
@@ -400,9 +400,9 @@ def test_local_skill_private_selection(repo, monkeypatch, tmp_path_factory):
     assert local_skills.catalog(data)[0]["id"] != key
     assert local_skills.read(data, key) == "FIRST_PRIVATE_TEXT"
     (data / "local-skills" / key).write_text("CHANGED")
-    with pytest.raises(ValueError, match="verändert"):
+    with pytest.raises(ValueError, match="changed"):
         contracts.resolve(repo, sha, base)
-    with pytest.raises(ValueError, match="Ungültige"):
+    with pytest.raises(ValueError, match="Invalid"):
         local_skills.read(data, "skills.codex.../secret")
 
 
@@ -587,7 +587,7 @@ def test_ambiguous_routes_and_missing_handoff_are_rejected():
       probe_again: {uses: git_merge, on: {clean: stop, failed: stop, conflict: other}}
       other: {uses: workflow, workflow: integration, on: {completed: stop, failed: stop}}
 """
-    with pytest.raises(ValueError, match="nur einmal"):
+    with pytest.raises(ValueError, match="only once"):
         contracts.overlay(WORKFLOW + INLINE.replace("clean: publish", "clean: probe_again") + extra, core.FLOW)
 
 
@@ -635,5 +635,5 @@ def test_interface_migration_preserves_historical_runs(repo):
     both = commit(repo)
     for sha in (old, new):
         assert contracts.resolve(repo, sha, core.FLOW)[1]["selected"] == ["setup.local", "checks.unit"]
-    with pytest.raises(ValueError, match="Zwei Projektverträge"):
+    with pytest.raises(ValueError, match="two project contracts"):
         contracts.resolve(repo, both, core.FLOW)

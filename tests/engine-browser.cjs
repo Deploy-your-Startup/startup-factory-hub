@@ -16,19 +16,19 @@ async function main() {
 
     // GIVEN the real factory WHEN opening its designer THEN the declared machine is clickable.
     await page.goto(base + '/?fabrik=' + factory + '&view=design');
-    const machine = page.locator('#designer-hall').getByRole('link', {name: 'Leeren Zustand prüfen bearbeiten'});
+    const machine = page.locator('#designer-hall').getByRole('link', {name: 'Check empty state · Edit'});
     await machine.waitFor({timeout: 30000});
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
-    assert.equal(await machine.getAttribute('data-short'), 'Leeren Zust…');
+    assert.equal(await machine.getAttribute('data-short'), 'Check empty …');
     await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
     await page.locator('#designer-line:enabled').waitFor();
     await machine.press('Enter');
-    await page.locator('#designer-properties-title').getByText('Leeren Zustand prüfen',{exact:true}).waitFor();
+    await page.locator('#designer-properties-title').getByText('Check empty state',{exact:true}).waitFor();
 
     // WHEN opening the completed real run THEN both visits belong to the same machine.
     await page.goto(base + '/?run=' + repair);
-    const visited = page.locator('#factory-hall').getByRole('link', {name: 'Leeren Zustand prüfen'});
+    const visited = page.locator('#factory-hall').getByRole('link', {name: 'Check empty state'});
     await visited.waitFor({timeout: 30000});
     assert.equal(await visited.getAttribute('data-station'), 'empty_state');
     for (const outcome of ['failed', 'pass']) {
@@ -37,17 +37,17 @@ async function main() {
     await page.screenshot({path: path.join(output, 'run.png'), fullPage: true});
     await visited.click();
     const menu = page.locator('#process-menu');
-    await menu.getByRole('button', {name: /Prozess anschauen/}).click();
+    await menu.getByRole('button', {name: /View process/}).click();
     const visits = page.locator('#chat-visit-select');
     await visits.waitFor();
-    assert.match(await visits.locator('option').first().textContent(), /Besuch 1 · Fehlgeschlagen/);
-    assert.match(await visits.locator('option').last().textContent(), /Besuch 2 · Bestanden|Besuch 2 · Erledigt/);
+    assert.match(await visits.locator('option').first().textContent(), /Visit 1 · Failed/);
+    assert.match(await visits.locator('option').last().textContent(), /Visit 2 · Passed|Visit 2 · Done/);
     await visits.selectOption({index: 0});
     const proof = page.locator('#chat-verification');
     await proof.getByRole('heading', {name:'checks.empty_state'}).waitFor();
-    await proof.getByText('Der Prüfbefehl ist fehlgeschlagen.').waitFor();
+    await proof.getByText('The check command failed.').waitFor();
     await proof.getByText('1', {exact:true}).waitFor();
-    assert.match(await proof.textContent(), /Stand[a-f0-9]{40}/);
+    assert.match(await proof.textContent(), /Revision[a-f0-9]{40}/);
     assert.ok(await page.locator('#chat-result').isHidden());
     await page.screenshot({path: path.join(output, 'failed-visit.png'), fullPage: true});
     await visits.selectOption({index: 1});

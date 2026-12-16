@@ -17,16 +17,16 @@ def validate(value):
         "currency",
         "on_exceeded",
     }:
-        raise ValueError("Unbekannte Budgeteinstellung.")
+        raise ValueError("Unknown budget setting.")
     for key in ("max_tokens", "warn_at_percent"):
         maximum = 100 if key == "warn_at_percent" else 10**12
         if key in value and (type(value[key]) is not int or not 1 <= value[key] <= maximum):
-            raise ValueError(f"{key} muss eine ganze Zahl zwischen 1 und {maximum} sein.")
+            raise ValueError(f"{key} must be a whole number between 1 and {maximum} sein.")
     cost = value.get("max_cost", 1)
     if type(cost) not in (int, float) or not 0 < cost <= 10**9:
-        raise ValueError("Das Kostenlimit muss ein positiver Eurobetrag sein.")
+        raise ValueError("The cost limit must be a positive amount in euros.")
     if value.get("currency", "EUR") != "EUR" or value.get("on_exceeded", "pause") != "pause":
-        raise ValueError("Budgets verwenden EUR und pausieren beim Erreichen des Limits.")
+        raise ValueError("Budgets use EUR and pause when the limit is reached.")
     return value
 
 
@@ -35,7 +35,7 @@ def configured(flow, overrides=None):
     defaults.update({key: s.get("budget", {}) for key, s in flow["stations"].items() if s["kind"] == "agent"})
     if overrides is not None:
         if not isinstance(overrides, dict) or set(overrides) - defaults.keys():
-            raise ValueError("Budget nur für den Lauf und aktive KI-Stationen angeben.")
+            raise ValueError("Specify budgets only for the run and active AI stations.")
         for key, patch in overrides.items():
             defaults[key] = defaults[key] | validate(patch)
     return {k: v for k, v in defaults.items() if "max_tokens" in v or "max_cost" in v}
@@ -87,15 +87,15 @@ def check(run):
 def extend(run, changes):
     """Require a fresh, explicit decision for every binding ceiling."""
     if not isinstance(changes, dict):
-        raise ValueError("Bitte die neuen Limits angeben.")
+        raise ValueError("Please enter the new limits.")
     limits = {k: v.copy() for k, v in run["budgets"].items()}
     required = blocked(run)
     if set(changes) != {r["scope"] for r in required}:
-        raise ValueError("Alle erreichten Limits müssen angepasst werden.")
+        raise ValueError("All limits that were reached must be adjusted.")
     for scope, patch in changes.items():
         fields = {r["key"] for r in required if r["scope"] == scope}
         if not isinstance(patch, dict) or set(patch) != fields:
-            raise ValueError("Nur erreichte Limits können geändert werden.")
+            raise ValueError("Only limits that were reached can be changed.")
         for key, value in patch.items():
             if value is None and any(
                 r["scope"] == scope and r["key"] == key and r["missing"] for r in required
@@ -105,5 +105,5 @@ def extend(run, changes):
                 limits[scope][key] = value
         validate(limits[scope])
     if not required or blocked(run, limits):
-        raise ValueError("Die neuen Limits müssen über dem bisherigen Verbrauch liegen.")
+        raise ValueError("The new limits must be higher than the usage so far.")
     return limits

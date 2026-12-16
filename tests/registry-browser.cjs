@@ -48,7 +48,7 @@ const server=http.createServer((req,res)=>{
    if(url.pathname==='/api/project-registry/sync'){
     assert.equal(typeof body.force,'boolean');
     state.project_registry.last_attempt=Date.now()/1000;
-    if(failSync){state.project_registry.error='Git-Zugriff fehlgeschlagen.';return route.fulfill({json:state.project_registry});}
+    if(failSync){state.project_registry.error='Git access failed.';return route.fulfill({json:state.project_registry});}
     state.project_registry.error=null;state.project_registry.synced_at=Date.now()/1000;
     if(!state.factories.some(f=>f.id==='third'))state.factories.push(imported('third','New startup','https://example.invalid/new.git'));
     state.project_registry.project_count=3;
@@ -58,7 +58,7 @@ const server=http.createServer((req,res)=>{
   });
   await page.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','registry-ui-fixture'));
   await page.goto('http://127.0.0.1:'+server.address().port+'/');
-  await page.locator('#home-count').filter({hasText:'0 Fabriken'}).waitFor();
+  await page.locator('#home-count').filter({hasText:'0 factories'}).waitFor();
   await page.locator('#home-registry-settings').click();
   await page.locator('#registry-configure').click();
   const form=page.locator('#project-form');
@@ -66,10 +66,10 @@ const server=http.createServer((req,res)=>{
   assert.equal(await form.locator('details:visible').count(),0);
   await form.locator('[name=source]').fill(catalog);await form.locator('[name=ref]').fill('main');await form.locator('[name=git_token]').fill('catalog-token');
   await page.locator('#repo-submit').click();await page.locator('#repo-dialog').waitFor({state:'hidden'});
-  await page.locator('#registry-status').filter({hasText:'2 Projekte'}).waitFor();
+  await page.locator('#registry-status').filter({hasText:'2 projects'}).waitFor();
   await page.locator('#registry-configure').click();
   assert.equal(await form.locator('[name=git_token]').inputValue(),'');
-  assert.ok((await form.locator('[name=git_token]').getAttribute('placeholder')).includes('behalten'));
+  assert.ok((await form.locator('[name=git_token]').getAttribute('placeholder')).includes('keep'));
   assert.ok(await page.locator('#registry-clear-token-field').isVisible());
   await page.locator('#repo-submit').click();await page.locator('#repo-dialog').waitFor({state:'hidden'});
   await page.locator('#configuration-back').click();
@@ -97,10 +97,10 @@ const server=http.createServer((req,res)=>{
   assert.equal(await form.locator('[name=source]').inputValue(),'https://example.invalid/panda-puff.git');
   assert.equal(await form.locator('[name=name]').inputValue(),'panda-puff');
   await form.locator('[name=git_token]').fill('project-token');
-  await form.locator('details').first().locator('summary').click();await form.getByText(/Lege die Befehle in factory-interface.yaml/).waitFor();
-  await page.locator('#repo-submit').click();await page.locator('#project-result').filter({hasText:'Verbunden'}).waitFor();
+  await form.locator('details').first().locator('summary').click();await form.getByText(/Define the commands in factory-interface.yaml/).waitFor();
+  await page.locator('#repo-submit').click();await page.locator('#project-result').filter({hasText:'Connected'}).waitFor();
   assert.equal(await form.locator('[name=git_token]').inputValue(),'');
-  await page.getByRole('button',{name:'Repository schließen',exact:true}).click();
+  await page.getByRole('button',{name:'Close repository',exact:true}).click();
   await page.locator('#designer-home').click();
   // GIVEN two connected projects, WHEN switching designers over a slow connection,
   // THEN an order can only be composed for the newly selected factory.
@@ -110,7 +110,7 @@ const server=http.createServer((req,res)=>{
   for(const factory of state.factories){
    await page.locator('#drawer-toggle').click();
    selection=new Promise(resolve=>{release=resolve;});
-   await page.getByRole('button',{name:factory.name+' · Fabrik bearbeiten',exact:true}).click();
+   await page.getByRole('button',{name:factory.name+' · Edit factory',exact:true}).click();
    await page.locator('#factory-entry').waitFor();
    const task=page.locator('#task');
    assert.ok(await task.isHidden());
@@ -120,23 +120,23 @@ const server=http.createServer((req,res)=>{
    assert.equal(new URL(page.url()).searchParams.get('fabrik'),factory.id);
    assert.equal(new URL(page.url()).searchParams.get('view'),'order');
    assert.equal(await page.locator('main').getAttribute('data-factory-id'),factory.id);
-   assert.ok((await page.locator('#composer-project').innerText()).startsWith('Auftrag für '+factory.name+' · '+factory.name));
+   assert.ok((await page.locator('#composer-project').innerText()).startsWith('Order for '+factory.name+' · '+factory.name));
    assert.equal(await task.inputValue(),'');
-   await task.fill('Entwurf für '+factory.name);
+   await task.fill('Draft for '+factory.name);
    await page.locator('.wordmark').click();
   }
   await page.setViewportSize({width:1440,height:1000});
   await page.locator('#home-registry-settings').click();
-  failSync=true;await page.locator('#registry-refresh').click();await page.locator('#registry-error').filter({hasText:'Git-Zugriff'}).waitFor();
+  failSync=true;await page.locator('#registry-refresh').click();await page.locator('#registry-error').filter({hasText:'Git access'}).waitFor();
   await page.locator('#configuration-back').click();assert.equal(await page.locator('#home-campus [data-factory-id]').count(),2);
-  assert.ok((await page.locator('#home-registry-status').innerText()).includes('bleibt erhalten'));
+  assert.ok((await page.locator('#home-registry-status').innerText()).includes('is kept'));
   failSync=false;
   await page.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;});
-  await page.locator('#home-count').filter({hasText:'3 Fabriken'}).waitFor({timeout:15000});
+  await page.locator('#home-count').filter({hasText:'3 factories'}).waitFor({timeout:15000});
   assert.ok(writes.some(w=>w.path==='/api/project-registry/sync'&&w.body.force===false));
   assert.equal(await page.locator('#home-campus [data-factory-id]').count(),3);
   state.factories.find(f=>f.id==='third').registry.active=false;
-  await page.locator('#home-count').filter({hasText:'2 Fabriken'}).waitFor({timeout:10000});
+  await page.locator('#home-count').filter({hasText:'2 factories'}).waitFor({timeout:10000});
   // GIVEN an open order, WHEN polling removes its factory, THEN return to the board
   // instead of offering an order for a different project at the old address.
   await panda.click();

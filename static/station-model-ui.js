@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 let hooks,target=null,generation=0,saving=false;
 export function resetStationModel(){
- generation++;target=null;$('station-effort').disabled=true;$('station-effort').replaceChildren();$('station-model-choice').disabled=true;$('station-model-choice').replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
+ generation++;target=null;$('station-effort').disabled=true;$('station-effort').replaceChildren();$('station-model-choice').disabled=true;$('station-model-choice').replaceChildren(new Option('Loading models …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
 }
 function isCurrent(selection){
  const factory=hooks.getContext().factory;
@@ -9,8 +9,8 @@ function isCurrent(selection){
 }
 function staleModel(){
  resetStationModel();
- $('station-model-choice').replaceChildren(new Option('Auswahl veraltet',''));
- $('station-model-message').textContent='Der Prozess wurde inzwischen geändert oder entfernt. Aktualisiere die Fabrik und öffne den Prozess erneut.';
+ $('station-model-choice').replaceChildren(new Option('Selection outdated',''));
+ $('station-model-message').textContent='The process was changed or removed in the meantime. Refresh the factory and open the process again.';
 }
 export function syncStationModelAvailability(stage,pending){
  const factory=hooks.getContext().factory,station=(factory?.effective||factory?.configuration)?.stations[stage];
@@ -19,12 +19,12 @@ export function syncStationModelAvailability(stage,pending){
   if(!saving&&!isCurrent(target))return staleModel();
   target.pending=pending;$('station-model-save').disabled=pending||saving;
  }
- if(pending&&!$('station-model-form').hidden){$('station-model-save').disabled=true;$('station-model-message').textContent='Es gibt einen offenen Änderungsvorschlag. Übernimm ihn oder beginne ein neues Gespräch, bevor du das Modell separat speicherst.';}
+ if(pending&&!$('station-model-form').hidden){$('station-model-save').disabled=true;$('station-model-message').textContent='There is an open change proposal. Apply it or start a new conversation before saving the model separately.';}
 }
 export async function openStationModel(stage,pending=false){
  const factory=hooks.getContext().factory,opened=(factory?.effective||factory?.configuration)?.stations[stage];const request=++generation;
  target=null;syncStationModelAvailability(stage,pending);if(opened?.kind!=='agent')return;
- const select=$('station-model-choice');$('station-effort').disabled=true;select.disabled=true;select.replaceChildren(new Option('Modelle werden geladen …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
+ const select=$('station-model-choice');$('station-effort').disabled=true;select.disabled=true;select.replaceChildren(new Option('Loading models …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
  try{
  const providers=hooks.getContext().state.model_providers||[];
  const [config,...catalogs]=await Promise.all([hooks.api('/factory/config?factory_id='+encodeURIComponent(factory.id)),...providers.map(p=>hooks.api('/model-providers/'+p.id+'/models'))]);
@@ -37,7 +37,7 @@ export async function openStationModel(stage,pending=false){
  const current=hooks.getContext().state.provider;
  fillModels(select,$('station-effort'),catalogs,station,current||null);
  select.disabled=false;$('station-model-save').disabled=pending||saving;
- $('station-model-message').textContent=catalogs.some(c=>c.warning)?'Mindestens eine Modellliste ist nicht erreichbar. Gespeicherte Modelle bleiben sichtbar.':'';
+ $('station-model-message').textContent=catalogs.some(c=>c.warning)?'At least one model list is unreachable. Saved models stay visible.':'';
  syncStationModelAvailability(stage,pending);
  }catch(e){if(request===generation)$('station-model-message').textContent=e.message;}
 }
@@ -56,7 +56,7 @@ export function initStationModelUi(value){hooks=value;
    target.station=station;
   }
   await hooks.refresh();
-  if(target===selected)$('station-model-message').textContent='Modell gespeichert. Neue Aufträge und Versuche verwenden diese Auswahl.';
+  if(target===selected)$('station-model-message').textContent='Model saved. New orders and attempts use this choice.';
  }catch(error){
   if(target===selected){
    if(error.status===409)staleModel();
@@ -73,21 +73,21 @@ export function initStationModelUi(value){hooks=value;
 // Both editors use the same provider catalog. Empty effort leaves the provider default intact.
 export function fillModels(select,effort,catalogs,station,standard){
  select.replaceChildren();
- if(standard!==undefined)select.append(new Option('Standard übernehmen'+(standard?' · '+standard.model:''),''));
+ if(standard!==undefined)select.append(new Option('Use default'+(standard?' · '+standard.model:''),''));
  for(const catalog of catalogs){
   const group=document.createElement('optgroup');
-  group.label=catalog.provider_name+(catalog.warning?' · Liste eingeschränkt':'');
+  group.label=catalog.provider_name+(catalog.warning?' · List limited':'');
   for(const model of catalog.models)group.append(new Option(model,JSON.stringify([catalog.provider_id,model])));
   select.append(group);
  }
  const selected=station.provider_id?JSON.stringify([station.provider_id,station.model]):'';
- if(selected&&![...select.options].some(o=>o.value===selected))select.append(new Option(station.model+' · gespeicherte Auswahl',selected));
+ if(selected&&![...select.options].some(o=>o.value===selected))select.append(new Option(station.model+' · saved choice',selected));
  select.value=selected;
  function update(value){
   const [id,model]=select.value?JSON.parse(select.value):[standard?.id,standard?.model];
   const supported=catalogs.find(c=>c.provider_id===id)?.efforts?.[model];
   const levels=['none','minimal','low','medium','high','xhigh'].filter(level=>supported?supported.includes(level):!['none','minimal'].includes(level));
-  effort.replaceChildren(new Option('Standard des Modells',''),...levels.map(level=>new Option(level,level)));
+  effort.replaceChildren(new Option('Model default',''),...levels.map(level=>new Option(level,level)));
   if(value&&levels.includes(value))effort.value=value;
   effort.disabled=false;
  }

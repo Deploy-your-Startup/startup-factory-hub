@@ -6,20 +6,20 @@ import re
 
 def validate(access):
     if not isinstance(access, dict) or len(access) > 50:
-        raise ValueError("project_access muss eine Zuordnung von Projekt-IDs zu Schreibpfaden sein.")
+        raise ValueError("project_access must map project IDs to write paths.")
     for project_id, value in access.items():
         if (
             not re.fullmatch(r"[a-f0-9]{12}", project_id)
             or not isinstance(value, dict)
             or set(value) != {"write_paths"}
         ):
-            raise ValueError("project_access benötigt Projekt-ID und write_paths.")
+            raise ValueError("project_access needs a project ID and write_paths.")
         paths = value["write_paths"]
         if not isinstance(paths, list) or len(paths) > 20:
-            raise ValueError("Höchstens 20 zusätzliche Schreibpfade pro Projekt angeben.")
+            raise ValueError("Specify at most 20 additional write paths per project.")
         for path in paths:
             if not isinstance(path, str) or not path or len(path) > 300:
-                raise ValueError("Ein Schreibpfad muss relativer Text sein.")
+                raise ValueError("A write path must be relative text.")
             base = path[:-3] if path.endswith("/**") else path
             parts = base.split("/")
             if (
@@ -29,7 +29,7 @@ def validate(access):
                 or (parts[0] == "deployment" and len(parts) < 3)
             ):
                 raise ValueError(
-                    "Nur konkrete relative Dateien oder Verzeichnisse mit /** freigeben. deployment benötigt einen eng begrenzten Unterpfad. Git-, CI- und Fabrik-Dateien bleiben gesperrt."
+                    "Allow only specific relative files or directories with /**. deployment needs a narrowly scoped subpath. Git, CI and factory files stay blocked."
                 )
 
 

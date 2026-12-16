@@ -120,7 +120,7 @@ def test_optional_pinned_and_invalid(project):
         runtime.invoke("run_action", {"id": "scripts.other"})
     (package / "link").symlink_to("guide.md")
     commit(project)
-    with pytest.raises(ValueError, match="reguläre"):
+    with pytest.raises(ValueError, match="regular"):
         config(project)
 
 

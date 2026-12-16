@@ -115,8 +115,8 @@ export function fileIdeas({ day, config, publish = false }) {
       if (destination && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(destination)) throw new Error("Invalid focus");
       let card = withoutRank(idea.text);
       if (destination) {
-        card = card.replace(/^## Ziel[ \t]*\r?\n[\s\S]*?(?=^## |(?![\s\S]))/gm, "").trimEnd();
-        card += "\n\n## Ziel\n\n" + destination + "\n";
+        card = card.replace(/^## (?:Target|Ziel)[ \t]*\r?\n[\s\S]*?(?=^## |(?![\s\S]))/gm, "").trimEnd();
+        card += "\n\n## Target\n\n" + destination + "\n";
       }
       writeFileSync(safePath(hubRoot, join(output, name)), card, { mode: 0o644, flag: "wx" });
       idea.filedAs = name;

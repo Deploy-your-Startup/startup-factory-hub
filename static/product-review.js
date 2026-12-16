@@ -14,13 +14,13 @@ const button=(text,action,cls='quiet')=>{
 };
 const eligible=r=>r?.state==='completed' && r.delivery?.sha && !releasePending(r)
   && (!r.release_decision||r.release_decision.target==='complete');
-const verdict={accept:'Freigegeben',reject:'Verworfen',revise:'Nacharbeit beauftragt'};
+const verdict={accept:'Approved',reject:'Discarded',revise:'Rework requested'};
 
 export function initProductReview({api,getContext,refresh}) {
   const panel=node('dialog',null,'product-review');
-  panel.setAttribute('aria-label','Produktabnahme');
+  panel.setAttribute('aria-label','Product review');
   document.body.append(panel);
-  const close=button('Schließen',()=>panel.close());
+  const close=button('Close',()=>panel.close());
   let generation=0;
   panel.onclose=()=>{generation++;panel.replaceChildren()};
   async function show(id,openOnly=!id) {
@@ -31,26 +31,26 @@ export function initProductReview({api,getContext,refresh}) {
     const index=id?runs.findIndex(r=>r.id===id):0;
     const run=runs[index];
     const head=node('div',null,'prv-row');
-    head.append(node('strong','Sprowi · Produktabnahme'),close);
+    head.append(node('strong','Sprowi · Product review'),close);
     panel.replaceChildren(head);
     if(!panel.open)panel.showModal();
     panel.scrollTop=0;
-    if(!run){panel.append(node('p','Keine offenen Ergebnisse.'));return}
+    if(!run){panel.append(node('p','No open results.'));return}
     const {delivery:d}=run;
     const base='/runs/'+encodeURIComponent(run.id)+'/product';
     const url=base+'?sha='+encodeURIComponent(d.sha);
     const project=state.projects?.find(p=>p.id===run.project_id);
     const nav=node('div',null,'prv-row');
     const select=node('select');
-    select.setAttribute('aria-label','Ergebnis auswählen');
+    select.setAttribute('aria-label','Choose result');
     for(const entry of runs)select.add(new Option((entry.product_review?'✓ ':'')+(entry.delivery.title||entry.task.split('\n')[0]),entry.id));
     select.value=run.id;
     select.onchange=()=>show(select.value,openOnly);
     nav.append(select);
-    if(runs.length>1)nav.append(button('Weiter →',()=>show(runs[(index+1)%runs.length].id,openOnly)));
-    panel.append(nav,node('p',(project?.name||'Ergebnis')+' · '+d.sha.slice(0,10),'hint'),
+    if(runs.length>1)nav.append(button('Next →',()=>show(runs[(index+1)%runs.length].id,openOnly)));
+    panel.append(nav,node('p',(project?.name||'Result')+' · '+d.sha.slice(0,10),'hint'),
       node('h2',d.title),node('p',d.summary),node('p',(d.checks||[]).join(' · '),'hint'));
-    const status=node('p','Ergebnis wird geladen …','hint');
+    const status=node('p','Loading result …','hint');
     status.setAttribute('role','status');
     panel.append(status);
     try {
@@ -60,7 +60,7 @@ export function initProductReview({api,getContext,refresh}) {
       const links=node('div',null,'prv-row');
       panel.append(links);
       for(const item of result.items.filter(i=>['link','preview'].includes(i.type))){
-        const a=node('a',item.type==='preview'?'Ausprobieren ↗':[item.title,item.status].filter(Boolean).join(' · ')+' ↗');
+        const a=node('a',item.type==='preview'?'Try it ↗':[item.title,item.status].filter(Boolean).join(' · ')+' ↗');
         a.href=item.url;a.target='_blank';a.rel='noopener noreferrer';
         links.append(a);
         if(item.hint)panel.append(node('p',item.hint,'hint'));
@@ -68,12 +68,12 @@ export function initProductReview({api,getContext,refresh}) {
       const scenes=result.items.filter(i=>i.type==='comparison');
       if(scenes.length){
         const scene=node('select'),pair=node('div',null,'prv-pair');
-        scene.setAttribute('aria-label','Bildvergleich');
+        scene.setAttribute('aria-label','Image comparison');
         scenes.forEach((s,i)=>scene.add(new Option((i+1)+' / '+scenes.length+' · '+s.title,s.id)));
         scene.onchange=()=>{
           pair.replaceChildren();
-          for(const [side,label] of [['before','Vorher'],['after','Nachher']]){
-            const figure=node('figure'),caption=node('figcaption',label+' · lädt …');
+          for(const [side,label] of [['before','Before'],['after','After']]){
+            const figure=node('figure'),caption=node('figcaption',label+' · loading …');
             figure.append(caption);pair.append(figure);
             const title=scene.selectedOptions[0].text;
             api(url+'&scene='+encodeURIComponent(scene.value)+'&side='+side).then(data=>{
@@ -81,10 +81,10 @@ export function initProductReview({api,getContext,refresh}) {
               const image=node('img');
               image.alt=label+' · '+title;
               image.src='data:image/png;base64,'+data;
-              image.onerror=()=>{caption.textContent=label+' · nicht verfügbar'};
+              image.onerror=()=>{caption.textContent=label+' · not available'};
               image.onclick=()=>figure.classList.toggle('expanded');
               figure.append(image);caption.textContent=label;
-            }).catch(()=>{caption.textContent=label+' · nicht verfügbar'});
+            }).catch(()=>{caption.textContent=label+' · not available'});
           }
         };
         panel.append(scene,pair);scene.onchange();
@@ -98,11 +98,11 @@ export function initProductReview({api,getContext,refresh}) {
       for(const [choice,label] of Object.entries(result.choices)){
         controls.append(button(label,()=>{
           const feedback=node('textarea');
-          feedback.placeholder='Was soll sich ändern?';
+          feedback.placeholder='What should change?';
           feedback.maxLength=3000;
           detail.replaceChildren();
           if(choice==='revise'){detail.append(feedback);feedback.focus()}
-          const confirm=button(label+' bestätigen',async()=>{
+          const confirm=button('Confirm: '+label,async()=>{
             if(choice==='revise'&&!feedback.value.trim()){feedback.focus();return}
             controls.hidden=true;confirm.disabled=true;
             try {

@@ -175,9 +175,9 @@ def report(factory_id=None):
             for f in chosen
         ],
         "definitions": {
-            "lead_time": "Auftragseingang bis zum Ergebnisbranch oder zum Abschluss ohne Auslieferung, einschließlich Warteschlange und menschlicher Wartezeit. Nur erfolgreiche Versuche.",
-            "process": "Ausführungsdauer abgeschlossener Stationsbesuche; Warteschlange und menschliche Wartezeit sind nicht enthalten.",
-            "human": "Antworten, Freigaben und Änderungswünsche pro erfolgreichem Versuch. Übernommene Antworten aus früheren Versuchen zählen nicht erneut.",
-            "coverage": "Fehlende historische Messwerte werden ausgelassen. n zeigt die Zahl der verfügbaren Messungen. Ein Auftrag kann mehrere Versuche haben; die Kennzahlen vergleichen Versuche.",
+            "lead_time": "From receiving the order to the result branch, or to completion without delivery, including queue and human waiting time. Successful attempts only.",
+            "process": "Execution time of completed station visits; queue and human waiting time are not included.",
+            "human": "Answers, approvals and change requests per successful attempt. Answers carried over from earlier attempts are not counted again.",
+            "coverage": "Missing historical measurements are left out. n shows the number of available measurements. An order can have several attempts; the metrics compare attempts.",
         },
     }

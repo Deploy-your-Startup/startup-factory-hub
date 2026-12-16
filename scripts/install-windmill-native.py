@@ -42,7 +42,7 @@ if local_admin:
             pass
         time.sleep(1)
     else:
-        raise RuntimeError("Windmill ist nicht erreichbar.")
+        raise RuntimeError("Windmill is unreachable.")
     response.raise_for_status()
     os.environ.update(WM_TOKEN=response.text.strip('"'), WM_BASE_URL=args.base_url)
     if not args.password_file.exists():
@@ -222,7 +222,7 @@ if args.import_legacy:
                                 legacy_state=record["state"],
                                 state="stopped",
                                 stopped=True,
-                                error="Historischer Lauf archiviert. Antworten bleiben erhalten; ein neuer Versuch läuft in Windmill.",
+                                error="Historical run archived. Answers are kept; a new attempt runs in Windmill.",
                             )
                     store.put(table, key, record)
 ui_token = args.data / "native-ui-token"

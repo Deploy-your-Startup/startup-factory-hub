@@ -36,7 +36,7 @@ function control(item,line,station) {
   item.setAttribute('role','button');
   item.setAttribute('tabindex','0');
   item.setAttribute('aria-pressed','false');
-  item.setAttribute('aria-label',(station?.label||line.label)+(station?.active?' · aktiv':''));
+  item.setAttribute('aria-label',(station?.label||line.label)+(station?.active?' · active':''));
   item.dataset.line=line.id;
   item.classList.add(station?'ff-station':'ff-line');
   if (station) {
@@ -50,7 +50,7 @@ function workshop(line,back) {
   const {markup}=renderHallScene(scene,{
     html:escape,shortOf:scene.shortOf,labelOf:s=>s.label,hrefOf:()=>'',
     stateOf:s=>s.active?'active':'pending',live:Boolean(line.active),workpiece:'plan',
-    sign:fit(line.label,21),name:line.stations.length+' Stationen'+(line.active?' · '+line.active+' offen':'')
+    sign:fit(line.label,21),name:line.stations.length+' stations'+(line.active?' · '+line.active+' open':'')
   });
   template.innerHTML=markup;
   const svg=template.content.querySelector('svg');
@@ -73,7 +73,7 @@ function workshop(line,back) {
     if (!branch) item.insertAdjacentHTML('afterbegin',equipment(station,x,y));
     if (station.role!=='handoff') item.insertAdjacentHTML('beforeend',cabinet(x,y,branch));
     if (station.active) {
-      const label=station.status==='waiting'?'Entscheidung':station.status==='queued'?'Wartet':'In Arbeit';
+      const label=station.status==='waiting'?'Decision':station.status==='queued'?'Waiting':'In progress';
       item.insertAdjacentHTML('beforeend',`<g transform="translate(${at(x,y,92)})" class="ff-status">
         <rect x="-47" y="-17" width="94" height="22" rx="4"/><text y="-2" text-anchor="middle">${label}</text>
       </g>`);

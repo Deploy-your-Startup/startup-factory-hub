@@ -12,11 +12,11 @@ def all_providers():
 def save(value, *, provider_id=None, make_default=False):
     core.validate_url(value["base_url"])
     if not value.get("model", "").strip():
-        raise ValueError("Bitte ein Standardmodell auswählen.")
+        raise ValueError("Please choose a default model.")
     with core.LOCK:
         providers = all_providers()
         if provider_id and provider_id not in providers:
-            raise ValueError("Modellanbieter nicht gefunden.")
+            raise ValueError("Model provider not found.")
         if not provider_id:
             provider_id = (
                 next(
@@ -53,7 +53,7 @@ def migrate():
 def require(provider_id):
     value = all_providers().get(provider_id)
     if not value:
-        raise ValueError("Modellanbieter nicht gefunden. Bitte in der Konfiguration verbinden.")
+        raise ValueError("Model provider not found. Please connect it in the configuration.")
     return value
 
 
@@ -70,7 +70,7 @@ def catalog(provider_id):
     try:
         models, warning = connections.models(value, efforts=efforts), ""
     except ValueError:
-        models, warning = [], "Modellliste gerade nicht erreichbar. Das Standardmodell bleibt verfügbar."
+        models, warning = [], "The model list is currently unreachable. The default model remains available."
     if value["model"] not in models:
         models.insert(0, value["model"])
     return {
@@ -88,7 +88,7 @@ EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh")
 
 def validate_effort(effort):
     if effort is not None and effort not in EFFORTS:
-        raise ValueError("Ungültige Thinking-Stufe.")
+        raise ValueError("Invalid thinking level.")
 
 
 def public_model(provider):

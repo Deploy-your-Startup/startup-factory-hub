@@ -54,13 +54,13 @@ def catalog(data):
 
 def read(data, key):
     if not KEY.fullmatch(key):
-        raise ValueError("Ungültige lokale Skill-ID.")
+        raise ValueError("Invalid local skill ID.")
     path = data / "local-skills" / key
     if not path.is_symlink() and path.is_file():
         body = path.read_text(encoding="utf-8")
         if hashlib.sha256(body.encode()).hexdigest() == key.split(".")[-1]:
             return body
-    raise ValueError("Lokaler Skill fehlt oder wurde verändert. Bitte erneut auswählen.")
+    raise ValueError("The local skill is missing or has changed. Please select it again.")
 
 
 if __name__ == "__main__":
@@ -71,4 +71,4 @@ if __name__ == "__main__":
     home = Path.home()
     count = sync(parser.parse_args().data, [Path(os.getenv("CODEX_HOME") or home / ".codex") / "skills",
                                            home / ".agents/skills"])
-    print(f"{count} lokale Codex-Skills im privaten Hub-Katalog.")
+    print(f"{count} local Codex skills in the private Hub catalog.")

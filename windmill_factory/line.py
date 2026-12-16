@@ -18,7 +18,7 @@ def validate_graph(graph):
         graph.get("engine") != 1 or not isinstance(stations, dict) or not 1 <= len(stations) <= 64
         or not isinstance(start, str) or start not in stations or not isinstance(graph.get("limits"), dict)
     ):
-        raise ValueError("Die Linie braucht eine gültige Startstation und höchstens 64 Stationen.")
+        raise ValueError("The line needs a valid start station and at most 64 stations.")
     numbers = set()
     legacy_approval_roles = is_legacy_feature(graph)
     for key, station in stations.items():
@@ -27,9 +27,9 @@ def validate_graph(graph):
             or key.startswith("engine_")
             or key in TERMINALS | {"failure"}
         ):
-            raise ValueError(f"Ungültige Stations-ID: {key}")
+            raise ValueError(f"Invalid station ID: {key}")
         if not isinstance(station, dict):
-            raise ValueError(f"{key}: Die Station muss eine Zuordnung sein.")
+            raise ValueError(f"{key}: The station must be a mapping.")
         kind = station.get("kind")
         routes = station.get("next")
         retry = station.get("retry", {})
@@ -37,7 +37,7 @@ def validate_graph(graph):
         outcomes = station.get("outcomes")
         advance = station.get("advance")
         if type(number) is not int or number < 1 or number in numbers:
-            raise ValueError(f"{key}: Stationsnummern müssen eindeutig und positiv sein.")
+            raise ValueError(f"{key}: Station numbers must be unique and positive.")
         numbers.add(number)
         if (
             not isinstance(kind, str) or kind not in ACTIONS
@@ -62,12 +62,12 @@ def validate_graph(graph):
                 for limit in retry.values()
             )
         ):
-            raise ValueError(f"{key}: Stationsart, Ergebnisse, Ziele oder Rückwege sind ungültig.")
+            raise ValueError(f"{key}: Station type, results, targets or return paths are invalid.")
     visiting, visited = set(), set()
 
     def visit(key):
         if key in visiting:
-            raise ValueError(f"{key}: Ein Rückweg braucht ein Ausführungslimit.")
+            raise ValueError(f"{key}: A return path needs an execution limit.")
         if key in TERMINALS or key in visited:
             return
         visiting.add(key)
@@ -89,7 +89,7 @@ def validate_graph(graph):
         reachable.add((key, approved))
         station = stations[key]
         if station.get("requires_approval") and not approved:
-            raise ValueError(f"{key}: Die menschliche Freigabe darf nicht umgangen werden.")
+            raise ValueError(f"{key}: Human approval must not be bypassed.")
         todo.extend(
             (
                 target,
@@ -111,7 +111,7 @@ def validate_passes(graph):
         or any(not isinstance(key, str) or key not in stations for key in required)
         or len(set(required)) != len(required)
     ):
-        raise ValueError("Die Pflichtfolge der Linie ist ungültig.")
+        raise ValueError("The mandatory sequence of the line is invalid.")
     pending = [(graph["start"], 0)]
     seen = set()
     while pending:
@@ -121,10 +121,10 @@ def validate_passes(graph):
         seen.add((key, index))
         if key == "complete":
             if index != len(required):
-                raise ValueError("Abschluss ohne vollständige Pflichtfolge.")
+                raise ValueError("Completion without the full mandatory sequence.")
             continue
         if key in required and (index == len(required) or key != required[index]):
-            raise ValueError(f"{key}: Pflichtprüfung oder Review übersprungen.")
+            raise ValueError(f"{key}: Mandatory check or review skipped.")
         for outcome, target in stations[key]["next"].items():
             if outcome == stations[key]["advance"]:
                 following = index + (key in required)
@@ -172,7 +172,7 @@ def validate_result(station, result):
         or result.get("status") not in station.get("outcomes", ACTIONS[station["kind"]])
         or not isinstance(result.get("summary"), str)
     ):
-        raise ValueError("Ungültiges Prozessergebnis für diese Station.")
+        raise ValueError("Invalid process result for this station.")
 
 
 def stage_response(run, step):

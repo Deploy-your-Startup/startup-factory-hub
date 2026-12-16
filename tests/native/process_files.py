@@ -54,8 +54,8 @@ class Model(BaseHTTPRequestHandler):
         message = request['messages'][-1]['content']
         patch = {'limits': {'rework': 1 if 'Startup' in message else 2}}
         context = json.loads(request['messages'][1]['content'])
-        if 'Liveprüfung' in message:
-            patch = {'stations': {'review': {'label': 'Liveprüfung'}}}
+        if 'Live check' in message:
+            patch = {'stations': {'review': {'label': 'Live check'}}}
         if setup := context.get('initialization'):
             # External model stand-in: derive the command from actual repository evidence.
             package = json.loads('\n'.join(setup['documents']['package.json']['items']))
@@ -63,7 +63,7 @@ class Model(BaseHTTPRequestHandler):
             if 'factory-interface.yaml' in setup['missing_files']:
                 patch['interface_additions'] = {'actions': {'checks.test': {'argv': shlex.split(package['scripts']['test'])}}}
 
-        self.reply({'choices': [{'message': {'role': 'assistant', 'content': json.dumps({'reply': 'Dateiänderung vorbereitet.', 'patch': patch})}}]})
+        self.reply({'choices': [{'message': {'role': 'assistant', 'content': json.dumps({'reply': 'File change prepared.', 'patch': patch})}}]})
 
 
 def main():

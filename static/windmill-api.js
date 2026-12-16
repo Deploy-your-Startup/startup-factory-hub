@@ -3,13 +3,13 @@ let configuration;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 export async function config() {
   return configuration ||= fetch('/factory-config.json').then(r => {
-    if (!r.ok) throw new Error('Windmill-Anbindung fehlt.');
+    if (!r.ok) throw new Error('The Windmill connection is missing.');
     return r.json();
   });
 }
 export async function nativeApi(path, body, token, method) {
   const settings = await config(), url = new URL(path, location.origin);
-  if (!settings.localAccess && !token) throw Object.assign(new Error('Bitte mit deinem Windmill-Zugang anmelden.'), {status:401});
+  if (!settings.localAccess && !token) throw Object.assign(new Error('Please sign in with your Windmill access.'), {status:401});
   method ||= body === undefined ? 'GET' : 'POST';
   let operation, payload = Object.fromEntries(url.searchParams);
   for (const route of settings.actions) {
@@ -22,11 +22,11 @@ export async function nativeApi(path, body, token, method) {
     operation = route.action;
     break;
   }
-  if (!operation) throw new Error('Diese Aktion ist nicht an Windmill angebunden.');
+  if (!operation) throw new Error('This action is not connected to Windmill.');
   const base = '/api/w/' + encodeURIComponent(settings.workspace);
   async function request(endpoint, value) {
     const response = await fetch(base + endpoint, {method:value === undefined ? 'GET' : 'POST', headers:{...(settings.localAccess ? {'X-Factory-Local':'1'} : {Authorization:'Bearer '+token}),'Content-Type':'application/json'}, body:value === undefined ? undefined : JSON.stringify(value)});
-    if (!response.ok) throw Object.assign(new Error(response.status === 401 ? 'Dein Windmill-Zugang ist abgelaufen. Bitte erneut anmelden.' : 'Windmill-Anfrage fehlgeschlagen ('+response.status+').'), {status:response.status});
+    if (!response.ok) throw Object.assign(new Error(response.status === 401 ? 'Your Windmill access has expired. Please sign in again.' : 'Windmill request failed ('+response.status+').'), {status:response.status});
     const text = await response.text();
     try { return JSON.parse(text); } catch { return text; }
   }
@@ -38,7 +38,7 @@ export async function nativeApi(path, body, token, method) {
     await sleep(delay);
     const result = await request('/jobs_u/get/' + job);
     if (Object.hasOwn(result, 'success')) {
-      if (!result.success) throw new Error('Windmill konnte die Aktion nicht abschließen. Job: ' + job);
+      if (!result.success) throw new Error('Windmill could not complete the action. Job: ' + job);
       const output = result.result === 'WINDMILL_TOO_BIG'
         ? await request('/jobs_u/completed/get_result/' + job)
         : result.result;

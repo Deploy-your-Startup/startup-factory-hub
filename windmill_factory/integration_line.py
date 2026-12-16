@@ -48,11 +48,11 @@ def resolve(feature):
     approval = next(key for key, station in stations.items() if station.get("grants_approval"))
     key = "merge_candidates"
     if key in stations:
-        raise ValueError("Für die Integration ist die Stations-ID merge_candidates reserviert.")
+        raise ValueError("The station ID merge_candidates is reserved for the integration.")
     routes = stations[approval]["next"]
     merge = {
-        "kind": "script", "role": key, "operation": key, "label": "Ergebnisse zusammenführen",
-        "display": {"icon": "build", "short": "Zusammenführen", "work": "build", "parts": []},
+        "kind": "script", "role": key, "operation": key, "label": "Combine results",
+        "display": {"icon": "build", "short": "Merge", "work": "build", "parts": []},
         "requires_approval": True, "advance": "pass", "outcomes": ["pass", "failed"],
         "next": {"pass": routes["approve"], "failed": "stop"}, "retry": {},
     }
@@ -61,7 +61,7 @@ def resolve(feature):
     ordered.insert(next(i for i, (name, _) in enumerate(ordered, 1) if name == approval), (key, merge))
     for number, (_, station) in enumerate(ordered, 1):
         station["number"] = number
-    graph.update(line_label="Integrationslinie", stations=dict(ordered), input_type="run_results")
+    graph.update(line_label="Integration line", stations=dict(ordered), input_type="run_results")
     return line.validate_graph(graph)
 
 
@@ -85,7 +85,7 @@ def validate(recipe):
         or not isinstance(recipe["start"], str) or not isinstance(recipe["stations"], dict)
         or recipe["start"] not in recipe["stations"] or len(recipe["stations"]) > 64
     ):
-        raise ValueError("workflows.integration benötigt approval: source_approvals, start und stations.")
+        raise ValueError("workflows.integration needs approval: source_approvals, start and stations.")
     for name, node in recipe["stations"].items():
         if (
             not isinstance(name, str) or not isinstance(node, dict) or set(node) - {"uses", "on", "label"}
@@ -93,7 +93,7 @@ def validate(recipe):
             or not all(isinstance(to, str) for to in node["on"].values())
             or not isinstance(node.get("label", name), str) or not 1 <= len(node.get("label", name).strip()) <= 100
         ):
-            raise ValueError("Ungültige Station in workflows.integration.")
+            raise ValueError("Invalid station in workflows.integration.")
     return deepcopy(recipe)
 
 
@@ -103,14 +103,14 @@ def compile_integration(graph, recipe):
     build = graph["resume"]["implementation"]
     required = graph["required_passes"]
     if any(s["operation"] == "build_followup" for s in source.values()) or source[required[-1]]["operation"] != "handoff":
-        raise ValueError("Die kompakte Integration benötigt einen gemeinsamen Build und eine aktive Übergabe.")
+        raise ValueError("The compact integration needs a joint build and an active handoff.")
     steps = recipe["stations"]
     start = recipe["start"]
     if start in source or set(steps) != {start, build, *required}:
-        raise ValueError("Integration benötigt eine eigene Analyse, den Build und alle Pflichtprüfungen der Linie.")
+        raise ValueError("The integration needs its own analysis, the build and all mandatory checks of the line.")
     analysis = {
         "kind": "agent", "role": "analyze_conflicts", "operation": "analyze_conflicts",
-        "label": "Konfliktanalyse", "display": {"icon": "scan", "short": "Analyse", "work": "scan"},
+        "label": "Conflict analysis", "display": {"icon": "scan", "short": "Analysis", "work": "scan"},
         "advance": "pass", "ask_human": True,
     }
     stations = {}
@@ -123,7 +123,7 @@ def compile_integration(graph, recipe):
         next_key = order[index+1] if index+1 < len(order) else "complete"
         outcomes = {"pass", "questions", "failed"} if key == start else set(station["outcomes"])
         if node["uses"] != expected or set(routes) != outcomes or routes.get("pass") != next_key:
-            raise ValueError(f"Integration: {key} benötigt {expected} mit vollständiger Prüfkette.")
+            raise ValueError(f"Integration: {key} needs {expected} with a complete chain of checks.")
         retry = {}
         for result, target in routes.items():
             if result == "pass":
@@ -136,14 +136,14 @@ def compile_integration(graph, recipe):
             ):
                 retry[result] = "rework"
             elif target != "stop" or result == "questions":
-                raise ValueError(f"Integration: Ungültiger Rückweg bei {key}.")
+                raise ValueError(f"Integration: Invalid return path at {key}.")
         item = dict(station, number=index+1, next=routes, retry=retry, outcomes=list(routes),
                     requires_approval=False, requires_source_approvals=True)
         if "label" in node or key == build:
-            item["label"] = node.get("label", "Zusammenführen")
+            item["label"] = node.get("label", "Merge")
             item["display"] = {**item["display"], "short": item["label"]}
         stations[key] = item
-    graph.update(start=start, stations=stations, line_label="Integrationslinie", input_type="run_results",
+    graph.update(start=start, stations=stations, line_label="Integration line", input_type="run_results",
                  integration_approval=recipe["approval"])
     return line.validate_graph(graph)
 
@@ -158,13 +158,13 @@ def source_plans(run):
         decision = core.last_plan_decision(source)
         revision = source.get("approved_sha")
         if (
-            not revision or not decision or decision["text"] != "Plan freigegeben."
+            not revision or not decision or decision["text"] != "Plan approved."
             or source["project_id"] != run["project_id"] or source["delivery"]["sha"] != item["sha"]
             or source["base_sha"] != item["base_sha"] or decision["digest"] != source.get("approval_digest")
             or core.plan_digest({**source, "sha": revision}) != decision["digest"]
             or core.plan_digest(source) != decision["digest"]
         ):
-            raise ValueError("Der freigegebene Plan eines Quelllaufs ist nicht mehr gültig.")
+            raise ValueError("The approved plan of a source run is no longer valid.")
         plans.append({"run_id": item["run_id"], "revision": revision, "path": source["spec_path"],
                       "digest": decision["digest"]})
     return plans
@@ -182,4 +182,4 @@ def authorize(run):
         or len(run.get("run_inputs", [])) != 2 or not run.get("source_plans")
         or run.get("source_binding") != binding(run)
     ):
-        raise ValueError("Die Integration passt nicht zu den freigegebenen Quellläufen.")
+        raise ValueError("The integration does not match the approved source runs.")

@@ -15,11 +15,11 @@ async function copyCode(request = generation) {
   try {
     await navigator.clipboard.writeText(code);
     if (request === generation && !$('browser-login-device').hidden && $('browser-login-code').textContent === code) {
-      message('Zwischenablage kopiert', true);
+      message('Copied to clipboard', true);
     }
   } catch {
     if (request === generation && !$('browser-login-device').hidden && $('browser-login-code').textContent === code) {
-      message('Automatisches Kopieren nicht möglich. Nutze das Kopier-Icon oder markiere und kopiere den Code.');
+      message('Automatic copying is not possible. Use the copy icon or select and copy the code.');
     }
   }
 }
@@ -34,7 +34,7 @@ function showDevice(value) {
   if (!value.user_code || !value.authorization_url) return;
   const url = new URL(value.authorization_url);
   if (url.origin !== 'https://auth.openai.com' || url.pathname !== '/codex/device' || url.search || url.hash) {
-    throw new Error('Ungültige Anmeldeseite.');
+    throw new Error('Invalid sign-in page.');
   }
   $('browser-login-code').textContent = value.user_code;
   $('browser-login-start').hidden = true;
@@ -46,7 +46,7 @@ function showDevice(value) {
 async function loadModels(request = generation) {
   $('browser-login-connect').disabled = true;
   $('browser-login-model').replaceChildren();
-  message('Verfügbare Modelle werden geladen …');
+  message('Loading available models …');
   try {
     const data = await hooks.api(provider ? '/model-providers/' + provider.id + '/models' : '/provider/browser-login/' + attempt.id + '/models');
     if (request !== generation) return;
@@ -54,7 +54,7 @@ async function loadModels(request = generation) {
     if (provider?.model) $('browser-login-model').value = provider.model;
     $('browser-login-selection').hidden = false;
     $('browser-login-connect').disabled = !$('browser-login-model').value;
-    message((provider?.account_email || attempt?.email || 'ChatGPT') + ' · Angemeldet. Modell auswählen und Verbindung prüfen.');
+    message((provider?.account_email || attempt?.email || 'ChatGPT') + ' · Signed in. Choose a model and check the connection.');
   } catch (error) {
     if (request === generation) { $('browser-login-selection').hidden = false; message(error.message); }
   }
@@ -73,7 +73,7 @@ async function poll(request) {
     }
     if (['failed', 'cancelled'].includes(result.status)) {
       clearAttempt();
-      message(result.error || 'Anmeldung abgebrochen.');
+      message(result.error || 'Sign-in cancelled.');
       $('browser-login-start').disabled = false;
       hideDevice();
       return;
@@ -102,19 +102,19 @@ export async function openBrowserLogin(saved) {
   $('browser-login-selection').hidden = true;
   $('browser-login-model').replaceChildren();
   $('browser-login-start').disabled = false;
-  $('browser-login-start').textContent = provider ? 'Erneut mit ChatGPT anmelden' : 'Continue with ChatGPT';
-  message('Zuerst den Anmeldecode kopieren, danach weiter zu OpenAI.');
+  $('browser-login-start').textContent = provider ? 'Sign in with ChatGPT again' : 'Continue with ChatGPT';
+  message('Copy the sign-in code first, then continue to OpenAI.');
   const id = sessionStorage.getItem('factory-browser-login');
   if (id && (sessionStorage.getItem('factory-browser-login-provider') || null) === reconnectProvider) {
     attempt = {id};
     provider = null;
     $('browser-login-start').disabled = true;
-    message('Anmeldung wird fortgesetzt. Kopiere den Code und wähle „Weiter zu OpenAI“.');
+    message('Resuming sign-in. Copy the code and choose “Continue to OpenAI”.');
     await poll(request);
   } else if (provider?.protocol === 'codex') {
     await loadModels(request);
   } else if (provider) {
-    message('Bitte diesen bisherigen Zugang einmal über die neue Gerätecode-Anmeldung verbinden.');
+    message('Please reconnect this existing access once using the new device code sign-in.');
   }
 }
 export function initBrowserLogin(value) {
@@ -126,7 +126,7 @@ export function initBrowserLogin(value) {
     hideDevice();
     $('browser-login-start').disabled = true;
     $('browser-login-selection').hidden = true;
-    message('Anmeldecode wird vorbereitet …');
+    message('Preparing sign-in code …');
     let started;
     try {
       if (prior?.status === 'waiting') await hooks.api('/provider/browser-login/' + prior.id + '/cancel', {});
@@ -141,7 +141,7 @@ export function initBrowserLogin(value) {
       sessionStorage.setItem('factory-browser-login-provider', reconnectProvider || '');
       provider = null;
       showDevice(started);
-      message(started.status === 'waiting' ? 'Code bereit. Kopiere ihn und wähle anschließend „Weiter zu OpenAI“.' : 'Anmeldecode wird vorbereitet …');
+      message(started.status === 'waiting' ? 'Code ready. Copy it, then choose “Continue to OpenAI”.' : 'Preparing sign-in code …');
       poll(request);
       await copyCode(request);
     } catch (error) {
@@ -164,7 +164,7 @@ export function initBrowserLogin(value) {
       if (result.status !== 'cancelled') { await poll(request); return; }
       stopPolling(); generation++;
       clearAttempt();
-      message('Anmeldung abgebrochen.');
+      message('Sign-in cancelled.');
       $('browser-login-start').disabled = false;
       hideDevice();
     } catch (error) { if (request === generation) message(error.message); }
@@ -174,7 +174,7 @@ export function initBrowserLogin(value) {
   $('browser-login-connect').onclick = async () => {
     const request = generation, button = $('browser-login-connect');
     button.disabled = true;
-    message('Modellverbindung wird mit einer kurzen Antwort geprüft …');
+    message('Checking the model connection with a short response …');
     try {
       const model = $('browser-login-model').value;
       const result = await hooks.api(provider ? '/model-providers' : '/provider/browser-login/' + attempt.id + '/connect', provider
@@ -185,7 +185,7 @@ export function initBrowserLogin(value) {
       reconnectAccount = result.oauth_id;
       reconnectProvider = result.id;
       clearAttempt();
-      message(result.name + ' verbunden und geprüft · ' + result.model + ' ✓');
+      message(result.name + ' connected and verified · ' + result.model + ' ✓');
       await hooks.refresh();
     } catch (error) { if (request === generation) message(error.message); }
     finally { if (request === generation) button.disabled = !$('browser-login-model').value; }

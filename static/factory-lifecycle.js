@@ -12,8 +12,8 @@ function button(label, action, style='quiet') {
 
 export function lifecycleButtons(container, factory) {
   container.replaceChildren(
-    button('Archivieren', () => confirmChange(factory, 'archive')),
-    button('Endgültig löschen', () => confirmChange(factory, 'delete'), 'danger')
+    button('Archive', () => confirmChange(factory, 'archive')),
+    button('Delete permanently', () => confirmChange(factory, 'delete'), 'danger')
   );
 }
 
@@ -22,19 +22,19 @@ function confirmChange({id,name,registry,project_id}, op) {
   const submit = $('factory-change-confirm'), cancel = $('factory-change-cancel');
   const input = $('factory-change-name'), error = $('factory-change-error');
   const deleting = op === 'delete', restoring = op === 'restore';
-  const label = deleting ? 'Endgültig löschen' : restoring ? 'Wiederherstellen' : 'Archivieren';
+  const label = deleting ? 'Delete permanently' : restoring ? 'Restore' : 'Archive';
   const state = hooks.getContext().state;
   const listed = registry?.active || id.startsWith('portfolio:') || (project_id && state.portfolio);
   const target = registry?.name || state.projects.find(p=>p.id===project_id)?.name || name;
   $('factory-change-title').textContent = label+' – '+name;
   $('factory-change-summary').textContent = (restoring ?
-    'Die Fabrik erscheint wieder im Hub. Ein archivierter Projekteintrag wird in projects.yaml wiederhergestellt.' :
-    (listed ? '„'+target+'“ wird aus projects.yaml entfernt. ' : '') +
-    (deleting ? 'Die Fabrik und ihre Standardläufe werden endgültig aus dem Hub gelöscht.' :
-      'Die Fabrik verschwindet aus dem Hub. Du kannst sie im Projektverzeichnis wiederherstellen.')) +
-    ' Repository, Projektordner und Deployments bleiben erhalten.';
+    'The factory appears in the Hub again. An archived project entry is restored in projects.yaml.' :
+    (listed ? '“'+target+'” will be removed from projects.yaml. ' : '') +
+    (deleting ? 'The factory and its standard runs will be permanently deleted from the Hub.' :
+      'The factory disappears from the Hub. You can restore it in the project registry.')) +
+    ' The repository, project folder and deployments are kept.';
   $('factory-change-label').hidden = !deleting;
-  $('factory-change-prompt').textContent = 'Gib „'+name+'“ zur Bestätigung ein';
+  $('factory-change-prompt').textContent = 'Type “'+name+'” to confirm';
   input.value = '';
   input.required = deleting;
   submit.textContent = label;
@@ -57,7 +57,7 @@ function confirmChange({id,name,registry,project_id}, op) {
         hooks.openHome();
       }
       await hooks.refresh();
-      hooks.toast(restoring ? 'Fabrik wiederhergestellt.' : deleting ? 'Fabrik gelöscht.' : 'Fabrik archiviert.');
+      hooks.toast(restoring ? 'Factory restored.' : deleting ? 'Factory deleted.' : 'Factory archived.');
     } catch (e) { error.textContent = e.message; }
     finally { submit.disabled = cancel.disabled = input.disabled = false; dialog.oncancel = null; }
   };
@@ -85,8 +85,8 @@ export function updateLifecycle(state) {
       lifecycleButtons(controls,f);
       row.append(controls);
     } else {
-      label.textContent = f.name+' · Archiv';
-      row.append(button('Wiederherstellen',()=>confirmChange(f,'restore')));
+      label.textContent = f.name+' · Archive';
+      row.append(button('Restore',()=>confirmChange(f,'restore')));
     }
     list.append(row);
   }

@@ -54,7 +54,7 @@ def connected(tmp_path, monkeypatch):
                 core.command(['git', 'clone', '--quiet', '--bare', str(source), str(core.mirror(project))])
                 core.put('projects', name, project)
                 core.put('factories', name, {'id': name, 'name': name, 'project_id': name, 'config': core.CONFIG_PATH.read_text()})
-        server.proposal = {'reply': 'Vorschlag vorbereitet.', 'patch': {'limits': {'rework': 2}}}
+        server.proposal = {'reply': 'Proposal prepared.', 'patch': {'limits': {'rework': 2}}}
         try:
             yield server, tmp_path
         finally:
@@ -76,7 +76,7 @@ def test_approval_writes_only_startup_and_legacy_database_settings_remain_a_draf
     head = core.git(root / 'alpha', 'rev-parse', 'HEAD')
     registry_head = core.git(root / 'portfolio', 'rev-parse', 'HEAD')
     # WHEN a proposal is prepared, no repository or active flow changes.
-    session = coach.discuss('Zwei Nacharbeiten für dieses Startup', factory_id='alpha')
+    session = coach.discuss('Two rework rounds for this startup', factory_id='alpha')
     assert not session['proposal']['error']
     change = session['proposal']['process_change']
     assert change['base'] == head and set(change['files']) == {'factory.yaml'}
@@ -97,7 +97,7 @@ def test_approval_writes_only_startup_and_legacy_database_settings_remain_a_draf
 
 def test_startup_process_ignores_obsolete_workspace_yaml_and_other_projects(connected):
     server, root = connected
-    session = coach.discuss('Nur Alpha braucht zwei Nacharbeiten', factory_id='alpha', process_scope='startup')
+    session = coach.discuss('Only Alpha needs two rework rounds', factory_id='alpha', process_scope='startup')
     assert not session['proposal']['error']
     coach.apply(session['id'], session['proposal']['id'])
     value = yaml.safe_load((root / 'alpha/factory.yaml').read_text())
@@ -115,7 +115,7 @@ def test_startup_process_ignores_obsolete_workspace_yaml_and_other_projects(conn
 
 def test_changed_git_branch_rejects_old_approval(connected):
     server, root = connected
-    session = coach.discuss('Ändere die Limits dieses Startups', factory_id='alpha', process_scope='startup')
+    session = coach.discuss('Change the limits of this startup', factory_id='alpha', process_scope='startup')
     (root / 'alpha/README.md').write_text('Concurrent change')
     current = commit(root / 'alpha')
     with pytest.raises(factory_config.Conflict):
@@ -127,10 +127,10 @@ def test_changed_git_branch_rejects_old_approval(connected):
 
 def test_dirty_checkout_is_not_overwritten_or_marked_applied(connected):
     server, root = connected
-    session = coach.discuss('Ändere die Limits dieses Startups', factory_id='alpha', process_scope='startup')
+    session = coach.discuss('Change the limits of this startup', factory_id='alpha', process_scope='startup')
     file = root / 'alpha/factory.yaml'
     file.write_text(file.read_text() + '# local work\n')
-    with pytest.raises(ValueError, match='nicht gespeichert'):
+    with pytest.raises(ValueError, match='not saved'):
         coach.apply(session['id'], session['proposal']['id'])
     assert file.read_text().endswith('# local work\n')
     assert not coach.read(session['id']).get('applied_revision')
@@ -158,9 +158,9 @@ def test_startup_change_cannot_use_another_projects_actions(connected):
     interface.write_text(interface.read_text() + '  setup.alpha: {argv: [python3, -V]}\n')
     commit(interface.parent)
     store.invalidate()
-    server.proposal = {'reply': 'Nur Alpha kennt diese Aktion.', 'patch': {'stations': {'verify': {'setup': ['setup.alpha']}}}}
+    server.proposal = {'reply': 'Only Alpha knows this action.', 'patch': {'stations': {'verify': {'setup': ['setup.alpha']}}}}
     head = core.git(root / 'beta', 'rev-parse', 'HEAD')
-    session = coach.discuss('Setup für Beta', factory_id='beta', process_scope='startup')
+    session = coach.discuss('Setup for Beta', factory_id='beta', process_scope='startup')
     assert 'setup.alpha' in session['proposal']['error']
     with pytest.raises(ValueError):
         coach.apply(session['id'], session['proposal']['id'])
@@ -173,8 +173,8 @@ def test_chat_initialization_creates_own_files_without_workspace_template(connec
     (root / 'alpha/factory.yaml').unlink()
     commit(root / 'alpha')
     store.invalidate()
-    server.proposal = {'reply': 'Testschnittstelle vorbereiten.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
-    session = coach.discuss('Testschnittstelle anlegen', factory_id='alpha', process_scope='startup')
+    server.proposal = {'reply': 'Prepare test interface.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
+    session = coach.discuss('Create test interface', factory_id='alpha', process_scope='startup')
     assert not session['proposal']['error']
     assert set(session['proposal']['process_change']['files']) == {'factory-interface.yaml', 'factory.yaml'}
     assert not (root / 'alpha/factory-interface.yaml').exists()
@@ -192,7 +192,7 @@ def test_startup_edit_preserves_explicit_publish_opt_out(connected):
     own.write_text(yaml.safe_dump(value))
     commit(own.parent)
     store.invalidate()
-    session = coach.discuss('Zwei Nacharbeiten', factory_id='alpha')
+    session = coach.discuss('Two rework rounds', factory_id='alpha')
     assert not session['proposal']['error']
     coach.apply(session['id'], session['proposal']['id'])
     result = yaml.safe_load(own.read_text())
@@ -206,13 +206,13 @@ def test_old_shared_scope_is_rejected_by_chat_editor_and_saved_proposals(connect
     server, root = connected
     current = factory_config.read('alpha')
     heads = {name: core.git(root / name, 'rev-parse', 'HEAD') for name in ('portfolio', 'alpha', 'beta')}
-    with pytest.raises(ValueError, match='Startup-Repository'):
-        coach.discuss('Gemeinsame Vorlage ändern', factory_id='alpha', process_scope='shared')
-    with pytest.raises(ValueError, match='Startup-Repository'):
+    with pytest.raises(ValueError, match='startup repository'):
+        coach.discuss('Change shared template', factory_id='alpha', process_scope='shared')
+    with pytest.raises(ValueError, match='startup repository'):
         actions.edit_factory_config(actions.FactoryEdit(content=current['content'], revision=current['revision'], process_scope='shared'), 'alpha')
     obsolete = process_files.prepare('alpha', current['content'])
     obsolete['scope'] = 'shared'
-    with pytest.raises(ValueError, match='Startup-Repository'):
+    with pytest.raises(ValueError, match='startup repository'):
         process_files.apply('alpha', obsolete)
     for name, head in heads.items():
         assert core.git(root / name, 'rev-parse', 'HEAD') == head
@@ -266,15 +266,15 @@ def test_local_skills_require_explicit_hub_selection_before_git_can_use_them(con
     store.invalidate()
     copied = factory_config.read('beta')
     project = core.get('projects', 'beta')
-    with pytest.raises(ValueError, match='im Hub'):
+    with pytest.raises(ValueError, match='in the Hub'):
         contracts.snapshot(project, project['sha'], yaml.safe_load(copied['content']))
 
 
 def test_chat_cannot_reconnect_and_write_another_process_in_one_approval(connected):
     server, root = connected
-    server.proposal = {'reply': 'Neues Ziel und Prozess.', 'factory': {'project_id': 'beta'}, 'patch': {'limits': {'rework': 2}}}
+    server.proposal = {'reply': 'New target and process.', 'factory': {'project_id': 'beta'}, 'patch': {'limits': {'rework': 2}}}
     heads = {name: core.git(root / name, 'rev-parse', 'HEAD') for name in ('alpha', 'beta')}
-    session = coach.discuss('Beta verbinden und Prozess anpassen', factory_id='alpha')
+    session = coach.discuss('Connect Beta and adjust process', factory_id='alpha')
     assert session['proposal']['error']
     with pytest.raises(ValueError):
         coach.apply(session['id'], session['proposal']['id'])
@@ -312,7 +312,7 @@ def test_initialization_reports_missing_files_reads_project_and_preserves_existi
     assert not factory_config.read('alpha')['initialized']
     action = 'checks.project' if len(missing) == 1 else 'checks.test'
     patch = {'interface_additions': {'actions': {action: {'argv': ['./scripts/check', '--ci']}}}} if 'factory-interface.yaml' in missing else {'stations': {'verify': {'checks': [action]}}}
-    server.proposal = {'reply': 'Projekt analysiert: Testskript aus README.md und package.json.', 'patch': patch}
+    server.proposal = {'reply': 'Project analyzed: test script from README.md and package.json.', 'patch': patch}
     session = actions.coach_message(actions.CoachRequest(factory_id='alpha', message='Initialize', initialize=True))
     proposal = session['proposal']
     assert not proposal['error']
@@ -333,7 +333,7 @@ def test_initialization_reports_missing_files_reads_project_and_preserves_existi
     assert actions.factory_view(core.get('factories', 'alpha'))['process_setup']['missing_files'] == []
     for name, content in existing.items():
         assert (repo / name).read_bytes() == content
-    with pytest.raises(ValueError, match='fehlenden Prozessdateien'):
+    with pytest.raises(ValueError, match='missing process files'):
         coach.discuss('Initialize again', factory_id='alpha', initialize=True)
 
 
@@ -343,11 +343,11 @@ def test_initialization_can_ask_for_missing_command_and_continue_after_answer(co
         (root / 'alpha' / name).unlink()
     head = commit(root / 'alpha')
     store.invalidate()
-    server.proposal = {'reply': 'Welcher Befehl prüft dieses Projekt?', 'configuration': None}
+    server.proposal = {'reply': 'Which command checks this project?', 'configuration': None}
     session = coach.discuss('Initialize', factory_id='alpha', initialize=True)
     assert session['initialization'] and session['proposal'] is None
     assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
-    server.proposal = {'reply': 'Befehl aus deiner Antwort übernommen.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['./check']}}}}}
+    server.proposal = {'reply': 'Command taken from your answer.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['./check']}}}}}
     continued = coach.discuss('Use ./check', factory_id='alpha', session_id=session['id'])
     assert continued['proposal']['initialization'] and not continued['proposal']['error']
     assert set(continued['proposal']['process_change']['files']) == {'factory.yaml', 'factory-interface.yaml'}
@@ -359,10 +359,10 @@ def test_initialization_cannot_modify_an_existing_process_file(connected):
     interface.unlink()
     head = commit(root / 'alpha')
     store.invalidate()
-    server.proposal = {'reply': 'Setup plus unangemeldete Prozessänderung.', 'patch': {
+    server.proposal = {'reply': 'Setup plus unannounced process change.', 'patch': {
         'limits': {'rework': 1}, 'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
     session = coach.discuss('Initialize', factory_id='alpha', initialize=True)
-    assert 'Vorhandene Dateien bleiben unverändert' in session['proposal']['error']
+    assert 'Existing files stay unchanged' in session['proposal']['error']
     with pytest.raises(ValueError):
         coach.apply(session['id'], session['proposal']['id'])
     assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
@@ -513,7 +513,7 @@ def test_designer_reads_local_views_then_updates_only_changed_projects(connected
     assert views()[0]["process_revision"] != updated[0]["process_revision"]
     with monkeypatch.context() as patch:
         patch.setattr(factory_views, "remote_head", lambda project: None)
-        assert "Git nicht erreichbar" in views()[0]["contract_error"]
+        assert "Git is unreachable" in views()[0]["contract_error"]
     assert not views()[0]["contract_error"]
 
 

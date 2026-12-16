@@ -8,12 +8,12 @@ export function runModel(run,stage){
  return config.station_models?.[stage]||config.provider;
 }
 export function modelLabel(settings){
- return settings.model+' · Thinking '+(settings.effort||'Modellstandard');
+ return settings.model+' · Thinking '+(settings.effort||'Model default');
 }
 export function resetRunModel(){
  editor=null;
  $('run-model-form').hidden=true;
- $('run-model-edit').textContent='Ändern';
+ $('run-model-edit').textContent='Change';
  $('run-model-message').textContent='';
 }
 export function renderRunModel(hooks,stage){
@@ -26,23 +26,23 @@ export function renderRunModel(hooks,stage){
  const legacy=run.model_revision==null;
  const active=!legacy&&settings.id&&!run.stopped&&!['completed','stopped','failed','cancelled'].includes(run.state);
  const next=$('run-model-next');
- next.textContent=legacy?'Dieser Lauf nutzt eine ältere Version. Seine Einstellungen bleiben erhalten.':
-  active&&last&&modelLabel(last)!==modelLabel(settings)?'Nächster Besuch · '+modelLabel(settings):'';
+ next.textContent=legacy?'This run uses an older version. Its settings are kept.':
+  active&&last&&modelLabel(last)!==modelLabel(settings)?'Next visit · '+modelLabel(settings):'';
  next.hidden=!next.textContent;
  const button=$('run-model-edit');
  const factory=state.factories?.find(f=>f.id===run.factory_id);
  const defaults=(factory?.effective||factory?.configuration)?.stations?.[stage];
  button.hidden=!active&&defaults?.kind!=='agent';
  if(editor&&(editor.active!==active||editor.run!==run.id||editor.stage!==stage))resetRunModel();
- if(!editor)button.textContent=active?'Ändern':'Vorgabe ändern';
+ if(!editor)button.textContent=active?'Change':'Change default';
  button.onclick=async()=>{
   if(editor){resetRunModel();renderRunModel(hooks,stage);return;}
   const target={run:run.id,stage,active};
   editor=target;
   const message=$('run-model-message'),save=$('run-model-save'),form=$('run-model-form');
   const select=$('run-model-choice'),effort=$('run-effort');
-  button.textContent='Abbrechen';
-  message.textContent='Modelle werden geladen …';
+  button.textContent='Cancel';
+  message.textContent='Loading models …';
   try{
    const [config,...catalogs]=await Promise.all([
     active?null:hooks.api('/factory/config?factory_id='+encodeURIComponent(run.factory_id)),
@@ -50,15 +50,15 @@ export function renderRunModel(hooks,stage){
    ]);
    if(editor!==target)return;
    const station=active?{...settings,provider_id:settings.id}:config?.effective?.stations?.[stage];
-   if(!active&&(!config?.revision||station?.kind!=='agent'))throw new Error('Diese Station ist in der aktuellen Fabrik nicht verfügbar.');
+   if(!active&&(!config?.revision||station?.kind!=='agent'))throw new Error('This station is not available in the current factory.');
    fillModels(select,effort,catalogs,station,active?undefined:state.provider||null);
    $('run-model-scope').textContent=active?
-    'Nur für diesen Lauf, ab dem nächsten Start dieser Station. Laufende Besuche bleiben unverändert.':
-    'Vorgabe für neue Aufträge und Versuche dieser Fabrik. Dieser Lauf bleibt unverändert.';
-   save.textContent=active?'Für diesen Lauf speichern':'Als Vorgabe speichern';
+    'For this run only, from the next start of this station. Visits in progress stay unchanged.':
+    'Default for new orders and attempts in this factory. This run stays unchanged.';
+   save.textContent=active?'Save for this run':'Save as default';
    form.hidden=false;
    save.disabled=false;
-   message.textContent=catalogs.some(c=>c.warning)?'Modellliste eingeschränkt. Gespeicherte Modelle bleiben verfügbar.':'';
+   message.textContent=catalogs.some(c=>c.warning)?'Model list limited. Saved models remain available.':'';
    form.onsubmit=async event=>{
     event.preventDefault();
     if(editor!==target||save.disabled)return;
@@ -70,7 +70,7 @@ export function renderRunModel(hooks,stage){
      await hooks.api('/factories/'+run.factory_id+'/stations/'+stage+'/model',{...scope,provider_id,model,effort:effort.value||null});
      if(editor===target)resetRunModel();
      await hooks.refresh();
-     hooks.toast(active?'Modell und Thinking für den nächsten Besuch gespeichert.':'Vorgabe für neue Aufträge und Versuche gespeichert.');
+     hooks.toast(active?'Model and thinking saved for the next visit.':'Default saved for new orders and attempts.');
     }catch(error){
      if(editor===target){
       message.textContent=error.message;

@@ -115,10 +115,10 @@ def test_prepares_repeatable_text_conflicts_and_requires_their_resolution(checko
     assert "<<<<<<< " in initial and "\nleft\n=======\nright\n>>>>>>> " in initial
     assert not git("ls-files", "--unmerged")
     assert not (work / ".git/MERGE_HEAD").exists()
-    with pytest.raises(ValueError, match="Konfliktmarkierungen"):
+    with pytest.raises(ValueError, match="conflict markers"):
         candidate_merge.validate_resolution(work, integration)
     conflict.write_text("left\n=======\nright\n")
-    with pytest.raises(ValueError, match="Konfliktmarkierungen"):
+    with pytest.raises(ValueError, match="conflict markers"):
         candidate_merge.validate_resolution(work, integration)
 
     # THEN a retry reproduces the tree and a resolved file keeps both independent edits.
@@ -127,7 +127,7 @@ def test_prepares_repeatable_text_conflicts_and_requires_their_resolution(checko
     assert git("write-tree") == tree
     git("commit", "-qm", "Merge checkpoint")
     integration["sha"] = git("rev-parse", "HEAD")
-    with pytest.raises(ValueError, match="Konfliktmarkierungen"):
+    with pytest.raises(ValueError, match="conflict markers"):
         candidate_merge.validate_resolution(work, integration)
     conflict.write_text("left + right\n")
     candidate_merge.validate_resolution(work, integration)
@@ -153,7 +153,7 @@ def test_leaves_checkout_unchanged_when_a_conflict_cannot_be_safely_composed(che
 
     # WHEN composition fails, THEN the checkout and all input refs are untouched.
     refs = git("show-ref")
-    with pytest.raises(ValueError, match="Git-Konflikt"):
+    with pytest.raises(ValueError, match="Git conflict"):
         candidate_merge.prepare(work, integration, PROJECT)
     assert not git("status", "--porcelain")
     assert git("rev-parse", "HEAD") == integration["sha"]
@@ -203,5 +203,5 @@ def test_resolution_refuses_changes_to_internal_evidence(checkout):
 
     (work / "app/same.txt").write_text("resolved\n")
     (work / ".factory/integration/result.json").write_text('{"changed":true}\n')
-    with pytest.raises(ValueError, match="Unzulässige Datei"):
+    with pytest.raises(ValueError, match="Forbidden file"):
         candidate_merge.validate_resolution(work, integration)

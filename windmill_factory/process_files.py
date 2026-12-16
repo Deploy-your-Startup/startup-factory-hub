@@ -15,11 +15,11 @@ from . import core, contracts, factory_config, feature_layout, local_skills, pro
 
 def connection(factory_id, scope):
     if scope != "startup":
-        raise ValueError("Prozessänderungen gehören in das ausgewählte Startup-Repository.")
+        raise ValueError("Process changes belong in the selected startup repository.")
     factory = core.get("factories", factory_id) or {}
     value = core.get("projects", factory.get("project_id")) or {}
     if not value.get("source"):
-        raise ValueError("Zuerst das Repository für diese Prozessänderung verbinden.")
+        raise ValueError("Connect the repository for this process change first.")
     return value
 
 
@@ -45,7 +45,7 @@ def snapshot(value, *, fresh=False):
             if branch == "HEAD":
                 line = git("ls-remote", "--symref", "--", source, "HEAD").splitlines()[0]
                 if not line.startswith("ref: refs/heads/"):
-                    raise ValueError("Prozessänderungen benötigen einen Git-Branch.")
+                    raise ValueError("Process changes need a Git branch.")
                 branch = line.split()[1]
             if not branch.startswith("refs/heads/"):
                 branch = "refs/heads/" + branch
@@ -55,7 +55,7 @@ def snapshot(value, *, fresh=False):
             files = {name: contracts.read_blob(directory, sha, name, optional=True)
                      for name in (contracts.PLAYBOOK, contracts.INTERFACE)}
         except (RuntimeError, subprocess.TimeoutExpired, IndexError):
-            raise ValueError("Prozessdateien konnten nicht gelesen werden. Repository, Branch und Zugriff prüfen.") from None
+            raise ValueError("The process files could not be read. Check the repository, branch and access.") from None
     result = {"source": source, "branch": branch, "sha": sha, "files": files, "repo": str(directory)}
     store._cache[key] = result
     return copy.deepcopy(result)
@@ -147,7 +147,7 @@ def patch_document(raw, before, after):
     feature = document["workflows"]["feature"]
     for field in ("name", "storage", "project_access", "resources"):
         if before.get(field) != after.get(field):
-            raise ValueError("Name, Speicher, Zugriffsrechte und Worker-Ressourcen getrennt von Prozessdateien verwalten.")
+            raise ValueError("Manage the name, storage, access rights and worker resources separately from process files.")
     workflows = document["workflows"]
     if before.get("integration_workflow") != after.get("integration_workflow"):
         if after.get("integration_workflow"):
@@ -261,12 +261,12 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
         files[contracts.PLAYBOOK] = updated
     if "interface_additions" in after:
         if contracts.interface_name(snap["repo"], snap["sha"]) != contracts.INTERFACE:
-            raise ValueError("Vor Änderungen am Projektvertrag bitte git mv startup-interface.yaml factory-interface.yaml ausführen und committen.")
+            raise ValueError("Before changing the project contract, please run git mv startup-interface.yaml factory-interface.yaml and commit it.")
         harness = contracts.interface(snap["files"][contracts.INTERFACE] or "version: 1\nactions: {}\n")
         for group, items in contracts.additions(after).items():
             for key, item in items.items():
                 if key in harness[group] and harness[group][key] != item:
-                    raise ValueError("Eine bestehende Projektaktion darf nicht still überschrieben werden.")
+                    raise ValueError("An existing project action must not be silently overwritten.")
                 harness[group][key] = item
         files[contracts.INTERFACE] = dump({"version": 1, **harness})
     # Validate exactly the candidate file, using the project's pinned action definitions.
@@ -315,11 +315,11 @@ def apply(factory_id, proposal):
     value = connection(factory_id, proposal["scope"])
     snap = snapshot(value, fresh=True)
     if (snap["source"], snap["branch"], snap["sha"]) != (proposal["source"], proposal["branch"], proposal["base"]):
-        raise factory_config.Conflict("Der Git-Stand hat sich geändert. Bitte einen neuen Vorschlag prüfen und genehmigen.")
+        raise factory_config.Conflict("The Git revision has changed. Please review and approve a new proposal.")
     if not proposal["files"]:
         return snap["sha"]
     if set(proposal["files"]) - {contracts.PLAYBOOK, contracts.INTERFACE}:
-        raise ValueError("Nur die geprüften Prozessdateien dürfen geschrieben werden.")
+        raise ValueError("Only the reviewed process files may be written.")
     with tempfile.TemporaryDirectory(dir=core.DATA) as directory:
         def git(*args):
             return core.command(["git", "-c", "credential.helper=", "-c", "http.followRedirects=false",
@@ -336,7 +336,7 @@ def apply(factory_id, proposal):
         try:
             git("push", *options, "--", snap["source"], sha + ":" + snap["branch"])
         except (RuntimeError, subprocess.TimeoutExpired):
-            raise ValueError("Prozessänderung nicht gespeichert. Git-Schreibrechte, Branchschutz und lokale Änderungen prüfen; der Vorschlag bleibt erhalten.") from None
+            raise ValueError("Process change not saved. Check Git write access, branch protection and local changes; the proposal is kept.") from None
     store.invalidate()
     factory = core.get("factories", factory_id)
     project = core.get("projects", factory["project_id"])

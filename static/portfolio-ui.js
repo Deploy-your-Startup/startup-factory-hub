@@ -13,15 +13,15 @@ export const visiblePortfolioHall = () => element('portfolio-line').hidden ? nul
 const starting = new Set();
 
 const labels = new Map([
-  ['Check the brief and factory interface','Auftrag prüfen'], ['Review the plan','Planreview'],
-  ['Approve the brief','Freigabe'], ['Build the change','Bauen'], ['Run checks and prove scenarios','Prüfen'],
-  ['Review the change','Review'], ['Verified patch ready','Übergabe'], ['Rework','Nacharbeit'], ['Stop','Stopp'],
-  ['Research','Recherche'], ['Build and review ideas','Ideen entwickeln'], ['Choose an idea','Idee auswählen']
+  ['Check the brief and factory interface','Review order'], ['Review the plan','Plan review'],
+  ['Approve the brief','Approval'], ['Build the change','Build'], ['Run checks and prove scenarios','Check'],
+  ['Review the change','Review'], ['Verified patch ready','Handoff'], ['Rework','Rework'], ['Stop','Stop'],
+  ['Research','Recherche'], ['Build and review ideas','Develop ideas'], ['Choose an idea','Choose idea']
 ]);
 export const labelOf = station => labels.get(station.label) || station.label;
 const captions = new Map([
-  ['Check the brief and factory interface', 'Auftrag'], ['Build and review ideas', 'Ideen'],
-  ['Choose an idea', 'Auswahl']
+  ['Check the brief and factory interface', 'Order'], ['Build and review ideas', 'Ideas'],
+  ['Choose an idea', 'Selection']
 ]);
 function shortOf(station) {
   const label = captions.get(station.label) || labelOf(station);
@@ -32,19 +32,19 @@ let activeStation, sceneSignature, setZoom;
 // A hall only works while its Windmill job is active. Human handoffs stay lit.
 export function hallActivity(line, receipt) {
   const {stations, entry} = line;
-  if (!receipt) return {status:'pending', statusLabel:'Bereit'};
+  if (!receipt) return {status:'pending', statusLabel:'Ready'};
   const review = stations[entry].on.ready?.to;
   if (receipt.outcome === 'running') {
     const stage = receipt.active_review ? review : entry;
-    return {status:'running', statusLabel:stations[stage] ? labelOf(stations[stage]) : 'Arbeitet', stage};
+    return {status:'running', statusLabel:stations[stage] ? labelOf(stations[stage]) : 'Working', stage};
   }
   if (['failed','error'].includes(receipt.outcome) || receipt.assessment?.outcome === 'failed') {
-    return {status:'interrupted', statusLabel:'Gestoppt', stage:receipt.station};
+    return {status:'interrupted', statusLabel:'Stopped', stage:receipt.station};
   }
   if (stations[receipt.next]?.crew === 'human') {
-    return {status:'waiting', statusLabel:'Freigabe nötig', stage:receipt.next};
+    return {status:'waiting', statusLabel:'Approval needed', stage:receipt.next};
   }
-  return {status:'passed', statusLabel:'Ergebnis bereit', stage:receipt.station};
+  return {status:'passed', statusLabel:'Result ready', stage:receipt.station};
 }
 
 function orderStatus(hall) {
@@ -52,7 +52,7 @@ function orderStatus(hall) {
   element('portfolio-order').hidden = !hall.order && !receipt;
   element('portfolio-start').hidden = !hall.order;
   element('portfolio-start').disabled = starting.has(hall.name) || running;
-  element('portfolio-order-title').textContent = hall.order?.title || 'Letzter Lauf';
+  element('portfolio-order-title').textContent = hall.order?.title || 'Latest run';
   const revision = hall.order?.revision || receipt?.revision;
   element('portfolio-order-revision').textContent = revision?.slice(0,8) || '';
   element('portfolio-version').hidden = !revision;
@@ -78,15 +78,15 @@ function orderStatus(hall) {
   }
   const next = hall.line.stations[receipt?.next];
   element('portfolio-limit').textContent = '';
-  let status = 'Bereit zum Start';
-  if (starting.has(hall.name)) status = 'Windmill startet den Lauf …';
-  else if (running) status = receipt.active_review ? 'Sprowi prüft den Plan …' : 'Windmill führt den Auftrag aus …';
+  let status = 'Ready to start';
+  if (starting.has(hall.name)) status = 'Windmill is starting the run …';
+  else if (running) status = receipt.active_review ? 'Sprowi is reviewing the plan …' : 'Windmill is executing the order …';
   else if (receipt?.assessment) status = receipt.assessment.outcome === 'failed'
-    ? 'Planreview gestoppt · Details im Lauf' : 'Planreview abgeschlossen · ' + (next ? labelOf(next) : 'Ergebnis liegt vor');
+    ? 'Plan review stopped · Details in the run' : 'Plan review completed · ' + (next ? labelOf(next) : 'Result available');
   else if (receipt?.outcome === 'ready') status = next?.uses === 'sprowi.plan-review'
-    ? 'Eingangsprüfung bestanden · Dieser Lauf endete vor dem Planreview.'
-    : 'Eingangsprüfung bestanden' + (next ? ' · Nächste Station: ' + labelOf(next) : '');
-  else if (receipt) status = ['Lauf an der Eingangsprüfung gestoppt', ...receipt.findings].join(' · ');
+    ? 'Intake check passed · This run ended before the plan review.'
+    : 'Intake check passed' + (next ? ' · Next station: ' + labelOf(next) : '');
+  else if (receipt) status = ['Run stopped at the intake check', ...receipt.findings].join(' · ');
   element('portfolio-receipt').textContent = status;
 }
 
@@ -138,9 +138,9 @@ function renderLine(title, line, receipt) {
     if (visited) trace.href = '?lauf=' + encodeURIComponent(receipt.job) + '&schritt=' + (station.id === line.entry ? 'prepare' : 'plan_review');
     const executor = element('portfolio-executor');
     if (station.crew === 'ai' || station.crew === 'pair') {
-      executor.textContent = ['Vorgesehen', station.engine, station.model || 'Modell nicht angegeben'].filter(Boolean).join(' · ');
+      executor.textContent = ['Planned', station.engine, station.model || 'Model not specified'].filter(Boolean).join(' · ');
     } else {
-      executor.textContent = station.crew === 'human' ? 'Freigabe durch dich' : 'Automatisch · ohne KI-Modell';
+      executor.textContent = station.crew === 'human' ? 'Approval by you' : 'Automatic · without an AI model';
     }
     const targets = Object.entries(station.on).map(([result, edge]) => result + ' → ' + labelOf(stations.get(edge.to)));
     element('portfolio-transitions').textContent = [station.uses, ...targets].join(' · ');
@@ -167,12 +167,12 @@ function lineStatus() {
   const hall = current.halls.find(item => item.name === activeHall);
   element('line-new').disabled = (discovery && current.research?.enabled===false && !current.halls.some(h=>h.research?.enabled!==false)) || pending || hall?.receipt?.outcome === 'running';
   const status = element('order-feedback');
-  status.textContent = pending ? (discovery ? 'Sprowi recherchiert und prüft Ideen …' : 'Auftrag wird vorbereitet …')
-    : messages.get(lineKey()) || (discovery ? 'Sprowi recherchiert neue Ideen für dein Portfolio oder ein einzelnes Projekt. Du entscheidest, welche du weiterverfolgst.' : '');
+  status.textContent = pending ? (discovery ? 'Sprowi is researching and reviewing ideas …' : 'Preparing order …')
+    : messages.get(lineKey()) || (discovery ? 'Sprowi researches new ideas for your portfolio or a single project. You decide which ones to pursue.' : '');
   status.hidden = !status.textContent;
   element('line-results').hidden = !discovery || !current.ideas.some(i=>!researchProject || i.target===researchProject);
   if (researchProject && !pending && !messages.has(lineKey())) {
-    status.textContent = 'Sprowi entwickelt Feature-Ideen für '+researchProject+'. Wähle anschließend eine Idee für die Standardlinie aus.';
+    status.textContent = 'Sprowi develops feature ideas for '+researchProject+'. Then choose an idea for the standard line.';
   }
 }
 
@@ -183,12 +183,12 @@ function composeOrder() {
   const error = element('line-error');
   form.reset();
   error.textContent = '';
-  element('line-heading').textContent = discovery ? 'Neue Ideen finden' : 'Portfoliolinie · '+project;
+  element('line-heading').textContent = discovery ? 'Find new ideas' : 'Portfolio line · '+project;
   element('line-info').textContent = discovery
-    ? 'Sprowi recherchiert, bewertet Vorschläge und speichert die Ideenkarten als lokalen Git-Commit. Es wird nichts gepusht. Modellkosten können anfallen.'
-    : 'Die Linie prüft deinen Auftrag am letzten lokalen Commit. Je nach Playbook folgt ein KI-Planreview. Dabei können Modellkosten anfallen.';
+    ? 'Sprowi researches, rates suggestions and saves the idea cards as a local Git commit. Nothing is pushed. Model costs may apply.'
+    : 'The line checks your order against the latest local commit. Depending on the playbook, an AI plan review follows. Model costs may apply.';
   element('line-focus-label').hidden = !discovery;
-  focus.replaceChildren(new Option('Neue Startups · Gesamtes Portfolio',''), ...current.halls.filter(h=>h.research?.enabled!==false).map(h => new Option(h.name,h.name)));
+  focus.replaceChildren(new Option('New startups · Entire portfolio',''), ...current.halls.filter(h=>h.research?.enabled!==false).map(h => new Option(h.name,h.name)));
   focus.options[0].disabled = current.research?.enabled===false;
   if (focus.options[0].disabled) focus.selectedIndex=focus.options.length>1 ? 1 : -1;
   let previous = '';
@@ -203,12 +203,12 @@ function composeOrder() {
   element('brief-title-label').hidden = discovery;
   title.required = brief.required = !discovery;
   brief.maxLength = discovery ? 2000 : 8000;
-  element('line-prompt').textContent = discovery ? 'Recherchewunsch (optional)' : 'Was soll sich ändern?';
+  element('line-prompt').textContent = discovery ? 'Research request (optional)' : 'What should change?';
   form.onsubmit = async event => {
     event.preventDefault();
     if (starting.has(project)) return;
     if (!discovery && (!title.value.trim() || !brief.value.trim())) {
-      error.textContent = 'Bitte Titel und Auftrag ausfüllen.';
+      error.textContent = 'Please fill in the title and the order.';
       return;
     }
     const value = discovery ? {line:'discovery',project:focus.value,brief:brief.value.trim()}
@@ -222,7 +222,7 @@ function composeOrder() {
       const result = await submitOrder(value);
       if (discovery) {
         const run = current?.discovery_runs?.find(r=>r.job===result.job);
-        messages.set(key, 'Recherche abgeschlossen · '+(run ? run.outputs.length+' neue Ideen' : result.ideas+' Ideen in der Ideenwerkstatt'));
+        messages.set(key, 'Research completed · '+(run ? run.outputs.length+' new ideas' : result.ideas+' ideas in the idea workshop'));
         element('research-history').open = true;
       }
     } catch (e) {
@@ -259,7 +259,7 @@ function showLine(title, line, source, receipt) {
   element('portfolio-line-title').textContent = title;
   element('portfolio-settings').hidden = !activeHall;
   element('portfolio-factory-link').hidden = !activeHall;
-  element('portfolio-line-kind').textContent = (activeHall ? 'Portfoliolinie' : 'Ideenlinie')+' · '+Object.keys(line.stations).length+' Stationen';
+  element('portfolio-line-kind').textContent = (activeHall ? 'Portfolio line' : 'Idea line')+' · '+Object.keys(line.stations).length+' stations';
   element('portfolio-source').textContent = source;
   element('portfolio-details').open = false;
   for (const id of ['portfolio-native-run','portfolio-order','portfolio-standard-order','portfolio-version','portfolio-check-row','portfolio-job-row','portfolio-designer','portfolio-history','portfolio-latest-link']) element(id).hidden = true;
@@ -284,16 +284,16 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
   element('portfolio-workshop').hidden = !portfolio;
   if (!portfolio) return [];
   showResearch(portfolio,researchProject);
-  const count = portfolio.ideas.length === 1 ? '1 Idee' : portfolio.ideas.length + ' Ideen';
-  element('portfolio-ideas').textContent = 'Ideenwerkstatt · ' + count;
+  const count = portfolio.ideas.length === 1 ? '1 idea' : portfolio.ideas.length + ' ideas';
+  element('portfolio-ideas').textContent = 'Idea workshop · ' + count;
   element('portfolio-ideas').onclick = () => {
 
     const unassigned = portfolio.ideas.filter(idea => !idea.target).length;
-    element('portfolio-idea-count').textContent = count + (unassigned ? ' · ' + unassigned + ' ohne Zuordnung' : '');
+    element('portfolio-idea-count').textContent = count + (unassigned ? ' · ' + unassigned + ' unassigned' : '');
     const last = portfolio.last_discovery_usage;
     if (last?.usage) {
-      element('portfolio-idea-count').textContent += ' · Letzte Recherche · ' +
-        last.usage.total.toLocaleString('de-DE') + ' Tokens · API-Gegenwert ' + money(last.costs.api_eur);
+      element('portfolio-idea-count').textContent += ' · Latest research · ' +
+        last.usage.total.toLocaleString('en-GB') + ' tokens · API equivalent ' + money(last.costs.api_eur);
     }
     openIdeas(portfolio);
   };
@@ -302,7 +302,7 @@ export function portfolioPlots(portfolio, openView, startLineOrder) {
     researchProject = '';
     showResearch(current);
     openView({discovery:true});
-    showLine('Ideenwerkstatt', portfolio.discovery, 'Portfolio · discovery');
+    showLine('Idea workshop', portfolio.discovery, 'Portfolio · discovery');
   };
   return portfolio.halls.map(hall => {
     const activity = hallActivity(hall.line, hall.receipt);
@@ -321,7 +321,7 @@ export function openPortfolioHall(name, startOrder, openOrder, openDesigner, ide
   researchProject = ideas ? name : '';
   if (ideas) {
     activeHall = null;
-    showLine('Ideenentwicklung · '+name, current.discovery, 'Projekt · discovery');
+    showLine('Idea development · '+name, current.discovery, 'Project · discovery');
     element('portfolio-factory-link').hidden=false;
     showResearch(current,name);
     return;

@@ -206,7 +206,7 @@ for line in sys.stdin:
                 assert history[-1]["tool_call_id"] == "fixture-call"
                 if state.get("station_probe"):
                     assert json.loads(history[-1]["content"]) == {"exit_code": 0, "output": "probe\n"}
-                    text = json.dumps({"status": "pass", "summary": "Schreibprobe geprüft."})
+                    text = json.dumps({"status": "pass", "summary": "Write test checked."})
                 else:
                     assert json.loads(history[-1]["content"]) == {"name": "Test Factory"}
                     text = "Test Factory is ready."

@@ -12,10 +12,10 @@ def prepare(value):
     raw = value["interface"]
     contract = yaml.safe_load(raw) if raw is not None else None
     if not value["brief"].strip():
-        findings.append("Der Auftrag ist leer.")
+        findings.append("The order is empty.")
     checks = []
     if not isinstance(contract, dict) or contract.get("version") != 1:
-        findings.append("factory-interface.yaml fehlt oder hat keine unterstützte Version.")
+        findings.append("factory-interface.yaml is missing or has no supported version.")
     else:
         actions = contract.get("actions")
         for name, action in actions.items() if isinstance(actions, dict) else []:
@@ -24,11 +24,11 @@ def prepare(value):
                 if isinstance(argv, list) and argv and all(isinstance(a, str) and a for a in argv):
                     checks.append(name)
                 else:
-                    findings.append(f"Ungültige Argumentliste für {name}.")
+                    findings.append(f"Invalid argument list for {name}.")
         if not checks:
-            findings.append("Die Schnittstelle enthält keinen ausführbaren checks.*-Eintrag.")
+            findings.append("The interface contains no executable checks.* entry.")
         if "testing.review-policy" not in value["resources"]:
-            findings.append("Die Test-Richtlinie fehlt am gewählten Git-Stand.")
+            findings.append("The test policy is missing at the selected Git revision.")
     return {
         "outcome": "failed" if findings else "ready",
         "findings": findings,

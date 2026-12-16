@@ -11,7 +11,7 @@ from windmill_factory import core, verification, write_policy
 
 def describe(work, run):
     if run["flow"].get("integration_approval"):
-        return "Geprüfte Ergebnisse integrieren", " und ".join(item["title"] for item in run["run_inputs"])
+        return "Integrate checked results", " and ".join(item["title"] for item in run["run_inputs"])
     proposal = core.git(work, "show", run["sha"] + ":" + run["spec_path"] + "/proposal.md")
     heading, _, body = proposal.partition("\n")
     title = heading.lstrip("# ").strip() or " ".join(run["task"].split())
@@ -44,7 +44,7 @@ def prepare(work, run, project):
         if policy["planning_documents"] == "include" and name.startswith(run["spec_path"] + "/"):
             continue
         if write_policy.protected(name, run) or not any(fnmatch.fnmatchcase(name, pat) for pat in allowed):
-            raise ValueError("Unzulässige Datei im Ergebnis: " + name)
+            raise ValueError("Forbidden file in the result: " + name)
     tree = core.git(work, "write-tree")
     core.git(work, "restore", "--staged", "--source", "HEAD", "--", ".")
     command = ["commit-tree", tree, "-p", base, "-m", policy["commit_prefix"] + title]
@@ -66,7 +66,7 @@ def verified_visit(run, visit, *, allow_historical_candidate=False):
     result = visit["result"]
     delivery = result.get("delivery")
     if run["flow"]["publish"]["mode"] != "none" and not (delivery and delivery.get("sha")):
-        raise ValueError("Für den aktuellen Stand fehlt ein geprüfter Liefercommit.")
+        raise ValueError("A checked delivery commit is missing for the current revision.")
     tested_revision = delivery["sha"] if delivery else visit["input_sha"]
     verification.require_passing(result, run["harness"], tested_revision, legacy=not run["flow"].get("engine"))
     if delivery:
@@ -82,7 +82,7 @@ def verified_visit(run, visit, *, allow_historical_candidate=False):
             historical = f"refs/heads/candidates/{visit['id']}"
             confirmed = core.git(mirror, "for-each-ref", ref_format, historical) == f"{historical} {tested_revision}"
         if not confirmed:
-            raise ValueError("Für diesen Stationsbesuch fehlt der bestätigte Liefercommit.")
+            raise ValueError("The confirmed delivery commit is missing for this station visit.")
     return result
 
 
@@ -95,16 +95,16 @@ def record(work, checkout, candidate, job_id, result=None, harness=None):
     if core.git(checkout, "rev-parse", "HEAD") != revision or core.git(
         checkout, "status", "--porcelain", "--untracked-files=all"
     ):
-        raise ChangedCheckout("Die Projektprüfung hat den Lieferstand verändert.")
+        raise ChangedCheckout("The project check changed the delivery revision.")
     if result is None or harness is None:
-        raise ValueError("Für die Übergabe fehlen Prüfnachweise.")
+        raise ValueError("Check evidence is missing for the handoff.")
     checks = verification.require_passing(result, harness, revision)
     from . import visual_review
 
     try:
         images = visual_review.retain(checkout, harness, checks)
     except (OSError, ValueError) as exc:
-        raise ChangedCheckout("Die geprüften Screenshots sind nicht mehr verfügbar.") from exc
+        raise ChangedCheckout("The checked screenshots are no longer available.") from exc
     core.git(work, "push", "origin", revision + ":refs/heads/candidates/" + job_id + "-" + revision)
     result["delivery"] = {**candidate, "checks": [check["action"] for check in checks]}
     for check in checks:

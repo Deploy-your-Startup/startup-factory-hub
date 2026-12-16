@@ -9,9 +9,9 @@ const flow = JSON.parse(execFileSync(path.join(root, '.venv/bin/python'), [
   '-c', 'import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'
 ], {cwd:root, encoding:'utf8'}));
 const line = {entry:'intake', spine:['intake','inspect','accept'], stations:{
-  accept:{label:'Freigabe', uses:'factory.approval', crew:'human', on:{}},
-  intake:{label:'Auftrag lesen', uses:'feature.prepare', crew:'machine', on:{ready:{to:'inspect'}}},
-  inspect:{label:'Entwurf prüfen', uses:'sprowi.plan-review', crew:'ai', on:{findings:{to:'accept'}}}
+  accept:{label:'Approval', uses:'factory.approval', crew:'human', on:{}},
+  intake:{label:'Read order', uses:'feature.prepare', crew:'machine', on:{ready:{to:'inspect'}}},
+  inspect:{label:'Check draft', uses:'sprowi.plan-review', crew:'ai', on:{findings:{to:'accept'}}}
 }};
 const origin = 'http://board.test';
 const errors = [];
@@ -66,7 +66,7 @@ async function openBoard(browser, count, viewport) {
     }).map(plot=>plot.dataset.project);
   }, miniFactory(line.spine.map(()=>'pending')));
   assert.deepEqual(changed, [], 'Factories no longer match the reference drawing');
-  assert.equal(await page.locator('#home-count').innerText(), count + ' Fabriken');
+  assert.equal(await page.locator('#home-count').innerText(), count + ' factories');
   assert.equal(await page.locator('#home-prev, #home-next').count(), 0);
   assert.ok(await page.locator('#portfolio-ideas').isVisible());
   assert.ok(await page.locator('#home-new-factory').isVisible());
@@ -147,7 +147,7 @@ async function desktop(browser) {
   await page.locator('#home-zoom-in').click();
   const stages = plot.locator('.board-stages');
   await stages.waitFor();
-  assert.deepEqual(await stages.locator('span').allTextContents(), ['1 · Auftrag lesen','2 · Entwurf prüfen','3 · Freigabe']);
+  assert.deepEqual(await stages.locator('span').allTextContents(), ['1 · Read order','2 · Check draft','3 · Approval']);
   await page.locator('#home-search').press('Escape');
   assert.equal(await zoom(),baseZoom);
   await assertFits(campus);
@@ -176,7 +176,7 @@ async function desktop(browser) {
   assert.ok(await campus.isVisible());
 
   // WHEN a status update arrives and the page reloads, THEN the new placement survives both.
-  halls[0].receipt = {job:'fixture-job', title:'Ein Auftrag', station:'intake', outcome:'running', findings:[]};
+  halls[0].receipt = {job:'fixture-job', title:'One order', station:'intake', outcome:'running', findings:[]};
   await campus.locator('[data-project="Werk 01"][data-state="running"]').waitFor();
   await assertMoved(plot, original, 32, -20);
   await page.reload();
@@ -189,7 +189,7 @@ async function desktop(browser) {
   const adjusted = await plot.boundingBox();
   await page.locator('#home-reset').click();
   await assertMoved(plot, original, 0, 0);
-  await page.getByRole('button', {name:'Zurücksetzen rückgängig machen'}).click();
+  await page.getByRole('button', {name:'Undo reset'}).click();
   await assertMoved(plot, adjusted, 0, 0);
   await page.locator('#home-reset').click();
 
@@ -277,7 +277,7 @@ async function desktop(browser) {
   await page.goBack();
   await plot.waitFor();
   await page.goForward();
-  await page.getByRole('heading',{name:'Ideenwerkstatt',exact:true}).waitFor();
+  await page.getByRole('heading',{name:'Idea workshop',exact:true}).waitFor();
   await page.close();
 }
 
@@ -318,7 +318,7 @@ async function mobile(browser) {
   await list.waitFor({state:'hidden'});
 
   // WHEN confirming a unique search, THEN focus moves to the result before opening it.
-  const search = page.getByRole('searchbox', {name:'Fabrik finden', exact:true});
+  const search = page.getByRole('searchbox', {name:'Find factory', exact:true});
   await search.fill('Werk 99');
   await page.locator('#home-no-results').waitFor();
   await page.locator('#home-clear').click();

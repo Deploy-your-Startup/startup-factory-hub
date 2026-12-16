@@ -1,126 +1,108 @@
-# Anforderungsnachweise für einen abgeschlossenen Lauf
+# Requirement evidence for a completed run
 
-Öffne in der Fabrik einen abgeschlossenen Lauf der Standardlinie und wähle
-**Anforderungsnachweise**. Mit **Jetzt lokal auswerten** speicherst du einen
-Bericht ohne Modellaufruf. Der Bericht zeigt den freigegebenen Planstand,
-die ausgewertete Revision, die Prüfbesuche, die bekannten Exit-Codes und
-die Urteile pro Szenario. Bei mehreren Auswertungen kannst du zwischen den
-gespeicherten Berichten wechseln.
+In the factory, open a completed run of the standard line and choose **Requirement
+evidence**. **Evaluate locally now** saves a report without a model call. The report
+shows the approved plan revision, the evaluated revision, the check visits, the known
+exit codes and the verdicts per scenario. If there are several evaluations, you can
+switch between the saved reports.
 
-## Lokal auswerten
+## Evaluate locally
 
-Führe den Befehl im Factory-Hub-Checkout mit den Python-Abhängigkeiten des Hubs
-aus. Die Umgebung benötigt lesenden Zugriff auf den Windmill-Workspace des Laufs
-(`WM_BASE_URL`, `WM_WORKSPACE`, `WM_TOKEN`) und denselben Datenordner
-(`FACTORY_DATA`) wie der Worker. Darin liest der Befehl die lokalen Git-Objekte.
-In einer Container-Installation verwende dafür die eingebundene Worker-Umgebung.
+Run the command in the Factory Hub checkout with the Hub's Python dependencies. The
+environment needs read access to the run's Windmill workspace (`WM_BASE_URL`,
+`WM_WORKSPACE`, `WM_TOKEN`) and the same data folder (`FACTORY_DATA`) as the worker. The
+command reads the local Git objects there. In a container installation, use the mounted
+worker environment for this.
 
 ```sh
 .venv/bin/python -m windmill_factory.requirement_evaluation RUN_ID
 ```
 
-Der Befehl gibt den Pfad zur neuen JSON-Datei unter
-`$FACTORY_DATA/evaluations/RUN_ID/` aus. Die Factory liest diesen Ordner über
-die zugangsgeschützte Windmill-Aktion `run_evaluations`. Freigabe, Laufdaten,
-Git-Refs und Veröffentlichung behalten ihren Stand. Jede Auswertung erhält eine
-eigene Datei.
+The command prints the path to the new JSON file under
+`$FACTORY_DATA/evaluations/RUN_ID/`. The Factory reads this folder through the
+access-protected Windmill action `run_evaluations`. Approval, run data, Git refs and
+publication stay as they are. Every evaluation gets its own file.
 
-Der optionale Modellauswerter verwendet einen explizit gewählten lokalen
-OpenAI-kompatiblen Endpunkt ohne Zugangsdaten. Er erhält den Szenariotext und
-höchstens kurze, aus dem geprüften Commit gelesene Testausschnitte. Ohne diese
-Option findet die Auswertung vollständig im Hub statt. Ein Ausfall des
-Endpunkts oder eine fehlende, erfundene oder unpassende Fundstelle ergibt ein
-unbekanntes Modellurteil. Das Regelurteil bleibt sichtbar.
+The optional model evaluator uses an explicitly selected local OpenAI-compatible endpoint
+without credentials. It receives the scenario text and at most short test excerpts read
+from the checked commit. Without this option, the evaluation takes place entirely in the
+Hub. If the endpoint fails, or a reference is missing, invented or unsuitable, the model
+verdict is unknown. The rule verdict stays visible.
 
 ```sh
 .venv/bin/python -m windmill_factory.requirement_evaluation RUN_ID \
   --model-endpoint http://127.0.0.1:8000/ --model local-evaluator
 ```
 
-## Bewertungsregel `requirement-evidence` v2
+## Evaluation rule `requirement-evidence` v2
 
-Die Regel liest `specs/feature/spec.md` am Commit der Freigabe und überprüft
-deren gespeicherten Digest. Eine Überschrift wie
-`#### Scenario: SEARCH-MATCH — Passender Eintrag` liefert die stabile ID.
-Bei älteren Überschriften ohne explizite ID bleibt die Zeilennummer als
-Referenz sichtbar und das Urteil unbekannt.
+The rule reads `specs/feature/spec.md` at the approval commit and verifies its saved
+digest. A heading such as `#### Scenario: SEARCH-MATCH — Matching entry` supplies the
+stable ID. For older headings without an explicit ID, the line number stays visible as a
+reference and the verdict is unknown.
 
-1. Die Regel liest die aktuelle erfolgreiche Prüf- und Reviewfolge aus dem
-   gespeicherten Ablauf, einschließlich zusätzlicher Prüfstationen. Jede
-   Quittung muss zur eingefrorenen Aktion, zum Besuch und zum Liefercommit
-   passen. Bei Läufen ohne Liefercommit müssen alle Prüfungen und Reviews
-   denselben Git-Inhalt außerhalb der internen Stationsberichte geprüft
-   haben. Bei fehlenden, ungültigen oder veralteten Quittungen lautet das
-   Urteil **unbekannt**. Frühere Runden werden auch dann nicht herangezogen,
-   wenn sie denselben Liefercommit geprüft haben. Fehlt bei einer Prüfung die
-   Testfallliste, bleiben vorhandene Zuordnungen sichtbar. Szenarien ohne Fundstelle
-   erhalten in diesem Fall das Urteil **unbekannt**.
-2. Ein JUnit-Eintrag mit einer expliziten Szenario-ID belegt die aufgezeichnete
-   Testausführung. Als Fundstelle dienen Besuch, Aktion, geprüfter Commit,
-   Berichtspfad und Szenario-ID. Ohne nachprüfbare Testquelle bleibt das
-   Szenario **offen**, auch bei einem bestandenen Test. Bei vorhandenen
-   Python-Quellkoordinaten, etwa im pytest-Berichtsformat `xunit1`, prüft
-   die Regel am Git-Stand, ob der lokalisierte Test die ID über
-   `record_property("factory.scenario", "SEARCH-EMPTY")` meldet und eine
-   Assertion enthält. Das Urteil **Test zugeordnet** weist die Ausführung
-   und die ausdrücklich markierte Testquelle nach. Ob die Assertion die
-   fachliche Anforderung vollständig prüft, bleibt zu beurteilen. Ist eine
-   gemeldete Quellposition im geprüften Stand nicht nachprüfbar, lautet das
-   Urteil **unbekannt**. Der Bericht behält den belegten Prüfbesuch.
-3. Historische Prüfbesuche können ein vollständiges ausführliches
-   Protokoll einer direkt konfigurierten `pytest`-Aktion enthalten. Die Regel ordnet
-   einfache, auf Modulebene definierte Testfunktionen über
-   `test_scenario_search_match` zu und prüft Dateipfad und Zeile im Git-Objekt.
-   Punkte und Bindestriche der ID werden zu Unterstrichen. Klassen- oder
-   parametrisierte Tests, Shell-Wrapper und andere Runner benötigen für eine
-   belastbare Zuordnung die strukturierten JUnit-Szenario-IDs.
-   Bei einem bestandenen historischen Test mit nachgewiesener Testquelle
-   und Assertion lautet das Urteil **Test zugeordnet**. Hier beruht die
-   Zuordnung auf dem Testnamen. Bei einem fehlgeschlagenen historischen
-   Test zeigt der Bericht die Fundstelle und das Ergebnis **FAILED**.
-   Das Urteil lautet **unbekannt**, weil das Protokoll nicht zeigt, ob die
-   fachliche Assertion ausgeführt wurde. Ohne zugeordneten Test bleibt
-   das Szenario **offen**.
+1. The rule reads the current successful sequence of checks and reviews from the saved
+   process, including additional check stations. Every receipt must match the frozen
+   action, the visit and the delivery commit. For runs without a delivery commit, all
+   checks and reviews must have checked the same Git content outside the internal station
+   reports. If receipts are missing, invalid or outdated, the verdict is **unknown**.
+   Earlier rounds are not used even if they checked the same delivery commit. If a check
+   lacks the list of test cases, existing assignments stay visible. Scenarios without a
+   reference then receive the verdict **unknown**.
+2. A JUnit entry with an explicit scenario ID proves the recorded test execution. The
+   reference consists of visit, action, checked commit, report path and scenario ID.
+   Without a verifiable test source, the scenario stays **open**, even if the test passed.
+   If Python source coordinates are present, for example in the pytest report format
+   `xunit1`, the rule checks at the Git revision whether the located test reports the ID
+   through `record_property("factory.scenario", "SEARCH-EMPTY")` and contains an
+   assertion. The verdict **Test assigned** proves the execution and the explicitly marked
+   test source. Whether the assertion checks the domain requirement completely remains to
+   be assessed. If a reported source position cannot be verified in the checked revision,
+   the verdict is **unknown**. The report keeps the proven check visit.
+3. Historical check visits can contain a complete, verbose log of a directly configured
+   `pytest` action. The rule assigns simple test functions defined at module level through
+   `test_scenario_search_match` and checks the file path and line in the Git object. Dots
+   and hyphens in the ID become underscores. Class-based or parameterized tests, shell
+   wrappers and other runners need the structured JUnit scenario IDs for a reliable
+   assignment. For a passed historical test with a proven test source and assertion, the
+   verdict is **Test assigned**. Here the assignment is based on the test name. For a
+   failed historical test, the report shows the reference and the result **FAILED**. The
+   verdict is **unknown** because the log does not show whether the domain assertion was
+   executed. Without an assigned test, the scenario stays **open**.
 
-Das optionale Modell vergleicht den verifizierten Testausschnitt mit der
-Anforderung. Ein fachliches **Belegt** braucht ein separates Modellurteil
-mit mindestens einer überprüfbaren Fundstelle aus einem zugeordneten
-bestandenen Test. Einen fehlgeschlagenen historischen Test mit unklarem
-Fehlergrund legt der Hub dem Modell nicht zur Bewertung vor.
+The optional model compares the verified test excerpt with the requirement. A domain
+verdict of **Supported** needs a separate model verdict with at least one verifiable
+reference from an assigned, passed test. The Hub does not submit a failed historical test
+with an unclear cause to the model for assessment.
 
-## Suchbeispiel
+## Search example
 
 ```sh
 PYTHONPATH=. .venv/bin/python tests/native/requirement_demo.py
-# Automatischer Browserlauf mit Chromium
+# Automated browser run with Chromium
 npm run test:requirements
 ```
 
-Der erste Aufruf erzeugt ein neues synthetisches Git-Projekt und führt den
-aufgelösten Graph von der Spezifikation über Freigabe, Umsetzung und
-Projektprüfung bis zum Review und lokalen Abschluss aus. Modellstationen
-verwenden eine lokale Gegenstelle. Anschließend öffnest du die ausgegebene Loopback-Adresse. Der zweite
-Aufruf prüft dieselbe Factory-Oberfläche mit Chromium und legt
-`example-result.json`, `report-desktop.png` und `report-mobile.png` unter
-`.local/demo/` ab. Die Demo nutzt eine lokale Windmill-Transportgegenstelle
-und echte Factory-Aktionshandler. Sie verwendet einen eigenen Datenordner.
-Der Browserlauf verwendet die aktive virtuelle Python-Umgebung oder die
-`.venv` des Checkouts. `FACTORY_TEST_PYTHON` kann einen abweichenden Interpreter
-angeben.
+The first call creates a new synthetic Git project and executes the resolved graph from
+the specification through approval, implementation and project check to the review and
+local completion. Model stations use a local test double. Then open the loopback address
+that is printed. The second call checks the same Factory interface with Chromium and
+stores `example-result.json`, `report-desktop.png` and `report-mobile.png` under
+`.local/demo/`. The demo uses a local Windmill transport double and real Factory action
+handlers. It uses its own data folder. The browser run uses the active virtual Python
+environment or the checkout's `.venv`. `FACTORY_TEST_PYTHON` can specify a different
+interpreter.
 
-| Szenario | Regelurteil | Fundstelle |
+| Scenario | Rule verdict | Reference |
 | --- | --- | --- |
-| `SEARCH-MATCH` | Test zugeordnet | `fixture-verify / checks.test`, `results.xml`, `test_search.py:4` am geprüften Ergebniscommit |
-| `SEARCH-EMPTY` | Offen | Freigegebener Plan, `specs/feature/spec.md:10` |
+| `SEARCH-MATCH` | Test assigned | `fixture-verify / checks.test`, `results.xml`, `test_search.py:4` at the checked result commit |
+| `SEARCH-EMPTY` | Open | Approved plan, `specs/feature/spec.md:10` |
 
-Für eigene Vergleiche enthält die JSON-Datei das Berichtsschema `1`. Für denselben
-Vergleich dieselbe `rule.id` und `rule.version` verwenden. Version 1
-wertete JUnit-Marker allein als **belegt**. `revision` und
-`approved_revision` je Lauf speichern und `scenarios[].id` zuordnen.
-`scenarios[].rule` und `scenarios[].model` enthalten jeweils `verdict`,
-`reason` und `evidence`. `counts.rule.linked` zählt die zugeordneten Tests
-pro Szenario. Das optionale `counts.model` zählt `supported`, `open`
-und `unknown`. Das Feld `contradiction` bleibt für gespeicherte Berichte
-und bestehende Auswertungen im Format erhalten.
-`example: true` kennzeichnet synthetische Daten. Der lokale
-Suchlauf misst die Aussagekraft eines echten Modells nicht.
+For your own comparisons, the JSON file contains report schema `1`. For the same
+comparison, use the same `rule.id` and `rule.version`. Version 1 rated JUnit markers alone
+as **supported**. Save `revision` and `approved_revision` for each run and match on
+`scenarios[].id`. `scenarios[].rule` and `scenarios[].model` each contain `verdict`,
+`reason` and `evidence`. `counts.rule.linked` counts the assigned tests per scenario. The
+optional `counts.model` counts `supported`, `open` and `unknown`. The field `contradiction`
+is kept in the format for saved reports and existing evaluations. `example: true` marks
+synthetic data. The local search run does not measure how meaningful a real model is.

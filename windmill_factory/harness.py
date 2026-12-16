@@ -23,13 +23,13 @@ def tree(repo, sha, root):
         meta, name = row.split("\t", 1)
         mode, kind, _, size = meta.split()
         if mode not in ("100644", "100755") or kind != "blob" or int(size) > 4 * 1024 * 1024:
-            raise ValueError(f"{root}/{name}: reguläre Datei bis 4 MiB erforderlich.")
+            raise ValueError(f"{root}/{name}: a regular file of up to 4 MiB is required.")
         if len(files) >= 128 or len(name) > 256 or not name.isprintable():
-            raise ValueError(f"{root}: zu viele Dateien oder ungültiger Dateiname.")
+            raise ValueError(f"{root}: too many files or invalid file name.")
         files.append(file_path(name))
     text = read_blob(repo, sha, root + "/SKILL.md")
     if not text.strip() or len(text) > 48000:
-        raise ValueError(f"{root}/SKILL.md: 1 bis 48000 Zeichen erforderlich.")
+        raise ValueError(f"{root}/SKILL.md: 1 to 48000 characters required.")
     description = next((s.partition(":")[2].strip() for s in text.splitlines()
                         if s.startswith("description:")), "")
     return {"path": root, "tree": oid, "files": files, "description": description[:240]}
@@ -96,7 +96,7 @@ class Runtime:
 
         fields = {"id", "path"} if name == "read_skill_file" else {"id"}
         if not isinstance(args, dict) or set(args) != fields or not all(isinstance(v, str) for v in args.values()):
-            raise ValueError("Ungültige Werkzeugargumente.")
+            raise ValueError("Invalid tool arguments.")
         key = args["id"]
         package = self.packages.get(key)
         event = {"tool": name, "id": key, "ok": False}
@@ -105,7 +105,7 @@ class Runtime:
             revision, filename = self.inputs[key]
             text = read_blob(self.repo, revision, filename)
             if len(text) > 48000:
-                raise ValueError("Zu große Projektdatei.")
+                raise ValueError("Project file too large.")
             event.update(ok=True, revision=revision)
             return {**event, "content": text}
         if name == "run_action" and key in self.actions and not self.missing():
@@ -115,25 +115,25 @@ class Runtime:
                     "--", ":(literal)" + item["path"],
                 ])
                 if changed:
-                    raise ValueError("Skill-Verzeichnis hat sich seit dem Eingangscommit geändert.")
+                    raise ValueError("The skill directory has changed since the input commit.")
             argv = self.harness["actions"][key]["argv"]
             event["argv_sha256"] = hashlib.sha256(json.dumps(argv).encode()).hexdigest()
             result = self.execute(argv)
             event.update(exit_code=result["exit_code"], ok=result["exit_code"] == 0)
             return result
         if name == "activate_skill" and key in self.active:
-            raise ValueError("Paket bereits aktiviert.")
+            raise ValueError("Package already activated.")
         if not package or name not in ("activate_skill", "read_skill_file"):
-            raise ValueError("Werkzeug oder ID nicht freigegeben.")
+            raise ValueError("Tool or ID not approved.")
         event["tree"] = package["tree"]
         path = args.get("path", "SKILL.md")
         if name == "read_skill_file" and (key not in self.active or self.missing()):
-            raise ValueError("Paket zuerst aktivieren.")
+            raise ValueError("Activate the package first.")
         if path not in package["files"]:
-            raise ValueError("Datei gehört nicht zum Paket.")
+            raise ValueError("The file does not belong to the package.")
         text = read_blob(self.repo, self.harness["base_sha"], package["path"] + "/" + path)
         if len(text) > 48000:
-            raise ValueError("Zu große Textreferenz.")
+            raise ValueError("Text reference too large.")
         event.update(path=path, ok=True)
         result = {**event, "content": text}
         if name == "activate_skill":
@@ -158,7 +158,7 @@ def main():
     flow, harness = contracts.resolve(repo, sha, core.FLOW)
     stage = flow["stations"].get(args.station)
     if not stage or stage["kind"] != "agent":
-        parser.error("Unbekannte Agentenstation.")
+        parser.error("Unknown agent station.")
     config = {"workdir": repo, "harness": harness}
     configure(config, stage)
     worker.WORKDIR, worker.TIMEOUT = repo, stage.get("step_seconds", flow["limits"]["step_seconds"])
@@ -166,10 +166,10 @@ def main():
     answer = {"commit": sha, "station": args.station, "skills": runtime.catalog(), "actions": runtime.actions}
     if args.command == "list":
         if args.id or args.path:
-            parser.error("list erwartet keine ID.")
+            parser.error("list expects no ID.")
     else:
         if not args.id or bool(args.path) != (args.command == "read"):
-            parser.error("ID und bei read ein relativer Pfad erforderlich.")
+            parser.error("An ID is required, and a relative path for read.")
         if args.command == "activate":
             answer["result"] = runtime.invoke("activate_skill", {"id": args.id})
         else:

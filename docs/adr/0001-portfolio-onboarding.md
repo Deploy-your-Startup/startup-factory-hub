@@ -1,19 +1,19 @@
-# ADR 0001 · Wann ein Startup im Hub als verbunden gilt
+# ADR 0001 · When a startup counts as connected in the Hub
 
-Angenommen am 11. Dezember 2026.
+Accepted on 11 December 2026.
 
-## Anlass
+## Context
 
-Nach `startup factory register` enthielt das Portfolio einen Git-Eintrag. Der Import des Playbooks zeichnete daraus eine Halle mit neun Stationen. „Deine Factories“ blieb leer, weil Windmill weder ein Projekt mit Git-Revision noch eine damit verknüpfte Factory gespeichert hatte.
+After `startup factory register`, the portfolio contained a Git entry. The playbook import drew a hall with nine stations from it. “Your Factories” stayed empty because Windmill had stored neither a project with a Git revision nor a factory linked to it.
 
-## Entscheidung
+## Decision
 
-`projects.yaml` beschreibt die gewünschten Startups. Windmill speichert die tatsächlichen Repository-Verbindungen. Ein erfolgreiches Onboarding erfordert pro Eintrag ein lesbares Git-Repository, den aufgelösten Commit, ein persistiertes Projekt und eine Factory mit Verweis auf dessen ID. Der Onboarding-Befehl liest diese Verknüpfung nach dem Schreiben erneut und veröffentlicht anschließend die Portfolio-Ansicht. Beim Wiederholen bleiben Factory-ID, Prüfkommandos und Aufträge erhalten.
+`projects.yaml` describes the desired startups. Windmill stores the actual repository connections. For each entry, successful onboarding requires a readable Git repository, the resolved commit, a persisted project and a factory that refers to its ID. After writing, the onboarding command reads this link again and then publishes the portfolio view. Repeating it keeps the factory ID, check commands and orders.
 
-Der Gelände-Zähler verwendet dieselben aktiven Factory-Datensätze wie die Navigation. Eine reine Playbook-Vorschau trägt den Hinweis „Repository verbinden“. Wer die Factory über die CLI registriert, muss einen Fehler bei der Übernahme in einen angebundenen Hub erkennen und den Vorgang wiederholen können.
+The campus counter uses the same active factory records as the navigation. A mere playbook preview carries the note “Connect repository”. Anyone registering the factory through the CLI must be able to notice an error when it is taken over into a connected Hub, and repeat the operation.
 
-## Abnahme
+## Acceptance
 
-In einem frischen Browser die Seitenleiste öffnen, die gespeicherte Factory auswählen und einen neuen Auftrag öffnen. Das Formular muss die Factory und ihr verbundenes Projekt nennen. Den Vorgang nach erneutem Onboarding wiederholen und die IDs vergleichen. Ein fehlender Modellanbieter wird gesondert angezeigt. Für diese Prüfung genügt ein geöffnetes Formular ohne Modellaufruf.
+In a fresh browser, open the sidebar, select the saved factory and open a new order. The form must name the factory and its connected project. Repeat the process after onboarding again and compare the IDs. A missing model provider is shown separately. An opened form without a model call is sufficient for this check.
 
-Für lokale Tests darf ein vorhandener Checkout als Quelle dienen, wenn sein GitHub-Origin mit dem Register übereinstimmt und die Worker ihn unter demselben Pfad schreibgeschützt lesen können. Der Test bleibt damit unabhängig von einem persönlichen GitHub-Token.
+For local tests, an existing checkout may serve as the source if its GitHub origin matches the registry and the workers can read it at the same path with write protection. This keeps the test independent of a personal GitHub token.

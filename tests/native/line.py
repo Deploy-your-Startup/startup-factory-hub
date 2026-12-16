@@ -96,7 +96,7 @@ def configure(factory_id, other_id, endpoint):
                  value={"revision": saved["revision"], "stage": "frontend", "selection": {"skills": [key]}})
     assert "PRIVATE_UI_GUIDE" not in str(call("read_factory_config", factory_id=factory_id))
     config = yaml.safe_load(saved["content"])
-    config["stations"]["specify"]["draft_action"] = "Ticket entwerfen"
+    config["stations"]["specify"]["draft_action"] = "Draft ticket"
     for name, station in config["stations"].items():
         if station["kind"] == "agent":
             provider = alternate if name in {"frontend", "second_review"} else default
@@ -114,8 +114,8 @@ def exercise(factory_id, revision):
     # A configured draft action authorizes a specification only, never implementation.
     offer = until(run_id, {"needs_input", "stopped"})
     assert offer["previous"]["draft_offer"] and not offer.get("approved_sha")
-    assert offer["previous"]["questions"][0]["options"] == ["Ticket entwerfen"]
-    call("decision", run_id=run_id, value={"action": "reply", "feedback": "Ticket entwerfen"})
+    assert offer["previous"]["questions"][0]["options"] == ["Draft ticket"]
+    call("decision", run_id=run_id, value={"action": "reply", "feedback": "Draft ticket"})
     pending = until(run_id, {"awaiting_approval", "stopped"})
     assert pending["state"] == "awaiting_approval"
     assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify", "approval"]

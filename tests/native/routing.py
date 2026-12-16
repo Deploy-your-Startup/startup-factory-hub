@@ -37,7 +37,7 @@ NAMED = """      result: {on: {pass: handover}}
         workflow: release
         on: {completed: publish, failed: stop}
   release:
-    label: Auslieferung
+    label: Delivery
     start: files
     stations:
 """ + STATIONS[STATIONS.index("      files:"):]

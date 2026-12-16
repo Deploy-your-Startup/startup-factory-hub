@@ -40,14 +40,14 @@ if(destination){
 let busy = false, lastDetail = '', toastTimer,renderedFactoryId='';
 const orderDrafts=new Map();
 $('task').addEventListener('input',()=>orderDrafts.set(renderedFactoryId,$('task').value));
-const labels = {budget_paused:'Budgetfreigabe nötig', queued:'Wartet auf den nächsten Job', running:'Die Fabrik arbeitet', awaiting_approval:'Deine Freigabe ist gefragt', completed:'Ergebnisbranch bereit', stopped:'Lauf gestoppt', needs_input:'Deine Antwort ist gefragt'};
+const labels = {budget_paused:'Budget approval needed', queued:'Waiting for the next job', running:'The factory is working', awaiting_approval:'Your approval is needed', completed:'Result branch ready', stopped:'Run stopped', needs_input:'Your answer is needed'};
 function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
 function toast(message) { $('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,7000); }
 async function api(path,body,raw=false,method){
  try{
   if(body&&!body.preview&&!body.run_id&&(path.startsWith('/factory/config?')||/^\/factories\/[^/]+\/stations\/[^/]+\/model$/.test(path))){
    body=await approveProcessChange((p,b)=>nativeApi(p,b,token),path,body);
-   if(!body)throw new Error('Prozessänderung nicht übernommen.');
+   if(!body)throw new Error('Process change not applied.');
   }
   return await nativeApi(path,body,token,method);
  }catch(error){if(error.status===401)$('auth-wall').hidden=false;throw error;}
@@ -61,32 +61,32 @@ function openRepository(){
  const project=state.projects.find(p=>p.id===factory?.project_id);
  if(form.dataset.mode==='registry'||form.dataset.factoryId!==id){const draft=repositoryDrafts.get(id);const values=draft||{name:project?.name||factory?.name||'',source:project?.source||factory?.registry?.source||'',ref:project?.ref||factory?.registry?.ref||'HEAD',git_token:'',allowed_paths:project?.allowed_paths?.join('\n')??form.elements.allowed_paths.defaultValue};for(const [k,v] of Object.entries(values))if(form.elements[k])form.elements[k].value=v;form.dataset.factoryId=id;}
  repositoryMode(false);
- form.elements.git_token.placeholder=project?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
+ form.elements.git_token.placeholder=project?.has_git_token?'Leave empty to keep the saved token':'Only for private remotes';
  $('repo-error').textContent='';$('use-local-repo').hidden=!state?.suggested_project;$('repo-dialog').showModal();
 }
 function repositoryMode(registry){
  const form=$('project-form');form.dataset.mode=registry?'registry':'project';
- $('repo-title').textContent=registry?'Deine Projekte. Ein Verzeichnis.':'Dein Code. Dein Repository.';
- $('repo-description').textContent=registry?'Verbinde das Repository mit projects.yaml. Der Factory Hub aktualisiert die Projektliste beim Öffnen und danach regelmäßig.':(state.portfolio||state.project_registry?.connected?'Beim Verbinden wird das Projekt in projects.yaml eingetragen.':'Ohne Projektverzeichnis bleibt die Verbindung auf diesen Hub beschränkt.');
+ $('repo-title').textContent=registry?'Your projects. One registry.':'Your code. Your repository.';
+ $('repo-description').textContent=registry?'Connect the repository that contains projects.yaml. The Factory Hub refreshes the project list on opening and regularly after that.':(state.portfolio||state.project_registry?.connected?'Connecting adds the project to projects.yaml.':'Without a project registry, the connection stays limited to this Hub.');
  $('repo-name-field').hidden=registry;form.elements.name.disabled=registry;
  for(const details of form.querySelectorAll('details'))details.hidden=registry;
  $('registry-clear-token-field').hidden=!registry||!state?.project_registry?.has_git_token;
  form.elements.clear_git_token.checked=false;
- $('repo-submit').textContent=registry?'Projektverzeichnis verbinden →':'Repository verbinden →';
+ $('repo-submit').textContent=registry?'Connect project registry →':'Connect repository →';
  $('project-result').textContent='';
 }
 function openRegistryRepository(){
  const form=$('project-form'),registry=state?.project_registry;
  form.reset();repositoryMode(true);form.dataset.factoryId='';
  form.elements.source.value=registry?.source||'';form.elements.ref.value=registry?.ref||'HEAD';
- form.elements.git_token.value='';form.elements.git_token.placeholder=registry?.has_git_token?'Leer lassen, um den gespeicherten Token zu behalten':'Nur bei privaten Remotes';
+ form.elements.git_token.value='';form.elements.git_token.placeholder=registry?.has_git_token?'Leave empty to keep the saved token':'Only for private remotes';
  $('repo-error').textContent='';$('use-local-repo').hidden=true;$('repo-dialog').showModal();
 }
 $('project-form').addEventListener('input',e=>{if(e.currentTarget.dataset.mode!=='registry'){const values=Object.fromEntries(new FormData(e.currentTarget));delete values.clear_git_token;repositoryDrafts.set(e.currentTarget.dataset.factoryId||'',values);}});
 
 let providerInitialized=false;
 const presets={openai:{name:'OpenAI',base_url:'https://api.openai.com/v1',protocol:'responses',link:'https://platform.openai.com/api-keys'},anthropic:{name:'Claude / Anthropic',base_url:'https://api.anthropic.com/v1',protocol:'anthropic',link:'https://console.anthropic.com/settings/keys'},openrouter:{name:'OpenRouter',base_url:'https://openrouter.ai/api/v1',protocol:'openai',link:'https://openrouter.ai/settings/keys'},ollama:{name:'Ollama',base_url:'http://host.docker.internal:11434/v1',protocol:'openai'}};
-function providerPreset(key){const form=$('provider-form'),preset=presets[key];if(preset){for(const k of ['name','base_url','protocol'])form.elements[k].value=preset[k];}else{form.elements.name.value='';form.elements.base_url.value='';form.elements.protocol.value='openai';$('provider-advanced').open=true;}const link=$('provider-key-link');link.hidden=!preset?.link;if(preset?.link){link.href=preset.link;link.textContent='API-Schlüssel bei '+preset.name+' öffnen ↗';}form.elements.api_key.placeholder=key==='ollama'?'Für lokale Instanzen meistens nicht nötig':'Schlüssel hier einfügen';}
+function providerPreset(key){const form=$('provider-form'),preset=presets[key];if(preset){for(const k of ['name','base_url','protocol'])form.elements[k].value=preset[k];}else{form.elements.name.value='';form.elements.base_url.value='';form.elements.protocol.value='openai';$('provider-advanced').open=true;}const link=$('provider-key-link');link.hidden=!preset?.link;if(preset?.link){link.href=preset.link;link.textContent='Open API keys at '+preset.name+' ↗';}form.elements.api_key.placeholder=key==='ollama'?'Usually not needed for local instances':'Paste key here';}
 const setupProvider=$('setup-provider');
 for(const option of $('provider-form').elements.preset.options) setupProvider.add(new Option(option.textContent,option.value));
 function setupProviderSections(){
@@ -116,7 +116,7 @@ async function openProvider(id=null,setup=false){
  $('provider-form').elements.preset.closest('label').hidden=setup;
  $('browser-login').hidden=false;
  $('detected-providers').closest('section').hidden=false;
- if(setup){setupProvider.options[0].textContent=state?.provider?'Aktuellen Zugang beibehalten oder anderen wählen':'Zugang auswählen';setupProvider.value='';setupProviderSections();}
+ if(setup){setupProvider.options[0].textContent=state?.provider?'Keep current access or choose another':'Choose access';setupProvider.value='';setupProviderSections();}
  $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
 }
 
@@ -125,45 +125,45 @@ async function renderDetectedProvider(item,list){
  const copy=document.createElement('div');copy.append(text('strong',item.name),text('p',item.detail));card.append(copy);list.append(card);
  if(!item.available)return;
  let selectedModel=item.model||'';
- const label=text('label','Modell für '+item.name,'detected-model-label');
- const select=document.createElement('select');select.setAttribute('aria-label','Modell für '+item.name);select.disabled=true;select.append(new Option('Modelle werden geladen …',''));label.append(select);copy.append(label);
- const status=text('p','Verfügbare Modelle werden über deinen Zugang geladen.','hint');status.setAttribute('role','status');copy.append(status);
- const button=text('button','Verwenden →','primary');button.type='button';button.disabled=true;card.append(button);
- select.onchange=()=>{selectedModel=select.value;button.disabled=!selectedModel;button.textContent='Modell verwenden →';};
+ const label=text('label','Model for '+item.name,'detected-model-label');
+ const select=document.createElement('select');select.setAttribute('aria-label','Model for '+item.name);select.disabled=true;select.append(new Option('Loading models …',''));label.append(select);copy.append(label);
+ const status=text('p','Available models are loaded through your access.','hint');status.setAttribute('role','status');copy.append(status);
+ const button=text('button','Use →','primary');button.type='button';button.disabled=true;card.append(button);
+ select.onchange=()=>{selectedModel=select.value;button.disabled=!selectedModel;button.textContent='Use model →';};
  button.onclick=()=>action(async()=>{
-  button.disabled=true;button.textContent='Prüfe Modell …';
+  button.disabled=true;button.textContent='Checking model …';
   try{
    const result=await api('/provider/use-existing',{connection_id:item.id,model:selectedModel,add_only:true});
-   if(result.needs_model)throw new Error('Bitte zuerst ein Modell auswählen.');
+   if(result.needs_model)throw new Error('Please choose a model first.');
    providerInitialized=false;
    $('provider-form').elements.api_key.value='';$('provider-models').replaceChildren();
-   $('provider-result').textContent=item.name+' ist verbunden und geprüft · '+result.model+' ✓';
-   status.textContent='Verbundenes Modell: '+result.model;button.textContent='Verbunden ✓';
-   toast(item.name+' ist als Modellanbieter verfügbar.');
-  }finally{button.disabled=!selectedModel;if(button.textContent==='Prüfe Modell …')button.textContent='Erneut versuchen →';}
+   $('provider-result').textContent=item.name+' is connected and verified · '+result.model+' ✓';
+   status.textContent='Connected model: '+result.model;button.textContent='Connected ✓';
+   toast(item.name+' is available as a model provider.');
+  }finally{button.disabled=!selectedModel;if(button.textContent==='Checking model …')button.textContent='Try again →';}
  });
  try{
   const result=await api('/provider/existing-models',{connection_id:item.id});selectedModel=result.model||'';
-  select.replaceChildren(new Option('Modell auswählen',''),...result.models.map(m=>new Option(m,m)));
-  if(selectedModel&&!result.models.includes(selectedModel))select.append(new Option(selectedModel+' (bisheriges Modell)',selectedModel));
+  select.replaceChildren(new Option('Choose model',''),...result.models.map(m=>new Option(m,m)));
+  if(selectedModel&&!result.models.includes(selectedModel))select.append(new Option(selectedModel+' (previous model)',selectedModel));
   select.value=selectedModel;select.disabled=false;button.disabled=!selectedModel;
-  status.textContent=result.models.length+' Modelle verfügbar. Auswahl mit „Verwenden“ bestätigen.';
+  status.textContent=result.models.length+' models available. Confirm your choice with “Use”.';
  }catch(error){
-  const input=document.createElement('input');input.value=selectedModel;input.placeholder='Modellname';input.setAttribute('aria-label','Modell für '+item.name);
-  input.oninput=()=>{selectedModel=input.value.trim();button.disabled=!selectedModel;button.textContent='Modell verwenden →';};
+  const input=document.createElement('input');input.value=selectedModel;input.placeholder='Model name';input.setAttribute('aria-label','Model for '+item.name);
+  input.oninput=()=>{selectedModel=input.value.trim();button.disabled=!selectedModel;button.textContent='Use model →';};
   select.replaceWith(input);button.disabled=!selectedModel;
-  status.textContent='Modellliste konnte nicht geladen werden. „Neu suchen“ versuchen oder Modellnamen eintragen. Der aktive Zugang bleibt erhalten.';
+  status.textContent='The model list could not be loaded. Try “Search again” or enter a model name. Your active access is kept.';
  }
 }
 async function scanProviders(){
- const list=$('detected-providers');list.replaceChildren(text('p','Suche nach vorhandenen Zugängen …','hint'));
+ const list=$('detected-providers');list.replaceChildren(text('p','Looking for existing access …','hint'));
  try{
   const data=await api('/provider/discover');list.replaceChildren();
-  if(!data.connections.length)list.append(text('p','Hier ist noch kein Modellzugang eingerichtet. Verbinde unten deinen Anbieter.','hint'));
+  if(!data.connections.length)list.append(text('p','No model access is set up here yet. Connect your provider below.','hint'));
   await Promise.all(data.connections.map(item=>renderDetectedProvider(item,list)));
- }catch(e){list.replaceChildren(text('p','Die Suche ist fehlgeschlagen. Du kannst einen Anbieter unten manuell verbinden.','hint'));$('provider-error').textContent=e.message;}
+ }catch(e){list.replaceChildren(text('p','The search failed. You can connect a provider manually below.','hint'));$('provider-error').textContent=e.message;}
 }
-function canNavigate(){if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Ansicht wechselst.');return false;}return true;}
+function canNavigate(){if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching views.');return false;}return true;}
 // Loading a designer also reads the coach preview. Wait for that initial read
 // before checking whether an actual agent action should block navigation.
 let designerPreview;
@@ -178,11 +178,11 @@ function loadSelection(){
  $('composer').hidden=true;
  $('start').disabled=true;
  showFactoryView('loading');
- entryStatus(viewMode==='design'?'Fabrik wird geladen …':'Auftrag wird geladen …');
+ entryStatus(viewMode==='design'?'Loading factory …':'Loading order …');
  return refresh(true);
 }
 async function selectFactory(id,newOrder=false,mode='order'){
- if(isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du die Fabrik wechselst.');return;}
+ if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching factories.');return;}
  // A loaded designer already has this factory's empty order form and draft.
  const reuseComposer=viewMode==='design'&&mode==='order'&&newOrder&&!activeId&&!detail&&
   id===activeFactoryId&&id===renderedFactoryId&&!$('factory-designer').hidden&&
@@ -199,7 +199,7 @@ async function selectFactory(id,newOrder=false,mode='order'){
  await loadSelection();
 }
 async function selectRun(id){
- if(viewMode==='design'&&isCoachBusy()){toast('Der Agent arbeitet noch. Warte kurz, bevor du den Auftrag öffnest.');return;}
+ if(viewMode==='design'&&isCoachBusy()){toast('The agent is still working. Wait a moment before opening the order.');return;}
  visit(plotHref({runId:id}));
  viewMode='order';
  activeId=id;const run=state?.runs.find(r=>r.id===id);if(run)activeFactoryId=run.factory_id;
@@ -215,7 +215,7 @@ function entryStatus(message, failed=false) {
  $('entry-status').textContent=message;
  $('entry-retry').hidden=!failed;
  if(!failed) slowEntry=setTimeout(()=>{
-  $('entry-status').textContent='Die Verbindung zum Factory Hub dauert länger.';
+  $('entry-status').textContent='Connecting to the Factory Hub is taking longer than usual.';
   $('entry-retry').hidden=false;
  },12000);
 }
@@ -238,16 +238,16 @@ async function refresh(force=false){
  const factory=currentFactory();if(factory){state.factory=factory.effective||factory.configuration;state.stations=state.factory.stations;}
  sessionStorage.setItem('factory-selected',activeFactoryId);sessionStorage.setItem('factory-run',activeId);if(activeId)sessionStorage.setItem('factory-run:'+activeFactoryId,activeId);
  const project=state.projects.find(p=>p.id===factory?.project_id);
- $('repo-label').textContent=project?`01 / ${project.name} verbunden`:'01 / Repository verbinden';
- $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Verbinde das Repository für diese Fabrik.';
+ $('repo-label').textContent=project?`01 / ${project.name} connected`:'01 / Connect repository';
+ $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Connect the repository for this factory.';
  $('repo-chip').querySelector('.dot').classList.toggle('mint',!!project);
- $('composer-project').textContent=project?'Auftrag für '+factory.name+' · '+project.name:'Verbinde ein Repository für diese Fabrik.';
+ $('composer-project').textContent=project?'Order for '+factory.name+' · '+project.name:'Connect a repository for this factory.';
  $('composer-provider').hidden=!project||!!state.provider;
- if(project&&!state.provider) $('composer-project').textContent+=' · Für den Start fehlt ein Modellanbieter.';
+ if(project&&!state.provider) $('composer-project').textContent+=' · A model provider is needed before you can start.';
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
  $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
- updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('Der Agent arbeitet noch. Bitte kurz warten.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
+ updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('The agent is still working. Please wait a moment.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
  const requestedId=activeId;
  if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
  else detail=null;
@@ -256,8 +256,8 @@ async function refresh(force=false){
  const experiment=experimentContext();
  const status=experimentStatus(detail)||labels[detail?.run.state];
  $('composer').hidden=!!activeId||experiment.preview;
- $('order-eyebrow').textContent=activeId?'AUFTRAG · '+(status||detail.run.state):'NEUER AUFTRAG';
- $('order-title').textContent=detail?.run.task||(experiment.preview?'Produktexperiment planen':'Was möchtest du bauen?');
+ $('order-eyebrow').textContent=activeId?'ORDER · '+(status||detail.run.state):'NEW ORDER';
+ $('order-title').textContent=detail?.run.task||(experiment.preview?'Plan product experiment':'What would you like to build?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(detail?.run,selectRun,state.runs);
  updateRequirementReport(detail?.run, api);
@@ -289,10 +289,10 @@ async function refresh(force=false){
  updateCoachModels();
  }catch(e){
   if(sequence!==refreshSequence)return;
-  if((main.hidden||!entry.hidden) && e.status!==401) entryStatus('Der Factory Hub konnte die Daten nicht laden.', true);
+  if((main.hidden||!entry.hidden) && e.status!==401) entryStatus('The Factory Hub could not load the data.', true);
   else if(force) toast(e.message);
   if(e.status===401) closeEntry();
-  $('health').textContent='Verbindung unterbrochen';
+  $('health').textContent='Connection interrupted';
  }finally{if(sequence===refreshSequence)refreshing=false;}
 }
 function experimentContext(){return {preview:viewMode==='experiment'&&!activeId&&!!state?.experiment_line,detail,factoryId:activeFactoryId};}
@@ -304,15 +304,15 @@ function renderStations(){
  $('stations').replaceChildren();
  Object.entries(flow.stations).sort(([,a],[,b])=>a.number-b.number).forEach(([key,s])=>{
   const status=stationStatus(key,detail),active=detail?.run.stage===key;
-  const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+(s.crew==='pair'?'DU + KI':{agent:'KI',script:'AUTO',human:'DU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
+  const button=document.createElement('button');button.dataset.station=key;button.dataset.state=status;button.title=s.label+' · '+stationLabels[status];button.append(text('b',String(s.number).padStart(2,'0')+' / '+(s.crew==='pair'?'YOU + AI':{agent:'KI',script:'AUTO',human:'YOU'}[s.kind])),text('span',s.label,'station-name'));button.querySelector('.station-name').append(text('small',stationLabels[status],'station-status-label'));
   const model=runModel(detail?.run,key);
   if(model){
    const last=detail.steps.filter(step=>step.stage===key).at(-1)?.model_settings;
    const line=modelLabel(last||model);
    button.querySelector('.station-name').append(text('small',line,'station-model-label'));
-   if(last&&!['completed','stopped','failed','cancelled'].includes(detail.run.state)&&line!==modelLabel(model))button.querySelector('.station-name').append(text('small','Nächster Besuch · '+modelLabel(model),'station-model-label'));
+   if(last&&!['completed','stopped','failed','cancelled'].includes(detail.run.state)&&line!==modelLabel(model))button.querySelector('.station-name').append(text('small','Next visit · '+modelLabel(model),'station-model-label'));
   }
-  button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Mensch benötigt');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
+  button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Human needed');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
  });
  if(priorFocus)[...$('stations').children].find(b=>b.dataset.station===priorFocus)?.focus();
  renderFactoryView({state,flow,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>selectFactory(activeFactoryId,false,'design')});
@@ -320,7 +320,7 @@ function renderStations(){
 async function selectStation(key){selectedStation=key;await renderDetail();}
 async function renderDetail(){
  renderStations();updateProcessUi();updateExperimentUi(experimentContext());
- $('run-state').textContent=detail?(experimentStatus(detail)||labels[detail.run.state]||detail.run.state):'Bereit, wenn du es bist.';
+ $('run-state').textContent=detail?(experimentStatus(detail)||labels[detail.run.state]||detail.run.state):'Ready when you are.';
 }
 $('open-settings').onclick=openSettings;$('repo-chip').onclick=openRepository;$('scan-providers').onclick=scanProviders;
 $('use-local-repo').onclick=()=>{$('project-form').elements.source.value=state.suggested_project;};
@@ -340,27 +340,27 @@ $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{
    activeId=run.id;visit(plotHref({runId:activeId}));sessionStorage.setItem('factory-run',activeId);selectedStation='';
   }
  }
- toast('Feature angenommen. Die Spezifikation startet.');
+ toast('Feature accepted. Specification is starting.');
 });};
 $('project-form').onsubmit=e=>{e.preventDefault();action(async()=>{const form=e.target,f=Object.fromEntries(new FormData(form));$('repo-submit').disabled=true;
  try{
   if(form.dataset.mode==='registry'){
-   $('project-result').textContent='Projektverzeichnis wird gelesen …';
+   $('project-result').textContent='Reading project registry …';
    const r=await api('/project-registry',{source:f.source,ref:f.ref,git_token:f.git_token,clear_git_token:form.elements.clear_git_token.checked});
-   form.elements.git_token.value='';$('repo-dialog').close();toast(r.project_count+' Projekte aus dem Verzeichnis geladen.');return;
+   form.elements.git_token.value='';$('repo-dialog').close();toast(r.project_count+' projects loaded from the registry.');return;
   }
-  delete f.clear_git_token;f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Repository wird geprüft …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
-  const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Verbunden · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+(state.portfolio||state.project_registry?.connected?' ist verbunden und in projects.yaml eingetragen.':' ist nur im Hub verbunden.'));
+  delete f.clear_git_token;f.allowed_paths=f.allowed_paths.split('\n').map(s=>s.trim()).filter(Boolean);$('project-result').textContent='Checking repository …';if(form.dataset.factoryId)f.factory_id=form.dataset.factoryId;
+  const r=await api('/projects',f);activeFactoryId=r.factory_id;activeId='';$('project-result').textContent=`Connected · ${r.sha.slice(0,8)}`;form.elements.git_token.value='';repositoryDrafts.delete(form.dataset.factoryId);toast(r.name+(state.portfolio||state.project_registry?.connected?' is connected and listed in projects.yaml.':' is connected in the Hub only.'));
  }catch(error){$('repo-error').textContent=error.message;$('project-result').textContent='';throw error;}finally{$('repo-submit').disabled=false;}
 });};
 function providerValues(){const value=Object.fromEntries(new FormData($('provider-form')));delete value.preset;if($('provider-form').dataset.editId)value.id=$('provider-form').dataset.editId;return value;}
-$('provider-form').onsubmit=e=>{e.preventDefault();action(async()=>{$('provider-result').textContent='Zugang wird geprüft …';try{const result=await api('/model-providers',providerValues());e.target.elements.api_key.value='';$('provider-result').textContent=result.name+' verbunden und geprüft ✓';}catch(error){$('provider-result').textContent='Der bisherige Zugang bleibt erhalten.';throw error;}});};
-$('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent='Aktiver Zugang wird geprüft …';await api('/provider/test',{});$('provider-result').textContent='Verbindung geprüft ✓';});
-$('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' Modelle geladen. Wähle dein Modell im Feld oben.';$('provider-form').elements.model.focus();});
+$('provider-form').onsubmit=e=>{e.preventDefault();action(async()=>{$('provider-result').textContent='Checking access …';try{const result=await api('/model-providers',providerValues());e.target.elements.api_key.value='';$('provider-result').textContent=result.name+' connected and verified ✓';}catch(error){$('provider-result').textContent='Your existing access is kept.';throw error;}});};
+$('test-provider').onclick=()=>action(async()=>{$('provider-result').textContent='Checking active access …';await api('/provider/test',{});$('provider-result').textContent='Connection verified ✓';});
+$('load-models').onclick=()=>action(async()=>{const result=await api('/model-providers/models',providerValues());$('provider-models').replaceChildren(...result.models.map(m=>new Option(m,m)));$('provider-result').textContent=result.models.length+' models loaded. Choose your model in the field above.';$('provider-form').elements.model.focus();});
 $('provider-form').elements.preset.onchange=e=>{$('provider-form').elements.api_key.value='';$('provider-form').elements.model.value='';$('provider-models').replaceChildren();providerPreset(e.target.value);};
 $('selected-process').onclick=()=>openProcessMenu(selectedStation||detail?.run.human_request?.station||detail?.run.stage||(experimentContext().preview?state.experiment_line.start:state.factory.start));
-$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Daten werden geladen …');refresh(true).then(checkHealth);};
-async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill verbunden':'○ Windmill nicht erreichbar';}catch{$('health').textContent='○ Verbindung fehlt';}}
+$('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim();sessionStorage.setItem('factory-windmill-token',token);$('auth-wall').hidden=true;if(main.hidden)entryStatus('Loading data …');refresh(true).then(checkHealth);};
+async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill connected':'○ Windmill unreachable';}catch{$('health').textContent='○ Not connected';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initSchedules(api,getContext);
 initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
@@ -398,18 +398,18 @@ initExperimentUi({api,selectRun,refresh:()=>refresh(true)});
 import {initProductReview} from './product-review.js';
 initProductReview({api,getContext,refresh:()=>refresh(true)});
 initProcessUi({api,getContext,selectStation,selectRun,refresh:()=>refresh(true),toast,showReader,focusExperimentGate});
-entryStatus('Factory Hub wird geöffnet …');
+entryStatus('Opening Factory Hub …');
 config().then(settings => {
  localAccess = settings.localAccess === true;
  if(token || localAccess) {
-  entryStatus(viewMode==='home'?'Factory Hub wird geladen …':'Daten werden geladen …');
+  entryStatus(viewMode==='home'?'Loading Factory Hub …':'Loading data …');
   refresh(true).then(async () => {
     refreshVisible();
     if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });
  } else {closeEntry();$('auth-wall').hidden=false;}
-}).catch(() => {entryStatus('Die Verbindung zum Factory Hub konnte nicht hergestellt werden.',true);});
+}).catch(() => {entryStatus('The connection to the Factory Hub could not be established.',true);});
 // Background tabs otherwise enqueue full workspace snapshots on every tick.
 function refreshVisible(){
  if(!document.hidden&&!main.hidden&&(token||localAccess)&&!busy)refresh();

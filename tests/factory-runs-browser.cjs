@@ -29,16 +29,16 @@ async function exercise(browser, linked) {
     id:'f'+i, name, project_id:'p'+i, configuration:flow
   }));
   const runs = [
-    {id:'old', order_id:'colors', task:'Farben prüfen', state:'stopped', stage:'feedback'},
-    {id:'approval', order_id:'colors', task:'Farben prüfen', state:'awaiting_approval', stage:'approval'},
-    {id:'finished', task:'Texte prüfen', state:'completed', stage:'result'},
-    {id:'parallel', task:'Ansicht anpassen', state:'running', stage:'frontend', configuration:{flow:split}},
-    {id:'solo', factory_id:'f1', task:'Prospekt drucken', state:'running', stage:'implement'}
+    {id:'old', order_id:'colors', task:'Check colors', state:'stopped', stage:'feedback'},
+    {id:'approval', order_id:'colors', task:'Check colors', state:'awaiting_approval', stage:'approval'},
+    {id:'finished', task:'Check texts', state:'completed', stage:'result'},
+    {id:'parallel', task:'Adjust view', state:'running', stage:'frontend', configuration:{flow:split}},
+    {id:'solo', factory_id:'f1', task:'Print brochure', state:'running', stage:'implement'}
   ].map((run,i) => ({factory_id:'f0',order_id:run.id,created:1700000000+i,...run}));
   const line = {entry:'intake',spine:['intake'],stations:{
-    intake:{label:'Auftrag prüfen',uses:'feature.prepare',crew:'machine',on:{}}
+    intake:{label:'Review order',uses:'feature.prepare',crew:'machine',on:{}}
   }};
-  const archived = {job:'archive',title:'Schrift auswählen',outcome:'ready',station:'intake',
+  const archived = {job:'archive',title:'Choose font',outcome:'ready',station:'intake',
     project:'Satzerei',started:'2026-01-01T10:00:00Z',revision:'a'.repeat(40)};
   const state = {
     factories,runs,projects:factories.map(f => ({id:f.project_id,name:f.name})),chats:[],
@@ -96,21 +96,21 @@ async function exercise(browser, linked) {
   const url = page.url();
   assert.equal(new URL(url).search,'?fabrik=f0&view=runs');
   assert.equal(await overview.locator('a[href^="?run="]').count(),4);
-  const lines=overview.getByRole('navigation',{name:'Produktionslinien'});
+  const lines=overview.getByRole('navigation',{name:'Production lines'});
   assert.equal(await lines.getByRole('link').count(),linked?2:1);
   assert.equal(await lines.locator('#runs-designer .hall-svg[aria-hidden=true] .cell-t').count(),Object.keys(flow.stations).length);
   if (linked) assert.equal(await lines.locator('#runs-hall .hall-svg[aria-hidden=true] .cell-t').count(),1);
   assert.equal(await lines.locator('svg a').count(),0);
-  assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f0&view=design');
-  assert.doesNotMatch(await overview.innerText(),/\b(Hallen?|Strecken?|Factories)\b/);
-  assert.match(await overview.innerText(),/4 Läufe · 2 offen/);
-  assert.match(await entry('parallel').innerText(),/Frontend umsetzen/);
-  assert.match(await entry('old').innerText(),/Versuch 1/);
-  assert.match(await entry('approval').innerText(),/Versuch 2/);
+  assert.equal(await lines.getByRole('link',{name:/Standard line/}).getAttribute('href'),'?fabrik=f0&view=design');
+  assert.doesNotMatch(await overview.innerText(),/\b(Halls?|Fabriken)\b/);
+  assert.match(await overview.innerText(),/4 runs · 2 open/);
+  assert.match(await entry('parallel').innerText(),/Implement frontend/);
+  assert.match(await entry('old').innerText(),/Attempt 1/);
+  assert.match(await entry('approval').innerText(),/Attempt 2/);
   assert.equal(await entry('solo').count(),0);
-  assert.doesNotMatch(await overview.innerText(), /Prospekt drucken/);
-  for (const [id,label] of [['old',/gestoppt/i],['approval',/Freigabe/i],
-    ['parallel',/Arbeitet|Läuft|Laufend/i],['finished',/Ergebnis|Abgeschlossen|Fertig/i]]) {
+  assert.doesNotMatch(await overview.innerText(), /Print brochure/);
+  for (const [id,label] of [['old',/stopped/i],['approval',/Approval/i],
+    ['parallel',/Working|Running/i],['finished',/Result|Completed|Done/i]]) {
     const row = entry(id);
     assert.ok(await row.isVisible(), 'Missing run '+id);
     const text = await row.innerText();
@@ -122,13 +122,13 @@ async function exercise(browser, linked) {
   // GIVEN a slow run request, WHEN its loading screen appears, THEN the
   // footer stays at the bottom instead of jumping up below the spinner.
   await entry('parallel').click();
-  await page.getByText('Auftrag wird geladen …', {exact:true}).waitFor();
+  await page.getByText('Loading order …', {exact:true}).waitFor();
   const loadingFooter = await footer.boundingBox();
   assert.ok(Math.abs(loadingFooter.y + loadingFooter.height - page.viewportSize().height) <= 1,
     'Footer must reach the bottom of the loading screen');
   if (!linked) assert.ok(Math.abs(loadingFooter.y - boardFooter.y) <= 1);
   releaseRun();
-  await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
+  await page.locator('#order-title').filter({hasText:'Adjust view'}).waitFor();
   const order = await page.locator('#factory-page').boundingBox();
   assert.ok((await footer.boundingBox()).y >= order.y + order.height, 'Footer must not cover the order');
 
@@ -160,7 +160,7 @@ async function exercise(browser, linked) {
   // GIVEN a single run, THEN clicking its factory still opens it directly.
   await page.locator('#home-fit').click();
   await single.click();
-  await page.locator('#order-title').filter({hasText:'Prospekt drucken'}).waitFor();
+  await page.locator('#order-title').filter({hasText:'Print brochure'}).waitFor();
   assert.equal(new URL(page.url()).search,'?run=solo');
 
   // GIVEN just the two attempts of one order, WHEN using the list, THEN both
@@ -180,7 +180,7 @@ async function exercise(browser, linked) {
     await page.goto(origin);
     await plot.tap();
     await lines.waitFor();
-    assert.match(await overview.innerText(),/2 Produktionslinien · 0 Läufe/);
+    assert.match(await overview.innerText(),/2 production lines · 0 runs/);
     // WHEN another tab changes only the effective flow, THEN the open
     // standard line preview updates even though the portfolio plot is unchanged.
     const cells = lines.locator('#runs-designer .hall-svg .cell-t');
@@ -192,7 +192,7 @@ async function exercise(browser, linked) {
     factories[0].effective = flow;
     await cells.nth(baseCount).waitFor({state:'detached',timeout:15000});
     assert.equal(await cells.count(),baseCount);
-    const portfolioLine=lines.getByRole('link',{name:/Ideenentwicklung/});
+    const portfolioLine=lines.getByRole('link',{name:/Idea development/});
     assert.equal(await portfolioLine.getAttribute('href'),'?fabrik=Atelier&linie=ideen');
     await portfolioLine.tap();
     await page.locator('#portfolio-line').waitFor();
@@ -218,8 +218,8 @@ async function exercise(browser, linked) {
     await entry('parallel').waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=f0&view=runs');
     assert.ok(await overview.locator('a[href="?lauf=archive"]').isVisible());
-    assert.match(await entry('parallel').innerText(),/Standardlinie/);
-    assert.match(await overview.locator('a[href="?lauf=archive"]').innerText(),/Portfoliolinie/);
+    assert.match(await entry('parallel').innerText(),/Standard line/);
+    assert.match(await overview.locator('a[href="?lauf=archive"]').innerText(),/Portfolio line/);
     // The same portfolio destination offers the current standard run on
     // both direct navigation and browser history restoration.
     await portfolioLine.tap();
@@ -248,23 +248,23 @@ async function exercise(browser, linked) {
     state.portfolio.halls[0].receipt.job = 'refreshed';
     await page.locator('#portfolio-latest-link[href="?lauf=refreshed"]').waitFor({timeout:15000});
     await shortcut.tap();
-    await page.locator('#order-title').filter({hasText:'Ansicht anpassen'}).waitFor();
+    await page.locator('#order-title').filter({hasText:'Adjust view'}).waitFor();
     assert.equal(new URL(page.url()).search,'?run=retry');
 
     // GIVEN a receipt also listed in history, WHEN Sprowi shows the hall,
     // THEN each job appears once and a report closes back to its overview.
-    const receipt = {...archived,job:'recent',title:'Schrift prüfen',outcome:'running',started:'2026-01-02T10:00:00Z'};
-    state.portfolio.halls = [{name:'Satzerei',line,receipt,runs:[archived,{...receipt,title:'Alter Titel'}]}];
+    const receipt = {...archived,job:'recent',title:'Check font',outcome:'running',started:'2026-01-02T10:00:00Z'};
+    state.portfolio.halls = [{name:'Satzerei',line,receipt,runs:[archived,{...receipt,title:'Old title'}]}];
     await page.goto(origin);
     const imported = board.getByRole('link',{name:/Satzerei/});
     assert.equal(await imported.getAttribute('href'),'?fabrik=Satzerei&linie=portfolio&view=runs');
-    await page.getByRole('searchbox',{name:'Fabrik finden'}).fill('Satzerei');
-    await page.getByRole('button',{name:'Rundgang',exact:true}).click();
-    await page.getByRole('button',{name:'Läufe ansehen',exact:true}).click();
+    await page.getByRole('searchbox',{name:'Find factory'}).fill('Satzerei');
+    await page.getByRole('button',{name:'Tour',exact:true}).click();
+    await page.getByRole('button',{name:'View runs',exact:true}).click();
     await overview.waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=Satzerei&linie=portfolio&view=runs');
     assert.equal(await overview.locator('a[href^="?lauf="]').count(),2);
-    assert.match(await overview.locator('a[href="?lauf=recent"]').innerText(),/Schrift prüfen/);
+    assert.match(await overview.locator('a[href="?lauf=recent"]').innerText(),/Check font/);
     await overview.locator('a[href="?lauf=archive"]').click();
     await page.locator('#portfolio-report[open] #report-title').filter({hasText:archived.title}).waitFor();
     assert.equal(new URL(page.url()).search,'?lauf=archive');

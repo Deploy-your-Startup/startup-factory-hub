@@ -1,31 +1,31 @@
 import {openPersonalIdea} from './idea-handoff.js';
 
-const normalize = text => text.toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+const normalize = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 const ranking = {waiting:0, interrupted:1, running:2, passed:3, pending:4};
 export const byPriority = (a,b) => ranking[a.plot.status] - ranking[b.plot.status];
 
 function reason(plot) {
   switch (plot.status) {
-    case 'waiting': return plot.statusLabel === 'Antwort nötig' ? 'Frage beantworten' : 'Plan prüfen';
-    case 'interrupted': return 'Abbruch prüfen';
-    case 'passed': return 'Ergebnis ansehen';
-    case 'running': return 'Fortschritt ansehen';
+    case 'waiting': return plot.statusLabel === 'Answer needed' ? 'Answer question' : 'Review plan';
+    case 'interrupted': return 'Check stopped run';
+    case 'passed': return 'View result';
+    case 'running': return 'View progress';
     default: return plot.statusLabel;
   }
 }
 
 function summary(plots) {
-  if (!plots.length) return 'Hier ist Platz für deine erste Fabrik. Welche Idee möchtest du ausprobieren?';
+  if (!plots.length) return 'There is room here for your first factory. Which idea would you like to try?';
   const count = status => plots.filter(p => p.status === status).length;
   const waiting = count('waiting'), stopped = count('interrupted');
   const attention = waiting + stopped;
   if (attention) {
-    const line = attention === 1 ? 'Eine Fabrik braucht dich.' : attention+' Fabriken brauchen dich.';
-    return line + ' Ich würde mit '+plots[0].label+' anfangen.';
+    const line = attention === 1 ? 'One factory needs you.' : attention+' factories need you.';
+    return line + ' I would start with '+plots[0].label+'.';
   }
-  if (count('running')) return 'Die Arbeit läuft. Im Moment brauche ich keine Entscheidung von dir.';
-  if (count('passed')) return 'Es gibt fertige Ergebnisse. Schau zuerst bei '+plots[0].label+' rein.';
-  return 'Keine dringenden Meldungen. Wir können eine neue Idee angehen.';
+  if (count('running')) return 'Work is in progress. I do not need a decision from you right now.';
+  if (count('passed')) return 'Results are ready. Look at '+plots[0].label+' first.';
+  return 'No urgent notifications. We can start on a new idea.';
 }
 
 // Prefer the actual name, including any prefix that might be part of it.
@@ -33,13 +33,13 @@ function summary(plots) {
 function exactDestination(plots, query) {
   const exact = plots.filter(p => normalize(p.label) === query);
   if (exact.length) return exact;
-  const name = query.replace(/^(?:die )?(?:fabrik|factory|halle) /,'');
+  const name = query.replace(/^(?:the |die )?(?:fabrik|factory|halle|hall) /,'');
   return name !== query && name ? plots.filter(p => normalize(p.label) === name) : [];
 }
 
 // If several labels match, let the owner pick the destination.
 function named(plots, query) {
-  const match = exactDestination(plots, query.replace(/^zeig mir /,''));
+  const match = exactDestination(plots, query.replace(/^(?:show me|zeig mir) /,''));
   return match.length ? match : plots.filter(p => {
     const label = normalize(p.label);
     return label && (' '+query+' ').includes(' '+label+' ');
@@ -67,8 +67,8 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
   dialog.setAttribute('aria-labelledby','sprowi-desk-title');
   dialog.innerHTML = `
     <div class="sd-top">
-      <div><strong id="sprowi-desk-title">Sprowi</strong><small>Hub-Leiter</small></div>
-      <button type="button" class="sd-close" aria-label="Dialog schließen">×</button>
+      <div><strong id="sprowi-desk-title">Sprowi</strong><small>Hub lead</small></div>
+      <button type="button" class="sd-close" aria-label="Close dialog">×</button>
     </div>
     <div class="sd-report">
       <h2 aria-live="polite"></h2>
@@ -76,14 +76,14 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
       <div class="sd-rows"></div>
     </div>
     <div class="sd-actions">
-      <button type="button" class="sd-results">Produktabnahme</button>
-      <button type="button" class="sd-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h11a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h10m-3-3 3 3-3 3"/><circle cx="5" cy="6" r="2"/></svg>Kontrollgang</button>
-      <button type="button" class="sd-idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Eigene Idee</button>
-      <button type="button" class="sd-catalog">Ideenwerkstatt</button>
+      <button type="button" class="sd-results">Product review</button>
+      <button type="button" class="sd-check"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h11a4 4 0 0 1 0 8H8a3 3 0 0 0 0 6h10m-3-3 3 3-3 3"/><circle cx="5" cy="6" r="2"/></svg>Inspection round</button>
+      <button type="button" class="sd-idea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Own idea</button>
+      <button type="button" class="sd-catalog">Idea workshop</button>
     </div>
     <form>
-      <input type="text" aria-label="Frage oder Idee für Sprowi" placeholder="Was braucht mich?" maxlength="1800" autocomplete="off" autofocus>
-      <button type="submit" aria-label="Senden"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
+      <input type="text" aria-label="Question or idea for Sprowi" placeholder="What needs me?" maxlength="1800" autocomplete="off" autofocus>
+      <button type="submit" aria-label="Send"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>
     </form>
     <small class="sd-hint"></small>`;
   guide.append(dialog);
@@ -113,28 +113,28 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
   }
 
   function render() {
-    const counts = {attention:'Hier brauche ich dich.',interrupted:'Gestoppte Läufe',running:'In Arbeit',passed:'Ergebnisse'};
+    const counts = {attention:'This is where I need you.',interrupted:'Stopped runs',running:'In progress',passed:'Results'};
     let title, results = all;
     if (selected === 'summary') title = summary(all);
     else if (selected === 'named') {
       results = named(all, query);
-      title = results.length ? 'Welche Fabrik meinst du?' : 'Ich finde diese Fabrik gerade nicht.';
+      title = results.length ? 'Which factory do you mean?' : 'I cannot find that factory right now.';
     } else if (selected === 'empty') {
       results = [];
-      title = 'Die Ideenwerkstatt ist leer. Du kannst mir eine eigene Idee geben.';
+      title = 'The idea workshop is empty. You can give me an idea of your own.';
     } else if (selected === 'unknown') {
       results = [];
-      title = 'Das habe ich nicht verstanden. Frag mich „Was braucht mich?“ oder nenne eine Fabrik.';
+      title = 'I did not understand that. Ask me “What needs me?” or name a factory.';
     } else {
       results = all.filter(p => selected === 'attention' ? ['waiting','interrupted'].includes(p.status) : p.status === selected);
-      title = results.length ? counts[selected] : 'Dazu gibt es gerade keine Meldungen.';
+      title = results.length ? counts[selected] : 'There are no notifications about that right now.';
     }
     const first = all[0];
-    const hint = first ? '„Zeig mir die Fabrik '+first.label+'“ oder „Idee für '+first.label+': …“' : '„Neue Fabrik“ oder „Idee: …“';
-    el('.sd-hint').textContent = 'Lokale Befehle · '+hint;
+    const hint = first ? '“Show me the factory '+first.label+'” or “Idea for '+first.label+': …”' : '“New factory” or “Idea: …”';
+    el('.sd-hint').textContent = 'Local commands · '+hint;
     el('h2').textContent = title;
-    el('.sd-count').textContent = results.length ? (results.length===1 ? '1 Fabrik' : results.length+' Fabriken')+
-      (selected === 'summary' ? ' · nach Dringlichkeit' : '') : '';
+    el('.sd-count').textContent = results.length ? (results.length===1 ? '1 factory' : results.length+' factories')+
+      (selected === 'summary' ? ' · by urgency' : '') : '';
     el('.sd-check').disabled = !all.length;
     el('.sd-catalog').hidden = !hasIdeas();
     const focused = document.activeElement?.dataset.id;
@@ -144,34 +144,34 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
 
   function submit() {
     const text = input.value.trim(), value = normalize(text);
-    const idea = text.match(/^(?:meine |neue )?idee(?: f[üu]r (.+?))?\s*:\s*([\s\S]+)$/iu);
+    const idea = text.match(/^(?:my |new |meine |neue )?ide(?:a|e)(?: (?:for|f[üu]r) (.+?))?\s*:\s*([\s\S]+)$/iu);
     if (idea) {
       const match = idea[1] && exactDestination(all, normalize(idea[1]));
       const plot = match?.length === 1 && match[0];
       // Never discard an unknown or ambiguous destination from the draft.
       if (idea[1] && !plot) {
-        el('h2').textContent = 'Das Ziel ist nicht eindeutig. Bitte nutze den genauen Namen einer Fabrik.';
+        el('h2').textContent = 'The destination is ambiguous. Please use the exact name of a factory.';
         input.focus();
         return;
       }
       return showIdea(idea[2].trim(), plot ? (plot.portfolio ? plot.factoryId : plot.id) : null);
     }
-    if (/^(eigene idee|neue idee|idee)$/.test(value)) return showIdea();
-    if (/^(neue factory|neue fabrik|factory anlegen|fabrik anlegen)$/.test(value)) {
+    if (/^(own idea|my idea|new idea|idea|eigene idee|neue idee|idee)$/.test(value)) return showIdea();
+    if (/^(new factory|create factory|neue factory|neue fabrik|factory anlegen|fabrik anlegen)$/.test(value)) {
       dialog.close();
       return document.getElementById('home-new-factory').click();
     }
-    if (/^(ideen|ideen holen|zeig mir ideen|ideenwerkstatt|hast du ideen|gib mir ideen)$/.test(value)) return showCatalog();
-    if (/^(kontrollgang|rundgang|(?:schau (?:mal )?in|check) die (?:factory|fabrik(?:en)?|hallen?))$/.test(value)) {
+    if (/^(ideas|get ideas|show me ideas|idea workshop|do you have ideas|give me ideas|ideen|ideen holen|zeig mir ideen|ideenwerkstatt|hast du ideen|gib mir ideen)$/.test(value)) return showCatalog();
+    if (/^(inspection round|tour|kontrollgang|rundgang|(?:take a look at|look at|schau (?:mal )?in|check) (?:the|die) (?:factory|factories|halls?|fabrik(?:en)?|hallen?))$/.test(value)) {
       if (all.length) return el('.sd-check').click();
       selected = 'summary';
-    } else if (/^(was braucht mich|wer braucht mich|was ist offen|wo bin ich (gefragt|dran)|freigaben|offene fragen)$/.test(value)) {
+    } else if (/^(what needs me|who needs me|what is open|approvals|open questions|was braucht mich|wer braucht mich|was ist offen|wo bin ich (gefragt|dran)|freigaben|offene fragen)$/.test(value)) {
       selected = 'attention';
-    } else if (/^(was läuft|was arbeitet|was läuft gerade|in arbeit)$/.test(value)) selected = 'running';
-    else if (/^(was ist fertig|ergebnisse|fertig)$/.test(value)) selected = 'passed';
-    else if (/^(was hängt|was ist gestoppt|gestoppt|abbrüche)$/.test(value)) selected = 'interrupted';
-    else if (/^(status|bericht|übersicht|alle|wie läuft es|was gibt es neues|was ist los|factory hub)$/.test(value) ||
-      /^(?:zeig mir )?(?:alle |meine |die |eine )?(?:fabrik(?:en)?|hallen?)$/.test(value)) selected = 'summary';
+    } else if (/^(what is running|what is working|in progress|was läuft|was arbeitet|was läuft gerade|in arbeit)$/.test(value)) selected = 'running';
+    else if (/^(what is done|results|done|was ist fertig|ergebnisse|fertig)$/.test(value)) selected = 'passed';
+    else if (/^(what is stuck|what is stopped|stopped|was hängt|was ist gestoppt|gestoppt|abbrüche)$/.test(value)) selected = 'interrupted';
+    else if (/^(status|report|overview|all|how is it going|what is new|factory hub|bericht|übersicht|alle|wie läuft es|was gibt es neues|was ist los)$/.test(value) ||
+      /^(?:show me |zeig mir )?(?:all |my |the |a |alle |meine |die |eine )?(?:factor(?:y|ies)|fabrik(?:en)?|halls?|hallen?)$/.test(value)) selected = 'summary';
     else {
       query = value;
       const matches = named(all,query);

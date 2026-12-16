@@ -7,8 +7,8 @@ export function createAlerts(guide, visit, onDismiss) {
   box.className = 'sprowi-alert';
   box.hidden = true;
   box.innerHTML = `
-    <button type="button" class="sa-visit"><strong>Neu</strong><span aria-live="polite"></span></button>
-    <button type="button" class="sa-skip" aria-label="Meldung verwerfen">×</button>`;
+    <button type="button" class="sa-visit"><strong>New</strong><span aria-live="polite"></span></button>
+    <button type="button" class="sa-skip" aria-label="Dismiss notification">×</button>`;
   guide.append(box);
   const badge = box.querySelector('strong'), text = box.querySelector('span');
   let previous, current;
@@ -19,9 +19,9 @@ export function createAlerts(guide, visit, onDismiss) {
     box.hidden = !current;
     if (!current) return;
     box.dataset.state = current.status;
-    badge.textContent = unread.size === 1 ? 'Neu' : unread.size+' neu';
-    const reason = current.status === 'waiting' && current.statusLabel === 'Antwort nötig'
-      ? 'hat eine Frage' : {waiting:'wartet auf deine Freigabe',interrupted:'hat angehalten',passed:'ist fertig'}[current.status];
+    badge.textContent = unread.size === 1 ? 'New' : unread.size+' new';
+    const reason = current.status === 'waiting' && current.statusLabel === 'Answer needed'
+      ? 'has a question' : {waiting:'is waiting for your approval',interrupted:'has stopped',passed:'is done'}[current.status];
     const label = current.label+' '+reason;
     if (text.textContent !== label) text.textContent = label;
     box.title = label;

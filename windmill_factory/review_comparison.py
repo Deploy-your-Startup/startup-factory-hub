@@ -76,7 +76,7 @@ def reports_for_run(run_id):
 def save(run_id, report):
     run = requirement_evaluation.require_run(run_id)
     if report.get("run_id", run_id) != run_id or not same_revisions(run, report):
-        raise ValueError("Der Vergleich passt nicht zu Basis, Freigabe und Kandidat dieses Laufs.")
+        raise ValueError("The comparison does not match the base, approval and candidate of this run.")
     report = report | {
         "schema": 1,
         "run_id": run_id,

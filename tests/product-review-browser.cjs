@@ -16,23 +16,23 @@ const fs=require('node:fs');
    await page.goto('http://review.test/');
    await page.evaluate(async()=>{
     const {initProductReview}=await import('/product-review.js');
-    const run={id:'one',state:'completed',delivery:{title:'Ein Abend',summary:'Test',sha:'a'.repeat(40)}};
+    const run={id:'one',state:'completed',delivery:{title:'One evening',summary:'Test',sha:'a'.repeat(40)}};
     window.decisions=[];
     const api=async(url,value)=>{
      if(value){window.decisions.push(value);return {choice:value.action}}
      if(url.includes('&scene='))return 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-     return {items:[{type:'comparison',id:'evening',title:'Handy'},{type:'link',url:'https://demo.example.org/',title:'Änderung',status:'Offen'},{type:'preview',url:'http://localhost:3000/'}],choices:{accept:'Freigeben',reject:'Verwerfen'}};
+     return {items:[{type:'comparison',id:'evening',title:'Handy'},{type:'link',url:'https://demo.example.org/',title:'Change',status:'Open'},{type:'preview',url:'http://localhost:3000/'}],choices:{accept:'Approve',reject:'Discard'}};
     };
     initProductReview({api,getContext:()=>({state:{runs:[run]},detail:{run}}),refresh:async()=>{}});
     document.dispatchEvent(new CustomEvent('factory-review'));
    });
-   await page.getByText('Vorher',{exact:true}).waitFor();
+   await page.getByText('Before',{exact:true}).waitFor();
    assert.equal(await page.locator('figure img').count(),2);
-   assert.equal(await page.getByText('Ausprobieren ↗').getAttribute('href'),'http://localhost:3000/');
+   assert.equal(await page.getByText('Try it ↗').getAttribute('href'),'http://localhost:3000/');
    assert.ok(await page.locator('dialog').evaluate(el=>el.scrollWidth<=el.clientWidth));
-   await page.getByText('Freigeben',{exact:true}).click();
+   await page.getByText('Approve',{exact:true}).click();
    assert.deepEqual(await page.evaluate(()=>window.decisions),[]);
-   await page.getByText('Freigeben bestätigen').click();
+   await page.getByText('Confirm: Approve').click();
    assert.deepEqual(await page.evaluate(()=>window.decisions),[{action:'accept',digest:'a'.repeat(40),feedback:''}]);
    await page.close();
   }

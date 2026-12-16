@@ -41,7 +41,7 @@ def report_file(workdir, relative):
     root = Path(workdir).resolve()
     path = root / relative
     if not path.is_relative_to(root) or path.resolve() != path:
-        raise ValueError("Unsicherer Pfad zum Testbericht.")
+        raise ValueError("Unsafe path to the test report.")
     return path
 
 
@@ -225,7 +225,7 @@ def require_passing(result, harness, revision, *, legacy=False):
         or not any(key.startswith("checks.") for key in selected)
         or [check.get("action") for check in checks] != selected
     ):
-        raise ValueError("Für den aktuellen Stand fehlen erfolgreiche Prüfungen.")
+        raise ValueError("Successful checks are missing for the current revision.")
     for key, check in zip(selected, checks, strict=True):
         report = harness["actions"][key].get("report")
         spec = harness["actions"][key].get("evidence")
@@ -239,7 +239,7 @@ def require_passing(result, harness, revision, *, legacy=False):
             paths = {pair[side] for pair in pairs for side in ("before", "after")}
             if (not isinstance(images, dict) or set(images) != paths
                     or not all(isinstance(d, str) and re.fullmatch("[0-9a-f]{64}", d) for d in images.values())):
-                raise ValueError(f"Unvollständige Bildnachweise für {key}.")
+                raise ValueError(f"Incomplete image evidence for {key}.")
         if (
             type(check.get("exit_code")) is not int
             or check["exit_code"] != 0
@@ -254,7 +254,7 @@ def require_passing(result, harness, revision, *, legacy=False):
                 )
             )
         ):
-            raise ValueError(f"Für den aktuellen Stand fehlt der erfolgreiche Nachweis für {key}.")
+            raise ValueError(f"Successful evidence is missing for the current revision for {key}.")
     return checks
 
 

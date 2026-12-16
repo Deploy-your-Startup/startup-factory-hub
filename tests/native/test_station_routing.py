@@ -61,7 +61,7 @@ def test_pinned_routes_hold_unmatched_and_combined_delivery(tmp_path):
         decision = held["release_decision"]
         assert (decision["outcome"], decision["target"]) == ("unmatched", "stop")
         assert [step["station"] for step in decision["steps"]] == ["files"]
-        with pytest.raises(ValueError, match="Einzelveröffentlichung"):
+        with pytest.raises(ValueError, match="individual publication"):
             core.publish(held["id"])
 
         # Even another order delivering that exact commit is held before it reaches any workflow.
@@ -81,7 +81,7 @@ def test_pinned_routes_hold_unmatched_and_combined_delivery(tmp_path):
         assert (clean["outcome"], clean["target"], clean["partners"]) == ("clean", "complete", [])
         assert clean["steps"][0]["matches"] == ["case.txt"]
         assert [step["target"] for step in clean["steps"]] == ["compare", "complete"]
-        with pytest.raises(ValueError, match="sperrt"):
+        with pytest.raises(ValueError, match="blocks"):
             linked_lines.start(project["factory_id"], [held["id"], first["id"]])
 
         # WHEN a second matching delivery conflicts THEN a replay reuses one child and a pinned policy.
@@ -94,7 +94,7 @@ def test_pinned_routes_hold_unmatched_and_combined_delivery(tmp_path):
         with core.LOCK:
             assert release_routing.decide(core.get("runs", second["id"]))["run_id"] == conflict["run_id"]
         assert server.integration_requests == [conflict["run_id"]]
-        with pytest.raises(ValueError, match="Einzelveröffentlichung"):
+        with pytest.raises(ValueError, match="individual publication"):
             core.publish(second["id"])
 
         # WHEN the integrated result passes review THEN its own rule still keeps publication blocked.
@@ -106,7 +106,7 @@ def test_pinned_routes_hold_unmatched_and_combined_delivery(tmp_path):
         assert core.plan_digest(child | {"workflow_route": modified}) != child["approval_digest"]
         assert child["release_decision"]["target"] == "stop"
         assert not child["published"]
-        with pytest.raises(ValueError, match="Einzelveröffentlichung"):
+        with pytest.raises(ValueError, match="individual publication"):
             core.publish(child["id"])
         retry = core.retry_run(child["id"])
         assert retry["workflow_route"] == child["workflow_route"]

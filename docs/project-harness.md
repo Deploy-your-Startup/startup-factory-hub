@@ -1,13 +1,13 @@
-# Projektpakete lokal und in der Fabrik nutzen
+# Use project packages locally and in the factory
 
-Der Einstieg ist ein Git-Commit im Startup. Lege zum Beispiel
-`harness/export/SKILL.md`, `harness/export/references/roles.md` und
-`harness/export/scripts/policy.py` an. Beschreibe im Skill, wann der Agent
-die Referenz lesen und die Aktion `scripts.policy` aufrufen soll. Der Ordner
-darf auch Assets enthalten. Ein Paket erteilt keine Ausführungsrechte.
+The entry point is a Git commit in the startup. For example, create
+`harness/export/SKILL.md`, `harness/export/references/roles.md` and
+`harness/export/scripts/policy.py`. In the skill, describe when the agent should read the
+reference and call the action `scripts.policy`. The folder may also contain assets. A package
+grants no execution rights.
 
-In der `factory-interface.yaml` des Startups stehen die verfügbaren Ressourcen
-und festen Befehle. Passe den Testbefehl an dein Projekt an.
+The startup's `factory-interface.yaml` contains the available resources and fixed commands.
+Adapt the test command to your project.
 
 ```yaml
 version: 1
@@ -18,7 +18,7 @@ actions:
   checks.test: {argv: [python3, -m, unittest]}
 ```
 
-Die `factory.yaml` wählt pro Agentenstation aus.
+The `factory.yaml` makes the selection for each agent station.
 
 ```yaml
 version: 1
@@ -34,21 +34,19 @@ workflows:
         checks: [checks.test]
 ```
 
-Im Designer unter **Skills** die Pakete und Projektaktionen auswählen und
-den Git-Diff prüfen. Ein Paket gehört entweder in `skills` oder in
-`available_skills`. Unter `skills` aktiviert der Harness das Paket vor der
-ersten Modellanfrage. Bei Bedarf sieht der Agent zunächst nur ID, Beschreibung
-und Git-Baum. Dann kann er selbst `activate_skill` aufrufen. Ein Pfad auf
-eine einzelne Datei bleibt eine Textanweisung. Die eingebauten
-`skills.grilling` und importierten `skills.codex.*` bleiben Text. Für ein
-eigenes Grill-me-Paket eine andere ID wie `skills.grill-me` verwenden.
+In the designer, select the packages and project actions under **Skills** and check the Git
+diff. A package belongs either in `skills` or in `available_skills`. Under `skills`, the
+harness activates the package before the first model request. For on-demand use, the agent
+initially sees only the ID, description and Git tree. It can then call `activate_skill` itself.
+A path to a single file remains a text instruction. The built-in `skills.grilling` and imported
+`skills.codex.*` remain text. For your own Grill me package, use a different ID such as
+`skills.grill-me`.
 
-## Interaktiv
+## Interactive
 
-Starte das Skript aus dem Startup-Repository. Nutze den absoluten Pfad zum
-Hub-Checkout oder nimm sein Verzeichnis `scripts/` in den PATH auf. Es
-genügen Git, Python 3 und uv oder die eingerichtete Python-Umgebung des Hubs.
-Windmill und ein laufender Hub sind lokal nicht erforderlich.
+Start the script from the startup repository. Use the absolute path to the Hub checkout or add
+its `scripts/` directory to the PATH. Git, Python 3 and uv, or the Hub's configured Python
+environment, are sufficient. Windmill and a running Hub are not required locally.
 
 ```sh
 startup-harness --station specify list
@@ -57,46 +55,37 @@ startup-harness --station specify read skills.export references/roles.md
 startup-harness --station specify run scripts.policy
 ```
 
-Für lokale Agenten in der Projektanleitung festhalten, dass sie zuerst
-`list` lesen, gewählte Pakete mit `activate` laden und deren Anweisungen
-innerhalb des Auftrags befolgen. Die Befehle liefern JSON für Codex, Claude
-Code oder einen Menschen. Jeder CLI-Aufruf ist unabhängig. `read` aktiviert
-das betreffende Paket, `run` prüft die Pflichtpakete. Änderungen an
-Verträgen und Paketen zuerst committen. Projektaktionen laufen im aktuellen
-Arbeitsverzeichnis und können daher auch lokale Anwendungsänderungen sehen.
-Lokale Ergebnisse sind keine Freigaben.
+For local agents, state in the project instructions that they first read `list`, load selected
+packages with `activate` and follow their instructions within the order. The commands return
+JSON for Codex, Claude Code or a human. Every CLI call is independent. `read` activates the
+package concerned, `run` checks the required packages. Commit changes to contracts and packages
+first. Project actions run in the current working directory and can therefore also see local
+application changes. Local results are not approvals.
 
-## Rechte und Nachweise
+## Permissions and evidence
 
-- `tools` enthält nur registrierte `scripts.*` und `checks.*`. Es ersetzt
-  die freie Shell der Station. `tools: []` lässt keine Projektaktionen zu.
-  Ohne das Feld bleibt die bisherige Shell verfügbar. Entfernen im YAML
-  stellt den Standard wieder her. Auch bei eingeschränkter Auswahl bleiben
-  fest konfigurierte Hooks und unabhängige Prüfstationen aktiv.
-- `run_action` akzeptiert ausschließlich die ID. Argumente kommen aus dem
-  Projektvertrag. Prüfe ausführbaren Projektcode und indirekte Abhängigkeiten
-  vor dem Start. Eine Befehlsliste isoliert kein Betriebssystem. Nur eigene
-  vertrauenswürdige Projekte auf dem Worker ausführen. Die lokale CLI
-  begrenzt nur ihre eigenen Aufrufe, keine sonstigen Werkzeuge des lokalen
-  Agenten.
-- Für Pakete liest der Harness Git-Blobs vom fixierten Basisstand. Bis zu
-  128 reguläre Dateien je Paket, je 4 MiB, keine Symlinks. Der Einstieg und
-  Textreferenzen sind UTF-8 mit maximal 48.000 Zeichen und 256 KiB.
-  Binäre Assets sind im Checkout für Projektbefehle verfügbar. Referenzen
-  über `read_skill_file` laden. Die eingeschränkte Station kann benannte
-  Eingaben und zugewiesene Planunterlagen über `read_project_input` lesen.
-- Die Stationsdetails zeigen Aktivierung, Dateiaufrufe und Aktionen.
-  Der Git-Baum identifiziert auch Änderungen an Begleitdateien. Ein erfolgreicher
-  Aufruf sagt nichts über die Güte der Antwort aus. Prüfe Varianten an
-  denselben Aufgaben und behalte die verpflichtenden Checks bei.
-- Windmill OSS 1.600.0 übernimmt Jobs, Worker, Freigaben und Fortsetzung.
-  Git-Snapshot, Werkzeugfreigabe und Aktivierungsbeleg liegen im gemeinsamen
-  Harness, weil der lokale Weg ohne Dienst funktionieren muss. Es ist keine
-  anbieterspezifische Slash-Command-Integration erforderlich.
+- `tools` contains only registered `scripts.*` and `checks.*`. It replaces the station's free
+  shell. `tools: []` allows no project actions. Without the field, the previous shell stays
+  available. Removing it in the YAML restores the default. Even with a restricted selection,
+  fixed hooks and independent check stations stay active.
+- `run_action` accepts only the ID. Arguments come from the project contract. Check executable
+  project code and indirect dependencies before the start. A command list does not isolate an
+  operating system. Run only your own trusted projects on the worker. The local CLI limits only
+  its own calls, not the local agent's other tools.
+- For packages, the harness reads Git blobs from the pinned base revision. Up to 128 regular
+  files per package, 4 MiB each, no symlinks. The entry point and text references are UTF-8 with
+  at most 48,000 characters and 256 KiB. Binary assets are available to project commands in the
+  checkout. Load references with `read_skill_file`. The restricted station can read named inputs
+  and assigned plan documents with `read_project_input`.
+- The station details show activation, file calls and actions. The Git tree also identifies
+  changes to accompanying files. A successful call says nothing about the quality of the answer.
+  Check variants on the same tasks and keep the mandatory checks.
+- Windmill OSS 1.600.0 takes care of jobs, workers, approvals and resuming. Git snapshot, tool
+  permission and activation receipt are in the shared harness because the local route must work
+  without a service. No provider-specific slash command integration is required.
 
-## Bestehende Projekte umstellen
+## Migrate existing projects
 
-Mit `git mv startup-interface.yaml factory-interface.yaml` den Projektvertrag
-umbenennen und die Änderung committen. Inhalt und Version bleiben gleich.
-Hub und CLI zuerst aktualisieren. Alte Commits bleiben lesbar. Liegen beide
-Namen vor, die Inhalte zusammenführen und nur `factory-interface.yaml` behalten.
+Rename the project contract with `git mv startup-interface.yaml factory-interface.yaml` and commit
+the change. Content and version stay the same. Update the Hub and CLI first. Old commits stay
+readable. If both names exist, merge the contents and keep only `factory-interface.yaml`.

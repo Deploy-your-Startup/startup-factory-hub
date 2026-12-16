@@ -5,15 +5,15 @@ from windmill_factory.monitoring import summarize
 
 def test_pinned_stations_survive_switching_lines_and_stay_scoped_to_their_hall():
     # GIVEN a split run and an older order without a snapshot in a different hall.
-    current = {"implement": "Umsetzen", "review": "Review"}
+    current = {"implement": "Implement", "review": "Review"}
     split = {
         "id": "split",
         "state": "stopped",
         "flow": {
             "stations": {
                 "implement": {"label": "Backend"},
-                "frontend": {"label": "UI bauen"},
-                "second_review": {"label": "Zweitprüfung"},
+                "frontend": {"label": "Build UI"},
+                "second_review": {"label": "Second check"},
             }
         },
     }
@@ -33,10 +33,10 @@ def test_pinned_stations_survive_switching_lines_and_stay_scoped_to_their_hall()
     # THEN portfolio and hall totals preserve measurements without leaking into other halls.
     portfolio = processes([legacy, split])
     hall = processes([split])
-    assert portfolio["implement"]["label"] == "Umsetzen"
+    assert portfolio["implement"]["label"] == "Implement"
     assert portfolio["implement"]["visits"] == 1 and hall["implement"]["visits"] == 0
     assert portfolio["frontend"] == hall["frontend"]
-    assert hall["frontend"]["label"] == "UI bauen"
+    assert hall["frontend"]["label"] == "Build UI"
     assert hall["frontend"]["visits"] == 1 and hall["frontend"]["failures"] == 0
     assert hall["frontend"]["duration"] == {"mean": 4, "samples": 1}
     assert portfolio["second_review"] == hall["second_review"]

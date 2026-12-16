@@ -29,17 +29,17 @@ const {once} = require('node:events');
           await route.abort('failed');
         }, {times: 1});
         await page.goto(local, {waitUntil:'domcontentloaded'});
-        await page.getByText('Factory Hub wird geöffnet …', {exact:true}).waitFor();
+        await page.getByText('Opening Factory Hub …', {exact:true}).waitFor();
         assert.ok(await page.locator('main').isHidden());
         assert.ok(await page.locator('#auth-wall').isHidden());
         resume();
-        await page.getByText('Die Verbindung zum Factory Hub konnte nicht hergestellt werden.').waitFor();
+        await page.getByText('The connection to the Factory Hub could not be established.').waitFor();
         assert.ok(await page.locator('#auth-wall').isHidden());
-        await page.getByRole('button', {name:'Erneut versuchen'}).click();
+        await page.getByRole('button', {name:'Try again'}).click();
       } else {
         await page.goto(local);
       }
-      await page.waitForFunction(() => document.getElementById('health')?.textContent.includes('Windmill verbunden'));
+      await page.waitForFunction(() => document.getElementById('health')?.textContent.includes('Windmill connected'));
       assert.ok(await page.locator('#auth-wall').isHidden());
       assert.ok(await page.locator('#factory-entry').isHidden());
       assert.ok(await page.getByRole('heading', {name:'Factory Hub'}).isVisible());

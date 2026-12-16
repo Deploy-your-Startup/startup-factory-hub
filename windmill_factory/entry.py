@@ -34,7 +34,7 @@ def call(operation, payload):
 
         return device_login.wait(**payload)
     if operation not in functions:
-        raise ValueError("Unbekannte Windmill-Funktion.")
+        raise ValueError("Unknown Windmill function.")
     function = getattr(actions, operation)
     hints = typing.get_type_hints(function)
     signature = inspect.signature(function)

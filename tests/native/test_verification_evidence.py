@@ -97,12 +97,12 @@ class Boundaries(BaseHTTPRequestHandler):
 
     def model(self, messages):
         context = json.loads(messages[1]["content"])
-        result = {"status": "pass", "summary": "Der Agent meldet Erfolg."}
+        result = {"status": "pass", "summary": "The agent reports success."}
         if context["station"] == "specify":
             result["documents"] = {
-                "proposal.md": "# Suche\n\nErkläre einen leeren Suchzustand.",
-                "tasks.md": "Leeren Suchzustand prüfen.",
-                "specs/feature/spec.md": "SEARCH-EMPTY · Bei null Treffern erscheint ein Hinweis.",
+                "proposal.md": "# Search\n\nExplain an empty search state.",
+                "tasks.md": "Check empty search state.",
+                "specs/feature/spec.md": "SEARCH-EMPTY · A notice appears with zero matches.",
             }
         if context["station"] == "implement" and messages[-1]["role"] != "tool":
             mode = self.server.mode
@@ -177,7 +177,7 @@ def project_at(path, *, rework=False):
     failed_route = "" if rework else "    stations: {verify: {on: {failed: {to: stop}}}}\n"
     return connect_project(
         path,
-        "Suche · Prüfnachweis",
+        "Search · Check evidence",
         {
             ".gitignore": "junit.xml\n",
             "check.py": CHECK,
@@ -234,16 +234,16 @@ def run_checks(run, mode, server, env):
     server.mode = mode
     station = approve_order(run, env)
     implementation = station("implement")
-    assert implementation["status"] == "pass" and implementation["summary"] == "Der Agent meldet Erfolg."
+    assert implementation["status"] == "pass" and implementation["summary"] == "The agent reports success."
     proof = station("verify")
     if mode in CASES:
         assert proof["status"] == "failed"
         assert "delivery" not in proof
         assert core.get("runs", rid)["state"] == "stopped"
         for stage in ("review", "result"):
-            with pytest.raises(ValueError, match="Auftrag gestoppt"):
+            with pytest.raises(ValueError, match="order has stopped"):
                 station(stage)
-        with pytest.raises(ValueError, match="abgeschlossene"):
+        with pytest.raises(ValueError, match="completed"):
             core.publish(rid)
     else:
         assert proof["status"] == "pass"
@@ -283,11 +283,11 @@ def local_workspace(root, handler=Boundaries):
 def scenarios(root):
     data = root / "state"
     with local_workspace(root) as (env, server, url):
-        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo-Modell", "model": "fixture"})
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
         project = project_at(root / "project")
         mirror = core.mirror(project)
         details = {}
-        task = "Leeren Suchzustand verständlich anzeigen"
+        task = "Show a clear empty search state"
         for mode, expected in CASES.items():
             # GIVEN an agent pass WHEN a mandatory check fails THEN no delivery ref is created.
             detail = run_checks(core.start_run(project["id"], task, project["factory_id"]), mode, server, env)
@@ -350,9 +350,9 @@ def test_verification_evidence_in_real_worker(tmp_path):
 
 def test_failed_report_gives_builder_a_safe_diagnosis(tmp_path):
     with local_workspace(tmp_path) as (env, server, url):
-        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo-Modell", "model": "fixture"})
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
         project = project_at(tmp_path / "project", rework=True)
-        run = core.start_run(project["id"], "Leeren Suchzustand verständlich anzeigen", project["factory_id"])
+        run = core.start_run(project["id"], "Show a clear empty search state", project["factory_id"])
         station = approve_order(run, env)
 
         # GIVEN exit zero and a failed report WHEN the worker sends the run to rework
@@ -405,7 +405,7 @@ def test_split_reviews_and_repair_receive_only_current_evidence(tmp_path):
         options = line.choices({"plan_review": False, "split_build": True, "second_review": True})
         flow = line.configure(core.FLOW, options, core.FLOW)
         flow["publish"] = flow["publish"] | {"mode": "local"}
-        flow["stations"]["specify"]["draft_action"] = "Ticket entwerfen"
+        flow["stations"]["specify"]["draft_action"] = "Draft ticket"
         flow["stations"]["rework"]["inputs"] = ["repair.rules"]
         flow["stations"]["frontend"]["skills"] = ["skills.frontend"]
         for stage, station in flow["stations"].items():

@@ -66,7 +66,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
             if (previews.length === 1) await slow;
           } else {
             assert.equal(value.preview,false);
-            if (conflict) return route.fulfill({status:409,json:{detail:'Revision geändert'}});
+            if (conflict) return route.fulfill({status:409,json:{detail:'Revision changed'}});
             saves.push({id:owner.id,...value});
             owner.configuration = owner.effective = effective;
           }
@@ -77,7 +77,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
       if (url.pathname === '/api/factory/coach' && request.method() === 'POST') {
         messages.push(request.postDataJSON());
         const proposal=messages.length===2?{id:'trial',content:'version: 1',diff:'+ skills: [skills.grilling]',interface_yaml:'version: 1',write_paths:[]}:null;
-        return send({id:'consultation',proposal,messages:[{role:'assistant',content:'Antwort '+messages.length}]});
+        return send({id:'consultation',proposal,messages:[{role:'assistant',content:'Answer '+messages.length}]});
       }
       if (url.pathname === '/api/factories/studio/stations/frontend/model') {
         const value = request.postDataJSON();
@@ -99,12 +99,12 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     const designer = id => page.goto('http://line.test/?fabrik='+id+'&view=design');
     const button = name => page.getByRole('button',{name,exact:true});
     const toggle = name => page.getByRole('switch',{name,exact:true});
-    const dialog = page.getByRole('dialog',{name:'Linie bearbeiten'});
+    const dialog = page.getByRole('dialog',{name:'Edit line'});
     const scene = page.locator('#line-scene');
     const hall = page.locator('#designer-hall');
-    const save = button('Linie übernehmen');
+    const save = button('Apply line');
     const edit = async () => {
-      await button('Linie bearbeiten').click();
+      await button('Edit line').click();
       await dialog.waitFor();
       await page.locator('#line-options:enabled').waitFor();
     };
@@ -135,8 +135,8 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await designer('studio');
     await page.locator('#designer-line:enabled').waitFor();
     const frontend = async () => {
-      await hall.getByRole('link',{name:'Frontend umsetzen bearbeiten'}).click();
-      await page.getByRole('tab',{name:'Auftrag & Modell'}).click();
+      await hall.getByRole('link',{name:'Implement frontend · Edit'}).click();
+      await page.getByRole('tab',{name:'Task & model'}).click();
     };
     // A newer revision cannot be paired with an old station from /state.
     const changed = structuredClone(factory.effective);
@@ -144,7 +144,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     for (const newer of [changed,raw]) {
       concurrent = newer;
       await frontend();
-      await page.locator('#station-model-message').getByText(/öffne den Prozess erneut/).waitFor();
+      await page.locator('#station-model-message').getByText(/open the process again/).waitFor();
       assert.ok(await page.locator('#station-model-choice').isDisabled());
       assert.ok(await page.locator('#station-model-save').isDisabled());
       await page.keyboard.press('Escape');
@@ -156,17 +156,17 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     assert.match(await page.locator('#station-model-choice').textContent(),/review-model/);
     // Select a local and project skill, then remove both on mobile.
     await page.locator('#property-tab-overview').click();
-    await button('Skills auswählen →').click();
+    await button('Choose skills →').click();
     const picker=page.locator('#property-panel-skills');
     assert.equal(await picker.getByText('Grilling').count(),0);
     await picker.getByRole('checkbox',{name:/guide/}).check();
     await picker.getByRole('checkbox',{name:/skills.ui/}).first().check();
     await picker.getByRole('checkbox',{name:/policy.ui/}).check();
-    await picker.getByRole('group',{name:/Pakete bei Bedarf/}).getByRole('checkbox',{name:/skills.audit/}).check();
-    await picker.getByRole('group',{name:/Projektaktionen/}).getByRole('checkbox',{name:/scripts.lint/}).check();
+    await picker.getByRole('group',{name:/Packages on demand/}).getByRole('checkbox',{name:/skills.audit/}).check();
+    await picker.getByRole('group',{name:/Project actions/}).getByRole('checkbox',{name:/scripts.lint/}).check();
     await picker.getByRole('checkbox',{name:/scripts.lint/}).last().check();
-    await button('Auswahl speichern').click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
+    await button('Save selection').click();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await page.locator('#property-tab-overview').click();
     await page.locator('.block-input').getByText('guide · Codex · skills.ui').waitFor();
     await page.locator('.block-input').getByText('policy.ui',{exact:true}).waitFor();
@@ -178,32 +178,32 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     const local=picker.getByRole('checkbox',{name:/guide/});
     await local.waitFor();
     assert.ok(await local.isChecked());
-    assert.ok(await picker.getByRole('group',{name:/Pakete bei Bedarf/}).getByRole('checkbox',{name:/skills.audit/}).isChecked());
-    assert.ok(await picker.getByRole('group',{name:/Projektaktionen/}).getByRole('checkbox',{name:/scripts.lint/}).isChecked());
+    assert.ok(await picker.getByRole('group',{name:/Packages on demand/}).getByRole('checkbox',{name:/skills.audit/}).isChecked());
+    assert.ok(await picker.getByRole('group',{name:/Project actions/}).getByRole('checkbox',{name:/scripts.lint/}).isChecked());
     assert.ok(await picker.evaluate(p=>p.scrollWidth<=p.clientWidth+1));
     await local.uncheck();
     await picker.getByRole('checkbox',{name:/skills.ui/}).first().uncheck();
-    await button('Auswahl speichern').click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
+    await button('Save selection').click();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await page.locator('#property-tab-overview').click();
-    await page.locator('.block-input').getByText('Keine ausgewählt').waitFor();
+    await page.locator('.block-input').getByText('None selected').waitFor();
     await page.keyboard.press('Escape');
     await page.setViewportSize({width:1366,height:900});
 
     await hall.locator('a[href="#configure-verify"]').click();
-    await page.getByRole('tab',{name:'Skript',exact:true}).click();
+    await page.getByRole('tab',{name:'Script',exact:true}).click();
     await page.locator('#property-panel-execution').getByText('npm run check',{exact:true}).waitFor();
     await page.keyboard.press('Escape');
 
     // WHEN a slow preview arrives late THEN only the last selection can be
     // applied. Disabling both reviews must not even request a preview.
     await edit();
-    assert.ok(await toggle('Build teilen').isChecked());
+    assert.ok(await toggle('Split build').isChecked());
     assert.ok(await save.isDisabled());
     const waiting = page.waitForRequest(request => request.postData()?.includes('second_review'));
-    await toggle('Zweite Meinung').click();
+    await toggle('Second opinion').click();
     await waiting;
-    await toggle('Planreview').click();
+    await toggle('Plan review').click();
     await scene.locator('a[href="#configure-second_review"]').waitFor();
     const late = page.waitForResponse(async response => {
       if (!response.url().includes('/jobs_u/get/')) return false;
@@ -213,11 +213,11 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     release();
     await (await late).finished();
     assert.equal(await scene.locator('a[href="#configure-plan_review"]').count(),0);
-    await toggle('Zweite Meinung').click();
+    await toggle('Second opinion').click();
     await toggle('Code-Review').click();
     assert.ok(await save.isDisabled());
-    await dialog.getByText(/Lass mindestens ein Review/).waitFor();
-    await button('Abbrechen').click();
+    await dialog.getByText(/Keep at least one review/).waitFor();
+    await button('Cancel').click();
     assert.equal(saves.length,0);
     assert.ok(previews.every(p => p.line.review || p.line.second_review));
     assert.equal(await hall.locator('a[href="#configure-second_review"]').count(),0);
@@ -225,34 +225,34 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     // WHEN accepting a validated graph THEN all links, including both
     // reviews and the split build, belong to this Factory alone.
     await edit();
-    await toggle('Zweite Meinung').click();
-    await button('Eine Runde weniger').click();
+    await toggle('Second opinion').click();
+    await button('One round fewer').click();
     await page.locator('#line-save:enabled').waitFor();
     assert.equal(await scene.locator('a').count(),10);
     await scene.locator('a[href="#configure-frontend"]').click();
-    assert.match(await page.locator('#line-detail').innerText(),/Frontend/);
+    assert.match(await page.locator('#line-detail').innerText(),/frontend/i);
     assert.deepEqual(saves,[]);
     await save.click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-second_review"]').waitFor();
     assert.deepEqual(saves,[{id:'studio',revision:'rev-studio',line:{plan_review:true,split_build:true,review:true,second_review:true},rework:2,preview:false,process_scope:'startup',process_digest:'fixture-digest'}]);
     assert.equal(await hall.locator('a').count(),10);
-    assert.match(await page.locator('#line-rounds').textContent(),/2 Runden/);
+    assert.match(await page.locator('#line-rounds').textContent(),/2 rounds/);
     await frontend();
     await page.locator('#station-model-choice:enabled').selectOption({label:'review-model'});
     assert.equal(await page.getByRole('combobox',{name:'Thinking',exact:true}).inputValue(),'medium');
     await page.getByRole('combobox',{name:'Thinking',exact:true}).selectOption('high');
     await page.locator('#station-model-save').click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
-    await page.locator('#station-model-message').getByText(/Modell gespeichert/).waitFor();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
+    await page.locator('#station-model-message').getByText(/Model saved/).waitFor();
     assert.deepEqual(models,[{provider_id:'demo',model:'review-model',effort:'high',revision:'rev-studio',process_scope:'startup',process_digest:'fixture-digest'}]);
     await page.keyboard.press('Escape');
-    await button('Einen neuen Auftrag starten').click();
+    await button('Start a new order').click();
     await page.locator('#task').waitFor();
     assert.ok(await page.locator('#start').isEnabled());
     assert.equal(await page.locator('#stations [data-station]').count(),10);
-    assert.ok(await page.locator('#factory-hall').getByRole('link',{name:'Zweite Meinung'}).isVisible());
+    assert.ok(await page.locator('#factory-hall').getByRole('link',{name:'Second opinion'}).isVisible());
 
     // Removing the selected station must also update the embedded chat,
     // both for the existing conversation and a new one.
@@ -260,34 +260,34 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.locator('#designer-line:enabled').waitFor();
     await frontend();
     await page.locator('#station-model-choice:enabled').waitFor();
-    assert.match(await page.locator('#coach-title').textContent(),/Frontend/);
+    assert.match(await page.locator('#coach-title').textContent(),/frontend/i);
     await page.keyboard.press('Escape');
     await edit();
-    await toggle('Build teilen').click();
+    await toggle('Split build').click();
     await page.locator('#line-save:enabled').click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
     await dialog.waitFor({state:'hidden'});
     await hall.locator('a[href="#configure-frontend"]').waitFor({state:'detached'});
-    assert.equal(await page.locator('#designer-selection').textContent(),'Gesamte Standardlinie');
+    assert.equal(await page.locator('#designer-selection').textContent(),'Entire standard line');
     assert.match(await page.locator('#coach-title').textContent(),/^Studio /);
-    assert.doesNotMatch(await page.locator('#coach-context').textContent(),/Frontend/);
+    assert.doesNotMatch(await page.locator('#coach-context').textContent(),/frontend/i);
     await page.locator('#designer-open-conversation').click();
     for (const n of [1,2]) {
       if (n === 2) {
         await page.locator('.coach-tools summary').click();
         await page.locator('#coach-new').click();
       }
-      await page.locator('#coach-input').fill('Analyse '+n);
+      await page.locator('#coach-input').fill('Analyze '+n);
       await page.locator('#coach-send').click();
-      await page.locator('#coach-messages').getByText('Antwort '+n).waitFor();
+      await page.locator('#coach-messages').getByText('Answer '+n).waitFor();
       assert.equal(messages[n-1].factory_id,'studio');
       assert.equal(messages[n-1].stage,null);
       if(n===2){
-        await page.getByText('Nur für einen Auftrag',{exact:true}).click();
-        await page.locator('#coach-task').fill('Einen Entwurf erarbeiten');
-        assert.ok(await button('Mit Vorschlag starten').isEnabled());
+        await page.getByText('For one order only',{exact:true}).click();
+        await page.locator('#coach-task').fill('Work out a draft');
+        assert.ok(await button('Start with proposal').isEnabled());
         assert.equal(await page.locator('#coach-interface').getAttribute('download'),'factory-interface.yaml');
-        assert.ok(await button('Änderung genehmigen und in Git speichern').isEnabled());
+        assert.ok(await button('Approve change and save in Git').isEnabled());
       }
     }
 
@@ -296,22 +296,22 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.setViewportSize({width:360,height:800});
     await designer('new');
     await edit();
-    assert.ok(!await toggle('Build teilen').isChecked());
+    assert.ok(!await toggle('Split build').isChecked());
     assert.equal(await scene.locator('a').count(),8);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-    const rounds = page.getByRole('spinbutton',{name:'Nacharbeit'});
+    const rounds = page.getByRole('spinbutton',{name:'Rework'});
     await rounds.fill('11');
-    await dialog.getByText('Wähle eine ganze Zahl von 0 bis 10.').waitFor();
+    await dialog.getByText('Choose a whole number from 0 to 10.').waitFor();
     assert.ok(await save.isDisabled());
     await rounds.fill('3');
-    await toggle('Build teilen').click();
+    await toggle('Split build').click();
     await page.locator('#line-save:enabled').waitFor();
     conflict = true;
     await save.click();
-    await page.getByRole('button',{name:'Genehmigen und in Git speichern',exact:true}).click();
-    await dialog.getByText(/inzwischen geändert/).waitFor();
+    await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
+    await dialog.getByText(/has changed in the meantime/).waitFor();
     assert.ok(await save.isDisabled());
-    assert.ok(await toggle('Build teilen').isDisabled());
+    assert.ok(await toggle('Split build').isDisabled());
     await page.keyboard.press('Escape');
     assert.equal(saves.length,2);
     assert.deepEqual(errors,[]);

@@ -31,7 +31,7 @@ def model_write_workspace(run, stage, work):
 def authorize(run, station):
     station = run["flow"]["stations"][station]
     if station.get("requires_approval") or line.grants_approval(station):
-        raise ValueError("Diese Station benötigt eine Planfreigabe in einem Git-basierten Lauf.")
+        raise ValueError("This station needs a plan approval in a Git-based run.")
     return None
 
 

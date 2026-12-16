@@ -27,7 +27,7 @@ def change(data, entry, remove, archive):
                     raise ValueError(response["error"])
                 return response["original"]
             time.sleep(0.1)
-        raise ValueError("Lokaler Portfolio-Worker antwortet nicht. Bitte Worker und projects.yaml prüfen.")
+        raise ValueError("The local portfolio worker is not responding. Please check the worker and projects.yaml.")
     finally:
         request.unlink(missing_ok=True)
         result.unlink(missing_ok=True)
@@ -38,7 +38,7 @@ def publish(hub, data, text):
 
     catalog = portfolio(hub, (Path(__file__).resolve().parents[1] / "pilot/portfolio.yaml").read_bytes())
     if (hub / "projects.yaml").read_text() != text:
-        raise ValueError("Projektverzeichnis wurde gleichzeitig geändert.")
+        raise ValueError("The project registry was changed at the same time.")
     save(data / "portfolio.json", catalog)
 
 
@@ -49,24 +49,24 @@ def fingerprint(repo):
 def process(hub, data, request):
     path = hub / "projects.yaml"
     if path.is_symlink() or request["expires"] < time.time():
-        raise ValueError("Verzeichnis nicht verfügbar oder Auftrag abgelaufen.")
+        raise ValueError("The registry is unavailable or the order has expired.")
     text = path.read_text()
     entry = request["entry"]
     if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}", entry["name"]):
-        raise ValueError("Projektname muss ein gültiger Repository-Name sein.")
+        raise ValueError("The project name must be a valid repository name.")
     if request["remove"]:
         row = next((r for r in yaml.safe_load(text)["projects"] if r["name"] == entry["name"]), None)
         if not row or fingerprint(row["repo"]) != entry["repo_hash"]:
-            raise ValueError("Projekt geändert. Bitte neu laden.")
+            raise ValueError("The project has changed. Please reload.")
         entry = row
     elif "archive" in entry:
         if not re.fullmatch("[0-9a-f]{32}", entry["archive"]):
-            raise ValueError("Ungültiges Archiv.")
+            raise ValueError("Invalid archive.")
         entry = read(hub / ".factory-hub/catalog" / (entry["archive"] + ".json"))
     elif set(entry) - {"name", "repo", "ref"} or not re.fullmatch(
         r"https://github\.com/[\w.-]+/[\w.-]+", https(entry["repo"]), re.ASCII
     ):
-        raise ValueError("Für das lokale Portfolio ist ein GitHub-Repository erforderlich.")
+        raise ValueError("The local portfolio needs a GitHub repository.")
     updated, original = edit(text, entry, request["remove"])
     if request["remove"]:
         if request.get("archive"):
@@ -92,7 +92,7 @@ def replace(path, expected, updated):
     try:
         os.chmod(pending.name, path.stat().st_mode & 0o777)
         if path.read_text() != expected:
-            raise ValueError("Projektverzeichnis wurde gleichzeitig geändert.")
+            raise ValueError("The project registry was changed at the same time.")
         os.replace(pending.name, path)
     finally:
         if os.path.exists(pending.name):
@@ -113,7 +113,7 @@ def serve(hub, data):
                     response = {"original": process(hub, data, read(path))}
                 except (ValueError, KeyError, TypeError, OSError, yaml.YAMLError):
                     response = {
-                        "error": "projects.yaml nicht geändert. Projektname, GitHub-Adresse und Portfolio prüfen."
+                        "error": "projects.yaml was not changed. Check the project name, GitHub address and portfolio."
                     }
                 save(queue / "results" / path.name, response)
                 path.unlink(missing_ok=True)

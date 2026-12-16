@@ -30,5 +30,5 @@ def certificate_exports(environment=None):
     for key, value in values.items():
         path = Path(value)
         if not path.is_absolute() or not (path.is_dir() if key == "SSL_CERT_DIR" else path.is_file()):
-            raise ValueError(f"{key}: Der Zertifikatspfad muss absolut sein und im Worker verfügbar sein.")
+            raise ValueError(f"{key}: The certificate path must be absolute and available in the worker.")
     return ["export " + key + "=" + shlex.quote(value) for key, value in values.items()]

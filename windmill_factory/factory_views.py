@@ -80,6 +80,6 @@ def views(factories, links, render, *, initial):
                 if not view.get("contract_error") and updated:
                     write(path, digest([inputs, factory, updated, link]), view)
             if not head:
-                view["contract_error"] = "Git nicht erreichbar. Letzter bekannter Stand wird angezeigt."
+                view["contract_error"] = "Git is unreachable. Showing the last known revision."
             result.append(view)
     return result

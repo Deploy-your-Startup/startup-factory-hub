@@ -22,7 +22,7 @@ def folder():
 
 def path_for(account_id):
     if not isinstance(account_id, str) or not re.fullmatch(r"[a-f0-9]{32}", account_id):
-        raise ValueError("Ungültiger ChatGPT-Zugang.")
+        raise ValueError("Invalid ChatGPT access.")
     return folder() / (account_id + ".json")
 
 
@@ -30,7 +30,7 @@ def read(account_id):
     try:
         return json.loads(path_for(account_id).read_text())
     except (OSError, ValueError):
-        raise ValueError("ChatGPT-Zugang nicht vorhanden. Bitte erneut anmelden.") from None
+        raise ValueError("ChatGPT access not found. Please sign in again.") from None
 
 
 def write(account_id, value):
@@ -72,14 +72,14 @@ def status(attempt_id):
 def authorized(provider):
     if not provider.get("oauth_id"):
         if provider.get("protocol") == "codex":
-            raise ValueError("Bitte zuerst mit ChatGPT anmelden.")
+            raise ValueError("Please sign in with ChatGPT first.")
         return provider
     if provider.get("protocol") != "codex" or provider.get("base_url") != RESOURCE:
         raise ValueError(
-            "Bitte diesen bisherigen ChatGPT-Zugang erneut über die Gerätecode-Anmeldung verbinden."
+            "Please reconnect this existing ChatGPT access using the device code sign-in."
         )
     if read(provider["oauth_id"]).get("auth_type") != "codex":
-        raise ValueError("Bitte diesen ChatGPT-Zugang erneut anmelden.")
+        raise ValueError("Please sign in again with this ChatGPT access.")
     return provider
 
 
@@ -103,7 +103,7 @@ def models(attempt_id):
     with LOCK:
         attempt = require(attempt_id)
         if attempt["status"] not in ("authorized", "connected"):
-            raise ValueError("Bitte zuerst die Anmeldung bei OpenAI abschließen.")
+            raise ValueError("Please complete the sign-in at OpenAI first.")
         account_id = attempt["account_id"]
     return {"models": connections.models(provider_for(account_id))}
 
@@ -112,7 +112,7 @@ def connect(attempt_id, model):
     from windmill_factory import model_registry
 
     if not model or model not in models(attempt_id)["models"]:
-        raise ValueError("Bitte ein verfügbares Modell auswählen.")
+        raise ValueError("Please choose an available model.")
     with LOCK:
         attempt = require(attempt_id)
         account_id = attempt["account_id"]
@@ -154,7 +154,7 @@ def secret_values():
 def require(attempt_id):
     attempt = core.get("logins", attempt_id)
     if not attempt or attempt["expires_at"] < time.time():
-        raise ValueError("Die Anmeldung ist abgelaufen. Bitte erneut starten.")
+        raise ValueError("The sign-in has expired. Please start again.")
     return attempt
 
 
@@ -170,7 +170,7 @@ def start(account_id=None):
             if a["status"] in {"starting", "waiting"} and a["expires_at"] > time.time()
         ]
         if len(active) >= 3:
-            raise ValueError("Bitte zuerst eine offene Anmeldung abschließen oder abbrechen.")
+            raise ValueError("Please complete or cancel an open sign-in first.")
         attempt = {
             "id": uuid.uuid4().hex,
             "account_id": uuid.uuid4().hex,
@@ -197,7 +197,7 @@ def cancel(attempt_id):
             store.request(
                 "POST",
                 store.api("/jobs_u/queue/cancel/" + attempt["job_id"]),
-                {"reason": "Anmeldung abgebrochen"},
+                {"reason": "Sign-in cancelled"},
             )
             attempt["status"] = "cancelled"
             core.put("logins", attempt_id, attempt)

@@ -18,7 +18,7 @@ CALL = """      deliver:
 """
 
 LINES = """  release:
-    label: Lieferprüfung
+    label: Delivery check
     start: scope
     stations:
       scope:
@@ -74,7 +74,7 @@ def test_project_portfolio_and_designer_resolve_identical_named_lines(repo):
     project, _ = contracts.resolve(repo, sha, core.FLOW)
     portfolio = contracts.overlay(PROJECT, core.FLOW)
     assert project["routing"] == expected == portfolio["routing"]
-    assert expected["workflows"]["release"]["label"] == "Lieferprüfung"
+    assert expected["workflows"]["release"]["label"] == "Delivery check"
     assert result_routes.graph(project) == expected
     assert linked_lines.workflow_route(expected) == {
         "line": "release", "station": "combine", "next": {"completed": "complete", "failed": "stop"}
@@ -92,8 +92,8 @@ def test_project_portfolio_and_designer_resolve_identical_named_lines(repo):
     ("failed: stop", "failed: publish"),
     ("changes:", "feature:"),
     ("uses: changed_files", "uses: script"),
-    ("label: Lieferprüfung", "label: {}"),
-    ("label: Lieferprüfung", "run: true"),
+    ("label: Delivery check", "label: {}"),
+    ("label: Delivery check", "run: true"),
     ("    start: scope", "    start: compare"),
     ("workflow: changes", "workflow: experiment"),
     ("workflow: integration", "workflow: changes"),

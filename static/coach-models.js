@@ -17,18 +17,18 @@ export function coachModelRequest(){
 export function renderCoachModels(){
  const select=$('coach-model'),selected=chosen(),available=choices(),options=JSON.stringify([available,selected,loading]);
  if(select.dataset.options!==options){select.dataset.options=options;select.replaceChildren();
- if(!available.length)select.append(new Option(loading?'Modelle werden geladen …':'Kein Modell verfügbar',''));
+ if(!available.length)select.append(new Option(loading?'Loading models …':'No model available',''));
  for(const c of catalogs()){const group=document.createElement('optgroup');group.label=c.provider_name;for(const choice of available.filter(v=>v.provider===c))group.append(new Option(choice.model+(choice.model===catalog?.model&&c.provider_id===catalog?.provider_id?' · Standard':''),choice.value));select.append(group);}select.value=selected;}
  select.disabled=loading||hooks.isBusy()||!available.length;$('coach-model-reload').disabled=loading||hooks.isBusy();
  $('coach-model-connect').hidden=!!hooks.getContext().state?.provider;$('coach-model-connect').disabled=hooks.isBusy();
  const current=available.find(v=>v.value===selected)?.provider;
- $('coach-model-status').textContent=error||(loading?'Verfügbare Modelle werden über deine Zugänge geladen …':current?.warning||(current?.provider_name?current.provider_name+' · Auswahl gilt nur für diesen Chat.':'Verbinde einen Modellanbieter, um mit dem Fabrik-Agenten zu chatten.'));
+ $('coach-model-status').textContent=error||(loading?'Loading available models through your access …':current?.warning||(current?.provider_name?current.provider_name+' · Selection applies to this chat only.':'Connect a model provider to chat with the factory agent.'));
 }
 export async function updateCoachModels(force=false){
  if(!$('factory-coach').open&&!force)return;const next=providerSignature();if(!force&&next===signature){renderCoachModels();return;}
  signature=next;const request=++generation;loading=true;catalog=null;error='';renderCoachModels();hooks.onChange();
  try{const data=await hooks.api('/factory/coach-models');if(request!==generation)return;catalog=data;}
- catch(e){if(request!==generation)return;error='Modellliste konnte nicht geladen werden. Bitte aktualisieren.';}
+ catch(e){if(request!==generation)return;error='The model list could not be loaded. Please refresh.';}
  finally{if(request===generation){loading=false;renderCoachModels();hooks.onChange();}}
 }
 export function initCoachModels(value){hooks=value;$('coach-model').onchange=()=>{sessionStorage.setItem(storageKey(),$('coach-model').value);renderCoachModels();hooks.onChange();};$('coach-model-reload').onclick=()=>updateCoachModels(true);$('coach-model-connect').onclick=()=>hooks.openProvider();}

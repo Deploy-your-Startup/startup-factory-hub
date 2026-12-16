@@ -1,101 +1,98 @@
-# ADR 0003 · Jedes Startup bestimmt die Auslieferung seiner Produktionslinien
+# ADR 0003 · Each startup determines the delivery of its production lines
 
-Entscheidung vom 13. Dezember 2026. Gilt für neue Versuche.
-Die Begriffe folgen [ADR 0002](0002-factory-hub.md).
-Die Vererbung aus Portfolio und Hub-Einstellungen wurde durch
-[ADR 0006](0006-process-files-in-git.md) ersetzt: jedes Startup besitzt
-seine unabhängige Prozessdatei.
+Decision of 13 December 2026. Applies to new attempts. The terms follow
+[ADR 0002](0002-factory-hub.md). The inheritance from portfolio and Hub settings
+was replaced by [ADR 0006](0006-process-files-in-git.md): every startup has its
+own independent process file.
 
-## Anlass
+## Context
 
-Ein Auftrag kann mit einer Antwort, einer lokal prüfbaren Codeänderung,
-einem entfernten Branch oder einem Pull Request enden. Wer einen Ablauf für
-mehrere Startups wiederverwendet, soll dafür keine projektspezifischen Varianten
-des Hub-Codes pflegen müssen.
+An order can end with an answer, a code change that can be checked locally, a
+remote branch or a pull request. Anyone who reuses a process for several startups
+should not have to maintain project-specific variants of the Hub code for it.
 
-Bisher schreibt der Hub Planungsunterlagen, Stationsberichte und einen Patch in
-die interne Git-Historie des Laufs. Aus dieser Historie entsteht auch der
-Ergebnisbranch. So gelangen interne Unterlagen ins Zielrepository, selbst wenn
-dort ausführbare Tests die einzige fachliche Spezifikation sein sollen.
+Until now, the Hub has written planning documents, station reports and a patch to
+the run's internal Git history. The result branch is also created from this
+history. This puts internal documents into the target repository, even where
+executable tests are meant to be the only domain specification.
 
-## Entscheidung
+## Decision
 
-**Jedes Startup bestimmt pro Produktionslinie, welches Ergebnis es braucht und
-ob es das Ergebnis veröffentlichen will.** Der Hub bietet sinnvolle Vorgaben.
-Ein automatischer Draft-PR bleibt die Vorgabe für die GitHub-Standardlinie
-für Features. Andere Linien müssen diesen Ablauf nicht übernehmen.
+**For each production line, every startup determines which result it needs and
+whether it wants to publish that result.** The Hub offers sensible defaults. An
+automatic draft PR remains the default for the GitHub standard line for features.
+Other lines do not have to adopt this process.
 
-| Gewünschtes Ende | Ergebnis im Hub | Externe Aktion |
+| Desired end | Result in the Hub | External action |
 | --- | --- | --- |
-| Abschluss ohne Auslieferung, etwa für eine Analyse | Antwort und Nachweise im Lauf | Keine. Die Linie endet ohne Auslieferungsstation und ohne Ergebnisbranch. |
-| Lokaler Code, etwa für eine manuelle Prüfung | Geprüfter lokaler Branch | Keine. Die Linie enthält keine Veröffentlichung. |
-| Branch | Geprüfter Commit und Branch | Nur den Branch übertragen. |
-| Pull Request | Geprüfter Commit und PR-Link | Branch übertragen und PR gegen den gewählten Zielbranch öffnen. |
+| Completion without delivery, for example for an analysis | Answer and evidence in the run | None. The line ends without a delivery station and without a result branch. |
+| Local code, for example for a manual check | Checked local branch | None. The line contains no publication. |
+| Branch | Checked commit and branch | Push only the branch. |
+| Pull request | Checked commit and PR link | Push the branch and open a PR against the selected target branch. |
 
-Nur bei den beiden externen Varianten entscheidet das Startup zusätzlich,
-ob die Veröffentlichung automatisch oder auf ausdrückliche Anforderung erfolgt.
-Eine manuelle Veröffentlichung bleibt eine verfügbare Aktion. Bei abgeschalteter
-Veröffentlichung fehlt diese Aktion ganz. Ein PR löst keinen automatischen Merge aus.
+Only for the two external variants does the startup also decide whether
+publication happens automatically or on explicit request. Manual publication
+remains an available action. If publication is switched off, this action is
+missing altogether. A PR does not trigger an automatic merge.
 
-### Wer entscheidet?
+### Who decides?
 
-- Der Hub liefert Vorgaben, das Portfolio kann sie in seiner `factory.yaml`
-  ändern. Die `factory.yaml` des Startups hat für explizit gesetzte Werte
-  Vorrang. Fehlende Werte erben die Vorgaben. Eine fehlende Angabe schaltet
-  die Veröffentlichung daher nicht aus.
-- Der Designer zeigt vor dem Start die wirksame Auswahl.
-  Abweichende Linienvorgaben im Hub greifen nach den Portfolio-Vorgaben.
-  Explizite Startup-Werte haben auch dann Vorrang. Ein im Startup
-  deaktivierter Push oder PR bleibt damit deaktiviert.
-- Der Hub hält die wirksame Konfiguration für den Lauf fest. Designer,
-  Windmill und Ergebnisansicht verwenden dieselbe Entscheidung. Ein späteres
-  Update aktiviert keine Veröffentlichung für einen alten Lauf.
-- Eine ausgelassene Station erzeugt weder einen Windmill-Job noch eine
-  Attrappe im Designer. Auch der Abschluss oder ein Wiederholungsversuch
-  darf sie nicht indirekt ausführen. Lokale Läufe benötigen dafür keine
-  GitHub-Schreibrechte.
+- The Hub supplies defaults; the portfolio can change them in its `factory.yaml`.
+  The startup's `factory.yaml` takes precedence for values set explicitly. Missing
+  values inherit the defaults. A missing entry therefore does not switch off
+  publication.
+- The designer shows the effective selection before the start. Different line
+  defaults in the Hub apply after the portfolio defaults. Explicit startup values
+  take precedence even then. A push or PR disabled in the startup therefore stays
+  disabled.
+- The Hub records the effective configuration for the run. Designer, Windmill and
+  result view use the same decision. A later update activates no publication for
+  an old run.
+- A skipped station creates neither a Windmill job nor a dummy in the designer.
+  Completion or a retry must not execute it indirectly either. Local runs need no
+  GitHub write permissions for this.
 
-### Was gehört in einen ausgelieferten Branch?
+### What belongs in a delivered branch?
 
-Die Factory hält ihre Arbeitsgeschichte und Nachweise intern. Für jeden
-Ergebnisbranch erstellt sie aus dem festgehaltenen Basiscommit und den
-zulässigen Projektänderungen eine eigene Historie. Interne Stationsberichte,
-Zwischencommits und Patchkopien bleiben im Hub. Ein nachträglicher Löschcommit
-würde sie in der veröffentlichten Historie belassen.
+The Factory keeps its work history and evidence internal. For every result branch
+it creates a separate history from the recorded base commit and the permitted
+project changes. Internal station reports, intermediate commits and patch copies
+stay in the Hub. A later deletion commit would leave them in the published
+history.
 
-Vom Hub erzeugte Planungsentwürfe bleiben standardmäßig intern. Ein Startup
-kann sie ausdrücklich als Projektdokumentation übernehmen, soweit seine
-Repository-Regeln das erlauben. Die Factory unterscheidet dabei Herkunft und
-Zweck der Dateien. Sie löscht keine vorhandenen Projektdateien pauschal anhand
-eines Verzeichnisnamens wie `openspec/`.
+Planning drafts generated by the Hub stay internal by default. A startup can
+explicitly adopt them as project documentation where its repository rules allow
+it. The Factory distinguishes the origin and purpose of the files. It does not
+delete existing project files wholesale on the basis of a directory name such as
+`openspec/`.
 
-Der Hub prüft den endgültigen Diff gegen die erlaubten Pfade und führt die
-verbindlichen Projektprüfungen am auszuliefernden Stand aus. Nur der geprüfte
-Commit darf übertragen werden. Das gilt auch bei manueller Veröffentlichung.
-Diese Garantien gehören zur Branch-Erstellung und erfordern keine zusätzliche
-KI-Station. Das Weglassen einer Veröffentlichung umgeht keine Projektprüfung.
+The Hub checks the final diff against the permitted paths and runs the mandatory
+project checks on the revision to be delivered. Only the checked commit may be
+pushed. This also applies to manual publication. These guarantees are part of
+creating the branch and need no additional AI station. Leaving out publication
+does not bypass any project check.
 
-Scheitert die Übertragung, bleibt das geprüfte Ergebnis erhalten. Eine
-Wiederholung verwendet denselben Commit und prüft bereits angelegte Branches
-und PRs. Bei abweichendem Stand hält sie an. Eine fehlende Berechtigung führt
-zu einer sichtbaren Fehlermeldung, nie zu einer anderen Veröffentlichungsart.
+If the push fails, the checked result is kept. A retry uses the same commit and
+checks branches and PRs that have already been created. If the revision differs, it
+stops. A missing permission leads to a visible error message, never to a different
+type of publication.
 
-## Folgen für den Harness
+## Consequences for the harness
 
-Die [Hub-Konfiguration](../../factory.yaml) enthält die gemeinsamen Vorgaben.
-Jedes Startup wählt über [seine Konfiguration](../../README.md#veröffentlichung-konfigurieren)
-die Auslieferung, die Darstellung im PR und den Umgang mit seinem Plan.
-`factory-interface.yaml` stellt ausführbare Prüfkommandos und benannte
-Projektressourcen bereit. Der Hub kennt die Bedeutung dieser Schnittstellen,
-aber keine Liste bestimmter Startups, Frameworks, Produktaufgaben oder Run-IDs.
+The [Hub configuration](../../factory.yaml) contains the shared defaults. Through
+[its configuration](../../README.md#configure-publication), each startup chooses
+the delivery, the presentation in the PR and how its plan is handled.
+`factory-interface.yaml` provides executable check commands and named project
+resources. The Hub knows the meaning of these interfaces, but no list of specific
+startups, frameworks, product tasks or run IDs.
 
-Die Prüfung eines sauberen Commits benötigt einen eigenen Checkout. Dieser
-Aufwand verhindert, dass die Tests von internen Dateien abhängen oder ein
-anderer Stand im PR landet. Bei einem neuen Versuch nach einer Änderung der
-Veröffentlichung können bereits umgesetzte Änderungen mit unveränderter
-Freigabe erneut geprüft werden. Der frühere Lauf bleibt nachvollziehbar.
+Checking a clean commit needs its own checkout. This effort prevents the tests
+from depending on internal files or a different revision from ending up in the PR.
+For a new attempt after a change to publication, changes that have already been
+implemented can be checked again with the approval unchanged. The earlier run stays
+traceable.
 
-Ein globaler Bereinigungsschritt per KI wäre fehleranfällig. Deshalb prüft der
-Hub den Pfadumfang und die Commit-Identität deterministisch. Projektpolitik
-bleibt konfigurierbar. Die Grenzen der Schreibrechte und die Trennung von
-internen Nachweisen und auszuliefernden Dateien gelten für alle Startups.
+A global cleanup step by AI would be error-prone. The Hub therefore checks the
+path scope and the commit identity deterministically. Project policy stays
+configurable. The limits of write permissions and the separation of internal
+evidence and files to be delivered apply to all startups.

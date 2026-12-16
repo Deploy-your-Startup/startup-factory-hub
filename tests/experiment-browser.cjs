@@ -25,7 +25,7 @@ async function main() {
   const windowEnd = new Date(Date.now() - 86400000).toISOString().slice(0,10);
   const plan = page.locator("#experiment-plan");
   const observation = page.locator("#experiment-observation");
-  const panel = page.getByRole("region", {name:"Produktexperiment"});
+  const panel = page.getByRole("region", {name:"Product experiment"});
   const hall = page.locator("#factory-hall");
   const wait = locator => locator.waitFor({timeout});
   const shot = name => page.screenshot({path:path.join(output, name + ".png"), fullPage:true});
@@ -33,19 +33,19 @@ async function main() {
   async function start(hypothesis, minimum=scenario.minimum, target=scenario.target, windowStart=windowEnd) {
     await page.goto(demo.href);
     await wait(page.getByRole("heading", {name}));
-    await page.getByRole("link", {name:/^Produktexperiment/}).click();
-    await wait(hall.getByRole("link", {name:"Messung auswerten"}));
+    await page.getByRole("link", {name:/^Product experiment/}).click();
+    await wait(hall.getByRole("link", {name:"Evaluate measurement"}));
     assert.equal(await hall.getByRole("link").count(), 3);
-    await plan.getByLabel("Hypothese").fill(hypothesis);
-    await plan.getByLabel("Wer nimmt teil?").fill(scenario.audience);
-    await plan.getByLabel("Wie finden die Versuche statt?").fill(scenario.distribution);
-    await plan.getByLabel("Welche Aktion zählt?").fill(scenario.event);
-    await plan.getByLabel("Geplante Datenquelle").fill(scenario.source);
-    await plan.getByLabel("Mindestens so viele Versuche").fill(String(minimum));
-    await plan.getByLabel("So viele Versuche mit Aktion sind das Ziel").fill(String(target));
-    await plan.getByLabel("Messbeginn").fill(windowStart);
-    await plan.getByLabel("Messende").fill(windowEnd);
-    await plan.getByRole("button", {name:/^Produktexperiment starten/}).click();
+    await plan.getByLabel("Hypothesis").fill(hypothesis);
+    await plan.getByLabel("Who takes part?").fill(scenario.audience);
+    await plan.getByLabel("How do the trials work?").fill(scenario.distribution);
+    await plan.getByLabel("Which action counts?").fill(scenario.event);
+    await plan.getByLabel("Planned data source").fill(scenario.source);
+    await plan.getByLabel("Minimum number of trials").fill(String(minimum));
+    await plan.getByLabel("Target number of trials with the action").fill(String(target));
+    await plan.getByLabel("Measurement start").fill(windowStart);
+    await plan.getByLabel("Measurement end").fill(windowEnd);
+    await plan.getByRole("button", {name:/^Start product experiment/}).click();
   }
 
   function native(path, value) {
@@ -57,10 +57,10 @@ async function main() {
   }
 
   async function observe(counts) {
-    await observation.getByLabel("Beobachtete Versuche").fill(String(counts.sampleSize));
-    await observation.getByLabel("Versuche mit Aktion").fill(String(counts.eventCount));
-    await observation.getByLabel("Datum der Beobachtung").fill(utcDate);
-    await observation.getByRole("button", {name:/Beobachtung auswerten/}).click();
+    await observation.getByLabel("Observed trials").fill(String(counts.sampleSize));
+    await observation.getByLabel("Trials with the action").fill(String(counts.eventCount));
+    await observation.getByLabel("Date of the observation").fill(utcDate);
+    await observation.getByRole("button", {name:/Evaluate observation/}).click();
   }
 
   try {
@@ -68,69 +68,69 @@ async function main() {
     await page.goto(base);
     await wait(page.getByRole("heading", {name:"Factory Hub"}));
     await page.locator("#home-campus").getByRole("link", {name:new RegExp(name)}).click();
-    await wait(page.getByRole("link", {name:/^Standardlinie/}));
+    await wait(page.getByRole("link", {name:/^Standard line/}));
     await shot("experiment-line-selection");
 
     // A reversed measurement window is rejected by the real start job.
-    await start("Ungültiges Experiment", 2, 3, utcDate);
-    await wait(panel.getByRole("alert").filter({hasText:/Messzeitraums liegt vor dem Beginn/}));
+    await start("Invalid experiment", 2, 3, utcDate);
+    await wait(panel.getByRole("alert").filter({hasText:/measurement period ends before it starts/}));
 
     // An owner can stop a separate experiment before entering a measurement.
-    await start("Suchversuch abbrechen", 8, 2);
-    await wait(panel.getByRole("heading", {name:"Beobachtung erfassen"}));
+    await start("Cancel search trial", 8, 2);
+    await wait(panel.getByRole("heading", {name:"Record observation"}));
     const aborted = new URL(page.url()).searchParams.get("run");
-    await panel.getByRole("button", {name:"Experiment abbrechen"}).click();
-    await wait(panel.getByText(/Owner-Entscheidung · Experiment abgebrochen/));
-    await wait(page.locator("#run-summary-title").filter({hasText:"Lauf gestoppt"}));
+    await panel.getByRole("button", {name:"Cancel experiment"}).click();
+    await wait(panel.getByText(/Owner decision · Experiment cancelled/));
+    await wait(page.locator("#run-summary-title").filter({hasText:"Run stopped"}));
     await shot("experiment-aborted");
 
     // The full run retains an insufficient observation and accepts a new observation at the gate.
     await start(title);
-    await wait(panel.getByRole("heading", {name:"Beobachtung erfassen"}));
+    await wait(panel.getByRole("heading", {name:"Record observation"}));
     const completed = new URL(page.url()).searchParams.get("run");
     await shot("experiment-started");
     await observe({sampleSize:2,eventCount:3});
-    await wait(panel.getByRole("alert").filter({hasText:/Pro Versuch zählt höchstens eine Aktion/}));
+    await wait(panel.getByRole("alert").filter({hasText:/Each trial counts for at most one action/}));
     await observe(scenario.observations[0]);
-    await wait(panel.getByText("Zu wenige Daten", {exact:true}));
-    await wait(panel.getByRole("heading", {name:"Über Fortsetzung entscheiden"}));
-    assert.equal(await panel.getByRole("button", {name:/Weitermachen und Lauf abschließen/}).count(), 0);
+    await wait(panel.getByText("Not enough data", {exact:true}));
+    await wait(panel.getByRole("heading", {name:"Decide on continuing"}));
+    assert.equal(await panel.getByRole("button", {name:/Continue and complete run/}).count(), 0);
     const pending = (await native("/runs/" + completed)).run.human_request;
     const early = await native("/runs/" + completed + "/decision", {action:"approve",digest:pending.digest});
     assert.equal(early.status, 409);
-    assert.match(early.message, /auswertbare Beobachtung/);
+    assert.match(early.message, /observation that can be evaluated/);
     await shot("experiment-insufficient");
 
     await page.reload();
-    await wait(panel.getByText("Zu wenige Daten", {exact:true}));
-    await wait(observation.getByRole("button", {name:/Weitere Beobachtung auswerten/}));
+    await wait(panel.getByText("Not enough data", {exact:true}));
+    await wait(observation.getByRole("button", {name:/Evaluate another observation/}));
     await observe(scenario.observations[1]);
-    await wait(panel.getByText("Ziel erreicht", {exact:true}));
-    await wait(panel.getByRole("button", {name:/Weitermachen und Lauf abschließen/}));
+    await wait(panel.getByText("Goal reached", {exact:true}));
+    await wait(panel.getByRole("button", {name:/Continue and complete run/}));
     const stale = await native("/runs/" + completed + "/decision", {action:"approve",digest:pending.digest});
     assert.equal(stale.status, 409);
-    assert.match(stale.message, /veraltet/);
+    assert.match(stale.message, /outdated/);
     await shot("experiment-evaluable");
 
-    await panel.getByRole("button", {name:/Weitermachen und Lauf abschließen/}).click();
-    await wait(page.locator("#run-summary-title").filter({hasText:"Lauf abgeschlossen"}));
-    await wait(panel.getByText(/Owner-Entscheidung · Mit dem Produkt weitermachen/));
+    await panel.getByRole("button", {name:/Continue and complete run/}).click();
+    await wait(page.locator("#run-summary-title").filter({hasText:"Run completed"}));
+    await wait(panel.getByText(/Owner decision · Continue with the product/));
     await shot("experiment-completed");
 
     // The common floor opens both Windmill visits for the same measurement station.
-    await hall.getByRole("link", {name:"Messung auswerten"}).click();
-    await page.locator("#process-menu").getByRole("button", {name:/Prozess anschauen/}).click();
-    const visits = page.getByRole("combobox", {name:"Stationsbesuch auswählen"});
+    await hall.getByRole("link", {name:"Evaluate measurement"}).click();
+    await page.locator("#process-menu").getByRole("button", {name:/View process/}).click();
+    const visits = page.getByRole("combobox", {name:"Choose station visit"});
     await wait(visits);
-    assert.deepEqual(await visits.locator("option").allTextContents(), ["Besuch 1 · Bestanden", "Besuch 2 · Bestanden"]);
+    assert.deepEqual(await visits.locator("option").allTextContents(), ["Visit 1 · Passed", "Visit 2 · Passed"]);
     await visits.selectOption({index:0});
-    await page.getByRole("button", {name:/Stationsausgabe öffnen/}).click();
+    await page.getByRole("button", {name:/Open station output/}).click();
     await wait(page.locator("#reader-body").filter({hasText:/inconclusive/}));
     await shot("experiment-visit");
 
     await page.setViewportSize({width:390,height:844});
     await page.reload();
-    await wait(panel.getByText(/Owner-Entscheidung · Mit dem Produkt weitermachen/));
+    await wait(panel.getByText(/Owner decision · Continue with the product/));
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await shot("experiment-mobile");
 

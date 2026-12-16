@@ -17,7 +17,7 @@ export function showRuns(target) {
  selectedOverview = target.factory || 'portfolio:'+target.portfolioName;
  const plot = factories.get(selectedOverview);
  if (!plot) {
-  hooks.toast('Diese Fabrik ist nicht mehr verfügbar.');
+  hooks.toast('This factory is no longer available.');
   queueMicrotask(hooks.openHome);
   return;
  }
@@ -30,7 +30,7 @@ function workshop(factory,runs){
  const latest = entries.filter(entry => !entry.previous);
  const run = latest.find(r => r.status === 'waiting') || latest.find(r => ['running','queued'].includes(r.status)) || latest[0];
  const status = run?.status === 'queued' ? 'pending' : run?.status || 'pending';
- const statusLabel = run?.statusLabel || (factory.project_id?'Bereit':'Repository verbinden');
+ const statusLabel = run?.statusLabel || (factory.project_id?'Ready':'Connect repository');
  const snapshot=run && runs.find(item=>item.id===run.runId)?.configuration?.flow;
  const stages=Object.entries(snapshot?.stations||factory.effective?.stations||factory.configuration?.stations||{}).sort(([,a],[,b])=>a.number-b.number);
  const stations=stages.map(([id])=>id===run?.stageId?status:'pending');
@@ -80,7 +80,7 @@ export function updateHomeUi(){
    }
    linked.add(plot.factoryId);
   } else if (!plot.job && plot.status === 'pending') {
-   plot.statusLabel = matches.length > 1 ? 'Mehrere Fabriken' : 'Repository verbinden';
+   plot.statusLabel = matches.length > 1 ? 'Several factories' : 'Connect repository';
   }
  }
  const works = [...imported, ...visibleFactories.filter(f => !linked.has(f.id))
@@ -105,7 +105,7 @@ export function updateHomeUi(){
   link.hidden=!selected;
   if (selected) {
    link.href=factoryHref(activeFactoryId,'runs');
-   link.textContent='Zur Fabrik · '+selected.label;
+   link.textContent='Go to factory · '+selected.label;
   }
  }
  // A linked standard line can change without changing its portfolio plot.
@@ -115,7 +115,7 @@ export function updateHomeUi(){
  const next = JSON.stringify([works,state.portfolio?.ideas?.length]);
  if (next === signature) return;
  signature = next;
- $('home-count').textContent = works.length + (works.length === 1 ? ' Fabrik' : ' Fabriken');
+ $('home-count').textContent = works.length + (works.length === 1 ? ' factory' : ' factories');
  $('home-empty').hidden = works.length > 0;
  board.setPlots(works);
 }
@@ -130,7 +130,7 @@ export async function enterFactory(plot){
    hooks.openPortfolioView();
    const parent = $('portfolio-factory-link');
    parent.href = plot.factoryId ? factoryHref(plot.factoryId,'runs') : portfolioHref(plot.label)+'&view=runs';
-   parent.textContent = 'Zur Fabrik · '+plot.label;
+   parent.textContent = 'Go to factory · '+plot.label;
    openPortfolioHall(plot.label, hooks.startPortfolioOrder,
      plot.factoryId ? () => hooks.openOrder(plot.factoryId) : null,
      plot.factoryId ? () => hooks.openDesigner(plot.factoryId) : null, plot.ideas);
@@ -139,7 +139,7 @@ export async function enterFactory(plot){
   const title=$(plot.runId?'order-title':plot.portfolio?'portfolio-line-title':'designer-title');
   if (request===opening && !title.closest('[hidden]')) title.focus({preventScroll:true});
  } catch (error) {
-  hooks.toast(error.message||'Die Fabrik konnte nicht geöffnet werden.');
+  hooks.toast(error.message||'The factory could not be opened.');
  } finally {
   if (request===opening) $('home-page').removeAttribute('aria-busy');
  }

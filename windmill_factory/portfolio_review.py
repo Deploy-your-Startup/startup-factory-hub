@@ -21,7 +21,7 @@ def review(request, data):
     queue = data / "portfolio-review"
     worker = queue / "heartbeat"
     if not worker.exists() or time.time() - worker.stat().st_mtime > 45:
-        return {"outcome": "failed", "error": "Der lokale Sprowi-Worker ist nicht verbunden."}
+        return {"outcome": "failed", "error": "The local Sprowi worker is not connected."}
     write_json(queue / "requests" / (job + ".json"), {**request, "expires": time.time() + 1800})
     result = queue / "results" / (job + ".json")
     deadline = time.monotonic() + 1800
@@ -31,7 +31,7 @@ def review(request, data):
         if time.time() - worker.stat().st_mtime > 90:
             break
         time.sleep(1)
-    return {"outcome": "failed", "error": "Der Sprowi-Worker hat das Review nicht rechtzeitig zurückgegeben."}
+    return {"outcome": "failed", "error": "The Sprowi worker did not return the review in time."}
 
 
 if __name__ == "__main__":

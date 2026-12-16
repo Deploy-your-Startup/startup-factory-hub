@@ -23,17 +23,17 @@ def definition(run=None):
                 [
                     (
                         "results.plan_review.status === 'questions'",
-                        "Offene Produktfrage zurück zum Brief",
+                        "Open product question back to the brief",
                         [outcome("clarify_brief", "revise")],
                     ),
                     (
                         "results.plan_review.status === 'revise'"
                         if can_retry("plan_review", "revise")
                         else "false",
-                        "Plan überarbeiten",
+                        "Revise plan",
                         [outcome("revise_plan", "revise")],
                     ),
-                    ("results.plan_review.status === 'pass'", "Menschliche Freigabe", after_specification),
+                    ("results.plan_review.status === 'pass'", "Human approval", after_specification),
                 ],
                 [outcome("plan_failed", "failed")],
             ),
@@ -45,7 +45,7 @@ def definition(run=None):
     }
     planning = {
         "id": "planning",
-        "summary": "Planung, Review und Freigabe" if "plan_review" in stations else "Planung und Freigabe",
+        "summary": "Planning, review and approval" if "plan_review" in stations else "Planning and approval",
         "value": {
             "type": "whileloopflow",
             "skip_failures": False,
@@ -56,12 +56,12 @@ def definition(run=None):
                     [
                         (
                             "results.specify.status === 'questions'",
-                            "Rückfrage beantworten",
+                            "Answer question",
                             gate("specification_question", "questions"),
                         ),
                         (
                             "results.specify.status === 'pass'",
-                            "Plan prüfen" if "plan_review" in stations else "Menschliche Freigabe",
+                            "Review plan" if "plan_review" in stations else "Human approval",
                             after_specification,
                         ),
                     ],
@@ -85,7 +85,7 @@ def definition(run=None):
                 [
                     (
                         "results." + id + ".status === 'pass'",
-                        "Erneut umsetzen",
+                        "Implement again",
                         [outcome(id + "_again", "rework")],
                     )
                 ],
@@ -105,12 +105,12 @@ def definition(run=None):
                 [
                     (
                         f"results.{name}.status === 'pass'",
-                        "Fertig" if name == reviews[-1] else "Zweites Review",
+                        "Done" if name == reviews[-1] else "Second review",
                         after_verify,
                     ),
                     (
                         expression if can_retry(name, "revise") else "false",
-                        "Review-Nacharbeit",
+                        "Review rework",
                         rework(name + "_rework"),
                     ),
                 ],
@@ -127,18 +127,18 @@ def definition(run=None):
             outcome("iteration", "recheck"),
             branch(
                 "implement",
-                [("results.iteration.rework > 0", "Nacharbeit", [stage("repair", "implement")])],
+                [("results.iteration.rework > 0", "Rework", [stage("repair", "implement")])],
                 [outcome("resume_candidate", "recheck")],
             ),
         ]
     if "frontend" in stations:
         # A resumed candidate skips both builders once, never a later repair.
-        cases = [("results.implement.status === 'pass'", "Frontend umsetzen", [stage("frontend")])]
+        cases = [("results.implement.status === 'pass'", "Implement frontend", [stage("frontend")])]
         if run.get("resume_verify"):
             cases.append(
                 (
                     "results.implement.status === 'recheck'",
-                    "Unveränderten Stand prüfen",
+                    "Check unchanged revision",
                     [outcome("resume_frontend", "recheck")],
                 )
             )
@@ -149,7 +149,7 @@ def definition(run=None):
         ready_to_verify += f" || results.{last_build}.status === 'recheck'"
     build_loop = {
         "id": "implementation",
-        "summary": "Umsetzung und begrenzte Nacharbeit",
+        "summary": "Implementation and limited rework",
         "value": {
             "type": "whileloopflow",
             "skip_failures": False,
@@ -160,7 +160,7 @@ def definition(run=None):
                     [
                         (
                             ready_to_verify,
-                            "Prüfen",
+                            "Check",
                             [
                                 stage("verify"),
                                 branch(
@@ -175,7 +175,7 @@ def definition(run=None):
                                             "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework"
                                             if can_retry("verify", "failed")
                                             else "false",
-                                            "Prüfbefunde bearbeiten",
+                                            "Fix check findings",
                                             rework("verification_rework"),
                                         ),
                                     ],
@@ -191,8 +191,8 @@ def definition(run=None):
         },
     }
     return {
-        "summary": "Factory · Auftrag bis Ergebnis",
-        "description": "Native Flow-Steuerung. Direkte Worker-Ausführung, versionierte Git-Übergaben und Freigaben.",
+        "summary": "Factory · Order to result",
+        "description": "Native flow control. Direct worker execution, versioned Git handoffs and approvals.",
         "schema": {
             "type": "object",
             "required": ["run_id"],
@@ -211,7 +211,7 @@ def definition(run=None):
                     [
                         (
                             "[results.planning].flat(Infinity).at(-1).status === 'approve'",
-                            "Freigegeben",
+                            "Approved",
                             [build_loop],
                         )
                     ],
@@ -222,7 +222,7 @@ def definition(run=None):
                     [
                         (
                             "[results.build].flat(Infinity).at(-1).status === 'pass'",
-                            "Ergebnis erzeugen" if deliver else "Abschließen",
+                            "Create result" if deliver else "Complete",
                             [stage("result")] if deliver else [outcome("finish", "completed")],
                         )
                     ],

@@ -60,7 +60,7 @@ def test_failure_handler_preserves_explicit_human_cancellation(monkeypatch):
     from contextlib import nullcontext
     from windmill_factory import core, execution
 
-    run = {"state": "stopped", "error": "Vom Menschen gestoppt.", "finished": 123}
+    run = {"state": "stopped", "error": "Stopped by a human.", "finished": 123}
     monkeypatch.setattr(core, "LOCK", nullcontext())
     monkeypatch.setattr(execution, "require_flow", lambda run_id: run)
 
@@ -69,7 +69,7 @@ def test_failure_handler_preserves_explicit_human_cancellation(monkeypatch):
 
     monkeypatch.setattr(core, "put", no_write)
     execution.fail_run("cancelled", error={"message": "job canceled"})
-    assert run == {"state": "stopped", "error": "Vom Menschen gestoppt.", "finished": 123}
+    assert run == {"state": "stopped", "error": "Stopped by a human.", "finished": 123}
 
 
 def test_specification_delivery_rejects_redirected_plan_directory(tmp_path):

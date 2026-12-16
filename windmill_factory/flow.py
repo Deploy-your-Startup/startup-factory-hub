@@ -96,7 +96,7 @@ def definition(run=None):
                         [
                             (
                                 f"results.{key}.status === 'questions'",
-                                "Rückfrage beantworten",
+                                "Answer question",
                                 gate(prefix + "_reply", "questions", key),
                             )
                         ],
@@ -115,7 +115,7 @@ def definition(run=None):
     end["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.finished"}
     return {
         "summary": graph["name"],
-        "description": "Ausführung der gespeicherten Linie",
+        "description": "Execution of the saved line",
         "schema": flow_schema(graph["limits"]),
         "value": {
             "modules": [
@@ -159,7 +159,7 @@ def budget_loop(module, prefix=None, station=None):
     wait[0]["suspend"]["resume_form"]["schema"]["properties"]["budgets"] = {"type": "object"}
     check = branch(
         prefix + "_limit",
-        [(f"results.{part}.status === 'budget_pause'", "Budget freigeben", wait)],
+        [(f"results.{part}.status === 'budget_pause'", "Approve budget", wait)],
         [outcome(prefix + "_done", "budget_done")],
     )
     finish = task(prefix + "_progress", "checkpoint", f"status:results.{part}.status")

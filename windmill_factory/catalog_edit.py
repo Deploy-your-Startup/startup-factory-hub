@@ -20,25 +20,25 @@ def edit(text, entry, remove=False):
     doc = yaml.safe_load(text)
     nodes = [v for k, v in yaml.compose(text).value if k.value == "projects"]
     if len(nodes) != 1 or not isinstance(nodes[0], yaml.SequenceNode):
-        raise ValueError("projects.yaml benötigt genau eine Projektliste.")
+        raise ValueError("projects.yaml needs exactly one project list.")
     node = nodes[0]
     rows = doc["projects"]
     matches = [i for i, row in enumerate(rows) if identity(row) == identity(entry)]
     if len(matches) > 1:
-        raise ValueError("Das Repository ist mehrfach eingetragen.")
+        raise ValueError("The repository is listed more than once.")
     if matches:
         i = matches[0]
         old = rows[i]
         if old["name"] != entry["name"]:
-            raise ValueError("Repository gehört zu einem anderen Projekt. Verzeichnis aktualisieren.")
+            raise ValueError("The repository belongs to another project. Refresh the registry.")
         if not remove:
             return text, old
         rows.pop(i)
     elif remove:
-        raise ValueError("Projekt wurde geändert. Verzeichnis aktualisieren.")
+        raise ValueError("The project has changed. Refresh the registry.")
     else:
         if any(r["name"].casefold() == entry["name"].casefold() for r in rows + doc.get("tooling", [])):
-            raise ValueError("Projektname ist bereits vergeben.")
+            raise ValueError("The project name is already taken.")
         rows.append(entry)
         old = entry
 
@@ -62,5 +62,5 @@ def edit(text, entry, remove=False):
             )
     updated = text[:start] + replacement + text[end:]
     if yaml.safe_load(updated) != doc:
-        raise ValueError("projects.yaml kann nicht verlustfrei geändert werden.")
+        raise ValueError("projects.yaml cannot be changed without loss.")
     return updated, old

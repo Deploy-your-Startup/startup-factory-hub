@@ -34,50 +34,50 @@ async function exercise(browser, url, evidence, width) {
   try {
     // GIVEN a completed search run from the real local server and the saved paired comparison
     await page.goto(url);
-    await page.getByRole('button', {name:'Anforderungsnachweise'}).click();
-    const baseline = page.getByRole('dialog', {name:'Anforderungsnachweise'});
+    await page.getByRole('button', {name:'Requirement evidence'}).click();
+    const baseline = page.getByRole('dialog', {name:'Requirement evidence'});
     await baseline.locator('article').filter({hasText:'SEARCH-MATCH'})
-      .getByRole('heading', {name:'Bewertungsregel · Test zugeordnet'}).waitFor();
+      .getByRole('heading', {name:'Evaluation rule · Test assigned'}).waitFor();
     await baseline.locator('article').filter({hasText:'SEARCH-EMPTY'})
-      .getByRole('heading', {name:'Bewertungsregel · Offen'}).waitFor();
-    await baseline.getByRole('button', {name:'Schließen'}).click();
-    const open = page.getByRole('button', {name:'Review-Varianten vergleichen'});
+      .getByRole('heading', {name:'Evaluation rule · Open'}).waitFor();
+    await baseline.getByRole('button', {name:'Close'}).click();
+    const open = page.getByRole('button', {name:'Compare review variants'});
     // WHEN the owner opens the comparison and inspects actual scores and the independent probe
     await open.click();
-    const dialog = page.getByRole('dialog', {name:'Review-Varianten vergleichen'});
-    await dialog.getByText('Für echte Modelle liefert dieser Versuch keine empirische Aussage.', {exact:false}).waitFor();
-    const behavior = dialog.getByRole('article', {name:'Fehlender Leerzustand'});
-    const scoreOnly = dialog.getByRole('article', {name:'Schwache Prüfung für den Leerzustand'});
-    const falseAlarm = dialog.getByRole('article', {name:'Leerzustand funktioniert bereits'});
-    const unavailable = dialog.getByRole('article', {name:'Lokaler Modellausfall'});
+    const dialog = page.getByRole('dialog', {name:'Compare review variants'});
+    await dialog.getByText('This experiment provides no empirical evidence about real models.', {exact:false}).waitFor();
+    const behavior = dialog.getByRole('article', {name:'Missing empty state'});
+    const scoreOnly = dialog.getByRole('article', {name:'Weak check for the empty state'});
+    const falseAlarm = dialog.getByRole('article', {name:'Empty state already works'});
+    const unavailable = dialog.getByRole('article', {name:'Local model failure'});
     if (!mobile) {
       await page.screenshot({path:path.join(evidence, 'review-comparison-overview.png')});
     }
 
     // THEN the same live UI distinguishes better behavior, score only, false alarms and aborts.
-    await behavior.getByText('Wiederholung 1 · Verhalten verbessert', {exact:true}).click();
-    assert.match(await behavior.getByRole('region', {name:'Variante B'}).first().innerText(),
-      /SEARCH-EMPTY · bestanden · Test zugeordnet/);
-    await behavior.getByText('Wiederholung 1 · Verhalten verbessert', {exact:true}).click();
+    await behavior.getByText('Repetition 1 · Behavior improved', {exact:true}).click();
+    assert.match(await behavior.getByRole('region', {name:'Variant B'}).first().innerText(),
+      /SEARCH-EMPTY · passed · Test assigned/);
+    await behavior.getByText('Repetition 1 · Behavior improved', {exact:true}).click();
 
-    await scoreOnly.getByText('Wiederholung 1 · Nur der Score steigt', {exact:true}).click();
-    const scoreA = scoreOnly.getByRole('region', {name:'Variante A'}).first();
-    const scoreB = scoreOnly.getByRole('region', {name:'Variante B'}).first();
-    assert.match(await scoreA.innerText(), /1 \/ 2 mit JUnit-Markierung/);
-    assert.match(await scoreB.innerText(), /2 \/ 2 mit JUnit-Markierung/);
-    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · fehlgeschlagen · Test zugeordnet/);
-    assert.match(await scoreB.innerText(), /Kosten\s+unbekannt/);
-    assert.match(await scoreB.innerText(), /Gesamtdauer\s+\d+,\d+ s/);
+    await scoreOnly.getByText('Repetition 1 · Only the score increases', {exact:true}).click();
+    const scoreA = scoreOnly.getByRole('region', {name:'Variant A'}).first();
+    const scoreB = scoreOnly.getByRole('region', {name:'Variant B'}).first();
+    assert.match(await scoreA.innerText(), /1 \/ 2 with JUnit marker/);
+    assert.match(await scoreB.innerText(), /2 \/ 2 with JUnit marker/);
+    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · failed · Test assigned/);
+    assert.match(await scoreB.innerText(), /Cost\s+unknown/);
+    assert.match(await scoreB.innerText(), /Total duration\s+\d+\.\d+ s/);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     await scoreB.evaluate((el, block) => el.scrollIntoView({block}), mobile ? 'start' : 'end');
     await page.screenshot({path:path.join(evidence, mobile ? 'review-comparison-mobile.png' : 'review-comparison-desktop.png')});
-    await scoreOnly.getByText('Wiederholung 1 · Nur der Score steigt', {exact:true}).click();
+    await scoreOnly.getByText('Repetition 1 · Only the score increases', {exact:true}).click();
 
-    await falseAlarm.getByText('Wiederholung 2 · Nur der Score steigt', {exact:true}).click();
-    assert.match(await falseAlarm.getByRole('region', {name:'Variante B'}).last().innerText(), /Fehlalarme\s+1/);
-    await unavailable.getByText('Wiederholung 1 · Vergleich abgebrochen', {exact:true}).click();
-    assert.equal(await unavailable.getByText('Abbruch · Modellgegenstelle nicht verfügbar').filter({visible:true}).count(), 2);
-    await dialog.getByRole('button', {name:'Schließen'}).click();
+    await falseAlarm.getByText('Repetition 2 · Only the score increases', {exact:true}).click();
+    assert.match(await falseAlarm.getByRole('region', {name:'Variant B'}).last().innerText(), /False positives\s+1/);
+    await unavailable.getByText('Repetition 1 · Comparison cancelled', {exact:true}).click();
+    assert.equal(await unavailable.getByText('Cancelled · Model endpoint unavailable').filter({visible:true}).count(), 2);
+    await dialog.getByRole('button', {name:'Close'}).click();
     assert.equal(await open.evaluate(el => el === document.activeElement), true);
     if (!mobile) {
       const endpoint = '/api/w/review-comparison-demo/jobs/run/p/f/factory/run_review_comparisons';
@@ -97,11 +97,11 @@ async function exercise(browser, url, evidence, width) {
       updateReviewComparison({id:'historic',state:'completed'}, async () => [report]);
     }, legacy);
     await open.click();
-    await dialog.getByText('Historischer Vergleich.', {exact:false}).waitFor();
-    await scoreOnly.getByText('Wiederholung 1 · Nur der Score steigt', {exact:true}).click();
-    assert.match(await scoreB.innerText(), /2 \/ 2 mit JUnit-Markierung/);
-    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · fehlgeschlagen · JUnit-Markierung vorhanden/);
-    assert.doesNotMatch(await scoreB.innerText(), /belegt/);
+    await dialog.getByText('Historical comparison.', {exact:false}).waitFor();
+    await scoreOnly.getByText('Repetition 1 · Only the score increases', {exact:true}).click();
+    assert.match(await scoreB.innerText(), /2 \/ 2 with JUnit marker/);
+    assert.match(await scoreB.innerText(), /SEARCH-EMPTY · failed · JUnit marker present/);
+    assert.doesNotMatch(await scoreB.innerText(), /supported/);
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

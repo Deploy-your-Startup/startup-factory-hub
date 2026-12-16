@@ -48,10 +48,10 @@ def test_branch_roundtrip_and_conflicts(tmp_path, monkeypatch):
     # WHEN registering and removing THEN a fresh fetch observes both and only that file changes
     registry_git.change(connection, NEW, False)
     assert project_registry.read_projects(connection)[1][1]["name"] == "second"
-    with pytest.raises(ValueError, match="aktualisieren"):
+    with pytest.raises(ValueError, match="refresh"):
         registry_git.change(stale, NEW, True)
     path.write_text(path.read_text() + "# unsaved\n")
-    with pytest.raises(ValueError, match="Schreibrechte"):
+    with pytest.raises(ValueError, match="write access"):
         registry_git.change(connection, NEW, True)
     assert "# unsaved" in path.read_text()
     path.write_text(git("show", "HEAD:projects.yaml") + "\n")

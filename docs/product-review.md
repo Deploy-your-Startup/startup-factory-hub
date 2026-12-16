@@ -1,51 +1,48 @@
-# Produktabnahme
+# Product review
 
-Öffne bei Sprowi **Produktabnahme** oder an der Ergebnisstation **Ergebnis
-ansehen**. Wähle eine Lieferung und eine Szene. Die Pfeiltasten im Auswahlfeld
-wechseln den Vergleich. Ein Klick vergrößert das Bild. Der Hub liest die
-geprüften Bildpaare bei Bedarf aus dem privaten Datenvolume. Berechtigte
-Workspace-Nutzer mit Zugriff auf die Aktion können die Bilder in den
-Windmill-Jobresultaten lesen. Verwende ausschließlich synthetische Daten.
+Open **Product review** at Sprowi, or **View result** at the result station.
+Choose a delivery and a scene. The arrow keys in the selection field switch the
+comparison. A click enlarges the image. The Hub reads the checked image pairs from
+the private data volume on demand. Authorized workspace users with access to the
+action can read the images in the Windmill job results. Use synthetic data only.
 
-## Was die Linie entscheidet
+## What the line decides
 
-Unter `workflows.feature.publish` in `factory.yaml` festlegen. Diese Felder
-ergänzen die vorhandene Konfiguration. Die Entscheidung benötigt eine
-Bestätigung für den angezeigten Liefercommit.
+Set this under `workflows.feature.publish` in `factory.yaml`. These fields extend
+the existing configuration. The decision needs a confirmation for the displayed
+delivery commit.
 
-| Feld | Vorgabe | Option |
+| Field | Default | Option |
 | --- | --- | --- |
-| `on_accept` | `record` speichert die Freigabe | `merge` fordert nach Bestätigung einen regulären Merge des prüfbaren, offenen PR an. Erfordert `mode: pull_request` und `draft: false`. |
-| `on_reject` | `record` verwirft das Ergebnis im Hub | `close_draft` schließt den zugehörigen Draft. Erfordert `mode: pull_request` und `draft: true`. |
-| `preview_resource` | leer | ID einer JSON-Ressource für eine Vorschau |
+| `on_accept` | `record` saves the approval | `merge` requests a regular merge of the reviewable, open PR after confirmation. Requires `mode: pull_request` and `draft: false`. |
+| `on_reject` | `record` discards the result in the Hub | `close_draft` closes the corresponding draft. Requires `mode: pull_request` and `draft: true`. |
+| `preview_resource` | empty | ID of a JSON resource for a preview |
 
-GitHub prüft den Merge selbst. Berechtigungen und Branch-Regeln gelten
-weiterhin. Bei geändertem Stand, fehlender Freigabe oder laufender Prüfung
-später erneut prüfen. Der Hub aktiviert keine Merge-Warteschlange.
-**Nacharbeit starten** erzeugt für einen Einzelauftrag einen neuen Versuch
-mit ergänzter Aufgabenbeschreibung. Die vorherige Lieferung bleibt erhalten.
-Für laufende Aufträge gibt es weiterhin **Abbrechen**.
+GitHub checks the merge itself. Permissions and branch rules still apply. If the
+revision has changed, an approval is missing or a check is running, try again
+later. The Hub does not activate a merge queue. For a single order, **Start
+rework** creates a new attempt with an extended task description. The previous
+delivery is kept. For running orders, **Cancel** remains available.
 
-## Eine Vorschau anbieten
+## Offer a preview
 
-Das Projekt betreibt die Vorschau selbst und verantwortet Testdaten, Zugriff
-und Abschaltung. Für eine vorhandene Vorschau in `factory-interface.yaml`
-unter `resources` den Eintrag `preview.web: {path: docs/preview.json}` ergänzen.
-In der Linie `preview_resource: preview.web` auswählen. Beispielinhalt der Datei
+The project runs the preview itself and is responsible for test data, access and
+shutdown. For an existing preview, add the entry
+`preview.web: {path: docs/preview.json}` under `resources` in
+`factory-interface.yaml`. Select `preview_resource: preview.web` in the line.
+Example content of the file
 
 ```json
-{"url":"https://demo.example.org/features/{sha}/","hint":"Mit dem Demo-Konto ausprobieren."}
+{"url":"https://demo.example.org/features/{sha}/","hint":"Try it with the demo account."}
 ```
 
-Der Hub ersetzt `{sha}` durch den vollständigen Liefercommit. Auch lokale
-URLs wie `http://127.0.0.1:8080/` sind möglich. Eine feste URL kann sich
-ändern. Sie belegt allein keinen geprüften Stand. Keine Tokens, Passwörter
-oder signierten URLs eintragen.
+The Hub replaces `{sha}` with the full delivery commit. Local URLs such as
+`http://127.0.0.1:8080/` are also possible. A fixed URL can change. On its own it
+does not prove a checked revision. Do not enter tokens, passwords or signed URLs.
 
-Für eine nachträglich gestartete Umgebung kann der Betreiber im privaten
-Datenvolume `previews/<run-id>/<liefer-sha>.json` im gleichen Format
-bereitstellen. Dieser Eintrag hat Vorrang. Optional blendet `expires` als
-Unix-Zeit in Sekunden den Link ab dem angegebenen Zeitpunkt aus. Zum Entfernen
-der Zuordnung die Datei löschen. Das Herunterfahren bleibt Aufgabe des
-Betreibers. Der Hub rendert den Link in einem neuen Tab und ruft die URL
-serverseitig nicht auf.
+For an environment started later, the operator can provide
+`previews/<run-id>/<delivery-sha>.json` in the same format in the private data
+volume. This entry takes precedence. Optionally, `expires` hides the link from the
+given time, as Unix time in seconds. Delete the file to remove the assignment.
+Shutting the preview down remains the operator's task. The Hub renders the link in
+a new tab and does not call the URL on the server side.

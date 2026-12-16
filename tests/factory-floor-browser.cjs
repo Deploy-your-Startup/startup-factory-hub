@@ -21,7 +21,7 @@ workflows:
   experiment:
     on: {approved: {workflow: feature}}
   release:
-    label: Auslieferung
+    label: Delivery
     start: compare
     stations:
       compare:
@@ -34,9 +34,9 @@ workflows:
 """
 recipe+=Path("tests/native/compact.yaml").read_text()
 feature=line.resolve_feature(factory_config.validate(recipe),core.FLOW)
-nested=recipe.replace('workflow: release','workflow: gate').replace('label: Auslieferung','label: Versand')+"""
+nested=recipe.replace('workflow: release','workflow: gate').replace('label: Delivery','label: Shipping')+"""
   gate:
-    label: Eingangskontrolle
+    label: Intake control
     start: forward
     stations:
       forward:
@@ -55,13 +55,13 @@ async function visit(browser,mobile,flow) {
   const errors=[],writes=[];
   page.on('pageerror',err=>errors.push(err.message));
   const factory={id:'factory',name:'Druckerei',project_id:'repo',effective:flow,configuration:flow,integration_line:integration};
-  const runs=[{id:'one',factory_id:factory.id,task:'Layout prüfen',stage:'approval',state:'awaiting_approval',created:1},
-    {id:'two',factory_id:factory.id,task:'Farben wählen',stage:'result',state:'completed',created:2,
+  const runs=[{id:'one',factory_id:factory.id,task:'Check layout',stage:'approval',state:'awaiting_approval',created:1},
+    {id:'two',factory_id:factory.id,task:'Choose colors',stage:'result',state:'completed',created:2,
       release_decision:{outcome:'clean',target:'complete',steps:[{line:'release',station:'compare',outcome:'clean'}]}}];
   const state={factories:[factory],runs,projects:[{id:'repo',name:'Druckerei'}],chats:[],factory:flow,stations:flow.stations,
     experiment_line:experiment,provider:null,model_providers:[],project_registry:{connected:false},windmill:{configured:true}};
   const discovery={entry:'intake',spine:['intake'],stations:{
-    intake:{label:'Auftrag prüfen',uses:'feature.prepare',crew:'machine',on:{}}
+    intake:{label:'Review order',uses:'feature.prepare',crew:'machine',on:{}}
   }};
   state.portfolio={ideas:[],discovery,halls:[{name:'Druckerei',line:discovery,runs:[],receipt:null}]};
   await page.route('**/*',route=>{
@@ -79,19 +79,19 @@ async function visit(browser,mobile,flow) {
   // GIVEN two connected lines and one measured experiment WHEN opening the factory
   // THEN the same station artwork and actual branches are present, including the waiting order.
   await page.goto(origin+'/?fabrik=factory&view=runs');
-  const map=page.getByRole('region',{name:'Produktionslinien erkunden'});
-  const detail=page.getByRole('complementary',{name:'Details zur Linie'});
+  const map=page.getByRole('region',{name:'Explore production lines'});
+  const detail=page.getByRole('complementary',{name:'Line details'});
   const gate=map.locator('.ff-station[data-line="feature"][data-station="approval"]');
   await gate.waitFor();
   assert.equal(await gate.getAttribute('data-active'),'true');
   // GIVEN the resolved YAML, derive expectations independently of the UI model.
   // WHEN opening the overview THEN every line occurs exactly once in all views.
   const expected=[
-    ['feature','Standardlinie'],['ideas','Ideenentwicklung'],['integration',integration.line_label],['experiment',experiment.line_label],
+    ['feature','Standard line'],['ideas','Idea development'],['integration',integration.line_label],['experiment',experiment.line_label],
     ...Object.entries(flow.routing.workflows).map(([id,line])=>['workflow:'+id,line.label||id])
   ].sort();
-  const nav=page.getByRole('navigation',{name:'Produktionslinien'});
-  assert.equal(await page.locator('#runs-count').innerText(),expected.length+' Produktionslinien · 2 Läufe · 1 offen');
+  const nav=page.getByRole('navigation',{name:'Production lines'});
+  assert.equal(await page.locator('#runs-count').innerText(),expected.length+' production lines · 2 runs · 1 open');
   assert.deepEqual((await map.locator('.ff-line:visible').evaluateAll(nodes=>
     nodes.map(n=>[n.dataset.line,n.getAttribute('aria-label')]))).sort(),expected);
   assert.deepEqual((await nav.locator('.production-line:visible strong').allTextContents()).sort(),
@@ -103,51 +103,51 @@ async function visit(browser,mobile,flow) {
     const card=nav.locator('.production-line[data-line="'+id+'"]');
     assert.ok(stations>0,id);
     assert.equal(await card.locator('small').innerText(),
-      stations+(stations===1?' Station':' Stationen')+' · '+(id==='feature'?'1 offen':'Keine offenen Läufe'),id);
+      stations+(stations===1?' Station':' stations')+' · '+(id==='feature'?'1 open':'No open runs'),id);
   }
   assert.equal(await map.locator('.ff-station .cell-t').count(),Object.keys(flow.stations).length+
     Object.keys(integration.stations).length+Object.keys(experiment.stations).length+1+
     Object.values(flow.routing.workflows).reduce((n,line)=>n+Object.keys(line.stations).length,0));
-  assert.match(await map.innerText().catch(()=>map.textContent()),/Konflikt erkannt/i);
+  assert.match(await map.innerText().catch(()=>map.textContent()),/Conflict detected/i);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // WHEN zooming and exploring with touch or keyboard THEN details and navigation are usable.
   const initialZoom=parseInt(await page.locator('.ff-zoom').locator('button').nth(1).innerText());
-  await page.getByRole('button',{name:'Vergrößern',exact:true}).and(page.locator('.ff-zoom button')).click();
+  await page.getByRole('button',{name:'Zoom in',exact:true}).and(page.locator('.ff-zoom button')).click();
   assert.equal(parseInt(await page.locator('.ff-zoom').locator('button').nth(1).innerText()),initialZoom+15);
   if(mobile)await gate.tap();else await gate.press('Enter');
-  await detail.getByText(/Layout prüfen/).waitFor();
+  await detail.getByText(/Check layout/).waitFor();
   await page.keyboard.press('Escape');
   await detail.waitFor({state:'hidden'});
   const probe=map.locator('.ff-station[data-line="workflow:release"][data-station="route:compare"]');
   if(mobile)await probe.tap();else await probe.click();
-  await detail.getByText('Konfliktfrei',{exact:true}).waitFor();
-  await detail.getByText('Konflikt erkannt',{exact:true}).waitFor();
+  await detail.getByText('No conflicts',{exact:true}).waitFor();
+  await detail.getByText('Conflict detected',{exact:true}).waitFor();
   await detail.getByRole('button',{name:'Integration',exact:true}).click();
-  await detail.getByRole('button',{name:/→ Integrationslinie/}).click();
-  await detail.getByRole('heading',{name:'Integrationslinie'}).waitFor();
+  await detail.getByRole('button',{name:/→ Integration line/}).click();
+  await detail.getByRole('heading',{name:'Integration line'}).waitFor();
   assert.deepEqual(await map.locator('.ff-station[data-line="integration"]').evaluateAll(
     nodes=>nodes.map(node=>node.dataset.station).sort()),['analyze','implement','result','review','verify']);
-  assert.match(await detail.innerText(),/Analyse/);
-  assert.doesNotMatch(await detail.innerText(),/Brief|Planreview|Freigabe/);
-  await detail.getByRole('button',{name:'Details schließen'}).click();
+  assert.match(await detail.innerText(),/Analysis/);
+  assert.doesNotMatch(await detail.innerText(),/Brief|Plan review|Approval/);
+  await detail.getByRole('button',{name:'Close details'}).click();
   await page.locator('#floor-toggle').click();
   assert.ok(await map.isHidden());
   // WHEN the map is collapsed THEN a custom line card still opens its own stations.
   const label=flow.routing.workflows.release.label;
   const release=nav.getByRole('button',{name:new RegExp(label)});
-  assert.match(await release.innerText(),/2 Stationen/);
+  assert.match(await release.innerText(),/2 stations/);
   await release.click();
   await map.waitFor();
   await detail.getByRole('heading',{name:label}).waitFor();
-  await detail.getByRole('button',{name:'Git-Prüfung'}).click();
-  await detail.getByText('Konfliktfrei',{exact:true}).waitFor();
+  await detail.getByRole('button',{name:'Git check'}).click();
+  await detail.getByText('No conflicts',{exact:true}).waitFor();
   // The designer shows just the standard line, even in a multi-line factory.
-  await nav.getByRole('link',{name:/Standardlinie/}).click();
+  await nav.getByRole('link',{name:/Standard line/}).click();
   await page.locator('#designer-hall .hall-svg').waitFor();
-  assert.equal(await page.locator('#designer-selection').innerText(),'Gesamte Standardlinie');
-  assert.equal(await page.locator('#designer-preview-status').innerText(),'Aktuelle Standardlinie · kein offener Vorschlag');
-  for(const action of ['verkleinern','einpassen','vergrößern']) {
-    assert.ok(await page.getByRole('button',{name:'Standardlinie '+action,exact:true}).isVisible());
+  assert.equal(await page.locator('#designer-selection').innerText(),'Entire standard line');
+  assert.equal(await page.locator('#designer-preview-status').innerText(),'Current standard line · no open proposal');
+  for(const action of ['Zoom out','Fit','Zoom in']) {
+    assert.ok(await page.getByRole('button',{name:action+' standard line',exact:true}).isVisible());
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(writes,[]);

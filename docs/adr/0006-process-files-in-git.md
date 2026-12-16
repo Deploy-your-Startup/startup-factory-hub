@@ -1,52 +1,49 @@
-# ADR 0006 · Prozessänderungen genehmigen und in Git speichern
+# ADR 0006 · Approve process changes and save them in Git
 
-Entscheidung vom 14. Dezember 2026. Präzisiert ADR 0003 und ersetzt die dort
-beschriebene Vererbung aus Portfolio und gespeicherten Hub-Einstellungen.
+Decision of 14 December 2026. Clarifies ADR 0003 and replaces the inheritance from
+portfolio and saved Hub settings described there.
 
-Jedes Startup besitzt seine eigene `factory.yaml` und `factory-interface.yaml`.
-Die initiale Prozessdatei stammt normalerweise aus dem Startup-Template.
-Das Startup-Factory-Repository enthält keine gemeinsame Prozessdatei.
-Die Prozessdefinitionen werden nicht aus dem Workspace geerbt oder kopiert.
-Fehlen einem älteren Startup die Dateien, kann der Hub ihre Anlage gegen seine
-eingebauten Engine-Standardwerte vorbereiten; die Genehmigung schreibt sie
-ausschließlich in dieses Startup.
+Every startup has its own `factory.yaml` and `factory-interface.yaml`. The initial
+process file normally comes from the startup template. The Startup Factory
+repository contains no shared process file. The process definitions are neither
+inherited nor copied from the workspace. If an older startup lacks the files, the
+Hub can prepare their creation against its built-in engine defaults; the approval
+writes them to this startup only.
 
-Designer und Auftragsformular zeigen die fehlenden Dateinamen mit der Aktion
-**Initialisieren**. Dafür liest der Hub am aktuellen Git-Stand Projektdateien
-und gängige Build-/Testdefinitionen; der Agent kann weitere Dateien recherchieren
-oder nach fehlenden Befehlen fragen. Der Vorschlag darf ausschließlich die
-fehlenden Verträge anlegen. Bestehende Dateien werden dabei nicht verändert,
-Projektbefehle nicht ausgeführt. Eine separate Genehmigung schreibt die Dateien.
+The designer and order form show the missing file names with the action
+**Initialize**. For this, the Hub reads project files and common build and test
+definitions at the current Git revision; the agent can research further files or
+ask about missing commands. The proposal may only create the missing contracts.
+Existing files are not changed and project commands are not executed. A separate
+approval writes the files.
 
-Der Hub liest die aktive Prozessdefinition aus dem verbundenen Git-Branch.
-Der Chat und die manuellen Designer-Einstellungen erzeugen geprüfte Änderungen
-an diesen Dateien. Die menschliche Genehmigung gilt für Repository, Branch,
-Ausgangscommit und Dateiunterschied. Der feste Schreibpfad darf ausschließlich
-`factory.yaml` und `factory-interface.yaml` ändern. Der Agent selbst erhält
-keine allgemeine Shell oder zusätzliche Git-Schreibrechte.
+The Hub reads the active process definition from the connected Git branch. The chat
+and the manual designer settings create reviewed changes to these files. The human
+approval applies to the repository, branch, base commit and file diff. The fixed
+write path may only change `factory.yaml` and `factory-interface.yaml`. The agent
+itself receives no general shell and no additional Git write permissions.
 
-Die Übernahme erstellt einen Commit und überträgt ihn ohne Force-Push auf den
-konfigurierten Branch. Sie erfordert dessen Schreibfreigabe. Geschützte Branches,
-veraltete Vorschläge und ungespeicherte Änderungen eines lokalen Quellcheckouts
-führen zu einem sichtbaren Fehler. Es gibt keinen Ersatzspeicher für aktive
-Prozesse, wenn Git das Schreiben ablehnt. Wer einen geschützten Hauptbranch
-nutzt, muss einen geeigneten Prozessbranch verbinden oder die Änderung extern
-über den üblichen Pull-Request-Weg übernehmen.
+Applying creates a commit and pushes it to the configured branch without force. It
+requires write access to that branch. Protected branches, outdated proposals and
+unsaved changes in a local source checkout lead to a visible error. There is no
+substitute store for active processes if Git refuses the write. Anyone using a
+protected main branch must connect a suitable process branch or adopt the change
+externally through the usual pull request route.
 
-Windmill speichert weiterhin Konversationen, Genehmigungen und Ausführungsdaten.
-Ein Auftrag hält die aufgelöste Konfiguration und die verwendeten Git-Stände
-fest. Ein späterer Prozesscommit verändert keinen alten Auftrag. Frühere
-Hub-Konfigurationen werden nicht gelöscht; der Editor kann sie als Entwurf für
-eine ausdrücklich genehmigte Migration laden. Sie überschreiben Git nicht.
+Windmill continues to store conversations, approvals and execution data. An order
+records the resolved configuration and the Git revisions used. A later process
+commit does not change an old order. Earlier Hub configurations are not deleted;
+the editor can load them as a draft for an explicitly approved migration. They do
+not override Git.
 
-Die generische Engine-Vorlage des Hubs bleibt über `extends: hub` verfügbar.
-Sie beschreibt unterstützte Operationen und verbindliche Freigabegrenzen.
-Das ist keine Vererbung einer Prozessdefinition aus dem Workspace.
+The Hub's generic engine template remains available through `extends: hub`. It
+describes supported operations and binding approval limits. This is not
+inheritance of a process definition from the workspace.
 
-Verhaltenstests: `tests/native/test_process_files.py` prüft echte lokale
-Git-Repositories, fehlende Schnittstellen, konkurrierende Änderungen,
-unveränderte andere Startups und Workspaces ohne gemeinsame Prozessdatei.
-`tests/native/process_files.py` und `tests/process-files-browser.cjs` prüfen
-Genehmigung und Speicherung durch die Oberfläche und echte Windmill-Jobs
-im isolierten Testworkspace `factory-process-test`. Der Modellanbieter ist
-eine lokale Testgegenstelle; es werden keine externen Modelle aufgerufen.
+Behavior tests: `tests/native/test_process_files.py` checks real local Git
+repositories, missing interfaces, competing changes, other startups that stay
+unchanged and workspaces without a shared process file.
+`tests/native/process_files.py` and `tests/process-files-browser.cjs` check approval
+and saving through the interface and real Windmill jobs in the isolated test
+workspace `factory-process-test`. The model provider is a local test double; no
+external models are called.

@@ -6,11 +6,11 @@ import {labelOf,portfolioScene} from './portfolio-ui.js';
 
 const $ = id => document.getElementById(id);
 const labels = new Map(Object.entries({
-  pass:'Bestanden', approve:'Freigegeben', reject:'Abgelehnt', revise:'Überarbeiten',
-  questions:'Rückfrage', failed:'Fehlgeschlagen', completed:'Abgeschlossen'
+  pass:'Passed', approve:'Approved', reject:'Rejected', revise:'Revise',
+  questions:'Question', failed:'Failed', completed:'Completed'
 }));
 const outcome = key => labels.get(key) || outcomeLabel(key);
-const terminal = new Map([['stop','Stopp'],['complete','Abschluss']]);
+const terminal = new Map([['stop','Stop'],['complete','Completion']]);
 const isOpen = entry => !entry.previous && ['waiting','running','queued'].includes(entry.status);
 
 function stations(graph, entries, portfolio) {
@@ -41,7 +41,7 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
   }
   const main = entries.filter(e=>e.runId && !e.experiment && !e.linked);
   if (flow?.stations) {
-    const feature = add('feature','Standardlinie',main,stations(flow,main),'runs-designer');
+    const feature = add('feature','Standard line',main,stations(flow,main),'runs-designer');
     const graph = flow.routing;
     if (graph?.stations) {
       const byId = new Map(runs.map(run=>[run.id,run]));
@@ -65,7 +65,7 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
           const child = called && graph.workflows?.[s.workflow];
           const target = child ? 'workflow:'+s.workflow : 'integration';
           const caption = called ? child?.label || (child ? s.workflow : 'Integration') :
-            s.uses==='git_merge' ? 'Git-Prüfung' : 'Dateipfade';
+            s.uses==='git_merge' ? 'Git check' : 'File paths';
           if (!direct) line.stations.push({id:key(name),label:caption+' · '+name,short:caption,
             kind:'script',crew:'machine',role:'station',icon:called?'launch':'scan',next,paths:s.paths,
             advance:called?'completed':s.uses==='git_merge'?'clean':'matched',
@@ -73,7 +73,7 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
           for (const v of Object.values(s.next)) if (Object.hasOwn(block.stations,v)) queue.add(v);
           if (!called) continue;
           const incoming = [];
-          if (block.start===name) incoming.push(at?'Geprüft':'Aufruf');
+          if (block.start===name) incoming.push(at?'Checked':'Call');
           for (const node of Object.values(block.stations)) {
             for (const [result,v] of Object.entries(node.next)) if (v===name) incoming.push(outcome(result));
           }
@@ -87,24 +87,24 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
       }
       connect(feature,graph,feature.stations.find(s=>s.role==='handoff'));
     } else if (flow.release_check?.next?.conflict==='integration') {
-      edge('feature','integration','Konflikt erkannt');
+      edge('feature','integration','Conflict detected');
     } else if (integration && !flow.release_check && manual) {
-      edge('feature','integration',manual==='production_line.completed'?'Zwei Ergebnisse':'Manuelle Auswahl');
+      edge('feature','integration',manual==='production_line.completed'?'Two results':'Manual selection');
     }
   }
   if (integration) {
     const items = entries.filter(e=>e.linked);
-    add('integration',integration.line_label || 'Integrationslinie',items,stations(integration,items),'runs-integration');
+    add('integration',integration.line_label || 'Integration line',items,stations(integration,items),'runs-integration');
   }
   if (experiment) {
     const items = entries.filter(e=>e.experiment);
     add('experiment',experiment.line_label,items,stations(experiment,items),'runs-experiment');
-    if (flow?.experiment_handoff?.workflow==='feature') edge('experiment','feature','Ziel erreicht + bestätigt');
+    if (flow?.experiment_handoff?.workflow==='feature') edge('experiment','feature','Goal reached + confirmed');
   }
   if (extra?.stations) {
-    const items = research ? ideas.map(r=>({job:r.job,title:r.title || 'Idee',stageId:r.station,status:r.outcome,statusLabel:r.outcome})) :
+    const items = research ? ideas.map(r=>({job:r.job,title:r.title || 'Idea',stageId:r.station,status:r.outcome,statusLabel:r.outcome})) :
       entries.filter(e=>e.job);
-    add('ideas',research?'Ideenentwicklung':'Portfoliolinie',items,stations(extra,items,true),'runs-hall');
+    add('ideas',research?'Idea development':'Portfolio line',items,stations(extra,items,true),'runs-hall');
   }
   return {lines,edges};
 }
@@ -151,9 +151,9 @@ export function showFloor(model, identity) {
       host.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});
       mark();
     });
-    close.setAttribute('aria-label','Details schließen');
+    close.setAttribute('aria-label','Close details');
     const header=el('div','','floor-detail-head');
-    header.append(el('span',station?line.label:'Produktionslinie','eyebrow'),close);
+    header.append(el('span',station?line.label:'Production line','eyebrow'),close);
     const title=el('h3',station?.label || line.label);
     panel.replaceChildren(header,title);
     if (line.id.startsWith('workflow:') && !station) {
@@ -179,14 +179,14 @@ export function showFloor(model, identity) {
     const current=line.items.filter(item=>item.stageId===key && isOpen(item));
     const active=current.length ? current : line.items.filter(isOpen);
     const recent=active.length ? active : line.items.slice(0,3);
-    if (recent.length) panel.append(el('h4',current.length?'An dieser Station':active.length?'Offene Läufe der Linie':'Letzte Läufe der Linie'));
+    if (recent.length) panel.append(el('h4',current.length?'At this station':active.length?'Open runs on this line':'Recent runs on this line'));
     for (const item of recent) {
       if (!item.runId && !item.job) continue;
       const button=action(item.title+' · '+item.statusLabel,()=>navigatePlot(item));
       button.classList.add('floor-order');
       panel.append(button);
     }
-    panel.append(action(line.id.startsWith('workflow:')?'Designer öffnen →':'Linie öffnen →',()=>$(line.link).click()));
+    panel.append(action(line.id.startsWith('workflow:')?'Open designer →':'Open line →',()=>$(line.link).click()));
     panel.hidden=false;
     if (focus) { panel.scrollTop=0; close.focus({preventScroll:true}); }
   }
@@ -197,7 +197,7 @@ export function showFloor(model, identity) {
   const toggle=$('floor-toggle');
   function toggleFloor(open) {
     $('floor-map').hidden=!open;
-    toggle.textContent=open?'Karte ausblenden':'Karte einblenden';
+    toggle.textContent=open?'Hide map':'Show map';
     toggle.setAttribute('aria-expanded',String(open));
   }
   toggle.onclick=()=>toggleFloor($('floor-map').hidden);

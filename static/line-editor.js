@@ -16,19 +16,19 @@ function showGraph(config, base, name) {
   const changed = config !== base;
   const route = $('line-route');
   route.replaceChildren();
-  $('line-count').textContent = Object.keys(flow.stations).length+' Stationen';
-  $('line-preview-state').textContent = changed ? 'Vorschau' : 'Aktuelle Linie';
+  $('line-count').textContent = Object.keys(flow.stations).length+' stations';
+  $('line-preview-state').textContent = changed ? 'Preview' : 'Current line';
   $('line-contract').hidden = !error;
-  $('line-contract').textContent = error ? 'Vor dem nächsten Auftrag prüfen · '+error : '';
-  detail.textContent = 'Wähle eine Station, um ihre Aufgabe zu sehen.';
+  $('line-contract').textContent = error ? 'Review before the next order · '+error : '';
+  detail.textContent = 'Choose a station to see what it does.';
   function inspect(id) {
     const station = flow.stations[id];
     for (const link of hall.querySelectorAll('a')) link.dataset.selected = String(link.getAttribute('href') === '#configure-'+id);
     for (const step of route.children) step.firstChild.setAttribute('aria-pressed',String(step.dataset.id === id));
-    const description = station.kind === 'agent' ? station.model || 'Workspace-Standard' :
+    const description = station.kind === 'agent' ? station.model || 'Workspace default' :
       station.checks?.length ? [...(station.setup || []), ...station.checks].join(' · ') :
       id === 'verify' && harness?.commands?.length ? harness.commands.join(' · ') :
-      station.kind === 'human' ? 'Deine Entscheidung' : 'Windmill-Worker';
+      station.kind === 'human' ? 'Your decision' : 'Windmill-Worker';
     detail.textContent = station.number+' · '+station.label+' · '+description;
   }
   renderConfigurationHall(hall,flow,name,null,inspect);
@@ -38,7 +38,7 @@ function showGraph(config, base, name) {
     const station = flow.stations[id];
     link.dataset.changed = String(!previous || previous.label !== station.label ||
       previous.number !== station.number || String(previous.checks) !== String(station.checks));
-    const label = link.dataset.label+' ansehen';
+    const label = link.dataset.label+' · View';
     link.setAttribute('aria-label',label);
     link.querySelector('title').textContent = label;
     if (link.classList.contains('branch')) continue;
@@ -86,12 +86,12 @@ export function initLineEditor({getContext, api, refresh, toast}) {
       const row = node('li','');
       row.dataset.station = check.id;
       const name = Object.assign(node('input',''), {value:check.label, maxLength:100, required:true});
-      const nameLabel = node('label','Bezeichnung');
+      const nameLabel = node('label','Label');
       nameLabel.append(name);
       name.oninput = () => { check.label = name.value; };
-      const action = node('select',''), actionLabel = node('label','Prüfaktion');
+      const action = node('select',''), actionLabel = node('label','Check action');
       const available = check.checks.length === 1 && actions.includes(check.checks[0]);
-      action.append(new Option(check.checks.join(' · ') || 'Aktion auswählen', '',
+      action.append(new Option(check.checks.join(' · ') || 'Choose action', '',
         false, !available), ...actions.map(id => new Option(id,id,false,available && check.checks[0]===id)));
       action.options[0].disabled = true;
       action.disabled = inherited.has(check.id);
@@ -99,7 +99,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
       actionLabel.append(action);
       const buttons = node('div','');
       buttons.className = 'line-check-order';
-      for (const [offset,title] of [[-1,'Nach oben'],[1,'Nach unten']]) {
+      for (const [offset,title] of [[-1,'Move up'],[1,'Move down']]) {
         const button = Object.assign(node('button',title), {type:'button'});
         const target = index + offset;
         button.disabled = target < 0 || target >= checks.length;
@@ -111,7 +111,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
         buttons.append(button);
       }
       if (!action.disabled) {
-        const remove = Object.assign(node('button','Entfernen'), {type:'button'});
+        const remove = Object.assign(node('button','Remove'), {type:'button'});
         remove.onclick = () => {
           checks.splice(index,1);
           renderChecks(checks[index]?.id || checks[index-1]?.id);
@@ -125,19 +125,19 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     }));
     add.disabled = !actions.length || checks.length >= 64;
     $('line-checks-hint').textContent = actions.length
-      ? 'Diese Stationen laufen vor der abschließenden Pflichtprüfung.'
-      : 'Im verbundenen Projekt sind keine Prüfaktionen verfügbar.';
+      ? 'These stations run before the final mandatory check.'
+      : 'No check actions are available in the connected project.';
     if (focus) [...list.children].find(row => row.dataset.station === focus)?.querySelector('input').focus();
   }
 
   function lock(edit, text) {
     edit.request++;
     controls.disabled = save.disabled = true;
-    message(text+' Öffne den Editor erneut.',true);
+    message(text+' Open the editor again.',true);
   }
 
   function failed(edit, error) {
-    if (error.status === 409) lock(edit,'Die Fabrik wurde inzwischen geändert.');
+    if (error.status === 409) lock(edit,'The factory has changed in the meantime.');
     else message(error.message,true);
   }
 
@@ -150,20 +150,20 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     more.disabled = rework >= 10;
     save.disabled = true;
     edit.proposal = null;
-    $('line-preview-state').textContent = 'Letzter gültiger Stand';
-    if (!line.review && !line.second_review) return message('Lass mindestens ein Review aktiv.',true);
-    if (!rounds.validity.valid) return message('Wähle eine ganze Zahl von 0 bis 10.',true);
+    $('line-preview-state').textContent = 'Last valid state';
+    if (!line.review && !line.second_review) return message('Keep at least one review active.',true);
+    if (!rounds.validity.valid) return message('Choose a whole number from 0 to 10.',true);
     const base = edit.config;
     const checksChanged = Boolean(base.stale_inherited_checks?.length) || JSON.stringify(edit.checks) !== edit.initialChecks;
     if (edit.checks.some(check => !check.label.trim() || !check.checks.length)) {
-      return message('Gib jeder zusätzlichen Prüfung eine Bezeichnung und wähle eine Aktion.',true);
+      return message('Give every additional check a label and choose an action.',true);
     }
     const optionsChanged = keys.some(key => line[key] !== base.line[key]) || rework !== edit.initialRounds;
     if (!optionsChanged && !checksChanged) {
       showGraph(base,base,edit.name);
-      return message('Die Änderungen gelten nur für neue Aufträge und Versuche.');
+      return message('The changes apply to new orders and attempts only.');
     }
-    message('Vorschau wird geprüft …');
+    message('Checking preview …');
     const proposal = {
       revision:base.revision,
       ...(optionsChanged ? {line,rework} : {}),
@@ -177,8 +177,8 @@ export function initLineEditor({getContext, api, refresh, toast}) {
       save.disabled = false;
       const stale = base.stale_inherited_checks || [];
       message(stale.length
-        ? 'Beim Speichern entfallen die Verweise auf '+stale.join(', ')+' aus dem Entwurf.'
-        : 'Noch nicht gespeichert. Laufende Aufträge behalten ihre bisherige Linie.');
+        ? 'Saving removes the references to '+stale.join(', ')+' from the draft.'
+        : 'Not saved yet. Running orders keep their previous line.');
     } catch (error) {
       if (current(edit) && request === edit.request) failed(edit,error);
     }
@@ -201,8 +201,8 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     add.disabled = true;
     $('line-count').textContent = $('line-detail').textContent = '';
     $('line-contract').hidden = true;
-    $('line-preview-state').textContent = 'Aktuelle Linie';
-    message('Linie wird geladen …');
+    $('line-preview-state').textContent = 'Current line';
+    message('Loading line …');
     dialog.showModal();
     try {
       const config = await api(edit.url);
@@ -239,13 +239,13 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     if (!edit?.proposal || !current(edit) || save.disabled) return;
     edit.saving = controls.disabled = save.disabled = true;
     for (const button of closeButtons) button.disabled = true;
-    message('Linie wird gespeichert …');
+    message('Saving line …');
     try {
       await api(edit.url,{...edit.proposal,preview:false});
       if (!current(edit)) return;
       dialog.close();
       await refresh();
-      toast('Linie für '+edit.name+' übernommen.');
+      toast('Line for '+edit.name+' applied.');
     } catch (error) {
       if (!current(edit)) return;
       controls.disabled = false;
@@ -263,7 +263,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     if (!factory || session.id !== factory.id) return dialog.close();
     if (!session.saving && (blocked || factory.project_id !== session.project ||
       !equal(session.raw,factory.configuration) || !equal(session.effective,factory.effective))) {
-      lock(session,blocked || 'Die Fabrik wurde inzwischen geändert.');
+      lock(session,blocked || 'The factory has changed in the meantime.');
     }
   };
 }
