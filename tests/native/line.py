@@ -100,7 +100,9 @@ def configure(factory_id, other_id, endpoint):
     for name, station in config["stations"].items():
         if station["kind"] == "agent":
             provider = alternate if name in {"frontend", "second_review"} else default
-            station.update(provider_id=provider["id"], model=provider["model"], instructions="PROOF_" + name)
+            station.update(model=provider["model"], instructions="PROOF_" + name)
+            if provider is alternate:
+                station["provider_id"] = alternate["id"]
     return approved_edit(
         "edit_factory_config",
         factory_id=factory_id,

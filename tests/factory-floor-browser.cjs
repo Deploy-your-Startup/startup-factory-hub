@@ -83,6 +83,16 @@ async function visit(browser,mobile,flow) {
   const detail=page.getByRole('complementary',{name:'Line details'});
   const gate=map.locator('.ff-station[data-line="feature"][data-station="approval"]');
   await gate.waitFor();
+  // GIVEN the real Hub WHEN switching brand THEN the mark changes independently of work status.
+  const mark = page.locator('header .brand-symbol');
+  const color = () => mark.evaluate(el => getComputedStyle(el).color);
+  const lamp = () => gate.locator('.cell-t').first().evaluate(el => getComputedStyle(el).fill);
+  const waiting = await lamp();
+  assert.equal(await color(), 'rgb(255, 206, 116)');
+  await page.evaluate(() => document.documentElement.dataset.brand = 'blue');
+  assert.equal(await color(), 'rgb(169, 197, 223)');
+  assert.equal(await lamp(), waiting);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-brand'));
   assert.equal(await gate.getAttribute('data-active'),'true');
   // GIVEN the resolved YAML, derive expectations independently of the UI model.
   // WHEN opening the overview THEN every line occurs exactly once in all views.

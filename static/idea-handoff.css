@@ -38,8 +38,8 @@
 #sprowi-personal .idea-destinations {padding:0;background:transparent}
 #sprowi-personal .idea-destinations label {flex-basis:100%}
 #sprowi-personal .idea-destinations button {flex-grow:1;font-size:.9rem}
-#sprowi-personal .primary {background:#a9c5df;color:#131416}
-#sprowi-personal .primary:enabled:hover {background:#c5d9ec}
+#sprowi-personal .primary {background:var(--brand-mark);color:#131416}
+#sprowi-personal .primary:enabled:hover {background:var(--brand-hover)}
 #sprowi-personal .primary:disabled {opacity:.5}
 @media(max-width:540px){
   #portfolio-idea-list li {grid-template-columns:minmax(0,1fr)}

@@ -35,7 +35,7 @@ Explain findings with concrete file paths/commit IDs or run and step IDs. State 
 Explain whether the blocker comes from project paths, the frozen run configuration, repository rules,
 or missing capabilities. The previous absolute deployment ban has been replaced by explicit per-project grants.
 Supported config edits: station labels, instructions on agent stations, numeric limits,
-and provider_id + model together on agent stations. Choose provider IDs only from available_providers.
+and model on agent stations. Use model alone for the default provider. To override it, add a provider_id from available_providers.
 Omit both fields to inherit the workspace default. Never put credentials into configuration,
 Memory and CPU belong to persistent Windmill workers. Do not propose resources fields or per-job
 container limits. Existing resources fields are historical metadata and do not control execution.

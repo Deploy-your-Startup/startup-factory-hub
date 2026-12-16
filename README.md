@@ -176,6 +176,12 @@ revision. If the connected project changes, the standard schedule needs to be
 confirmed again. An open predecessor of the same standard schedule prevents the
 next start. Approvals still apply.
 
+In `factory.yaml`, an AI station needs only, for example,
+`review: {model: claude-sonnet-5-5}` under `workflows.feature.stations`. At the
+start, the Hub uses the default provider, which must support the selected model.
+Adding `provider_id` next to `model` selects another connected provider. A running
+order keeps its selection.
+
 Without a model choice, the line defaults apply. An explicit choice on the
 standard line applies to all AI stations of the run. The budget is checked
 between model calls. One call can exceed the limit. When the limit is reached, a
@@ -812,3 +818,12 @@ created again for the same tag or the same GHSA. The workflow does not update th
 runtime automatically.
 
 Local trial run with a signed-in GitHub CLI: `python3 scripts/windmill_watch.py`.
+
+## Brand colors
+
+The website maintains the [color variants and logos](https://github.com/Deploy-your-Startup/deploy-your-startup-website/tree/main/frontend/brand).
+Copy the exported file `frontend/public/brand.css` to the Hub as `static/palette.css`.
+The Hub loads it locally without accessing the website. To switch in the Hub, set
+`data-brand="blue"` or `data-brand="gold"` on the HTML root element in `static/index.html`.
+Without the attribute, the exported default applies. The colors of the machines and the
+order states are independent of it.

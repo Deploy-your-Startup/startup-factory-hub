@@ -50,8 +50,8 @@ export function initStationModelUi(value){hooks=value;
   if(target===selected){
    target.revision=saved.revision;
    const station={...selected.station};
-   if(pair[0]){station.provider_id=pair[0];station.model=pair[1];}
-   else{delete station.provider_id;delete station.model;}
+   if(pair[0])station.provider_id=pair[0];else delete station.provider_id;
+   if(pair[1])station.model=pair[1];else delete station.model;
    station.effort=effort;
    target.station=station;
   }
@@ -80,12 +80,13 @@ export function fillModels(select,effort,catalogs,station,standard){
   for(const model of catalog.models)group.append(new Option(model,JSON.stringify([catalog.provider_id,model])));
   select.append(group);
  }
- const selected=station.provider_id?JSON.stringify([station.provider_id,station.model]):'';
+ const selected=station.model?JSON.stringify([station.provider_id??null,station.model]):'';
+ if(selected&&!station.provider_id)select.append(new Option(station.model+' · Default provider',selected));
  if(selected&&![...select.options].some(o=>o.value===selected))select.append(new Option(station.model+' · saved choice',selected));
  select.value=selected;
  function update(value){
   const [id,model]=select.value?JSON.parse(select.value):[standard?.id,standard?.model];
-  const supported=catalogs.find(c=>c.provider_id===id)?.efforts?.[model];
+  const supported=catalogs.find(c=>c.provider_id===(id??standard?.id))?.efforts?.[model];
   const levels=['none','minimal','low','medium','high','xhigh'].filter(level=>supported?supported.includes(level):!['none','minimal'].includes(level));
   effort.replaceChildren(new Option('Model default',''),...levels.map(level=>new Option(level,level)));
   if(value&&levels.includes(value))effort.value=value;

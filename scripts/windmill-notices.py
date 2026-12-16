@@ -2,12 +2,15 @@
 
 import re
 import shutil
+from itertools import chain
 from pathlib import Path
 
 output = Path("/notices")
 output.mkdir()
 sources = set()
-for dependency in Path("target/release/deps").glob("*.d"):
+# Cargo 1.100 places dep-info in per-package build directories.
+release = Path("target/release")
+for dependency in chain(release.glob("deps/*.d"), release.glob("build/*/*/out/*.d")):
     # Cargo writes absolute paths for registry and Git dependencies into dep-info.
     for path in re.findall(r"/usr/local/cargo/(?:registry/src|git/checkouts)/[^/\s]+/[^/\s]+/", dependency.read_text()):
         sources.add(Path(path))
