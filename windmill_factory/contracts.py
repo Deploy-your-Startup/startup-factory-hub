@@ -83,7 +83,10 @@ def interface(raw):
         if (
             not isinstance(name, str)
             or not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
-            or set(action) - {"argv", "report", "selectable", "evidence"}
+            or set(action) - {"argv", "report", "selectable", "evidence", "review_images"}
+            or ("review_images" in action and (
+                "evidence" not in action or type(action["review_images"]) is not bool
+            ))
             or ("selectable" in action and (
                 not name.startswith("checks.") or type(action["selectable"]) is not bool
             ))

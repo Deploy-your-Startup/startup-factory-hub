@@ -827,3 +827,13 @@ The Hub loads it locally without accessing the website. To switch in the Hub, se
 `data-brand="blue"` or `data-brand="gold"` on the HTML root element in `static/index.html`.
 Without the attribute, the exported default applies. The colors of the machines and the
 order states are independent of it.
+
+### Images in the automated review
+
+For a selected `checks.*` action with `evidence`, the project can additionally set
+`review_images: true` in `factory-interface.yaml`. This permits the before and after
+images to be sent to the review station's model provider. Use synthetic data only and
+choose a model that supports images. Without this option, the images stay out of the
+model requests. The worker checks the evidence against the delivery commit and includes
+the PNGs in scene order in every review call. If hashes differ, the check stops.
+Approvals and publication stay unchanged.

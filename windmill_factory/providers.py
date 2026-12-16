@@ -1,6 +1,25 @@
 """Translate the station tool contract at the model-provider boundary."""
 
+import base64
+
 import httpx
+
+
+def image_blocks(images, protocol):
+    blocks = []
+    for name, data in images.items():
+        encoded = base64.b64encode(data).decode("ascii")
+        url = "data:image/png;base64," + encoded
+        blocks.append({"type": "input_text" if protocol == "responses" else "text", "text": name})
+        if protocol == "anthropic":
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": encoded}})
+        elif protocol == "responses":
+            blocks.append({"type": "input_image", "image_url": url})
+        elif protocol == "codex":
+            blocks.append({"type": "image", "url": url})
+        else:
+            blocks.append({"type": "image_url", "image_url": {"url": url}})
+    return blocks
 
 
 def chat_completion(provider, payload, *, write_workspace=None):
@@ -11,6 +30,15 @@ def chat_completion(provider, payload, *, write_workspace=None):
         from windmill_factory.codex_client import completion
 
         return completion(provider, payload, write_workspace=write_workspace)
+    if payload.get("review_images"):
+        payload = payload.copy()
+        protocol = provider.get("protocol")
+        images = image_blocks(payload.pop("review_images"), protocol)
+        messages = list(payload["messages"])
+        index = next(i for i, message in enumerate(messages) if message["role"] == "user")
+        text = {"type": "input_text" if protocol == "responses" else "text", "text": messages[index]["content"]}
+        messages[index] = {**messages[index], "content": [text, *images]}
+        payload["messages"] = messages
     if provider.get("protocol") == "responses":
         return responses_completion(provider, payload)
     anthropic = provider.get("protocol", "openai") == "anthropic"
@@ -34,6 +62,8 @@ def chat_completion(provider, payload, *, write_workspace=None):
             else:
                 role = message["role"]
                 blocks = [{"type": "text", "text": message["content"]}] if message.get("content") else []
+                if isinstance(message.get("content"), list):
+                    blocks = list(message["content"])
                 import json
 
                 for call in message.get("tool_calls", []):
