@@ -1,0 +1,20 @@
+# Opt in per trusted installation. Each slot has a dedicated localhost port.
+services:
+  preview:
+    build:
+      context: .
+      dockerfile: Worker.Dockerfile
+      additional_contexts:
+        windmill-base: service:windmill
+    entrypoint: ["/opt/factory/.venv/bin/python", "-m", "windmill_factory.preview_service"]
+    environment:
+      FACTORY_PORT: ${FACTORY_PREVIEW_PORT:-18993}
+    ports:
+      - "127.0.0.1:${FACTORY_PREVIEW_PORT:-18993}:${FACTORY_PREVIEW_PORT:-18993}"
+    volumes:
+      - ${FACTORY_DATA_DIR:?}/release-actions:/requests
+    networks: [preview_only]
+    init: true
+    restart: unless-stopped
+networks:
+  preview_only: {}

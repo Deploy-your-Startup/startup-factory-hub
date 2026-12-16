@@ -154,3 +154,71 @@ def test_multiple_conflicts_or_explicit_stop_never_launch(tmp_path):
         assert set(ambiguous["partners"]) == {first["id"], second["id"]}
         assert ambiguous["conflicts"] == ["case.txt"]
         assert server.integration_requests == []
+
+
+def test_release_action_real_checkout_and_review(tmp_path):
+    import socket
+    import threading
+    import time
+    from windmill_factory import preview_service, product_review, release_actions
+
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = project_for_routing(tmp_path, server, url)
+        repo = tmp_path / "source"
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        (repo / "demo.py").write_text("""import http.server, os, pathlib
+assert pathlib.Path("case.txt").read_text().strip() != "baseline"
+pathlib.Path(os.environ["FACTORY_PREVIEW_FILE"]).write_text('{"path": "/case.txt"}')
+http.server.HTTPServer(("127.0.0.1", int(os.environ["FACTORY_PORT"])),
+                       http.server.SimpleHTTPRequestHandler).serve_forever()
+""")
+        core.git(repo, "add", "demo.py")
+        with (repo / "factory-interface.yaml").open("a") as out:
+            out.write("  scripts.demo: {argv: [python3, demo.py]}\n")
+        with (repo / "factory.yaml").open("a") as out:
+            out.write("""    routing:
+      start: test
+      stations:
+        test:
+          uses: action
+          preview: true
+          action: scripts.demo
+          on: {pass: publish, failed: stop}
+""")
+        core.git(repo, "commit", "-qam", "Add delivery action")
+
+        def slot():
+            for _ in range(600):
+                for root in (core.DATA / "release-actions").glob("*-*"):
+                    if (root / "request").exists() and len(root.name) == 53:
+                        preview_service.dispatch(root, port)
+                        return
+                time.sleep(0.1)
+
+        thread = threading.Thread(target=slot, daemon=True)
+        thread.start()
+        run = completed(project, env, server, "one")
+        sha = run["delivery"]["sha"]
+        assert run["release_decision"]["target"] == "complete"
+        assert any(item["type"] == "preview" for item in product_review.inspect_result(run["id"], sha)["items"])
+        product_review.decide(run["id"], sha, "accept", "")
+        thread.join(timeout=10)
+        assert (release_actions.directory(run) / "ended").exists()
+        assert not any(item["type"] == "preview" for item in product_review.inspect_result(run["id"], sha)["items"])
+
+
+def test_release_action_fails_closed(tmp_path):
+    import pytest
+    from windmill_factory import result_routes, preview_service
+
+    node = {"uses": "action", "action": "scripts.demo", "next": {"pass": "complete", "failed": "stop"}}
+    for change in ({"action": "bash"}, {"preview": 1}, {"next": {"pass": "complete", "failed": "complete"}}):
+        with pytest.raises(ValueError):
+            result_routes.validate_graph({"start": "test", "stations": {"test": node | change}})
+    root = tmp_path / ("a" * 12 + "-" + "b" * 40)
+    root.mkdir()
+    (root / "request").write_text('{"deadline":0}')
+    preview_service.dispatch(root, 0)
+    assert json.loads((root / "result").read_text()) == {"pass": False}
