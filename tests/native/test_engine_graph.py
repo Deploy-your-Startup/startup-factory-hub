@@ -68,7 +68,7 @@ def test_two_checks_and_renamed_stations_resolve_in_execution_order(isolated_wor
     dispatch = flow.definition({"flow": graph})["value"]["modules"][0]["value"]["modules"][1]["value"]
     by_id = {branch["modules"][0]["id"]: branch for branch in dispatch["branches"]}
     assert by_id["empty_state"]["summary"] == "Check empty state"
-    assert by_id["approval"]["modules"][0]["suspend"]["user_auth_required"]
+    assert by_id["approval"]["modules"][0]["suspend"]["user_auth_required"] is False
     assert by_id["hit_state"]["modules"][0]["value"]["path"].endswith("/execute_stage")
 
     # Editing the second inherited check preserves its project order without creating a reference to the first.

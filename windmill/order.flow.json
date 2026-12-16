@@ -80,7 +80,7 @@
                         "suspend": {
                           "required_events": 1,
                           "timeout": 2592000,
-                          "user_auth_required": true,
+                          "user_auth_required": false,
                           "resume_form": {
                             "schema": {
                               "type": "object",
@@ -221,7 +221,7 @@
                                   "suspend": {
                                     "required_events": 1,
                                     "timeout": 2592000,
-                                    "user_auth_required": true,
+                                    "user_auth_required": false,
                                     "resume_form": {
                                       "schema": {
                                         "type": "object",

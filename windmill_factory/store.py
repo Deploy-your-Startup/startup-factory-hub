@@ -207,3 +207,18 @@ def delete_project(key):
     delete("projects", key)
     if request("GET", api("/variables/exists/" + secret)):
         request("DELETE", api("/variables/delete/" + secret))
+
+
+def resume_gate(job_id, decision):
+    """Use Windmill OSS signed resume without exposing the capability in errors."""
+    import uuid
+
+    gate = str(uuid.UUID(job_id))
+    # Exactly one event per gate. Stable resume IDs make duplicate submissions idempotent.
+    signature = request("GET", api(f"/jobs/job_signature/{gate}/1"))
+    if not isinstance(signature, str) or not re.fullmatch("[a-f0-9]{64}", signature):
+        raise RuntimeError("Windmill did not return a valid signature.")
+    try:
+        request("POST", api(f"/jobs_u/resume/{gate}/1/{signature}"), decision)
+    except (RuntimeError, httpx.HTTPError):
+        raise RuntimeError("Windmill could not accept the decision.") from None

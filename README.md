@@ -837,3 +837,12 @@ choose a model that supports images. Without this option, the images stay out of
 model requests. The worker checks the evidence against the delivery commit and includes
 the PNGs in scene order in every review call. If hashes differ, the check stops.
 Approvals and publication stay unchanged.
+
+### Approvals with Windmill OSS 1.910
+
+The authenticated Hub action checks the decision and requests a native Windmill
+signature for the current waiting step. The UI never receives a signature. When
+resuming, the flow checks the decision and the plan revision again. Windmill's
+separate option for signed-in approvers requires Enterprise in this build. Flows that
+have already started keep their previous graph. If an approval step is blocked there,
+a new attempt is needed.

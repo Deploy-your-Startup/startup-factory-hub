@@ -1,5 +1,6 @@
 """Integration proof against a real Windmill workspace, using only a local model fixture."""
 
+import httpx
 import importlib
 import json
 import os
@@ -174,6 +175,11 @@ def main():
     cost_limit({})
     paused = until(run["id"], {"budget_paused", "stopped"})
     assert paused["state"] == "budget_paused", paused.get("error")
+    # The scoped UI may submit a decision, never mint a resume capability.
+    ui_token = (ROOT / ".local/native-test/native-ui-token").read_text().strip()
+    url = store.connection()[0] + "/api" + store.api("/jobs/job_signature/" + paused["gate_job_id"] + "/1")
+    denied = httpx.get(url, headers={"Authorization": "Bearer " + ui_token}, trust_env=False)
+    assert denied.status_code in (401, 403)
     measured = call("run", run_id=run["id"])["usage"]
     assert measured["summary"]["total"] == 100 and len(measured["limits"]) == 3
     decision = dict(
