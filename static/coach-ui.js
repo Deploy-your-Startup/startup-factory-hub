@@ -67,7 +67,7 @@ function render(){
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.disabled=busy;
  $('coach-progress').hidden=!busy;
  $('coach-preview').setAttribute('aria-busy',String(busy));
- document.dispatchEvent(new Event('factory-coach-updated'));
+ document.dispatchEvent(new CustomEvent('factory-coach-updated',{detail:{busy,factoryId:target?.factoryId,initializing:!!pendingMessage&&(initializing||!!session?.initialization)}}));
 }
 function closeOtherDialogs(){for(const id of ['process-menu','process-chat','factory-editor','factory-settings'])if($(id).open)$(id).close();}
 function showTarget(next,description,flow){
