@@ -21,7 +21,7 @@ RESOURCE = "https://chatgpt.com/backend-api/codex"
 
 def home_for(account_id):
     if not isinstance(account_id, str) or not re.fullmatch(r"[a-f0-9]{32}", account_id):
-        raise ValueError("Ungültiger ChatGPT-Zugang.")
+        raise ValueError("Invalid ChatGPT access.")
     root = core.DATA / "codex"
     root.mkdir(mode=0o700, exist_ok=True)
     root.chmod(0o700)
@@ -69,7 +69,7 @@ class Client:
             )
         except FileNotFoundError:
             raise ValueError(
-                "Codex fehlt auf dem Server des Factory Hubs. Bitte installiere Codex."
+                "Codex is missing on the Factory Hub server. Please install Codex."
             ) from None
         self.reader = threading.Thread(target=self._read, daemon=True)
         self.reader.start()
@@ -101,15 +101,15 @@ class Client:
             self.process.stdin.write(json.dumps(message) + "\n")
             self.process.stdin.flush()
         except (OSError, ValueError):
-            raise ValueError("Die Verbindung zu Codex wurde beendet. Bitte erneut versuchen.") from None
+            raise ValueError("The connection to Codex was closed. Please try again.") from None
 
     def _receive(self, timeout):
         try:
             message = self.incoming.get(timeout=max(0, timeout))
         except queue.Empty:
-            raise ValueError("Codex hat nicht rechtzeitig geantwortet. Bitte erneut versuchen.") from None
+            raise ValueError("Codex did not respond in time. Please try again.") from None
         if message is None:
-            raise ValueError("Codex wurde beendet. Bitte die Verbindung erneut herstellen.")
+            raise ValueError("Codex has stopped. Please reconnect.")
         return message
 
     def request(self, method, params=None, timeout=30):
@@ -124,12 +124,12 @@ class Client:
                     # Server errors can include credentials or internal URLs. Do not forward them to the UI.
                     if method == "account/login/start":
                         raise ValueError(
-                            "Gerätecode-Anmeldung konnte nicht gestartet werden. Aktiviere sie in deinen "
-                            "ChatGPT-Sicherheitseinstellungen oder frage deinen Workspace-Admin. "
-                            "Prüfe auch die Verbindung zu OpenAI und deine Codex-Version."
+                            "The device code sign-in could not be started. Enable it in your "
+                            "ChatGPT security settings or ask your workspace admin. "
+                            "Also check the connection to OpenAI and your Codex version."
                         )
                     raise ValueError(
-                        "Codex konnte die Anfrage nicht ausführen. Bitte Zugang und Modell prüfen."
+                        "Codex could not complete the request. Please check access and model."
                     )
                 return message["result"]
             if "id" in message and "method" in message and method != "turn/start":
@@ -171,7 +171,7 @@ def require_account(client):
     # other stations using the same account.
     account = client.request("account/read", {"refreshToken": False}).get("account")
     if not account or account.get("type") != "chatgpt":
-        raise ValueError("Bitte diesen Zugang erneut mit ChatGPT anmelden.")
+        raise ValueError("Please sign in with ChatGPT again for this access.")
     return account
 
 
@@ -193,10 +193,10 @@ def models(provider, *, efforts=None):
             if not cursor:
                 break
             if cursor in seen:
-                raise ValueError("Codex hat eine ungültige Modellliste geliefert.")
+                raise ValueError("Codex returned an invalid model list.")
             seen.add(cursor)
         if not result:
-            raise ValueError("Für diesen Codex-Zugang sind keine Modelle verfügbar.")
+            raise ValueError("No models are available for this Codex access.")
         return list(dict.fromkeys(result))
 
 
@@ -290,7 +290,7 @@ def completion(provider, payload, *, write_workspace=None):
                         ],
                     }
                 client.reject(event)
-                raise ValueError("Codex hat ein nicht freigegebenes Werkzeug angefordert.")
+                raise ValueError("Codex requested a tool that has not been approved.")
             if params.get("threadId") != thread:
                 continue
             if method == "item/completed" and params.get("turnId") == turn:
@@ -300,7 +300,7 @@ def completion(provider, payload, *, write_workspace=None):
             if method == "turn/completed" and params.get("turn", {}).get("id") == turn:
                 if params["turn"].get("status") != "completed" or not content:
                     raise ValueError(
-                        "Codex konnte die Modellantwort nicht abschließen. Bitte erneut versuchen."
+                        "Codex could not complete the model response. Please try again."
                     )
                 return {
                     "usage": usage,

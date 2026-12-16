@@ -9,7 +9,7 @@ function error(message){$('reader-error').textContent=message;}
 function persist(){
  if(!current||!annotator)return;
  current.draft.files[current.path]={hash:current.hash,annotations:annotator.getAnnotations().filter(a=>comment(a).trim()).map(clean)};
- try{writeReviewDraft(current.key,current.draft);}catch{error('Der Browser konnte den Entwurf nicht speichern. Bitte die Kommentare vor dem Schließen kopieren.');}
+ try{writeReviewDraft(current.key,current.draft);}catch{error('The browser could not save the draft. Please copy the comments before closing.');}
  renderComments();
 }
 function positionComment(){
@@ -55,15 +55,15 @@ function choose(annotations){
 }
 function renderComments(){
  const list=$('reader-comments');list.replaceChildren();const entries=allComments();
- $('reader-comment-count').textContent=entries.length+' '+(entries.length===1?'Anmerkung':'Anmerkungen');
+ $('reader-comment-count').textContent=entries.length+' '+(entries.length===1?'Annotation':'Annotations');
  $('reader-submit').disabled=sending||!current?.onSubmit||entries.length===0;
  for(const {path,annotation:a} of entries){const card=node('button',undefined,'reader-comment-card');card.type='button';
   card.append(node('small',path.split('/').at(-1)),node('blockquote',quote(a)),node('span',comment(a)));
   if(path===current.path)card.onclick=()=>{annotator.setSelected(a.id);choose([annotator.getAnnotationById(a.id)]);annotator.scrollIntoView(a.id,$('reader-document'));$('reader-comment').focus({preventScroll:true});};
-  else{card.disabled=true;card.title='Zum Bearbeiten das zugehörige Dokument öffnen.';}
+  else{card.disabled=true;card.title='Open the related document to edit.';}
   list.append(card);
  }
- if(!entries.length)list.append(node('p','Markiere eine Textstelle im Plan und schreibe deine Anmerkung.','hint'));
+ if(!entries.length)list.append(node('p','Select a passage in the plan and write your annotation.','hint'));
 }
 function cleanup(){cancelAnimationFrame(positionFrame);positionFrame=null;$('reader-comment-form').hidden=true;generation++;annotator?.destroy();annotator=null;selected=null;current=null;}
 export async function showReader(title,content,options=null){
@@ -73,15 +73,15 @@ export async function showReader(title,content,options=null){
  const safe=DOMPurify.sanitize(marked.parse(content,{gfm:true,breaks:false}),{USE_PROFILES:{html:true},FORBID_TAGS:['img','style','input','form','button','iframe','video','audio'],FORBID_ATTR:['style','id','name','class']});
  $('reader-markdown').innerHTML=safe;
  for(const link of $('reader-markdown').querySelectorAll('a')){if(!/^(https?:|mailto:)/i.test(link.getAttribute('href')||''))link.removeAttribute('href');else{link.target='_blank';link.rel='noopener noreferrer';}}
- $('reader-comment-form').hidden=true;$('reader-document-meta').textContent=options.path+' · Stand '+(options.sha||'unbekannt').slice(0,8);
- $('reader-draft-note').textContent=options.onSubmit?'Entwurf in diesem Browser · Erst „Zur Überarbeitung senden“ startet die Planung erneut.':'Entwurf in diesem Browser · Dieser Plan wartet aktuell nicht auf eine Freigabe.';
+ $('reader-comment-form').hidden=true;$('reader-document-meta').textContent=options.path+' · Revision '+(options.sha||'unknown').slice(0,8);
+ $('reader-draft-note').textContent=options.onSubmit?'Draft in this browser · Only “Send for revision” restarts planning.':'Draft in this browser · This plan is not waiting for approval at the moment.';
  $('reader-submit').hidden=!options.onSubmit;
  if(!$('reader').open)$('reader').showModal();$('reader-document').scrollTop=0;
  const hash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(content)))].map(b=>b.toString(16).padStart(2,'0')).join('');if(request!==generation)return;
  const key=reviewDraftKey(options),draft=readReviewDraft(key);
- if(draft.files[options.path]&&draft.files[options.path].hash!==hash){delete draft.files[options.path];try{writeReviewDraft(key,draft);}catch{error('Der Browser konnte den aktualisierten Entwurf nicht speichern.');}}
+ if(draft.files[options.path]&&draft.files[options.path].hash!==hash){delete draft.files[options.path];try{writeReviewDraft(key,draft);}catch{error('The browser could not save the updated draft.');}}
  current={...options,key,hash,draft};
- annotator=createTextAnnotator($('reader-markdown'),{renderer:'SPANS',style:{fill:'#e3bb7b',fillOpacity:.28,underlineColor:'#e3bb7b',underlineThickness:2},user:{id:'factory-human',name:'Du'}});
+ annotator=createTextAnnotator($('reader-markdown'),{renderer:'SPANS',style:{fill:'#e3bb7b',fillOpacity:.28,underlineColor:'#e3bb7b',underlineThickness:2},user:{id:'factory-human',name:'You'}});
  annotator.setAnnotations(draft.files[options.path]?.annotations||[]);
  const active=annotator;annotator.on('selectionChanged',()=>{if(annotator===active)choose(active.getSelected());});renderComments();
 }
@@ -109,7 +109,7 @@ export function initReaderUi(){
  $('reader-comment-cancel').onclick=()=>{if(selected&&!comment(selected))annotator.removeAnnotation(selected.id);annotator.setSelected();choose([]);};
  $('reader-submit').onclick=async()=>{
   if(sending||!current?.onSubmit)return;
-  if(!$('reader-comment-form').hidden&&$('reader-comment').value.trim()!==comment(selected).trim()){error('Bitte die aktuelle Anmerkung zuerst speichern oder verwerfen.');return;}
+  if(!$('reader-comment-form').hidden&&$('reader-comment').value.trim()!==comment(selected).trim()){error('Please save or discard the current annotation first.');return;}
   const target=current,entries=allComments();if(!entries.length)return;
   persist();const feedback=reviewFeedback(target,target.draft);
   sending=true;renderComments();error('');$('reader').setAttribute('aria-busy','true');annotator.setAnnotatingEnabled(false);

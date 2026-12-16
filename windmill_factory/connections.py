@@ -30,7 +30,7 @@ def candidates():
                 {
                     "id": key.lower(),
                     "name": name,
-                    "detail": "Zugang in der Serverumgebung vorhanden.",
+                    "detail": "Access found in the server environment.",
                     "available": True,
                     "provider": {
                         "name": name,
@@ -55,7 +55,7 @@ def candidates():
                 {
                     "id": "codex",
                     "name": "Codex",
-                    "detail": "Vorhandene Modellverbindung · " + config.get("model", "Modell auswählen"),
+                    "detail": "Existing model connection · " + config.get("model", "Choose model"),
                     "available": True,
                     "provider": {
                         "name": "Codex",
@@ -73,7 +73,7 @@ def candidates():
                 {
                     "id": "codex",
                     "name": "Codex",
-                    "detail": "Installiert. Der vorhandene CLI-/ChatGPT-Login ist kein übernehmbarer API-Zugang. Nutze unten einen API-Schlüssel.",
+                    "detail": "Installed. The existing CLI/ChatGPT login is not a reusable API access. Use an API key below.",
                     "available": False,
                 }
             )
@@ -82,7 +82,7 @@ def candidates():
             {
                 "id": "codex",
                 "name": "Codex",
-                "detail": "Konfiguration konnte nicht gelesen werden.",
+                "detail": "The configuration could not be read.",
                 "available": False,
             }
         )
@@ -91,7 +91,7 @@ def candidates():
             {
                 "id": "claude-cli",
                 "name": "Claude Code",
-                "detail": "Installiert. Für diese Verbindung wird ein Anthropic-API-Schlüssel benötigt; ein CLI-Login wird nicht als API-Schlüssel übernommen.",
+                "detail": "Installed. This connection needs an Anthropic API key; a CLI login is not used as an API key.",
                 "available": False,
             }
         )
@@ -104,7 +104,7 @@ def candidates():
                 {
                     "id": "ollama",
                     "name": "Ollama",
-                    "detail": "Lokale Instanz erreichbar · " + str(len(models)) + " Modelle",
+                    "detail": "Local instance reachable · " + str(len(models)) + " models",
                     "available": True,
                     "provider": {
                         "name": "Ollama",
@@ -133,7 +133,7 @@ def resolve(connection_id):
         if item["id"] == connection_id and item["available"]:
             return item["provider"]
     raise ValueError(
-        "Dieser Zugang ist nicht mehr verfügbar. Bitte erneut suchen oder einen API-Schlüssel verwenden."
+        "This access is no longer available. Please search again or use an API key."
     )
 
 
@@ -188,8 +188,8 @@ def models(provider, *, efforts=None):
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError):
         if provider.get("oauth_id"):
             raise ValueError(
-                "Modellliste nicht verfügbar. Versuche es erneut oder melde dich erneut mit ChatGPT an."
+                "Model list not available. Try again or sign in with ChatGPT again."
             ) from None
         raise ValueError(
-            "Modellliste nicht verfügbar. Prüfe den Schlüssel oder trage den Modellnamen selbst ein."
+            "Model list not available. Check the key or enter the model name yourself."
         ) from None

@@ -1,26 +1,25 @@
-# Stationen und Projektfunktionen
+# Stations and project functions
 
-Diese Anleitung beschreibt die **Standardlinie** einer Fabrik. Windmill
-führt die für den jeweiligen Auftrag gespeicherte Produktionslinie aus.
-Sie wählt Aktionen über IDs. Jedes Startup legt die dazugehörigen Programme
-und Argumente in `factory-interface.yaml` fest. Ein Projekt ohne Schnittstelle
-bleibt im Factory Hub sichtbar. Der erste Auftrag erfordert einen gültigen Vertrag.
+This guide describes the **standard line** of a factory. Windmill executes the
+production line saved for the respective order. It selects actions by ID. Each
+startup defines the corresponding programs and arguments in
+`factory-interface.yaml`. A project without an interface stays visible in the
+Factory Hub. The first order requires a valid contract.
 
-## Die Standardlinie einer Fabrik bearbeiten
+## Edit a factory's standard line
 
-Bei mehreren Läufen führt ein Klick im Factory Hub zur Fabrikübersicht.
-Im Auftrag erreichst du sie über **Zur Fabrik**. Wähle **Standardlinie**
-und im Designer **Linie bearbeiten**. Bei einem eindeutig zugeordneten
-Portfolioimport kann die Fabrik zusätzlich eine
-[Portfoliolinie](portfolio-pilot.md) für direkte oder vorbereitete Aufträge anzeigen.
-Sie verwendet das importierte Playbook.
+If there are several runs, a click in the Factory Hub leads to the factory
+overview. From an order you reach it with **Go to factory**. Choose **Standard
+line**, then **Edit line** in the designer. If a portfolio import is clearly
+assigned, the factory can also show a [portfolio line](portfolio-pilot.md) for
+direct or prepared orders. It uses the imported playbook.
 
-Die Vorschau löst die Projektfunktionen auf, ohne einen Modellaufruf oder
-einen Auftrag zu starten. Mit **Linie übernehmen** speicherst du Änderungen
-für neue Aufträge und Versuche auf der Standardlinie dieser Fabrik.
+The preview resolves the project functions without starting a model call or an
+order. **Apply line** saves changes for new orders and attempts on this factory's
+standard line.
 
-Für ein versioniertes Beispiel ergänze die Optionen in der
-`factory.yaml` des Portfolios oder des Startups.
+For a versioned example, add the options to the `factory.yaml` of the portfolio
+or the startup.
 
 ```yaml
 version: 1
@@ -35,34 +34,33 @@ workflows:
     limits: {rework: 1}
     stations:
       implement:
-        instructions: Implementiere die API und die zugehörigen Tests.
+        instructions: Implement the API and the corresponding tests.
       frontend:
-        instructions: Verwende die fertige API und prüfe das Formular im Browser.
+        instructions: Use the finished API and check the form in the browser.
       second_review:
-        instructions: Prüfe insbesondere Fehlerfälle und Zugänglichkeit.
+        instructions: Check error cases and accessibility in particular.
 ```
 
-- `plan_review` schaltet die Planprüfung vor der menschlichen Freigabe um.
-  Die Freigabe bleibt in jeder Linie obligatorisch.
-- `split_build` teilt die Umsetzung in zwei aufeinanderfolgende Jobs.
-  `implement` übernimmt das Backend. `frontend` arbeitet auf dessen Stand weiter.
-  Beide verwenden die freigegebenen Schreibpfade des Projekts. Getrennte
-  Anweisungen legen ihre Aufgaben fest.
-- `review` und `second_review` wählen die Code-Reviews. Mindestens eines
-  muss aktiv bleiben. Jedes erhält die erfolgreichen Prüfungen der aktuellen
-  Runde. Die zweite Meinung schaut unabhängig auf den geprüften Stand.
-  Du kannst im Designer für jeden Job ein eigenes Modell wählen.
-- `limits.rework: 1` erlaubt nach dem ersten Versuch eine weitere Runde.
-  Bei Befunden beginnt die Umsetzung erneut. Alle Prüfungen und aktiven
-  Reviews müssen am neuen Stand bestehen. Mit `0` endet der Auftrag beim
-  ersten Befund. Ein Ergebnisbranch erfordert eine lückenlose erfolgreiche
-  Prüfung und alle ausgewählten Reviews.
+- `plan_review` toggles the plan check before the human approval. The approval
+  remains mandatory in every line.
+- `split_build` divides the implementation into two consecutive jobs.
+  `implement` takes on the backend. `frontend` continues from its revision. Both
+  use the project's approved write paths. Separate instructions define their
+  tasks.
+- `review` and `second_review` select the code reviews. At least one must stay
+  active. Each receives the successful checks of the current round. The second
+  opinion looks at the checked revision independently. In the designer you can
+  choose a separate model for each job.
+- `limits.rework: 1` allows one more round after the first attempt. Findings
+  restart the implementation. All checks and active reviews must pass on the new
+  revision. With `0`, the order ends at the first finding. A result branch
+  requires an unbroken chain of successful checks and all selected reviews.
 
-### Stations-IDs wählen
+### Choose station IDs
 
-Im Playbook kann eine Station eine eigene ID und eine eigene Bezeichnung haben.
-`role` ordnet ihr die Aufgabe aus der Feature-Vorlage zu. Vorhandene Playbooks
-mit den bisherigen IDs brauchen keine `role`-Angabe.
+In the playbook, a station can have its own ID and its own label. `role` assigns
+it the task from the feature template. Existing playbooks with the previous IDs
+need no `role`.
 
 ```yaml
 version: 1
@@ -70,26 +68,25 @@ extends: hub
 workflows:
   feature:
     stations:
-      owner_confirmation: {role: approval, label: Arbeitsauftrag bestätigen}
-      regression_audit: {role: verify, label: Regression prüfen}
+      owner_confirmation: {role: approval, label: Confirm the order}
+      regression_audit: {role: verify, label: Check for regressions}
 ```
 
-Verweise auf `approval` und `verify` in derselben Linie werden auf die gewählten
-IDs aufgelöst. Die Freigabe und die abschließende Prüfung behalten ihre Aufgaben.
-Eine durch das Projekt zugewiesene zusätzliche Prüfaktion bleibt beim Bearbeiten
-im Hub erforderlich. `inherit_checks: true` in einer gespeicherten Hub-Station
-übernimmt die Aktionen vom gewählten Projektstand. Neue IDs und Einstellungen
-gelten ab dem nächsten Versuch.
+References to `approval` and `verify` in the same line are resolved to the chosen
+IDs. The approval and the final check keep their tasks. An additional check
+action assigned by the project remains required when editing in the Hub.
+`inherit_checks: true` in a saved Hub station takes over the actions from the
+selected project revision. New IDs and settings apply from the next attempt.
 
-Die Standardlinie verwendet Planreview, einen gemeinsamen Build und ein
-Code-Review. Die vier Optionen wählen unterstützte Windmill-Schritte aus.
-Eigene ausführbare Stationstypen, beliebige Übergänge und ein in Dollar
-abgerechnetes Modellbudget gehören aktuell nicht zu diesen Optionen. Für die
-Laufzeit stehen Zeit-, Modellaufruf- und Rundenlimits zur Verfügung.
+The standard line uses a plan review, one shared build and one code review. The
+four options select supported Windmill steps. Custom executable station types,
+arbitrary transitions and a model budget billed in dollars are currently not part
+of these options. Limits for time, model calls and rounds are available for the
+runtime.
 
-## Im Startup
+## In the startup
 
-Ein minimales Beispiel benötigt nur ein ausführbares Testskript.
+A minimal example needs only one executable test script.
 
 ```yaml
 version: 1
@@ -97,7 +94,7 @@ actions:
   checks.test: {argv: [./test]}
 ```
 
-Eine ausführlichere Schnittstelle kann weitere Funktionen anbieten.
+A more detailed interface can offer further functions.
 
 ```yaml
 version: 1
@@ -109,8 +106,8 @@ actions:
   checks.browser: {argv: [./scripts/browser]}
 ```
 
-Die eigene `factory.yaml` desselben Startups wählt die Funktionen
-und ändert die Einstellungen einzelner Stationen.
+The same startup's own `factory.yaml` selects the functions and changes the
+settings of individual stations.
 
 ```yaml
 version: 1
@@ -128,117 +125,114 @@ workflows:
         on: {failed: {to: stop}}
       review:
         inputs: [testing.review-policy]
-        instructions: Prüfe zuerst die Tests.
+        instructions: Check the tests first.
 ```
 
-Die Variante `plan` übernimmt die Abnahmebedingungen des freigegebenen
-Plans. Bei `local` beurteilen die KI-Stationen den Ergebnisbranch anhand
-lokaler Nachweise. Die Auswahl erteilt keine Freigabe zur Veröffentlichung.
-Ein Prüffehler verhindert weiterhin den Ergebnisbranch.
+The variant `plan` takes over the acceptance conditions of the approved plan.
+With `local`, the AI stations assess the result branch on the basis of local
+evidence. The choice grants no approval to publish. A failed check still prevents
+the result branch.
 
-## Im Portfolio und im Factory Hub
+## In the portfolio and the Factory Hub
 
-Jedes Startup hat eine eigene `factory.yaml` und `factory-interface.yaml`.
-Die Dateien werden normalerweise durch das Startup-Template angelegt.
-Der Workspace enthält keine gemeinsame `factory.yaml`. Fehlen die Dateien
-in einem älteren Startup, kann der Hub ihre Anlage vorschlagen und nach
-Genehmigung in dessen Repository speichern.
+Every startup has its own `factory.yaml` and `factory-interface.yaml`. The files
+are normally created by the startup template. The workspace contains no shared
+`factory.yaml`. If an older startup lacks the files, the Hub can propose creating
+them and save them in its repository after approval.
 
-Pro Station zeigt **Projekt & YAML** die verfügbaren Aktionen, Dokumente,
-die wirksame Konfiguration und den eingelesenen Git-Stand. Chat und Designer
-bereiten einen konkreten Dateiunterschied vor. **Genehmigen und in Git speichern**
-schreibt die geprüften Dateien auf den angegebenen Branch. Ein geänderter
-Ausgangsstand, Branchschutz oder fehlender Schreibzugriff verhindert die
-Übernahme. Es entsteht keine zweite aktive Prozessdefinition in der Datenbank.
+For each station, **Project & YAML** shows the available actions, documents, the
+effective configuration and the Git revision that was read. The chat and designer
+prepare a concrete file diff. **Approve and save in Git** writes the reviewed
+files to the stated branch. A changed base revision, branch protection or missing
+write access prevents this. No second active process definition is created in the
+database.
 
-Unter **Auftrag & Modell**
-wählst du Anbieter, Modell und Thinking. In der Hub-Konfiguration steht dafür
-`effort` an der KI-Station. Fehlt das Feld, gilt `medium`. Bei `null` sendet der
-Worker keine Stufe. Die Auswahl der Stufen hängt vom Modell ab. Codex liefert
-unterstützte Stufen mit seiner Modellliste, soweit verfügbar.
+Under **Order & model** you choose provider, model and thinking. In the Hub
+configuration, this is `effort` on the AI station. If the field is missing,
+`medium` applies. With `null`, the worker sends no level. The available levels
+depend on the model. Codex provides supported levels with its model list where
+available.
 
-| Gilt für | Einstellungen |
+| Applies to | Settings |
 | --- | --- |
-| Alle Stationen | `label`, `step_seconds` von 30 bis 3600 für den Worker-Job |
-| KI | `instructions`, `inputs`, `acceptance`, `agent_turns` von 1 bis 100 |
-| Freigabe | `wait_seconds` von 60 bis 2592000 für die menschliche Entscheidung |
-| Prüfen | `setup` und `checks` in Ausführungsreihenfolge |
-| Planreview, Prüfen, Review und zweite Meinung | Bei `revise`, `failed` bzw. `revise` ist alternativ zum üblichen Rückweg ein Stopp möglich |
-| Gesamte Standardlinie | `limits.plan_revisions`, `limits.rework`, `limits.agent_turns`, `limits.step_seconds`, `acceptance` |
+| All stations | `label`, `step_seconds` from 30 to 3600 for the worker job |
+| AI | `instructions`, `inputs`, `acceptance`, `agent_turns` from 1 to 100 |
+| Approval | `wait_seconds` from 60 to 2592000 for the human decision |
+| Check | `setup` and `checks` in execution order |
+| Plan review, check, review and second opinion | For `revise`, `failed` and `revise` respectively, a stop is possible instead of the usual way back |
+| Entire standard line | `limits.plan_revisions`, `limits.rework`, `limits.agent_turns`, `limits.step_seconds`, `acceptance` |
 
-Im Designer der Standardlinie heißen die Übergänge `next` und verwenden direkte
-Zielnamen. Die Projektdatei nutzt `on` mit `to`. Der Factory Hub weist Umgehungen
-von Freigabe, Tests oder Review zurück.
+In the standard line's designer, the transitions are called `next` and use direct
+target names. The project file uses `on` with `to`. The Factory Hub rejects
+attempts to bypass approval, tests or review.
 
-## Nachweise und neuer Versuch
+## Evidence and a new attempt
 
-Der Factory Hub holt den gewählten Git-Ref bei jedem Start. Er prüft die Verträge,
-Ressourcen und Aktionsnamen vor dem ersten Modellaufruf. Alle `checks.*`
-müssen zugewiesen sein oder in `factory-interface.yaml` ausdrücklich
-`selectable: true` erlauben. Eine Aktion, die nur zur Auswahl steht, wird bis
-zu ihrer Zuweisung nicht ausgeführt. Der Worker startet `argv` direkt im frischen
-Checkout. Ein fehlgeschlagenes Setup stoppt die Prüfung. Wer einen
-JUnit-Bericht deklariert, muss ihn neu erzeugen. Fehler, ein fehlender
-Bericht oder ausschließlich übersprungene Tests blockieren die Übergabe.
-Nur vertrauenswürdige Projekte verbinden. Befehle laufen auf dem
-gemeinsamen Worker, der für jedes Projekt die benötigten Werkzeuge braucht.
+The Factory Hub fetches the selected Git ref at every start. It checks the
+contracts, resources and action names before the first model call. All `checks.*`
+must be assigned, or explicitly allow `selectable: true` in
+`factory-interface.yaml`. An action that is only available for selection is not
+executed until it is assigned. The worker starts `argv` directly in the fresh
+checkout. A failed setup stops the check. If a JUnit report is declared, it must
+be generated anew. Errors, a missing report or only skipped tests block the
+handoff. Connect trusted projects only. Commands run on the shared worker, which
+needs the required tools for every project.
 
-Der Lauf hält Konfiguration, Aktionsargumente, Ressourcenpfade und Git-Stand
-fest. Eine Änderung von Modell und Thinking im laufenden Auftrag gilt nur für
-weitere Besuche der gewählten Station in diesem Versuch. Der Worker übernimmt
-beide Werte beim Start eines Besuchs und behält sie für alle Modellaufrufe
-dieses Besuchs. Eine lokal hinterlegte Vertragsvorschau ist auf einen
-direkten Folgecommit begrenzt, der ausschließlich beide YAML-Dateien
-hinzufügt. Sobald der gewählte Branch die Schnittstelle enthält, gilt diese.
+The run records configuration, action arguments, resource paths and Git revision.
+Changing the model and thinking in a running order applies only to further visits
+to the selected station in this attempt. The worker takes over both values at the
+start of a visit and keeps them for all model calls of that visit. A locally
+stored contract preview is limited to a direct child commit that only adds the
+two YAML files. As soon as the selected branch contains the interface, that one
+applies.
 
-Bei einem abgebrochenen Versuch mit erfolgreicher Prüfung kann Windmill
-denselben Kandidaten erneut prüfen. Der Factory Hub vergleicht unter anderem
-Auftrag, Ausgangscommit, Freigabe, Spezifikation, Schreibrechte und
-Anwendungsdateien. Frühere Nachweise sind als solche gekennzeichnet.
-Der neue Versuch braucht eigene erfolgreiche Checks und ein neues Review.
-Ein manueller Stopp wird respektiert. Das Format für Anzeige und Scorer steht
-in [Prüfnachweise am Stationsbesuch](verification-evidence.md).
+If an attempt was aborted after a successful check, Windmill can check the same
+candidate again. The Factory Hub compares, among other things, the order, base
+commit, approval, specification, write permissions and application files. Earlier
+evidence is marked as such. The new attempt needs its own successful checks and a
+new review. A manual stop is respected. The format for display and scorers is
+described in [check evidence on the station visit](verification-evidence.md).
 
-## Skills und Eingaben von Hand wählen
+## Choose skills and inputs by hand
 
-Im Designer eine KI-Station öffnen. Unter **In** stehen die Skills, Projektdateien
-und Skripte vor dem Schritt. **Out** zeigt die Skripte danach. Im Reiter
-**Skills & Eingaben** die Einträge in der gewünschten Reihenfolge anklicken und
-**Auswahl speichern** wählen. Abwählen aller Einträge speichert eine leere
-Liste. **Projekt & YAML** zeigt die genauen IDs und erlaubt weitere Änderungen
-an den Stationsanweisungen. Eine offene Chat-Vorschau zuerst übernehmen oder
-verwerfen. Im Lauf zeigt das Stationsmenü die Auswahl für diesen Versuch.
+Open an AI station in the designer. **In** lists the skills, project files and
+scripts before the step. **Out** shows the scripts after it. In the **Skills &
+inputs** tab, click the entries in the desired order and choose **Save
+selection**. Deselecting all entries saves an empty list. **Project & YAML** shows
+the exact IDs and allows further changes to the station instructions. Apply or
+discard an open chat preview first. In a run, the station menu shows the selection
+for this attempt.
 
-Beim lokalen Compose-Start importiert der Hub die SKILL.md aus den direkten
-Unterordnern von `$CODEX_HOME/skills` (standardmäßig `~/.codex/skills`) und
-`~/.agents/skills`. Für eine Aktualisierung ohne Neustart im Hub-Verzeichnis
-`python3 windmill_factory/local_skills.py` ausführen und den Designer neu laden.
-Die Dateien bleiben als private, nach Inhalt versionierte Kopien im Datenverzeichnis
-des Hubs. Alte Auswahlen bleiben auf ihre Version festgelegt. Bei einem Wechsel
-die bisherige Auswahl abwählen und die neue markieren. Verknüpfte Skill-Ordner sind zulässig.
-Verknüpfte Dateien, versteckte Ordner und Begleitdateien werden ausgelassen. Maximal zwölf Skills und insgesamt
-48.000 Zeichen pro Station. Nur vertrauenswürdige Skills ohne Zugangsdaten
-verwenden. Der Text der gewählten Skills geht an den Modellanbieter dieser Station.
-Ein Git-Projekt kann von sich aus keine lokalen Skills aktivieren.
+On a local Compose start, the Hub imports the SKILL.md files from the direct
+subfolders of `$CODEX_HOME/skills` (by default `~/.codex/skills`) and
+`~/.agents/skills`. To update without a restart, run
+`python3 windmill_factory/local_skills.py` in the Hub directory and reload the
+designer. The files are kept as private copies, versioned by content, in the Hub's
+data directory. Old selections stay pinned to their version. To switch, deselect
+the previous entry and select the new one. Linked skill folders are allowed.
+Linked files, hidden folders and accompanying files are left out. The maximum is
+twelve skills and 48,000 characters in total per station. Use only trusted skills
+without credentials. The text of the selected skills goes to this station's model
+provider. A Git project cannot activate local skills on its own.
 
-## Die Linie im Gespräch ändern
+## Change the line in conversation
 
-Im Designer die ganze Fabrik oder eine Station wählen. Zum Beispiel
-„Nutze Grill me im Planreview, ergänze eine zweite Meinung und erlaube zwei
-Nacharbeiten.“ Der Agent schlägt Änderungen vor. Der Hub erzeugt daraus die
-Linie und zeigt den Unterschied zum gespeicherten Stand.
+Select the whole factory or one station in the designer. For example: “Use Grill
+me in the plan review, add a second opinion and allow two rounds of rework.” The
+agent proposes changes. The Hub generates the line from them and shows the
+difference from the saved revision.
 
-- **Nur für einen Auftrag** öffnet die Auftragsbeschreibung. Beim Start gelten
-  die geprüften Einstellungen für diesen Lauf. Ein neuer Versuch nutzt wieder
-  den dann gültigen Standard. Ein veralteter Vorschlag muss erneuert werden.
-- **Änderung genehmigen und in Git speichern** schreibt den angezeigten Diff
-  ins ausgewählte Startup-Repository. Eine gemeinsame Workspace-Vorlage
-  wird weder bearbeitet noch für fehlende Werte eingelesen.
-- Für neue Projektfunktionen ergänzt der Chat `interface_additions` in der
-  Vorschau. Der Diff zeigt auch die vollständige `factory-interface.yaml`.
-  Beide Dateien werden nach Genehmigung in demselben Commit gespeichert.
-  Bestehende Aktions-IDs dürfen nicht still ersetzt werden. Vor der Übernahme
-  die Argumente prüfen. Auch die erste Schnittstelle kann so angelegt werden.
+- **For one order only** opens the order description. At the start, the reviewed
+  settings apply to this run. A new attempt uses the default valid at that time
+  again. An outdated proposal must be renewed.
+- **Approve change and save in Git** writes the displayed diff to the selected
+  startup repository. A shared workspace template is neither edited nor read for
+  missing values.
+- For new project functions, the chat adds `interface_additions` to the preview.
+  The diff also shows the complete `factory-interface.yaml`. After approval, both
+  files are saved in the same commit. Existing action IDs must not be replaced
+  silently. Check the arguments before applying. The first interface can be
+  created this way too.
 
 ```yaml
 version: 1
@@ -254,7 +248,8 @@ workflows:
         after: []
 ```
 
-Dazu gehört im Projekt zum Beispiel diese `factory-interface.yaml`.
+This goes together with, for example, the following `factory-interface.yaml` in
+the project.
 
 ```yaml
 version: 1
@@ -265,75 +260,70 @@ actions:
   checks.test: {argv: [./test]}
 ```
 
-`skills.grilling` ist die eingebaute Variante für Spezifikation und Planreview.
-Sie nutzt den Rückfrageweg des Hubs. Einzeldateien sind Text aus dem
-Basiscommit. [Projektpakete](project-harness.md) unterstützen explizite Aktivierung und Werkzeuge. Lokale Codex-Skills wählt der Owner im Designer aus. Eine leere
-Liste schaltet die jeweilige Auswahl aus. Die Skripte laufen in Listenfolge
-vor und nach einem regulären Agentenergebnis, auch bei Rückfragen.
-Der erste Skriptfehler beendet die Station mit Fehler. Das Ergebnis enthält
-die Ausgaben unter `hooks`. Prüfungen an der Prüfstation bleiben verbindlich.
+`skills.grilling` is the built-in variant for specification and plan review. It
+uses the Hub's question path. Single files are text from the base commit.
+[Project packages](project-harness.md) support explicit activation and tools. The
+owner selects local Codex skills in the designer. An empty list switches off the
+respective selection. The scripts run in list order before and after a regular
+agent result, including when there are questions. The first script error ends the
+station with an error. The result contains the output under `hooks`. Checks at the
+check station remain binding.
 
-Der Browserfall in `tests/line-browser.cjs` prüft die Auswahl im Chat.
-`tests/native/refinement.py` führt einen einmaligen Vorschlag über Windmill aus
-und prüft Rückfrage und Ablehnung. `tests/native/test_coach_contracts.py`
-prüft zusätzlich den Git-Vertrag, fehlende Skills, Skriptfehler und den Schutz
-des letzten Reviews.
+The browser case in `tests/line-browser.cjs` checks the selection in the chat.
+`tests/native/refinement.py` executes a one-off proposal through Windmill and
+checks question and rejection. `tests/native/test_coach_contracts.py` also checks
+the Git contract, missing skills, script errors and the protection of the last
+review.
 
-## Eigene Prüfstation vor der Abschlussprüfung
+## A check station of your own before the final check
 
-Das [Suchbeispiel](../tests/fixtures/engine-check/factory.yaml) ergänzt
-`workflows.feature.stations` um `empty_state`. Der Builder übergibt seinen
-erfolgreichen Stand an diese Station. Ein Erfolg führt weiter zu `verify`,
-ein Prüfbefund zu `rework` oder `stop`. Weitere Prüfungen lassen sich auf
-demselben Erfolgsweg verketten. Die Reihenfolge folgt den Übergängen. Der
-Anzeigename darf sich ändern, die Stations-ID bleibt in Links und Besuchen
-eindeutig. Die zugehörige
-[Projektaktion](../tests/fixtures/engine-check/factory-interface.yaml)
-führt einen Test für eine Suche ohne Treffer aus.
+The [search example](../tests/fixtures/engine-check/factory.yaml) adds
+`empty_state` to `workflows.feature.stations`. The builder hands its successful
+revision to this station. Success leads on to `verify`, a finding to `rework` or
+`stop`. Further checks can be chained on the same success route. The order follows
+the transitions. The display name may change; the station ID stays unique in links
+and visits. The corresponding
+[project action](../tests/fixtures/engine-check/factory-interface.yaml) runs a
+test for a search without matches.
 
-Der Hub löst die Projektdateien vom festgehaltenen Git-Stand auf.
-Eine fehlende Aktion oder eine Abkürzung um die Freigabe bricht den Start ab.
-Die Vorschau und neue Läufe verwenden dieselbe aufgelöste Linie. Nach einer
-Änderung behält ein laufender Versuch seine Stationen, Anzeigenamen und
-Übergänge. Bei einer Nacharbeit durchläuft der neue Kandidat beide
-Prüfstationen erneut.
+The Hub resolves the project files from the pinned Git revision. A missing action
+or a shortcut around the approval aborts the start. The preview and new runs use
+the same resolved line. After a change, a running attempt keeps its stations,
+display names and transitions. During rework, the new candidate passes through
+both check stations again.
 
-### Einstieg für weitere Linien
+### Entry point for further lines
 
-Die aufgelöste Struktur enthält `start`, `limits` und nach ID geordnete
-`stations`. Jede Station gibt `role`, `kind`, `outcomes`, `next` und
-`advance` an. `display` enthält Icon, Kurzname und Animation.
-`retry` ordnet ein Ergebnis einem Limit in `limits` zu. Die beiden
-Endziele heißen `complete` und `stop`. Windmill kompiliert diese Angaben
-über `flow.definition({"flow": graph})`. Jeder gespeicherte Übergang nennt
-den Besuch, das Ergebnis und sein tatsächliches Ziel.
+The resolved structure contains `start`, `limits` and `stations` ordered by ID.
+Every station states `role`, `kind`, `outcomes`, `next` and `advance`. `display`
+contains the icon, short name and animation. `retry` assigns a result to a limit
+in `limits`. The two end targets are called `complete` and `stop`. Windmill
+compiles these details through `flow.definition({"flow": graph})`. Every saved
+transition names the visit, the result and its actual target.
 
-`execution.start_record_run(factory_id, graph, actions, values, task)`
-startet aus vertrauenswürdigem Hub-Code eine Linie ohne Projekt-Checkout.
-Ein Skript erhält die Eingaben, das vorige Ergebnis und die letzte
-menschliche Rückmeldung über `input.json` in seinem Arbeitsverzeichnis.
-Der Beschluss ist an die vorgelegte Eingabe und den aktuellen Windmill-Job
-gebunden. Das [native Beispiel](../tests/native/engine_check.py) führt mit
-diesem Einstieg eine Messung mit zunächst zu wenigen Daten bis zur
-erneuten Messung und menschlichen Entscheidung.
+`execution.start_record_run(factory_id, graph, actions, values, task)` starts a
+line without a project checkout from trusted Hub code. A script receives the
+inputs, the previous result and the latest human feedback through `input.json` in
+its working directory. The decision is bound to the presented input and the
+current Windmill job. The [native example](../tests/native/engine_check.py) uses
+this entry point to take a measurement from too little data at first to a repeated
+measurement and a human decision.
 
-Für die Vorführung den Workspace `engine-a` in einer isolierten lokalen
-Windmill-Instanz mit `scripts/install-windmill-native.py` installieren.
-`ENGINE_DEMO_DATA` muss auf das Datenverzeichnis dieser Installation zeigen.
-`tests/native/engine_check.py` dort ausführen, wo der Worker die angelegten
-Git-Repositories und die lokale Modellgegenstelle erreichen kann. Der Test
-schreibt die IDs und den aufgelösten Graphen nach `engine-demo/` im
-Datenverzeichnis. Anschließend den Hub für `engine-a` starten und
-`ENGINE_DEMO_URL` vor `node tests/engine-browser.cjs` setzen. Der Browsertest
-prüft die Vorschau und öffnet beide Besuche derselben klickbaren Maschine.
+For the demonstration, install the workspace `engine-a` in an isolated local
+Windmill instance with `scripts/install-windmill-native.py`. `ENGINE_DEMO_DATA`
+must point to the data directory of this installation. Run
+`tests/native/engine_check.py` where the worker can reach the Git repositories it
+creates and the local model test double. The test writes the IDs and the resolved
+graph to `engine-demo/` in the data directory. Then start the Hub for `engine-a`
+and set `ENGINE_DEMO_URL` before `node tests/engine-browser.cjs`. The browser test
+checks the preview and opens both visits of the same clickable machine.
 
 
-### Zusätzliche Prüfungen im Designer vorführen
+### Demonstrate additional checks in the designer
 
-Öffne in der Standardlinie **Linie bearbeiten** und füge eine Prüfung hinzu.
-Die Liste bietet zugewiesene `checks.*` aus `factory-interface.yaml` sowie
-frei auswählbare Prüfaktionen aus demselben Vertrag. Freie Prüfaktionen
-kennzeichnest du dort zum Beispiel so:
+In the standard line, open **Edit line** and add a check. The list offers assigned
+`checks.*` from `factory-interface.yaml` and freely selectable check actions from
+the same contract. Mark free check actions there like this, for example:
 
 ```yaml
 actions:
@@ -343,47 +333,43 @@ actions:
     selectable: true
 ```
 
-Der Designer speichert stabile Stations-IDs. Bezeichnung und Reihenfolge können
-sich ändern. Der aufgelöste Graph setzt die zusätzlichen Prüfungen zwischen
-den letzten Build-Schritt und die abschließende Pflichtprüfung. Die
-Prüfaktionen von Stationen aus dem Projektvertrag bleiben erforderlich. Die
-Vorschau, der nächste Auftrag und ein Coach-Vorschlag verwenden dieselbe
-Validierung. Bereits gestartete Versuche verwenden ihren gespeicherten Graph.
+The designer saves stable station IDs. Label and order can change. The resolved
+graph places the additional checks between the last build step and the final
+mandatory check. The check actions of stations from the project contract remain
+required. The preview, the next order and a coach proposal use the same
+validation. Attempts that have already started use their saved graph.
 
-Mit Docker Compose und den lokalen Hub-Images `startup-factory-windmill:latest`
-und `startup-factory-worker:latest` kannst du die synthetischen Beispiele
-im Workspace `engine-d` ausführen. Falls die Images fehlen, baut dieser
-Aufruf sie aus dem Hub-Checkout:
+With Docker Compose and the local Hub images `startup-factory-windmill:latest`
+and `startup-factory-worker:latest`, you can run the synthetic examples in the
+workspace `engine-d`. If the images are missing, this call builds them from the
+Hub checkout:
 
 ```sh
 FACTORY_DATA_DIR="$PWD/.local/demo/designer-runtime" POSTGRES_PASSWORD=build-only \
   docker compose build windmill worker
 ```
 
-Verwende bei anderen Image-Namen
-`ENGINE_D_WINDMILL_IMAGE` und `ENGINE_D_WORKER_IMAGE`. Die Compose-Datei
-verwendet eine eigene Datenbank und schreibt ihre Daten in
-`.local/demo/designer-runtime/`. Ein alternativer Datenpfad lässt sich über
-`ENGINE_DEMO_DATA` setzen. Die Ports sind auf Loopback gebunden und
-über `ENGINE_D_WM_PORT` und `ENGINE_D_UI_PORT` änderbar.
-`ENGINE_D_SUBNET` kann ein freies lokales Docker-Subnetz setzen.
+If your images have other names, use `ENGINE_D_WINDMILL_IMAGE` and
+`ENGINE_D_WORKER_IMAGE`. The Compose file uses its own database and writes its
+data to `.local/demo/designer-runtime/`. An alternative data path can be set with
+`ENGINE_DEMO_DATA`. The ports are bound to loopback and can be changed with
+`ENGINE_D_WM_PORT` and `ENGINE_D_UI_PORT`. `ENGINE_D_SUBNET` can set a free local
+Docker subnet.
 
 ```sh
 scripts/engine-designer-demo.sh seed
 ```
 
-Öffne die ausgegebene Designer-Adresse. Lege „Leeren Zustand mit JUnit
-prüfen“ mit `checks.empty_state` an. Optional kannst du davor eine zweite
-Prüfung mit `checks.test` setzen. Speichere und starte den Auftrag
-**Suchfunktion mit Nacharbeit**. Während der Lauf auf die Planfreigabe
-wartet, kannst du die Prüfung im Designer umbenennen. Öffne den wartenden
-Auftrag über seinen Lauf-Link und gib den Plan frei. Der erste Besuch meldet
-bei Exit-Code 0 einen fehlerhaften JUnit-Bericht. Die Nacharbeit erzeugt einen
-neuen Kandidaten und der zweite Besuch zeigt den bestandenen Bericht samt
-neuem Commit. Der Coach zeigt bei **Freigabe überspringen** eine abgelehnte
-Abkürzung und bei **Prüfung mit Coach benennen** eine gültige Vorschau.
+Open the designer address that is printed. Create “Check empty state with JUnit”
+with `checks.empty_state`. Optionally, place a second check with `checks.test`
+before it. Save and start the order **Search function with rework**. While the run
+waits for the plan approval, you can rename the check in the designer. Open the
+waiting order through its run link and approve the plan. The first visit reports a
+faulty JUnit report with exit code 0. The rework creates a new candidate, and the
+second visit shows the passed report with the new commit. In the coach, **Skip
+approval** shows a rejected shortcut and **Name check with coach** a valid preview.
 
-Für die Integration mit A und B führe mit installiertem Playwright aus:
+For the integration with A and B, run the following with Playwright installed:
 
 ```sh
 npm ci
@@ -391,10 +377,9 @@ npx playwright install chromium
 scripts/engine-designer-demo.sh verify
 ```
 
-Der Aufruf führt `tests/native/engine_check.py` und beide Browsertests aus.
-Er verwendet die echte Hub-Oberfläche und echte Windmill-Jobs, Git-Commits
-und Prüfprogramme. Das Modell antwortet über eine lokale Testgegenstelle.
-Unter `.local/demo/` liegen die Screenshots und unter
-`.local/demo/designer-runtime/designer.json` die IDs der vorführbaren Fabrik und des
-Laufs. Der Workspace bleibt für die Vorschau erreichbar. Ein erneuter
-Aufruf erzeugt frische synthetische Projekte.
+The call runs `tests/native/engine_check.py` and both browser tests. It uses the
+real Hub interface and real Windmill jobs, Git commits and check programs. The
+model responds through a local test double. The screenshots are stored under
+`.local/demo/`, and the IDs of the factory and run to demonstrate are in
+`.local/demo/designer-runtime/designer.json`. The workspace stays available for
+the preview. Another call creates fresh synthetic projects.

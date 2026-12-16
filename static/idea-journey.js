@@ -8,7 +8,7 @@ export function celebrate(kind, name) {
   const scene = document.createElement('aside');
   scene.className = 'idea-journey ' + kind;
   scene.setAttribute('role','status');
-  scene.innerHTML = `<button type="button" aria-label="Animation schließen">×</button>
+  scene.innerHTML = `<button type="button" aria-label="Close animation">×</button>
     <svg viewBox="0 0 440 160" aria-hidden="true">
       <path fill="#233439" d="M0 94h26V73h28v21h8V58h36v36h42v-9h27v9h46V62h18v32h29V75h97v19h39V54h22v40h22v47H0Z"/>
       <path fill="#344b4d" d="M0 125 440 106v54H0Z"/>
@@ -37,7 +37,7 @@ export function celebrate(kind, name) {
         <path d="M-5 13h10M0-24v-7m16 13 6-5m-38 5-6-5M18-4h8m-44 0h-8" stroke="#fff4b1" stroke-width="3"/>
       </g>
     </svg><strong></strong><span></span>`;
-  scene.querySelector('strong').textContent = {found:'Sprowi hat neue Ideen',built:'Fabrik angelegt',sent:'Bauplan im Auftragsentwurf'}[kind];
+  scene.querySelector('strong').textContent = {found:'Sprowi has new ideas',built:'Factory created',sent:'Blueprint in the order draft'}[kind];
   scene.querySelector('span').textContent = name;
   document.body.append(scene);
   const close = () => scene.remove();

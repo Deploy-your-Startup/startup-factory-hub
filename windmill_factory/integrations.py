@@ -17,7 +17,7 @@ def slack_public():
 def connect_slack(token, channel):
     token = token.strip() or (core.get("settings", "slack") or {}).get("token", "")
     if not token:
-        raise ValueError("Bitte einen Slack-Bot-Token angeben.")
+        raise ValueError("Please enter a Slack bot token.")
     try:
         response = httpx.post(
             "https://slack.com/api/auth.test", headers={"Authorization": "Bearer " + token}, timeout=15
@@ -25,9 +25,9 @@ def connect_slack(token, channel):
         response.raise_for_status()
         identity = response.json()
         if not identity.get("ok"):
-            raise ValueError("Slack konnte den Zugang nicht bestätigen. Bitte den Bot-Token prüfen.")
+            raise ValueError("Slack could not confirm the access. Please check the bot token.")
     except (httpx.HTTPError, TypeError):
-        raise ValueError("Slack ist nicht erreichbar. Der bisherige Zugang bleibt erhalten.") from None
+        raise ValueError("Slack is unreachable. The existing access is kept.") from None
     core.put(
         "settings",
         "slack",

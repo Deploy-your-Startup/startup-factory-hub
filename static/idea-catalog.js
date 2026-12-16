@@ -10,16 +10,16 @@ const contains = (run, idea) => (run.review?.outputs || run.outputs)?.some(out =
 export function openIdeas(portfolio, run) {
   const list = $('portfolio-idea-list');
   const filter = $('idea-filter');
-  const options = [new Option('Alle Ideen',''),new Option('Neue Startups','new-startup')];
+  const options = [new Option('All ideas',''),new Option('New startups','new-startup')];
   for (const project of portfolio.halls) options.push(new Option(project.name,project.name));
-  if (run) options.push(new Option('Dieser Lauf','@run',true,true));
+  if (run) options.push(new Option('This run','@run',true,true));
   filter.replaceChildren(...options);
   filter.onchange = () => {
     const ideas = portfolio.ideas.filter(idea => filter.value === '@run' ? contains(run,idea) :
       !filter.value || idea.target === filter.value);
     $('idea-research').disabled = portfolio.halls.some(h=>h.name===filter.value && h.research?.enabled===false);
     list.replaceChildren(...ideas.map(ideaRow));
-    if (!ideas.length) list.textContent = 'Noch keine passenden Ideen. Starte eine neue Recherche mit Sprowi.';
+    if (!ideas.length) list.textContent = 'No matching ideas yet. Start new research with Sprowi.';
     list.scrollTop = 0;
   };
   filter.onchange();
@@ -48,40 +48,40 @@ export function showResearch(portfolio,project='') {
   const lastKey = project ? 'last-research:'+project : 'last-research';
   if (latest && localStorage.getItem(lastKey) !== latest.job) {
     localStorage.setItem(lastKey,latest.job);
-    celebrate('found',latest.outputs.length+' Vorschläge · '+(latest.project || 'Neue Startups'));
+    celebrate('found',latest.outputs.length+' suggestions · '+(latest.project || 'New startups'));
   }
-  $('research-summary').textContent = runs.length ? 'Rechercheläufe · '+runs.length : 'Noch keine Rechercheläufe';
+  $('research-summary').textContent = runs.length ? 'Research runs · '+runs.length : 'No research runs yet';
   $('research-list').replaceChildren(...runs.map(run => {
     const row = document.createElement('li');
-    const status = {running:'Läuft',failed:'Gestoppt',passed:'Fertig'}[run.outcome];
-    const when = new Date(run.started).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'});
-    row.textContent = [when,run.project || 'Neue Startups',status].join(' · ');
+    const status = {running:'Running',failed:'Stopped',passed:'Done'}[run.outcome];
+    const when = new Date(run.started).toLocaleString('en-GB',{dateStyle:'short',timeStyle:'short'});
+    row.textContent = [when,run.project || 'New startups',status].join(' · ');
     const info = document.createElement('small');
     const duration = run.finished && Math.round((Date.parse(run.finished)-Date.parse(run.started))/1000)+' s';
-    info.textContent = [duration,run.measurement?.usage && run.measurement.usage.total.toLocaleString('de-DE')+' Tokens',
+    info.textContent = [duration,run.measurement?.usage && run.measurement.usage.total.toLocaleString('en-GB')+' tokens',
       run.measurement?.costs && money(run.measurement.costs.api_eur),run.commit?.slice(0,8),
-      run.review && 'Gemergt · '+run.review.merge.slice(0,8),run.error].filter(Boolean).join(' · ');
+      run.review && 'Merged · '+run.review.merge.slice(0,8),run.error].filter(Boolean).join(' · ');
     info.title = run.job;
     row.append(info);
     const action = document.createElement('button');
     action.className = 'quiet';
     if (run.outcome === 'passed') {
       const n = portfolio.ideas.filter(i=>contains(run,i)).length;
-      action.textContent = n+' Ideen öffnen';
+      action.textContent = 'Open '+n+' ideas';
       action.disabled = !n;
       action.onclick = () => openIdeas(portfolio,run);
     } else {
-      action.textContent = 'Erneut vorbereiten';
+      action.textContent = 'Prepare again';
       action.onclick = () => startResearch(run.project);
     }
     if (run.outcome !== 'running') row.append(action);
     if (!run.review && run.outputs?.length && /^[a-f0-9]{40}$/.test(run.commit)) {
       const review = document.createElement('details');
       const summary = document.createElement('summary');
-      summary.textContent = 'Privaten PR vorbereiten';
+      summary.textContent = 'Prepare private PR';
       const code = document.createElement('code');
       code.textContent = 'projects/tooling/startup-factory-hub/scripts/sprowi.sh discover propose --commit '+run.commit;
-      review.append(summary,'Im Portfolio ausführen, solange dieser Commit der aktuelle Stand ist. ',code);
+      review.append(summary,'Run this in the portfolio while this commit is the current revision. ',code);
       row.append(review);
     }
     return row;

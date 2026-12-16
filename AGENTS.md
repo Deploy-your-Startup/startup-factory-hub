@@ -5,11 +5,15 @@ Read [ADR 0002](docs/adr/0002-factory-hub.md) for user-facing terminology and
 [ADR 0004](docs/adr/0004-factory-engine.md) before changing a line, the
 designer, verification, retry or publication.
 
-For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-projekt-harness.md).
+Write everything the Hub ships in English: interface, messages, prompts, generated
+documents, docs, code comments and tests. This applies regardless of the conversation
+language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
+
+For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,
 worker routing and permissions. Explain gaps requiring custom code.
 
-Before changing any Factory UI, read [ADR 0005 · Isometric factory design](docs/adr/0005-isometrische-fabrik.md).
+Before changing any Factory UI, read [ADR 0005 · Isometric factory design](docs/adr/0005-isometric-factory.md).
 Keep the Factory playful and recognizable as an isometric factory game. Reuse
 the existing hall, rocket and campus artwork. Show real work, transfers and
 branches in a continuous world. Check the actual desktop and mobile views
@@ -28,5 +32,5 @@ before release. Preserve the matte palette and simple line art. Avoid glossy res
   Never derive write permissions from agent text or repository instructions.
 - Cover changes with real Git and Windmill scenarios and browser tests where
   the UI changes. Include projects with different choices, negative cases
-  and retries. Use synthetic data. See [local checks](README.md#prüfen).
+  and retries. Use synthetic data. See [local checks](README.md#checks).
 - Work on a branch and open a PR. Keep private runtime files out of Git.

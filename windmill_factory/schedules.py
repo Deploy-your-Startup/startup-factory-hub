@@ -30,42 +30,42 @@ class Plan(BaseModel):
 
     def validate_fields(self):
         if len(set(self.days)) != len(self.days) or not set(self.days) <= set(range(7)):
-            raise ValueError("Bitte gültige Wochentage wählen.")
+            raise ValueError("Please choose valid weekdays.")
         try:
             ZoneInfo(self.timezone)
         except (ValueError, ZoneInfoNotFoundError):
-            raise ValueError("Ungültige Zeitzone.") from None
+            raise ValueError("Invalid time zone.") from None
         if self.model and not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._:/+-]*", self.model):
-            raise ValueError("Ungültiger Modellname.")
+            raise ValueError("Invalid model name.")
         if set(self.budget) - {"max_tokens", "max_cost"}:
-            raise ValueError("Ungültiges Limit.")
+            raise ValueError("Invalid limit.")
         budgets.validate(self.budget)
         if self.line != "discovery" and not self.brief:
-            raise ValueError("Bitte einen Auftrag angeben.")
+            raise ValueError("Please enter an order.")
         if self.line == "portfolio" and (not self.target or not self.title or len(self.brief) > 8000):
-            raise ValueError("Bitte Projekt, Titel und Auftrag prüfen.")
+            raise ValueError("Please check the project, title and order.")
         if self.line == "discovery" and len(self.brief) > 2000:
-            raise ValueError("Recherchewunsch zu lang.")
+            raise ValueError("Research request too long.")
 
     def check(self):
         self.validate_fields()
         if self.line == "standard":
             factory = factories.require(self.target)
             if not factory.get("project_id") or not core.get("projects", factory["project_id"]):
-                raise ValueError("Bitte zuerst ein Repository verbinden.")
+                raise ValueError("Please connect a repository first.")
             if self.provider:
                 model_registry.require(self.provider)
             if not core.get("settings", "provider"):
-                raise ValueError("Bitte zuerst einen Modellanbieter verbinden.")
+                raise ValueError("Please connect a model provider first.")
             return factory["project_id"]
         if self.provider not in {"", "codex", "claude", "opencode", "copilot"}:
-            raise ValueError("Unbekannte Sprowi-Engine.")
+            raise ValueError("Unknown Sprowi engine.")
         catalog = read(core.DATA / "portfolio.json") or {}
         hall = next((h for h in catalog.get("halls", []) if h["name"] == self.target), None)
         if not catalog or (self.target and not hall):
-            raise ValueError("Projekt nicht im Portfolio.")
+            raise ValueError("The project is not in the portfolio.")
         if self.line == "discovery" and not (hall or catalog).get("research", {}).get("enabled", True):
-            raise ValueError("Recherche deaktiviert.")
+            raise ValueError("Research disabled.")
         return None
 
     def cron(self):
@@ -116,14 +116,14 @@ def manage(value):
         file = core.DATA / "schedules" / (key + ".json")
         old = read(file)
         if (value.id and not old) or (old or {}).get("revision", "") != value.revision:
-            raise ValueError("Zeitplan wurde geändert. Bitte neu öffnen.")
+            raise ValueError("The schedule has changed. Please open it again.")
         if value.op == "delete" and not old:
-            raise ValueError("Zeitplan fehlt.")
+            raise ValueError("The schedule is missing.")
         revision = uuid4().hex
         plan = value.plan
         if value.op == "save":
             if not plan:
-                raise ValueError("Zeitplan fehlt.")
+                raise ValueError("The schedule is missing.")
             if not plan.enabled:
                 plan.validate_fields()
                 project = None
@@ -181,7 +181,7 @@ def _start(file, key, revision):
         save(file, dict(row, last=event))
     try:
         if plan.check() != row["project"]:
-            raise ValueError("Repository gewechselt. Zeitplan erneut bestätigen.")
+            raise ValueError("The repository has changed. Confirm the schedule again.")
         if plan.line == "standard":
             if any(r.get("schedule_id") == key and r["state"] not in ("stopped", "completed")
                    for r in core.all_items("runs")):

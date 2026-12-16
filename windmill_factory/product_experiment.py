@@ -18,30 +18,30 @@ GRAPH = line.validate_graph({
     "purpose": "product_experiment",
     "storage": "records",
     "decision_rule": DECISION_RULE,
-    "name": "Produktexperiment",
-    "line_label": "Produktexperiment",
+    "name": "Product experiment",
+    "line_label": "Product experiment",
     "start": "record",
     "publish": {"mode": "none"},
     "limits": {"observations": 5, "rework": 0},
     "stations": {
         "record": {
-            "role": "observation", "kind": "human", "number": 1, "label": "Beobachtung erfassen",
+            "role": "observation", "kind": "human", "number": 1, "label": "Record observation",
             "advance": "approve", "outcomes": ["approve", "reject"],
             "next": {"approve": "measure", "reject": "stop"},
-            "display": {"icon": "draft", "short": "Erfassen", "work": "think"},
+            "display": {"icon": "draft", "short": "Record", "work": "think"},
         },
         "measure": {
-            "role": "measurement", "kind": "script", "number": 2, "label": "Messung auswerten",
+            "role": "measurement", "kind": "script", "number": 2, "label": "Evaluate measurement",
             "advance": "pass", "outcomes": ["pass", "failed"],
             "next": {"pass": "choose", "failed": "stop"}, "checks": [MEASURE],
-            "display": {"icon": "flask", "short": "Auswerten", "work": "scan"},
+            "display": {"icon": "flask", "short": "Evaluate", "work": "scan"},
         },
         "choose": {
-            "role": "decision", "kind": "human", "number": 3, "label": "Über Fortsetzung entscheiden",
+            "role": "decision", "kind": "human", "number": 3, "label": "Decide on continuing",
             "advance": "approve", "outcomes": ["approve", "revise", "reject"],
             "next": {"approve": "complete", "revise": "measure", "reject": "stop"},
             "retry": {"revise": "observations"},
-            "display": {"icon": "stamp", "short": "Entscheiden", "work": "stamp"},
+            "display": {"icon": "stamp", "short": "Decide", "work": "stamp"},
         },
     },
 })
@@ -66,7 +66,7 @@ class Plan(BaseModel):
     @model_validator(mode="after")
     def consistent(self) -> Self:
         if self.start > self.end:
-            raise ValueError("Das Ende des Messzeitraums liegt vor dem Beginn.")
+            raise ValueError("The measurement period ends before it starts.")
         return self
 
     def sprowi(self):
@@ -92,7 +92,7 @@ class Observation(BaseModel):
     @model_validator(mode="after")
     def consistent(self) -> Self:
         if self.eventCount > self.sampleSize:
-            raise ValueError("Pro Versuch zählt höchstens eine Aktion.")
+            raise ValueError("Each trial counts for at most one action.")
         return self
 
 
@@ -152,25 +152,25 @@ def decision_feedback(run, action, digest, feedback):
     # The engine validates the digest again when Windmill consumes the decision.
     request = core.human_request(run)
     if not request or action not in request["outcomes"] or digest != request["digest"]:
-        raise ActionError(409, "Diese Experimententscheidung ist veraltet oder hier nicht möglich.")
+        raise ActionError(409, "This experiment decision is outdated or not possible here.")
     details = view(run, core.run_steps(run["id"]))
     first = request["station"] == "record"
     if action == "approve" and not first:
         last = details["measurements"][-1] if details["measurements"] else {}
         if last.get("evaluation", {}).get("verdict") not in {"supported", "rejected"}:
-            raise ActionError(409, "Für eine Fortsetzung ist eine auswertbare Beobachtung nötig.")
+            raise ActionError(409, "Continuing needs an observation that can be evaluated.")
     if action == "reject" or (action == "approve" and not first):
         return ""
     if details["remaining"] <= 0:
-        raise ActionError(409, "Das Limit für weitere Beobachtungen ist erreicht.")
+        raise ActionError(409, "The limit for further observations has been reached.")
     try:
         if len(feedback) > 4000:
             raise ValueError
         observation = Observation.model_validate_json(feedback)
     except (ValidationError, ValueError):
-        raise ActionError(400, "Gib Anzahl, Quelle und Datum an. Pro Versuch zählt höchstens eine Aktion.") from None
+        raise ActionError(400, "Enter the count, source and date. Each trial counts for at most one action.") from None
     if not date.fromisoformat(details["spec"]["window"]["end"]) <= observation.recordedAt <= today():
-        raise ActionError(400, "Das Beobachtungsdatum muss zwischen Messende und heute liegen.")
+        raise ActionError(400, "The observation date must be between the end of the measurement and today.")
     return observation.model_dump_json()
 
 
@@ -212,11 +212,11 @@ def start_feature(run_id, digest):
     with core.LOCK:
         run = core.get("runs", run_id)
         if not matches(run) or approved_digest(run, core.run_steps(run_id)) != digest:
-            raise ActionError(409, "Für diesen Stand fehlt eine erfolgreiche Messung mit bestätigter Fortsetzung.")
+            raise ActionError(409, "A successful measurement with a confirmed decision to continue is missing for this revision.")
         factory = factories.require(run["factory_id"])
         project_id = run["flow"]["experiment_handoff"]["project_id"]
         if factory.get("project_id") != project_id:
-            raise ActionError(409, "Das zugehörige Repository hat sich geändert.")
+            raise ActionError(409, "The related repository has changed.")
         source = {"run_id": run_id, "digest": digest}
         # Recover an interrupted response between persisting the child and linking its parent.
         child = next((item for item in core.all_items("runs") if item.get("experiment_source") == source

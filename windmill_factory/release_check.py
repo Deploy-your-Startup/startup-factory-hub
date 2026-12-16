@@ -8,7 +8,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 _OID = re.compile(r"(?:[a-f0-9]{40}|[a-f0-9]{64})")
-_FAILED = "Git konnte die geprüften Ergebnisse nicht vergleichen."
+_FAILED = "Git could not compare the checked results."
 
 
 def _git(repo, *args, objects=None):
@@ -56,7 +56,7 @@ def compare(repo, base_sha, one, two):
             or source.get("base_sha") != base_sha
             or sha in commits
         ):
-            raise ValueError("Die Vergleichsergebnisse benötigen zwei Liefercommits derselben Git-Basis.")
+            raise ValueError("The comparison results need two delivery commits with the same Git base.")
         commits.append(sha)
 
     try:
@@ -64,7 +64,7 @@ def compare(repo, base_sha, one, two):
         for sha in commits:
             parentage = _git(repo, "rev-list", "--parents", "-n", "1", sha, "--").stdout.decode().split()
             if parentage != [sha, base_sha]:
-                raise ValueError("Ein Liefercommit hat eine abweichende Git-Basis.")
+                raise ValueError("A delivery commit has a different Git base.")
         alternate = _git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects").stdout
         if not alternate.endswith(b"\n") or b"\n" in alternate[:-1]:
             raise ValueError(_FAILED)
@@ -100,7 +100,7 @@ def changed_files(repo, source, paths):
         raise ValueError(_FAILED)
     try:
         if _git(repo, "rev-list", "--parents", "-n", "1", sha, "--").stdout.decode().split() != [sha, base]:
-            raise ValueError("Ein Liefercommit hat eine abweichende Git-Basis.")
+            raise ValueError("A delivery commit has a different Git base.")
         diff = _git(repo, "diff", "--no-renames", "--name-only", "-z", base, sha, "--").stdout
         if not diff.endswith(b"\0"):
             raise ValueError(_FAILED)

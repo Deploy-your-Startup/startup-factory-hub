@@ -2,11 +2,11 @@
 export async function approveProcessChange(send, path, body) {
  const dialog=document.createElement('dialog');
  dialog.className='factory-coach';
- const title=document.createElement('h2');title.textContent='Prozessänderung genehmigen';
+ const title=document.createElement('h2');title.textContent='Approve process change';
  const source=document.createElement('p'),diff=document.createElement('pre'),error=document.createElement('p');
  source.className='hint';diff.style.cssText='max-height:45vh;overflow:auto;white-space:pre-wrap';error.setAttribute('role','alert');
- const approve=document.createElement('button');approve.className='primary';approve.textContent='Genehmigen und in Git speichern';
- const cancel=document.createElement('button');cancel.textContent='Abbrechen';cancel.className='quiet';
+ const approve=document.createElement('button');approve.className='primary';approve.textContent='Approve and save in Git';
+ const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.className='quiet';
  dialog.append(title,source,diff,error,approve,cancel);document.body.append(dialog);
  let result,change,generation=0;
  async function preview(){
@@ -15,9 +15,9 @@ export async function approveProcessChange(send, path, body) {
    const response=await send(path,{...body,process_scope:'startup',preview:true});
    if(request!==generation)return;
    change=response.process_change;
-   if(!change)throw new Error('Die Git-Dateiänderung konnte nicht geprüft werden.');
+   if(!change)throw new Error('The Git file change could not be checked.');
    source.textContent=change.source+' · '+change.branch.replace('refs/heads/','')+' · '+change.base.slice(0,12);
-   diff.textContent=change.diff||'Keine Änderung an den Prozessdateien.';approve.disabled=!change.diff;
+   diff.textContent=change.diff||'No change to the process files.';approve.disabled=!change.diff;
   }catch(e){if(request===generation){error.textContent=e.message;diff.textContent='';}}
  }
  const choice=new Promise(resolve=>{

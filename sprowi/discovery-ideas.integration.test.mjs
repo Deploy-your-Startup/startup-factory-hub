@@ -206,7 +206,7 @@ test("GIVEN a local discovery commit WHEN proposing THEN only cards reach a priv
     const base = f.git("rev-parse","HEAD");
     assert.equal(f.run("file","--date","2026-01-01").status,0);
     const sha = f.git("rev-parse","HEAD");
-    assert.match(f.git("show","HEAD:ideas/001-problem-1.md"),/## Ziel\s+new-startup/);
+    assert.match(f.git("show","HEAD:ideas/001-problem-1.md"),/## Target\s+new-startup/);
     const result = f.run("propose","--commit",sha);
     assert.equal(result.status,0,result.stderr);
     assert.match(result.stdout,/IDEAS_PR .*\/pull\/7/);

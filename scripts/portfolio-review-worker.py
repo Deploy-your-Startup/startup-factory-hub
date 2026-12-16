@@ -150,7 +150,7 @@ def admit_order(args, request, directory, heartbeat):
     from pilot import playbook
 
     if not args.line_orders:
-        return {"outcome": "failed", "error": "Lokalen Worker mit --line-orders verbinden."}
+        return {"outcome": "failed", "error": "Connect the local worker with --line-orders."}
     project = request["project"]
     names = {row["name"] for row in yaml.safe_load((args.hub / "projects.yaml").read_bytes())["projects"]}
     if project and (not playbook.ID.fullmatch(project) or project not in names):
@@ -159,13 +159,13 @@ def admit_order(args, request, directory, heartbeat):
         return discover(args, request, directory, heartbeat)
     repo = args.hub / "projects/startups" / project
     if not project or repo.resolve() != repo or not (repo / ".git").exists():
-        return {"outcome": "failed", "error": "Lokaler Git-Checkout des Projekts fehlt."}
+        return {"outcome": "failed", "error": "The local Git checkout of the project is missing."}
     if playbook.git(repo, "status", "--porcelain").strip():
-        return {"outcome": "failed", "error": "Bitte lokale Projektänderungen zuerst sichern und committen."}
+        return {"outcome": "failed", "error": "Please back up and commit local project changes first."}
     fallback = ROOT / "pilot/portfolio.yaml"
     line, inputs = playbook.inputs(repo, "HEAD", fallback.read_bytes(), request["brief"])
     if inputs["playbook_sha256"] != request["digest"]:
-        return {"outcome": "failed", "error": "Das Playbook hat sich geändert. Bitte neu importieren."}
+        return {"outcome": "failed", "error": "The playbook has changed. Please import it again."}
     order = {"title": request["title"], "line": line, "inputs": inputs}
     if request.get("settings"):
         order["settings"] = request["settings"]
@@ -174,14 +174,14 @@ def admit_order(args, request, directory, heartbeat):
 
 def handle(args, request, directory, heartbeat):
     if time.time() >= request["expires"]:
-        raise ValueError("Der Windmill-Auftrag ist abgelaufen.")
+        raise ValueError("The Windmill order has expired.")
     if request.get("kind") == "discovery" and "ticket" in request:
         return discover(args, request, directory, heartbeat)
     if request.get("kind") in {"portfolio", "discovery"}:
         return admit_order(args, request, directory, heartbeat)
     project, job = request["project"], request["job"]
     if str(UUID(job)) != job or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", project):
-        raise ValueError("Ungültiger Auftrag.")
+        raise ValueError("Invalid order.")
     path = (args.data / "portfolio-job-orders" / (job + ".json") if request.get("direct")
             else args.data / "portfolio-orders" / (project + ".json"))
     order = read(path)
@@ -190,7 +190,7 @@ def handle(args, request, directory, heartbeat):
         or order_key(order) != request["order_key"]
         or order["inputs"]["revision"] != request["revision"]
     ):
-        raise ValueError("Der vorbereitete Auftrag hat sich geändert.")
+        raise ValueError("The prepared order has changed.")
     # Keep the exact admitted order immutable while the sandbox starts.
     staged = directory / "order.json"
     save(staged, order)
@@ -208,7 +208,7 @@ def handle(args, request, directory, heartbeat):
     execute(command, args, directory, heartbeat)
     report = read(directory / "assessment.json")
     if not report:
-        raise ValueError("Sprowi konnte die Review-Sandbox oder das Modell nicht starten.")
+        raise ValueError("Sprowi could not start the review sandbox or the model.")
     review_usage(directory, report)
     return report
 
@@ -223,7 +223,7 @@ def main():
     args = parser.parse_args()
     args.hub, args.data = args.hub.resolve(), args.data.resolve()
     if not (args.hub / ".factory-hub/sprowi/config.default.json").is_file():
-        parser.error("Bitte zuerst scripts/migrate-sprowi.py ausführen.")
+        parser.error("Please run scripts/migrate-sprowi.py first.")
     os.umask(0o077)
     queue = args.data / "portfolio-review"
     pending = queue / "requests"
@@ -247,17 +247,17 @@ def main():
                         directory.mkdir(parents=True, exist_ok=False)
                         request = read(path)
                         if request["job"] != job:
-                            raise ValueError("Lauf-ID passt nicht zum Auftrag.")
+                            raise ValueError("The run ID does not match the order.")
                         result = handle(args, request, directory, heartbeat)
                     except FileExistsError:
                         result = {
                             "outcome": "failed",
-                            "error": "Unterbrochener Review-Auftrag. Bitte den Lauf prüfen.",
+                            "error": "Interrupted review order. Please check the run.",
                         }
                     except (ValueError, KeyError, OSError, TypeError, subprocess.SubprocessError, yaml.YAMLError):
                         result = {
                             "outcome": "failed",
-                            "error": "Sprowi konnte den gepinnten Auftrag nicht ausführen. Worker-Protokoll prüfen.",
+                            "error": "Sprowi could not execute the pinned order. Check the worker log.",
                         }
                     save(output, dict(result, started=started, finished=timestamp()))
                 path.unlink(missing_ok=True)

@@ -27,35 +27,23 @@ from windmill_factory.factory_config import parse  # noqa: E402
 
 DATA = Path("/factory-data")
 WORKSPACE = "factory-engine-search"
-PROOF_TASK = "Suche mit Treffern und verständlichem Leerzustand"
-ORIGINAL = "Leeren Zustand prüfen"
-RENAMED = "Suchhinweis bei null Treffern prüfen"
+PROOF_TASK = "Search with matches and a clear empty state"
+ORIGINAL = "Check empty state"
+RENAMED = "Check search hint with zero matches"
 VERIFY = "search_release_check"
-SPECIFICATION = """# Suche
-
-### Requirement: Passende Suchergebnisse anzeigen
-
-#### Scenario: SEARCH-MATCH — Passender Eintrag
-- GIVEN die Suche enthält Apfel und Birne
-- WHEN ich nach Apfel suche
-- THEN zeigt die Suche nur Apfel
-
-#### Scenario: SEARCH-EMPTY — Verständlicher Hinweis bei null Treffern
-- GIVEN die Suche enthält Apfel und Birne
-- WHEN ich nach Pflaume suche
-- THEN zeigt die Suche „Keine Treffer“
+SPECIFICATION = """# Search\n\n### Requirement: Show matching search results\n\n#### Scenario: SEARCH-MATCH — Matching entry\n- GIVEN the search contains Apple and Pear\n- WHEN I search for Apple\n- THEN the search shows only Apple\n\n#### Scenario: SEARCH-EMPTY — Clear notice with zero matches\n- GIVEN the search contains Apple and Pear\n- WHEN I search for Plum\n- THEN the search shows “No matches”
 """
 REPAIR_TEST = """from search import search
 
 
 def test_scenario_search_match(record_property):
     record_property("factory.scenario", "SEARCH-MATCH")
-    assert search("Apfel") == (["Apfel"], "")
+    assert search("Apple") == (["Apple"], "")
 
 
 def test_scenario_search_empty(record_property):
     record_property("factory.scenario", "SEARCH-EMPTY")
-    assert search("Pflaume") == ([], "Keine Treffer")
+    assert search("Plum") == ([], "No matches")
 """
 
 
@@ -68,11 +56,11 @@ class DemoModel(SearchModel):
             return super().answer(messages)
         station = context["station"]
         self.server.calls.append(station)
-        result = {"status": "pass", "summary": station + " geprüft."}
+        result = {"status": "pass", "summary": station + " checked."}
         if station == "specify":
             result["documents"] = {
-                "proposal.md": "# Suche\n\nTreffer und leeren Zustand anzeigen.\n",
-                "tasks.md": "- [ ] Suche prüfen\n",
+                "proposal.md": "# Search\n\nShow matches and an empty state.\n",
+                "tasks.md": "- [ ] Check search\n",
                 "specs/feature/spec.md": SPEC,
             }
         if station == "implement" and messages[-1]["role"] != "tool":
@@ -151,7 +139,7 @@ def approve_and_complete(run_id):
 
 
 def repair_run(factory):
-    initial = call("new_run", value={"factory_id": factory, "task": "Suchfunktion mit Nacharbeit"})
+    initial = call("new_run", value={"factory_id": factory, "task": "Search function with rework"})
     waiting = until(initial["id"], {"awaiting_approval", "stopped"})
     assert waiting["state"] == "awaiting_approval", waiting.get("error")
     assert waiting["flow"]["stations"]["empty_state"]["label"] == ORIGINAL
@@ -221,12 +209,12 @@ def observation_gate(run_id, station, previous=None):
         store.invalidate()
         run = store.get("runs", run_id)
         if run["state"] == "stopped":
-            raise RuntimeError(run.get("error") or "Das Produktexperiment wurde gestoppt.")
+            raise RuntimeError(run.get("error") or "The product experiment was stopped.")
         gate = run.get("gate_job_id")
         if run["state"] == "awaiting_approval" and run["cursor"] == station and gate and gate != previous:
             return gate, call("run", run_id=run_id)
         time.sleep(0.5)
-    raise TimeoutError(f"Experiment wartet nicht auf Station {station}: {run_id}")
+    raise TimeoutError(f"The experiment is not waiting at station {station}: {run_id}")
 
 
 def prepare_experiment(factory):
@@ -256,16 +244,16 @@ def prepare_experiment(factory):
     assert experiment["decision"] is None
     assert final["project_id"] is None and final["branch"] is None
     assert not final.get("delivery") and not final.get("published")
-    print(f"{run_id} wartet nach zwei Messungen auf die Owner-Entscheidung.", flush=True)
+    print(f"{run_id} is waiting for the owner decision after two measurements.", flush=True)
     return run_id
 
 
 def main():
     if os.environ.get("WM_BASE_URL") != "http://windmill:8000":
-        raise SystemExit("Das Demo-Skript erwartet den internen Windmill-Dienst.")
+        raise SystemExit("The demo script expects the internal Windmill service.")
     instance = json.loads((DATA / "windmill-native.json").read_text())
     if instance["workspace"] != WORKSPACE or instance["data"] != str(DATA):
-        raise SystemExit("Bitte die Demo mit demos/engine-search/run.sh seed starten.")
+        raise SystemExit("Please start the demo with demos/engine-search/run.sh seed.")
     os.environ.update(
         WM_WORKSPACE=WORKSPACE,
         WM_TOKEN=(DATA / "native-admin-token").read_text().strip(),
@@ -275,8 +263,8 @@ def main():
     )
     source = Path(tempfile.mkdtemp(prefix="synthetic-search-", dir=DATA))
     instance_id = source.name.removeprefix("synthetic-search-")
-    repair_name = f"Beispielfabrik · Suche und Nacharbeit · {instance_id}"
-    proof_name = f"Beispielfabrik · Anforderungsnachweise · {instance_id}"
+    repair_name = f"Sample factory · Search and rework · {instance_id}"
+    proof_name = f"Sample factory · Requirement evidence · {instance_id}"
     with ThreadingHTTPServer(("127.0.0.1", 0), DemoModel) as model:
         model.calls = []
         server_thread = threading.Thread(target=model.serve_forever)
@@ -285,7 +273,7 @@ def main():
             call(
                 "connect_provider",
                 value={
-                    "name": "Synthetisches Testmodell · Suche",
+                    "name": "Synthetic test model · Search",
                     "model": "fixture",
                     "base_url": f"http://127.0.0.1:{model.server_port}/v1",
                     "api_key": "synthetic",
@@ -308,12 +296,12 @@ def main():
         "scenario": SCENARIO,
     }, ensure_ascii=False, indent=2) + "\n")
     paths = {
-        "Prüfstation im Designer": f"/?fabrik={repair}&view=design",
-        "Prüfstation und Nacharbeit": f"/?run={run_id}",
-        "Früherer Versuch": f"/?run={prior_run}",
-        "Anforderungsnachweise": f"/?run={proof_run}",
-        "Review-Varianten vergleichen": f"/?run={proof_run}",
-        "Produktexperiment entscheiden": f"/?run={experiment_run}",
+        "Check station in the designer": f"/?fabrik={repair}&view=design",
+        "Check station and rework": f"/?run={run_id}",
+        "Earlier attempt": f"/?run={prior_run}",
+        "Requirement evidence": f"/?run={proof_run}",
+        "Compare review variants": f"/?run={proof_run}",
+        "Decide product experiment": f"/?run={experiment_run}",
     }
     pending = source / "links.json"
     names = {"repair": repair_name, "proof": proof_name}

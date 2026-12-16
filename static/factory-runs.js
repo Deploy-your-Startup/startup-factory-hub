@@ -9,12 +9,12 @@ import {linePreview} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
 const states = {
-  budget_paused:['waiting','Budgetfreigabe nötig'], needs_input:['waiting','Antwort nötig'], awaiting_approval:['waiting','Freigabe nötig'],
-  running:['running','Arbeitet'], queued:['queued','In Warteschlange'],
-  completed:['passed','Ergebnis bereit'], stopped:['interrupted','Gestoppt']
+  budget_paused:['waiting','Budget approval needed'], needs_input:['waiting','Answer needed'], awaiting_approval:['waiting','Approval needed'],
+  running:['running','Working'], queued:['queued','Queued'],
+  completed:['passed','Result ready'], stopped:['interrupted','Stopped']
 };
-const groups = ['Du bist dran', 'In Arbeit', 'Verlauf'];
-const date = new Intl.DateTimeFormat('de-DE',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const groups = ['Your turn', 'In progress', 'History'];
+const date = new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const newest = (a,b) => b.created-a.created || (b.runId || b.job).localeCompare(a.runId || a.job);
 
 function group(item) {
@@ -33,9 +33,9 @@ export function nativeEntries(factory, runs) {
     const stage = run.configuration?.flow?.stations?.[run.stage] || factory.effective?.stations?.[run.stage] || factory.configuration?.stations?.[run.stage];
     const experiment = isExperimentRun(run);
     const linked = Boolean(run.run_inputs?.length);
-    const lineLabel = experiment || linked ? run.configuration?.flow?.line_label : 'Standardlinie';
+    const lineLabel = experiment || linked ? run.configuration?.flow?.line_label : 'Standard line';
     return {runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
-      status, statusLabel:experiment&&run.human_request?'Entscheidung nötig':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
+      status, statusLabel:experiment&&run.human_request?'Decision needed':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
     const attempts = orders.get(entry.order) || [];
@@ -59,7 +59,7 @@ export function portfolioEntries(hall) {
     const current = job === hall.receipt?.job;
     const activity = hallActivity(hall.line,run);
     const station = hall.line.stations[activity.stage];
-    entries.push({job, title:run.title || 'Portfolio-Lauf', created:Date.parse(run.started) || 0,
+    entries.push({job, title:run.title || 'Portfolio run', created:Date.parse(run.started) || 0,
       previous:!current, status:activity.status, statusLabel:activity.statusLabel,
       stageId:activity.stage, stage:station ? labelOf(station) : null});
   }
@@ -85,8 +85,8 @@ function runLink(entry, multipleLines) {
   link.href = plotHref(entry);
   link.dataset.state = entry.status;
   const copy = node('span','run-copy');
-  copy.append(node('strong','',entry.title || 'Auftrag'));
-  const details = [entry.linked ? entry.lineLabel || 'Integrationslinie' : multipleLines && (entry.lineLabel || 'Portfoliolinie'),entry.attempt && 'Versuch '+entry.attempt,
+  copy.append(node('strong','',entry.title || 'Order'));
+  const details = [entry.linked ? entry.lineLabel || 'Integration line' : multipleLines && (entry.lineLabel || 'Portfolio line'),entry.attempt && 'Attempt '+entry.attempt,
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
@@ -105,8 +105,8 @@ function lineCard(line, target, explore) {
   link.dataset.line = line.id;
   const count = line.stations.length;
   const info = node('span','line-copy');
-  info.append(node('strong','',line.label),node('small','',count+(count===1?' Station':' Stationen')+' · '+
-    (line.active ? line.active+' offen' : 'Keine offenen Läufe')));
+  info.append(node('strong','',line.label),node('small','',count+(count===1?' station':' stations')+' · '+
+    (line.active ? line.active+' open' : 'No open runs')));
   const scene = sceneOf(line);
   if (scene.entry) link.append(linePreview(scene));
   link.append(info,node('span','run-arrow','→'));
@@ -172,7 +172,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('production-lines').replaceChildren(...plan.lines.map(line=>lineCard(line,targets[line.id],explore)));
     const lineCount = plan.lines.length;
     const multipleLines = lineCount > 1;
-    $('runs-count').textContent = lineCount + (multipleLines?' Produktionslinien':' Produktionslinie')+' · '+total + (total === 1 ? ' Lauf' : ' Läufe') + ' · ' + plot.openCount+' offen';
+    $('runs-count').textContent = lineCount + (multipleLines?' production lines':' production line')+' · '+total + (total === 1 ? ' run' : ' runs') + ' · ' + plot.openCount+' open';
     $('runs-review').hidden = !research;
     $('runs-review').onclick = () => navigatePlot(lineTarget);
     const sections = [];
@@ -186,8 +186,8 @@ export function renderRunOverview(plot, hooks, entering = false) {
       sections.push(section);
     });
     if (!total) sections.push(node('p','hint',multipleLines ?
-      'Öffne eine Linie, um dort einen Auftrag zu erstellen.' :
-      'Für diese Fabrik gibt es noch keine Läufe.'));
+      'Open a line to create an order there.' :
+      'There are no runs for this factory yet.'));
     $('runs-content').replaceChildren(...sections);
   }
   const href = entering ? history.state?.selectedRun : focused;

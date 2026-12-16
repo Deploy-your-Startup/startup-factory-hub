@@ -10,11 +10,11 @@ const startFeature = $("experiment-start-feature");
 let current, targetKey, pending, hooks, sending = false, submittedKey;
 
 const verdicts = {
-  supported: "Ziel erreicht",
-  rejected: "Ziel verfehlt",
-  inconclusive: "Zu wenige Daten",
-  incomplete: "Beobachtung unvollständig",
-  pending: "Messzeitraum läuft",
+  supported: "Goal reached",
+  rejected: "Goal missed",
+  inconclusive: "Not enough data",
+  incomplete: "Observation incomplete",
+  pending: "Measurement in progress",
 };
 
 export function isExperimentRun(run) {
@@ -24,9 +24,9 @@ export function isExperimentRun(run) {
 export function experimentStatus(detail) {
   if (!detail?.experiment) return;
   return {
-    completed: "Experiment abgeschlossen",
-    stopped: "Experiment gestoppt",
-    awaiting_approval: "Deine Entscheidung ist gefragt",
+    completed: "Experiment completed",
+    stopped: "Experiment stopped",
+    awaiting_approval: "Your decision is needed",
   }[detail.run.state];
 }
 
@@ -139,11 +139,11 @@ export function updateExperimentUi(context) {
   const {spec, measurements, decision, remaining, today} = record;
   const {run} = detail;
   const kpi = spec.primaryKpi;
-  $("experiment-rule").textContent = "Mindestens " + kpi.minimumSample + " Versuche. Ziel sind " +
-    kpi.successAtLeast + " Versuche mit der Aktion „" + kpi.event + "“.";
+  $("experiment-rule").textContent = "At least " + kpi.minimumSample + " trials. The goal is " +
+    kpi.successAtLeast + " trials with the action “" + kpi.event + "”.";
   $("experiment-spec").replaceChildren(...[
-    ["Teilnehmende", spec.audience], ["Ablauf", spec.distribution], ["Geplante Datenquelle", kpi.source],
-    ["Messzeitraum", spec.window.start + " bis " + spec.window.end],
+    ["Participants", spec.audience], ["Flow", spec.distribution], ["Planned data source", kpi.source],
+    ["Measurement period", spec.window.start + " to " + spec.window.end],
   ].flatMap(([label, value]) => [node("dt", label), node("dd", value)]));
   const recent = measurements.at(-1)?.evaluation;
   const list = $("experiment-measurements");
@@ -151,7 +151,7 @@ export function updateExperimentUi(context) {
   if (list.dataset.evidence !== evidence) {
     list.dataset.evidence = evidence;
     list.replaceChildren(...measurements.map(({observation: value, evaluation}) => {
-      const item = node("li", value.eventCount + " von " + value.sampleSize + " Versuchen mit Aktion · ");
+      const item = node("li", value.eventCount + " of " + value.sampleSize + " trials with the action · ");
       item.append(node("strong", verdicts[evaluation.verdict]),
         " · " + value.source + " · " + value.recordedAt);
       return item;
@@ -159,8 +159,8 @@ export function updateExperimentUi(context) {
   }
   $("experiment-results").hidden = !measurements.length && !decision;
   $("experiment-decision").textContent = {
-    approve: "Owner-Entscheidung · Mit dem Produkt weitermachen. Lauf abgeschlossen.",
-    reject: "Owner-Entscheidung · Experiment abgebrochen.",
+    approve: "Owner decision · Continue with the product. Run completed.",
+    reject: "Owner decision · Experiment cancelled.",
   }[run.state === "completed" || run.state === "stopped" ? decision : null] || "";
   $("experiment-followup").hidden = !record.feature_digest && !run.feature_run_id;
   startFeature.hidden = $("experiment-followup-note").hidden = !record.feature_digest || Boolean(run.feature_run_id);
@@ -169,7 +169,7 @@ export function updateExperimentUi(context) {
   $("experiment-gate").hidden = !actionable;
   const waiting = $("experiment-wait");
   waiting.hidden = Boolean(actionable) || ["stopped", "completed"].includes(run.state);
-  waiting.textContent = waiting.hidden ? "" : "Windmill verarbeitet den nächsten Schritt …";
+  waiting.textContent = waiting.hidden ? "" : "Windmill is processing the next step …";
   if (!actionable) return;
 
   $("experiment-gate-title").textContent = pending.summary;
@@ -186,9 +186,9 @@ export function updateExperimentUi(context) {
   observation.hidden = !canRecord || today < spec.window.end;
   if (today < spec.window.end && canRecord) {
     waiting.hidden = false;
-    waiting.textContent = "Beobachtungen können ab dem Messende am " + spec.window.end + " erfasst werden.";
+    waiting.textContent = "Observations can be recorded once measurement ends on " + spec.window.end + ".";
   }
-  observe.textContent = measurements.length ? "Weitere Beobachtung auswerten →" : "Beobachtung auswerten →";
+  observe.textContent = measurements.length ? "Evaluate another observation →" : "Evaluate observation →";
   approve.hidden = first || !pending.outcomes.includes("approve") || !["supported", "rejected"].includes(recent?.verdict);
   reject.hidden = !pending.outcomes.includes("reject");
 }

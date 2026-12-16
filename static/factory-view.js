@@ -8,7 +8,7 @@ const $ = id => document.getElementById(id);
 const style = document.createElement('style');style.textContent=rocketStyle;document.head.append(style);
 const escape = value => String(value??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const crew = {agent:'ai',human:'human',script:'machine'};
-const crewNames = {human:'Mensch',ai:'KI',pair:'Mensch + KI',machine:'Maschine'};
+const crewNames = {human:'Human',ai:'KI',pair:'Human + AI',machine:'Machine'};
 function showCrew(container,scene){
  const key=container.parentElement.querySelector('.crew-key');
  if(!key)return;
@@ -18,11 +18,11 @@ function showCrew(container,scene){
 }
 // Saved attempts from before the engine have no display metadata.
 const legacyDisplay = {
- specify:['draft','Brief','think'],plan_review:['scan','Planreview','scan'],approval:['stamp','Freigabe','stamp'],
- implement:['build','Bauen','build',['base','core','top']],frontend:['build','Frontend','build',['top']],
- verify:['flask','Prüfen','scan',['fins']],review:['lens','Review','scan',['nose']],
- second_review:['shield','2. Meinung','scan',['nose']],result:['launch','Übergabe'],rework:['wrench','Nacharbeit','inspect'],
- stop:['stop','Stopp'],feedback:['package','Rückmeldung']
+ specify:['draft','Brief','think'],plan_review:['scan','Plan review','scan'],approval:['stamp','Approval','stamp'],
+ implement:['build','Build','build',['base','core','top']],frontend:['build','Frontend','build',['top']],
+ verify:['flask','Check','scan',['fins']],review:['lens','Review','scan',['nose']],
+ second_review:['shield','2nd opinion','scan',['nose']],result:['launch','Handoff'],rework:['wrench','Rework','inspect'],
+ stop:['stop','Stop'],feedback:['package','Feedback']
 };
 function stationDisplay(id,station,flow){
  if(station.display)return station.display;
@@ -109,12 +109,12 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
  if(!flow)return;
  const factory=state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId);
  const project=state.projects.find(p=>p.id===(run?.project_id||factory?.project_id));
- const name=project?.name||(flow.storage==='records'?factory?.name:null)||'Dein nächstes Startup';
+ const name=project?.name||(flow.storage==='records'?factory?.name:null)||'Your next startup';
  const active=selectedStation||stoppedAt(detail)||run?.human_request?.station||run?.stage;
  const stage=flow.stations[active]?active:flow.start;
- put('line-title',(flow.line_label||'Standardlinie')+' · '+Object.keys(flow.stations).length+' Stationen.');
- put('hall-selection-label',flow.stations[stage].label+' · '+(flow.stations[stage].crew==='pair'?'Mensch + KI':{agent:'KI',script:'Automatischer Schritt',human:'Deine Entscheidung'}[flow.stations[stage].kind]));
- put('line-rounds',flow.limits.rework===0?'Aus':flow.limits.rework===1?'1 Runde':flow.limits.rework+' Runden');
+ put('line-title',(flow.line_label||'Standard line')+' · '+Object.keys(flow.stations).length+' stations.');
+ put('hall-selection-label',flow.stations[stage].label+' · '+(flow.stations[stage].crew==='pair'?'Human + AI':{agent:'KI',script:'Automatic step',human:'Your decision'}[flow.stations[stage].kind]));
+ put('line-rounds',flow.limits.rework===0?'Off':flow.limits.rework===1?'1 round':flow.limits.rework+' rounds');
  const scene=standardScene(flow,detail);
  const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
  const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
@@ -131,15 +131,15 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
   $('factory-hall').innerHTML=rendered.markup;
   if(flow.storage==='records')$('factory-hall').querySelector('.pallet')?.remove();
   showCrew($('factory-hall'),scene);
-  const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Fabrik-Konfiguration öffnen');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
-  for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.station=key;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Mensch benötigt');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
+  const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Open factory configuration');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
+  for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.station=key;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Human needed');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
   if(focus)[...$('factory-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focus)?.focus();
  }
 }
 
 export function renderConfigurationHall(container,flow,name,selected,onStation,topDown=false,globalChanged=false){
  const scene=standardScene(flow,null);
- const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Standardlinie gestalten'});
+ const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Design standard line'});
  container.style.setProperty('--scene-ratio',rendered.ratio);container.innerHTML=rendered.markup;
  container.querySelector('.pallet')?.remove();
  showCrew(container,scene);
@@ -147,9 +147,9 @@ export function renderConfigurationHall(container,flow,name,selected,onStation,t
  else container.querySelector('.sign')?.remove();
  container.dataset.globalChanged=String(globalChanged);
  if(globalChanged){
-  const shell=container.querySelector('svg > g');shell.classList.add('factory-shell');shell.removeAttribute('aria-hidden');shell.setAttribute('role','button');shell.setAttribute('tabindex','0');shell.setAttribute('aria-label','Fabrik-Eigenschaften · Änderungen vorgeschlagen');
-  const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent='Gemeinsame Eigenschaften geändert · Details öffnen';shell.prepend(title);
+  const shell=container.querySelector('svg > g');shell.classList.add('factory-shell');shell.removeAttribute('aria-hidden');shell.setAttribute('role','button');shell.setAttribute('tabindex','0');shell.setAttribute('aria-label','Factory properties · Changes proposed');
+  const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent='Shared properties changed · Open details';shell.prepend(title);
   shell.onclick=()=>onStation(null);shell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onStation(null);}};
  }
- for(const a of container.querySelectorAll('a')){const station=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site));a.dataset.selected=String(station.id===selected);a.dataset.short=scene.shortOf(station);a.setAttribute('aria-label',station.label+' bearbeiten');a.querySelector('title').textContent=station.label+' · Im Chat bearbeiten';a.onclick=e=>{e.preventDefault();onStation(station.id);};}
+ for(const a of container.querySelectorAll('a')){const station=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site));a.dataset.selected=String(station.id===selected);a.dataset.short=scene.shortOf(station);a.setAttribute('aria-label',station.label+' · Edit');a.querySelector('title').textContent=station.label+' · Edit in chat';a.onclick=e=>{e.preventDefault();onStation(station.id);};}
 }

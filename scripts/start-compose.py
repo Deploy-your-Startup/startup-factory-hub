@@ -24,12 +24,12 @@ if options.sprowi_hub:
     hub = options.sprowi_hub.resolve()
     subprocess.run([sys.executable, str(root / "scripts/migrate-sprowi.py"), str(hub), "--apply"], check=True)
     if review_config.exists() and json.loads(review_config.read_text())["hub"] != str(hub):
-        parser.error("Der lokale Worker gehört zu einem anderen Portfolio.")
+        parser.error("The local worker belongs to another portfolio.")
     review_config.write_text(
         json.dumps({"hub": str(hub), "engine": options.review_engine, "model": options.review_model})
     )
 elif options.review_engine or options.review_model:
-    parser.error("Modelloptionen benötigen --sprowi-hub.")
+    parser.error("Model options need --sprowi-hub.")
 subprocess.run([sys.executable, str(root / "windmill_factory/local_skills.py"), "--data", str(data)], check=True)
 envfile = root / ".local/compose.env"
 if not envfile.exists():
@@ -89,7 +89,7 @@ if review_config.exists():
                 break
             if process.poll() is not None:
                 raise RuntimeError(
-                    "Sprowi-Worker konnte nicht starten. Siehe .local/portfolio-review-worker.log."
+                    "The Sprowi worker could not start. See .local/portfolio-review-worker.log."
                 )
             time.sleep(0.1)
 print("Factory: http://localhost:8787/ — Windmill UI token file:", data / "native-ui-token")

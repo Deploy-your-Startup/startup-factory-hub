@@ -10,7 +10,7 @@ export function readReviewDraft(key){
 export const reviewEntries=draft=>Object.entries(draft.files).flatMap(([path,file])=>file.annotations.filter(a=>reviewComment(a).trim()).map(annotation=>({path,annotation})));
 export function reviewFeedback(target,draft=readReviewDraft(reviewDraftKey(target))){
  const entries=reviewEntries(draft);
- return entries.length?'Inline-Anmerkungen zum Planstand '+target.sha+'\n\n'+entries.map(({path,annotation:a},i)=>`${i+1}. ${path}\nTextstelle: ${reviewQuote(a)}\nAnmerkung: ${reviewComment(a)}`).join('\n\n'):'';
+ return entries.length?'Inline annotations on plan revision '+target.sha+'\n\n'+entries.map(({path,annotation:a},i)=>`${i+1}. ${path}\nPassage: ${reviewQuote(a)}\nAnnotation: ${reviewComment(a)}`).join('\n\n'):'';
 }
 export function writeReviewDraft(key,draft){
  if(reviewEntries(draft).length)sessionStorage.setItem(key,JSON.stringify(draft));else sessionStorage.removeItem(key);

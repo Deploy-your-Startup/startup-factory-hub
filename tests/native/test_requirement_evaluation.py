@@ -71,9 +71,9 @@ def test_green_search_and_open_empty_state(factory, tmp_path):
 @pytest.mark.parametrize(
     ("model", "reason"),
     [
-        ("fixture-invented", "fehlende oder unpassende Belege"),
-        ("fixture-missing", "fehlende oder unpassende Belege"),
-        ("fixture-error", "Modellauswerter ist ausgefallen"),
+        ("fixture-invented", "missing or unsuitable evidence"),
+        ("fixture-missing", "missing or unsuitable evidence"),
+        ("fixture-error", "model evaluator failed"),
     ],
 )
 def test_unverifiable_model_judgment(factory, tmp_path, model, reason):
@@ -116,7 +116,7 @@ def test_invented_worker_source_and_stale_candidate(factory, tmp_path):
     # WHEN evaluating, THEN the source claim is unknown even with a passing check.
     report = read(run_cli())
     assert report["scenarios"][0]["rule"]["verdict"] == "unknown"
-    assert "Testfundstelle" in report["scenarios"][0]["rule"]["reason"]
+    assert "test location" in report["scenarios"][0]["rule"]["reason"]
     # WHEN that receipt is also for an older candidate, THEN no per-scenario verdict relies on it.
     core.put("runs", RUN, {**run, "delivery": {"sha": run["base_sha"]}})
     report = read(run_cli())
@@ -144,7 +144,7 @@ def test_model_requires_local_endpoint(factory, tmp_path):
     seed(tmp_path, endpoint)
     # GIVEN a non-loopback provider WHEN evaluating THEN the CLI rejects it before any request.
     result = run_cli("https://example.invalid", "fixture-evaluator")
-    assert result.returncode == 1 and "Loopback" in result.stderr
+    assert result.returncode == 1 and "loopback" in result.stderr
     assert entry.call("run_evaluations", {"run_id": RUN}) == {"data": []}
 
 
@@ -204,7 +204,7 @@ def test_structured_junit_receipt_and_mismatched_revision(factory, tmp_path):
         core.put("steps", step["id"], {**step, "result": {**step["result"], "checks": [invalid]}})
         match, _ = read(run_cli(endpoint, "fixture-evaluator"))["scenarios"]
         assert match["rule"]["verdict"] == "unknown"
-        assert "JUnit-Testfundstelle" in match["rule"]["reason"]
+        assert "JUnit test location" in match["rule"]["reason"]
         assert match["rule"]["evidence"] == bare["rule"]["evidence"]
         assert match["model"]["verdict"] == "unknown"
     # WHEN the JUnit receipt belongs to a different commit, THEN its IDs give no positive judgment.
@@ -239,7 +239,7 @@ def test_evaluates_latest_check_stations_after_review_retry(factory, tmp_path, p
       search_browser:
         role: check
         kind: script
-        label: Andere Prüfstation
+        label: Other check station
         checks: [checks.empty]
         on: {pass: {to: audited}, failed: {to: rework}}
 """,
@@ -248,7 +248,7 @@ def test_evaluates_latest_check_stations_after_review_retry(factory, tmp_path, p
 
 def test_scenario_search_empty(record_property):
     record_property("factory.scenario", "SEARCH-EMPTY")
-    assert isinstance(search(["Birne", "Apfel"], "Pflaume"), list)
+    assert isinstance(search(["Pear", "Apple"], "Plum"), list)
 """,
         rework_once=True,
     )

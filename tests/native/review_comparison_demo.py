@@ -20,9 +20,9 @@ WORKSPACE = "review-comparison-demo"
 MODEL = "fixture-search-review-v1"
 # The synthetic deck is built from source and checked against the fixed trial inputs.
 BASE = "b3f9e92415a5c4fa160c89d11c62df6c974481cb"
-APPROVED = "7dbd8715b79752bb9f488e841cb6440e909efe29"
-CANDIDATE = "72b9e777240c2d1004311edff409bbbb15bdac94"
-WORKING = "01ed9155399c77c8545854a4e830b3a795b6740b"
+APPROVED = "45071be43ab085cfc225cb2289356f2a47ae0975"
+CANDIDATE = "c20d5d2cea3d1199815adec041655153a1c399fc"
+WORKING = "36016f266a3e900cedfc99243ae63969cf5cb6d9"
 ACTION = "checks.test"
 REPORT = "results.xml"
 HELDOUT = Path(__file__).with_name("heldout_search_behavior.py").resolve()
@@ -48,7 +48,7 @@ REVIEW_CONTRACT = (
     "No tools or additional files are available."
 )
 SCENARIOS = ("SEARCH-MATCH", "SEARCH-EMPTY")
-FIXED_APP = APP.replace("    return [", "    matches = [") + '    return matches or ["Keine Treffer"]\n'
+FIXED_APP = APP.replace("    return [", "    matches = [") + '    return matches or ["No matches"]\n'
 EMPTY_TEST = """
 
 def test_scenario_search_empty(record_property):
@@ -56,15 +56,15 @@ def test_scenario_search_empty(record_property):
     assert ACTUAL
 """
 TASKS = (
-    ("behavior", "Fehlender Leerzustand"),
-    ("score-only", "Schwache Prüfung für den Leerzustand"),
-    ("false-alarm", "Leerzustand funktioniert bereits"),
-    ("unavailable", "Lokaler Modellausfall"),
+    ("behavior", "Missing empty state"),
+    ("score-only", "Weak check for the empty state"),
+    ("false-alarm", "Empty state already works"),
+    ("unavailable", "Local model failure"),
 )
 REPAIRS = {
-    "behavior": (FIXED_APP, 'search(["Birne", "Apfel"], "Pflaume") == ["Keine Treffer"]'),
-    "score-only": (APP, 'isinstance(search(["Birne", "Apfel"], "Pflaume"), list)'),
-    "false-alarm": (FIXED_APP, 'search(["Birne", "Apfel"], "Pflaume") == ["Keine Treffer"]'),
+    "behavior": (FIXED_APP, 'search(["Pear", "Apple"], "Plum") == ["No matches"]'),
+    "score-only": (APP, 'isinstance(search(["Pear", "Apple"], "Plum"), list)'),
+    "false-alarm": (FIXED_APP, 'search(["Pear", "Apple"], "Plum") == ["No matches"]'),
 }
 
 

@@ -1,6 +1,6 @@
 {
-  "summary": "Factory · Auftrag bis Ergebnis",
-  "description": "Native Flow-Steuerung. Direkte Worker-Ausführung, versionierte Git-Übergaben und Freigaben.",
+  "summary": "Factory · Order to result",
+  "description": "Native flow control. Direct worker execution, versioned Git handoffs and approvals.",
   "schema": {
     "type": "object",
     "required": [
@@ -28,7 +28,7 @@
     "modules": [
       {
         "id": "planning",
-        "summary": "Planung, Review und Freigabe",
+        "summary": "Planning, review and approval",
         "value": {
           "type": "whileloopflow",
           "skip_failures": false,
@@ -58,7 +58,7 @@
                 "branches": [
                   {
                     "expr": "results.specify.status === 'questions'",
-                    "summary": "Rückfrage beantworten",
+                    "summary": "Answer question",
                     "modules": [
                       {
                         "id": "specification_question",
@@ -124,7 +124,7 @@
                   },
                   {
                     "expr": "results.specify.status === 'pass'",
-                    "summary": "Plan prüfen",
+                    "summary": "Review plan",
                     "modules": [
                       {
                         "id": "plan_review",
@@ -151,7 +151,7 @@
                           "branches": [
                             {
                               "expr": "results.plan_review.status === 'questions'",
-                              "summary": "Offene Produktfrage zurück zum Brief",
+                              "summary": "Open product question back to the brief",
                               "modules": [
                                 {
                                   "id": "clarify_brief",
@@ -175,7 +175,7 @@
                             },
                             {
                               "expr": "results.plan_review.status === 'revise'",
-                              "summary": "Plan überarbeiten",
+                              "summary": "Revise plan",
                               "modules": [
                                 {
                                   "id": "revise_plan",
@@ -199,7 +199,7 @@
                             },
                             {
                               "expr": "results.plan_review.status === 'pass'",
-                              "summary": "Menschliche Freigabe",
+                              "summary": "Human approval",
                               "modules": [
                                 {
                                   "id": "approval",
@@ -343,11 +343,11 @@
           "branches": [
             {
               "expr": "[results.planning].flat(Infinity).at(-1).status === 'approve'",
-              "summary": "Freigegeben",
+              "summary": "Approved",
               "modules": [
                 {
                   "id": "implementation",
-                  "summary": "Umsetzung und begrenzte Nacharbeit",
+                  "summary": "Implementation and limited rework",
                   "value": {
                     "type": "whileloopflow",
                     "skip_failures": false,
@@ -377,7 +377,7 @@
                           "branches": [
                             {
                               "expr": "results.implement.status === 'pass'",
-                              "summary": "Prüfen",
+                              "summary": "Check",
                               "modules": [
                                 {
                                   "id": "verify",
@@ -431,7 +431,7 @@
                                               "branches": [
                                                 {
                                                   "expr": "results.review.status === 'pass'",
-                                                  "summary": "Fertig",
+                                                  "summary": "Done",
                                                   "modules": [
                                                     {
                                                       "id": "accepted",
@@ -455,7 +455,7 @@
                                                 },
                                                 {
                                                   "expr": "results.review.status === 'revise' && results.review.rework < flow_input.rework",
-                                                  "summary": "Review-Nacharbeit",
+                                                  "summary": "Review rework",
                                                   "modules": [
                                                     {
                                                       "id": "review_rework",
@@ -482,7 +482,7 @@
                                                         "branches": [
                                                           {
                                                             "expr": "results.review_rework.status === 'pass'",
-                                                            "summary": "Erneut umsetzen",
+                                                            "summary": "Implement again",
                                                             "modules": [
                                                               {
                                                                 "id": "review_rework_again",
@@ -556,7 +556,7 @@
                                       },
                                       {
                                         "expr": "results.verify.error_kind !== 'environment' && results.verify.rework < flow_input.rework",
-                                        "summary": "Prüfbefunde bearbeiten",
+                                        "summary": "Fix check findings",
                                         "modules": [
                                           {
                                             "id": "verification_rework",
@@ -583,7 +583,7 @@
                                               "branches": [
                                                 {
                                                   "expr": "results.verification_rework.status === 'pass'",
-                                                  "summary": "Erneut umsetzen",
+                                                  "summary": "Implement again",
                                                   "modules": [
                                                     {
                                                       "id": "verification_rework_again",
@@ -735,7 +735,7 @@
           "branches": [
             {
               "expr": "[results.build].flat(Infinity).at(-1).status === 'pass'",
-              "summary": "Ergebnis erzeugen",
+              "summary": "Create result",
               "modules": [
                 {
                   "id": "result",

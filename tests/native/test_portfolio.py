@@ -42,7 +42,7 @@ def test_import_and_pin(tmp_path):
     (hub / "projects.yaml").write_text("projects: [{name: cards}, {name: other}]\ntooling: [{name: tool}]")
     (hub / "factory.yaml").write_text(PLAYBOOK)
     (hub / "ideas").mkdir()
-    (hub / "ideas/001-demo.md").write_text("# A proposal\n\n## Ziel\n\nnew-startup\n")
+    (hub / "ideas/001-demo.md").write_text("# A proposal\n\n## Target\n\nnew-startup\n")
     (project / "factory.yaml").write_text(PLAYBOOK.replace("owner", "board"))
     data = tmp_path / "data"
     cli = [sys.executable, ROOT / "scripts/portfolio-pilot.py", "--hub", hub, "--playbook", hub / "factory.yaml", "--data", data, "import"]

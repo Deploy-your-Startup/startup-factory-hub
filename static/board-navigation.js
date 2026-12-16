@@ -70,9 +70,9 @@ function updateTitle(target = currentDestination()) {
   const factoryId = target?.factory || (target?.run && state.runs.find(run => run.id === target.run)?.factory_id);
   const name = factoryId && state.factories.find(f => f.id === factoryId)?.name;
   const page = target?.view === 'monitoring' ? 'Monitoring' :
-    target?.view === 'runs' ? [target.portfolioName,'Fabrik'].filter(Boolean).join(' · ') :
-    target?.portfolioName || (target?.discovery ? 'Ideenwerkstatt' : target?.report ? 'Laufbericht' :
-    target?.run ? 'Auftrag' : target?.view === 'design' ? 'Designer' : target?.view === 'experiment' ? 'Produktexperiment' : target?.factory ? 'Neuer Auftrag' : 'Factory Hub');
+    target?.view === 'runs' ? [target.portfolioName,'Factory'].filter(Boolean).join(' · ') :
+    target?.portfolioName || (target?.discovery ? 'Idea workshop' : target?.report ? 'Run report' :
+    target?.run ? 'Order' : target?.view === 'design' ? 'Designer' : target?.view === 'experiment' ? 'Product experiment' : target?.factory ? 'New order' : 'Factory Hub');
   document.title = [name, page, 'Startup Factory'].filter(Boolean).join(' · ');
 }
 
@@ -144,7 +144,7 @@ export function ensureDestination(target = currentDestination()) {
   history.replaceState({hubPosition:position, board:history.state?.board}, '', location.pathname);
   updateTitle();
   showBoard();
-  hooks.toast('Dieses Ziel ist nicht mehr verfügbar.');
+  hooks.toast('This destination is no longer available.');
   return false;
 }
 

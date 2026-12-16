@@ -1,3 +1,3 @@
 from search import search
 
-assert search("apf") == (["Apfel"], "")
+assert search("apf") == (["Apple"], "")

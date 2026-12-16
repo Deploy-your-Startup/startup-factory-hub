@@ -2,7 +2,7 @@ export function updateProcessSetup(factory, initialize) {
  const missing=factory?.process_setup?.missing_files||[];
  for(const notice of document.querySelectorAll('[data-process-setup]')){
   notice.hidden=!missing.length;
-  notice.querySelector('[data-setup-missing]').textContent='Fehlt im Repository: '+missing.join(', ');
+  notice.querySelector('[data-setup-missing]').textContent='Missing in the repository: '+missing.join(', ');
   if(notice.dataset.factory!==factory?.id){notice.dataset.factory=factory?.id||'';notice.querySelector('[data-setup-error]').textContent='';}
   const button=notice.querySelector('[data-setup-initialize]');
   button.onclick=async()=>{

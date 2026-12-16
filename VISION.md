@@ -27,7 +27,7 @@ capabilities the current runtime actually supports.
 
 Change a production line and its project harness independently. Replay the
 same task to see whether a new skill, model or review step helps. Preserve
-the original run and let the owner choose what to adopt. See [ADR 0007](docs/adr/0007-projekt-harness.md).
+the original run and let the owner choose what to adopt. See [ADR 0007](docs/adr/0007-project-harness.md).
 
 ## Grow one reusable engine inside the Hub
 

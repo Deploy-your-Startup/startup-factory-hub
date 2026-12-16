@@ -126,7 +126,7 @@ def test_direct_orders_require_local_worker_permission_and_registered_project(tm
             worker.handle(args, dict(request, project=name), tmp_path, None)
     # A missing repository may never fall back to the portfolio checkout.
     result = worker.handle(args, dict(request, kind="portfolio"), tmp_path, None)
-    assert result["outcome"] == "failed" and "Git-Checkout" in result["error"]
+    assert result["outcome"] == "failed" and "Git checkout" in result["error"]
     assert not (tmp_path / "admission.json").exists()
 
 

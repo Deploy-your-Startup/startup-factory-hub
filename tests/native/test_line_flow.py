@@ -87,5 +87,5 @@ def test_resume_rechecks_before_any_split_repair():
 
 def test_no_review_cannot_generate_an_executable_flow():
     # GIVEN an invalid snapshot WHEN compiling THEN there is no unchecked route to the handoff.
-    with pytest.raises(ValueError, match="Review"):
+    with pytest.raises(ValueError, match="review"):
         flow.definition({"flow": {"stations": {"verify": {}, "result": {}}}})

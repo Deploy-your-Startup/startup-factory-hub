@@ -34,16 +34,16 @@ def change(connection, entry, remove):
             if ref == "HEAD":
                 head = git("ls-remote", "--symref", "--", source, "HEAD").splitlines()[0]
                 if not head.startswith("ref: refs/heads/"):
-                    raise ValueError("Bitte einen beschreibbaren Branch wählen.")
+                    raise ValueError("Please choose a writable branch.")
                 ref = head.split()[1]
             branch = ref if ref.startswith("refs/heads/") else "refs/heads/" + ref
             git("check-ref-format", branch)
             git("fetch", "--depth=1", "--no-tags", "--", source, branch)
             if git("rev-parse", "FETCH_HEAD") != connection["sha"]:
-                raise ValueError("projects.yaml hat sich geändert. Bitte Projekte aktualisieren.")
+                raise ValueError("projects.yaml has changed. Please refresh the projects.")
             git("read-tree", "FETCH_HEAD")
             if not git("ls-files", "-s", "projects.yaml").startswith("100644 "):
-                raise ValueError("projects.yaml muss eine reguläre Datei sein.")
+                raise ValueError("projects.yaml must be a regular file.")
             git("checkout-index", "--", "projects.yaml")
             path = Path(directory) / "projects.yaml"
             text = path.read_text()
@@ -75,5 +75,5 @@ def change(connection, entry, remove):
             return original, projects
         except (RuntimeError, subprocess.TimeoutExpired, OSError, IndexError):
             raise ValueError(
-                "projects.yaml konnte nicht gespeichert werden. Branch, Schreibrechte und lokale Änderungen prüfen."
+                "projects.yaml could not be saved. Check the branch, write access and local changes."
             ) from None

@@ -12,13 +12,13 @@ sys.path.insert(0, str(ROOT))
 
 from windmill_factory import store  # noqa: E402
 
-FACTORY_NAME = "Suchfabrik · Experiment"
+FACTORY_NAME = "Search factory · Experiment"
 SCENARIO = {
-    "hypothesis": "Öffnet jemand nach erfolgloser Suche beim nächsten Versuch einen Treffer?",
-    "audience": "Personen, deren erste Suche keine Treffer lieferte",
-    "distribution": "Nach einer Suche ohne Treffer folgt ein weiterer Versuch mit einem Suchhinweis.",
-    "event": "Beim nächsten Versuch einen Treffer öffnen",
-    "source": "Synthetisches Suchprotokoll",
+    "hypothesis": "After an unsuccessful search, does someone open a match on the next try?",
+    "audience": "People whose first search returned no matches",
+    "distribution": "A search without matches is followed by another try with a search hint.",
+    "event": "Open a match on the next try",
+    "source": "Synthetic search log",
     "minimum": 10,
     "target": 3,
     "observations": [{"sampleSize": 2, "eventCount": 0}, {"sampleSize": 10, "eventCount": 3}],

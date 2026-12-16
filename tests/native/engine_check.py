@@ -67,20 +67,20 @@ class SearchModel(Model):
             context = json.loads(messages[1]["content"])
             stage = context["station"]
             self.server.calls.append(stage)
-            result = {"status": "pass", "summary": stage + " geprüft."}
+            result = {"status": "pass", "summary": stage + " checked."}
             if stage == "specify":
                 result["documents"] = {
-                    "proposal.md": "# Suchfunktion\n\nBei null Treffern fehlt ein verständlicher Hinweis.",
-                    "tasks.md": "Treffer und leeren Zustand prüfen.",
-                    "specs/feature/spec.md": "GIVEN null matches WHEN searching THEN show Keine Treffer.",
+                    "proposal.md": "# Search function\n\nA clear notice is missing with zero matches.",
+                    "tasks.md": "Check matches and empty state.",
+                    "specs/feature/spec.md": "GIVEN null matches WHEN searching THEN show No matches.",
                 }
             if stage == "implement" and messages[-1]["role"] != "tool":
-                broken = "mit Nacharbeit" in context["task"] and not context["previous"].get("checks")
-                message = '""' if broken else '"Keine Treffer"'
+                broken = "with rework" in context["task"] and not context["previous"].get("checks")
+                message = '""' if broken else '"No matches"'
                 command = (
                     "cat > search.py <<'PYTHON'\n"
                     "def search(query):\n"
-                    '    matches = [entry for entry in ("Apfel", "Birne") if query.lower() in entry.lower()]\n'
+                    '    matches = [entry for entry in ("Apple", "Pear") if query.lower() in entry.lower()]\n'
                     f'    return matches, "" if matches else {message}\n'
                     "PYTHON"
                 )
@@ -145,7 +145,7 @@ def read_flow(run):
     assert job["script_path"] == run["windmill_flow_path"]
     definition = store.request("GET", store.api("/flows/get/" + run["windmill_flow_path"]))
     value = definition["value"]["modules"][0]["value"]["modules"][1]["value"]
-    assert any(branch["summary"] == "Leeren Zustand prüfen" for branch in value["branches"])
+    assert any(branch["summary"] == "Check empty state" for branch in value["branches"])
     return definition
 
 
@@ -194,11 +194,11 @@ def records_example():
     """The same Windmill compiler runs a script and a decision without a project repository."""
     from windmill_factory import execution
 
-    factory = call("create_factory", value={"name": "Produktexperiment · Beispiel"})
+    factory = call("create_factory", value={"name": "Product experiment · Example"})
     graph = {
         "engine": 1,
-        "name": "Produktexperiment",
-        "line_label": "Produktexperiment",
+        "name": "Product experiment",
+        "line_label": "Product experiment",
         "start": "observe",
         "limits": {"observations": 2, "rework": 0},
         "stations": {
@@ -206,7 +206,7 @@ def records_example():
                 "role": "measurement",
                 "kind": "script",
                 "number": 1,
-                "label": "Messung auswerten",
+                "label": "Evaluate measurement",
                 "advance": "pass",
                 "outcomes": ["pass", "failed"],
                 "next": {"pass": "choose", "failed": "choose"},
@@ -217,7 +217,7 @@ def records_example():
                 "role": "decision",
                 "kind": "human",
                 "number": 2,
-                "label": "Über Fortsetzung entscheiden",
+                "label": "Decide on continuing",
                 "advance": "approve",
                 "outcomes": ["approve", "revise", "reject"],
                 "next": {"approve": "complete", "revise": "observe", "reject": "stop"},
@@ -229,7 +229,7 @@ def records_example():
     script = (
         "import json; d=json.load(open('input.json')); "
         "v=d['values']; n,k=map(int,(d['feedback'] or v['sample']).split()); "
-        "print('zu wenige Daten' if n<v['minimum'] else ('Ziel erreicht' if k>=v['target'] else 'Ziel verfehlt')); "
+        "print('not enough data' if n<v['minimum'] else ('goal reached' if k>=v['target'] else 'goal missed')); "
         "raise SystemExit(n<v['minimum'])"
     )
     run = execution.start_record_run(
@@ -237,7 +237,7 @@ def records_example():
         graph,
         {"checks.measurement": {"argv": [sys.executable, "-c", script]}},
         {"minimum": 10, "target": 3, "sample": "2 0"},
-        "Suchresultat messen",
+        "Measure search result",
         capture_output=("checks.measurement",),
     )
     run_id = run["id"]
@@ -274,7 +274,7 @@ def records_example():
         ("observe", "pass"),
         ("choose", "approve"),
     ]
-    assert steps[2]["result"]["checks"][0]["output"].strip() == "Ziel erreicht"
+    assert steps[2]["result"]["checks"][0]["output"].strip() == "Goal reached"
     assert final["project_id"] is None and final["branch"] is None and not final["published"]
     return run_id
 
@@ -293,24 +293,24 @@ def main():
         call(
             "connect_provider",
             value={
-                "name": "Lokales Testmodell · Suche",
+                "name": "Local test model · Search",
                 "protocol": "openai",
                 "model": "fixture",
                 "base_url": f"http://127.0.0.1:{model.server_port}/v1",
                 "api_key": "synthetic",
             },
         )
-        factory = connect(make_repo(demo, "search"), "Suche · zusätzliche Prüfung")
+        factory = connect(make_repo(demo, "search"), "Search · additional check")
         preview = call("read_factory_config", factory_id=factory)["effective"]
-        assert preview["stations"]["empty_state"]["label"] == "Leeren Zustand prüfen"
-        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "Freigabe")):
+        assert preview["stations"]["empty_state"]["label"] == "Check empty state"
+        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "Approval")):
             invalid = connect(make_repo(demo, problem, problem), problem)
             before = list(model.calls)
             error = call("new_run", allow_error=True, value={"factory_id": invalid, "task": problem})
             assert error["error"]["status"] == 400 and message in error["error"]["detail"], error
             assert model.calls == before
-        success, definition = complete(factory, "Suchfunktion mit Hinweis", ["pass"], preview)
-        repair, _ = complete(factory, "Suchfunktion mit Nacharbeit", ["failed", "pass"], preview)
+        success, definition = complete(factory, "Search function with notice", ["pass"], preview)
+        repair, _ = complete(factory, "Search function with rework", ["failed", "pass"], preview)
         assert {"empty_state", "verify", "rework"}.isdisjoint(model.calls)
         record_run = records_example()
         DEMO.mkdir(exist_ok=True)

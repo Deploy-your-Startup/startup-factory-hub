@@ -60,10 +60,10 @@ function renderPlot(plot, href) {
   link.href = href;
   link.dataset.id = plot.id;
   link.dataset.state = plot.status;
-  const label = plot.label+' · '+plot.statusLabel+(plot.openCount > 1 ? ' · '+plot.openCount+' offen' : '');
+  const label = plot.label+' · '+plot.statusLabel+(plot.openCount > 1 ? ' · '+plot.openCount+' open' : '');
   const multiple = plot.entries.length > 1;
-  const count = multiple ? plot.entries.length + ' Läufe' : '';
-  link.setAttribute('aria-label', label + (multiple ? ' · '+count+' ansehen' : plot.overview ? ' · Produktionslinien ansehen' : plot.portfolio ? '' : plot.runId ? ' · Aktuellen Lauf öffnen' : ' · Fabrik konfigurieren'));
+  const count = multiple ? plot.entries.length + ' runs' : '';
+  link.setAttribute('aria-label', label + (multiple ? ' · '+count+' · View' : plot.overview ? ' · View production lines' : plot.portfolio ? '' : plot.runId ? ' · Open current run' : ' · Configure factory'));
   link.title = [label, plot.title].filter(Boolean).join(' · ');
   link.innerHTML = '<strong></strong><span class="board-status"></span>';
   link.querySelector('strong').textContent = plot.label;
@@ -71,7 +71,7 @@ function renderPlot(plot, href) {
   if (multiple) {
     const badge = document.createElement('span');
     badge.className = 'run-count';
-    badge.textContent = plot.openCount > 1 ? plot.openCount+' offen' : count;
+    badge.textContent = plot.openCount > 1 ? plot.openCount+' open' : count;
     link.append(badge);
   }
   const row = link.cloneNode(true);
@@ -251,10 +251,10 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
       if (saved.size) localStorage.setItem(layoutKey, JSON.stringify([...saved]));
       else localStorage.removeItem(layoutKey);
     } catch {
-      toast('Der Browser kann diese Anordnung nur bis zum Neuladen behalten.');
+      toast('The browser can keep this layout only until you reload.');
     }
     reset.hidden = !saved.size && !undo;
-    const action = undo ? 'Zurücksetzen rückgängig machen' : 'Anordnung zurücksetzen';
+    const action = undo ? 'Undo reset' : 'Reset layout';
     reset.querySelector('span').textContent = reset.title = action;
     reset.setAttribute('aria-label',action);
     remember();
@@ -281,7 +281,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     // Reject a drop that would bury another hall, including hidden search results.
     const blocked = [...positions].some(([id,p]) => id!==link.dataset.id && Math.abs(p.x-x)<158 && Math.abs(p.y-y)<135);
     if (cancelled || blocked || !valid(x) || !valid(y)) {
-      if (blocked && !cancelled) toast('Hier steht schon eine Fabrik. Wähle eine freie Fläche.');
+      if (blocked && !cancelled) toast('There is already a factory here. Choose a free spot.');
       layout();
       return;
     }
@@ -310,7 +310,7 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
       button.querySelector('span').textContent = count;
     }
     $('home-no-results').hidden = !items.size || visible.length > 0;
-    $('home-feedback').textContent = visible.length+' von '+items.size+' Fabriken';
+    $('home-feedback').textContent = visible.length+' of '+items.size+' factories';
     layout();
     const matches = visible.map(id => items.get(id));
     if (campus.active) {
@@ -335,12 +335,12 @@ export function createBoard({plotHref, navigatePlot, saveBoard, toast}) {
     host.hidden = enabled || scene;
     list.hidden = !enabled;
     const toggle = $('home-list-toggle');
-    toggle.querySelector('span').textContent = enabled ? 'Board' : 'Liste';
+    toggle.querySelector('span').textContent = enabled ? 'Board' : 'List';
     toggle.querySelector('path').setAttribute('d', enabled ?
       'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z' :
       'M8 5h13M8 12h13M8 19h13M3 5h.1M3 12h.1M3 19h.1');
     document.querySelector('.board-footer').hidden = enabled;
-    $('home-hint').textContent = scene ? 'Ziehen verschiebt das Gelände · Scrollen zoomt' : 'Ziehen verschiebt Fabrik oder Fläche · Scrollen zoomt';
+    $('home-hint').textContent = scene ? 'Drag to move the campus · Scroll to zoom' : 'Drag to move a factory or the board · Scroll to zoom';
     if (enabled || scene) map.hidden = true;
     else layout();
     guide.layout();

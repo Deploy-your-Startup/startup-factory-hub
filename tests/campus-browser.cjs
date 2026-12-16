@@ -14,12 +14,12 @@ const state = {
   factories, factory:flow, stations:flow.stations, chats:[], project_registry:{connected:false},
   projects:factories.map(f=>({id:f.project_id,name:f.name,source:'https://example.invalid/'+f.id,ref:'HEAD'})),
   runs:[
-    {factory_id:'f0',id:'build',created:1,task:'Kalender bauen',stage:'implement',state:'running'},
-    {factory_id:'f1',id:'review',created:2,task:'Farben wählen',stage:'approval',state:'awaiting_approval'},
-    {factory_id:'f2',id:'photos',order_id:'photos',created:3,task:'Fotos ergänzen',stage:'implement',state:'running'},
-    {factory_id:'f2',id:'menu',order_id:'menu',created:4,task:'Menü prüfen',stage:'result',state:'completed'}
+    {factory_id:'f0',id:'build',created:1,task:'Build calendar',stage:'implement',state:'running'},
+    {factory_id:'f1',id:'review',created:2,task:'Choose colors',stage:'approval',state:'awaiting_approval'},
+    {factory_id:'f2',id:'photos',order_id:'photos',created:3,task:'Add photos',stage:'implement',state:'running'},
+    {factory_id:'f2',id:'menu',order_id:'menu',created:4,task:'Check menu',stage:'result',state:'completed'}
   ],
-  portfolio:{halls:[],discovery:{stations:{}},ideas:[{file:'001-links.md',title:'Kursplätze vergeben',target:'Kursplan'}]},
+  portfolio:{halls:[],discovery:{stations:{}},ideas:[{file:'001-links.md',title:'Assign course places',target:'Kursplan'}]},
   provider:{name:'Fixture',model:'test'},model_providers:[],windmill:{configured:true}
 };
 
@@ -70,14 +70,14 @@ async function assertInView(scene,plots) {
     await page.goto('http://campus.test/');
     const board = page.getByRole('region',{name:'Factory Hub',exact:true});
     const toggle = page.locator('#home-scene-toggle');
-    const scene = page.getByRole('region',{name:'Fabrikgelände',exact:true});
+    const scene = page.getByRole('region',{name:'Factory campus',exact:true});
     const plots = scene.locator('svg a.yard-plot[data-id]');
     const plot = id => scene.locator('a.yard-plot[data-id="'+id+'"]');
     const ids = () => plots.evaluateAll(links=>links.map(a=>a.dataset.id));
     const zoom = async () => parseInt(await page.locator('#home-zoom-level').innerText(),10);
-    const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
+    const bubble = page.getByRole('region',{name:'Sprowi, Hub lead'});
     const button = name => page.getByRole('button',{name,exact:true});
-    const search = page.getByRole('searchbox',{name:'Fabrik finden'});
+    const search = page.getByRole('searchbox',{name:'Find factory'});
     const fits = async () => {
       const bounds = await bubble.boundingBox();
       assert.ok(bounds && bounds.x>=0 && bounds.x+bounds.width<=page.viewportSize().width+1);
@@ -109,11 +109,11 @@ async function assertInView(scene,plots) {
     assert.equal(await night.getAttribute('aria-pressed'),'false');
     assert.ok(!await isNight());
     assert.deepEqual(await ids(),all);
-    const workshop = scene.getByRole('button',{name:'Ideenwerkstatt, 1 Idee',exact:true});
+    const workshop = scene.getByRole('button',{name:'Idea workshop, 1 idea',exact:true});
     await workshop.press('Space');
     await page.locator('#portfolio-ideas-dialog').waitFor();
     await page.keyboard.press('Escape');
-    await scene.getByRole('button',{name:/Neue Fabrik/}).click();
+    await scene.getByRole('button',{name:/New factory/}).click();
     await page.locator('#factory-settings-name').waitFor();
     await page.keyboard.press('Escape');
 
@@ -123,7 +123,7 @@ async function assertInView(scene,plots) {
     // GIVEN normal motion, camera changes must reach the avatar in the same
     // frame as the floor, keeping the same proportions without a trailing animation.
     await page.emulateMedia({reducedMotion:'no-preference'});
-    const avatar = button('Mit Sprowi sprechen');
+    const avatar = button('Talk to Sprowi');
     const building = target.locator('.mf-roof').first();
     const entrance = await avatar.boundingBox();
     const roofWidth = (await building.boundingBox()).width;
@@ -138,12 +138,12 @@ async function assertInView(scene,plots) {
     await assertMoved(avatar,entrance,60,0);
     await scene.press('ArrowRight');
     await assertMoved(avatar,entrance,0,0);
-    await button('Alle einpassen').click();
+    await button('Fit all').click();
     const fittedZoom = await zoom(), fitted = await target.boundingBox();
-    await button('Hineinzoomen').click();
+    await button('Zoom in').click();
     assert.ok(await zoom()>fittedZoom && (await target.boundingBox()).width>fitted.width);
     await stableGuide();
-    await button('Herauszoomen').click();
+    await button('Zoom out').click();
     assert.equal(await zoom(),fittedZoom);
     for (const [key,id] of [['+','in'],['-','out']]) {
       const control = page.locator('#home-zoom-'+id);
@@ -153,7 +153,7 @@ async function assertInView(scene,plots) {
       }
       assert.ok(await control.isDisabled());
     }
-    await button('Alle einpassen').click();
+    await button('Fit all').click();
     const originalRoof = await building.boundingBox(), anchor = center(originalRoof);
     await page.mouse.move(anchor.x,anchor.y);
     await page.mouse.wheel(0,-120);
@@ -207,8 +207,8 @@ async function assertInView(scene,plots) {
     const overview = page.locator('#factory-runs');
     await overview.waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=f2&view=runs');
-    const lines = overview.getByRole('navigation',{name:'Produktionslinien'});
-    assert.equal(await lines.getByRole('link',{name:/Standardlinie/}).getAttribute('href'),'?fabrik=f2&view=design');
+    const lines = overview.getByRole('navigation',{name:'Production lines'});
+    assert.equal(await lines.getByRole('link',{name:/Standard line/}).getAttribute('href'),'?fabrik=f2&view=design');
     assert.equal(await overview.locator('a[href^="?run="]').count(),2);
     await page.goBack();
     await scene.waitFor();
@@ -218,13 +218,13 @@ async function assertInView(scene,plots) {
     // approval and then a named factory into view without opening either.
     for (let i=0;i<3;i++) await scene.press('+');
     assert.ok(await zoom()>fittedZoom);
-    await button('Rundgang').click();
+    await button('Tour').click();
     await scene.locator('.yard-plot[data-sprowi][data-id="f1"]').waitFor();
     await assertInView(scene,plot('f1'));
     assert.match(await bubble.innerText(),/Atelier/);
-    await button('Sprowi fragen').click();
-    const prompt = page.getByRole('textbox',{name:'Frage oder Idee für Sprowi'});
-    await prompt.fill('Zeig mir '+away.name);
+    await button('Ask Sprowi').click();
+    const prompt = page.getByRole('textbox',{name:'Question or idea for Sprowi'});
+    await prompt.fill('Show me '+away.name);
     await prompt.press('Enter');
     await scene.locator('.yard-plot[data-sprowi][data-id="'+away.id+'"]').waitFor();
     await assertInView(scene,target);
@@ -233,7 +233,7 @@ async function assertInView(scene,plots) {
     // GIVEN a narrow viewport WHEN spreading two fingers THEN the same floor
     // zooms, not the document. Fitting shows all nine factories together.
     await page.setViewportSize({width:320,height:780});
-    await button('Alle einpassen').click();
+    await button('Fit all').click();
     await assertInView(scene,plots);
     await stableGuide();
     const compact = await target.boundingBox();
@@ -249,7 +249,7 @@ async function assertInView(scene,plots) {
     assert.ok((await target.boundingBox()).width>compact.width);
     await stableGuide();
     assert.equal(await page.evaluate(()=>visualViewport.scale),1);
-    await button('Alle einpassen').click();
+    await button('Fit all').click();
     await assertInView(scene,plots);
 
     // WHEN searching in the narrow view THEN only the requested hall is
@@ -267,9 +267,9 @@ async function assertInView(scene,plots) {
     await fits();
     await search.press('Escape');
     assert.deepEqual(await ids(),all);
-    await search.fill('Kein Treffer');
+    await search.fill('No match');
     assert.deepEqual(await ids(),[]);
-    await button('Filter löschen').click();
+    await button('Clear filters').click();
     assert.equal(await search.inputValue(),'');
     assert.deepEqual(await ids(),all);
     await toggle.click();

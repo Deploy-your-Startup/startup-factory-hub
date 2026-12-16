@@ -31,7 +31,7 @@ def unique_mapping(loader, node, deep=False):
     for key_node, value_node in node.value:
         key = loader.construct_object(key_node, deep=deep)
         if not isinstance(key, str) or key in result:
-            raise ValueError("YAML-Schlüssel müssen eindeutig sein.")
+            raise ValueError("YAML keys must be unique.")
         result[key] = loader.construct_object(value_node, deep=deep)
     return result
 
@@ -42,7 +42,7 @@ UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, uni
 def read(factory_id=None, *, mirrored=False):
     factory = core.get("factories", factory_id) if factory_id else None
     if factory_id and not factory:
-        raise ValueError("Fabrik nicht gefunden.")
+        raise ValueError("Factory not found.")
     content = (
         factory["config"]
         if factory and factory.get("config") is not None
@@ -100,7 +100,7 @@ def upgrade_document(content):
                 if key == "specify":
                     for field in ("crew", "refinement", "draft_action"):
                         old.setdefault(field, default[field])
-                if old["label"] in ("Ergebnisbranch", "Stopp im Thread"):
+                if old["label"] in ("Result branch", "Stop in thread"):
                     old["label"] = default["label"]
         content = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
     return content
@@ -109,10 +109,10 @@ def upgrade_document(content):
 def parse(content):
     try:
         if any(isinstance(event, yaml.AliasEvent) for event in yaml.parse(content)):
-            raise ValueError("Die Konfiguration der Fabrik unterstützt keine YAML-Aliase.")
+            raise ValueError("The factory configuration does not support YAML aliases.")
         return yaml.load(content, Loader=UniqueLoader)
     except yaml.YAMLError:
-        raise ValueError("Ungültiges YAML. Bitte Einrückung und Werte prüfen.") from None
+        raise ValueError("Invalid YAML. Please check indentation and values.") from None
 
 
 def editable_flow(document, project, stage=None):
@@ -123,7 +123,7 @@ def editable_flow(document, project, stage=None):
     details = contracts.describe(project, base) if project else {}
     effective = details.get("effective", base)
     if stage is not None and stage not in effective["stations"]:
-        raise ValueError("Die Station ist in dieser Linie nicht aktiv.")
+        raise ValueError("The station is not active in this line.")
     if effective.get("line") != base.get("line"):
         base = layout.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
         base["limits"]["rework"] = effective["limits"]["rework"]
@@ -159,7 +159,7 @@ def remove_missing_inherited_checks(base, missing):
     checks = layout.feature_checks(layout.canonical(stations), expected)
     for key in missing:
         if checks[key].get("inherit_checks") is not True:
-            raise ValueError(f"{key}: Keine geerbte Prüfstation.")
+            raise ValueError(f"{key}: Not an inherited check station.")
         del checks[key]
     layout.install_checks(stations, checks)
     return result
@@ -170,14 +170,14 @@ def edit_checks(base, project, edits):
     from windmill_factory import contracts
 
     if not isinstance(edits, list) or len(edits) > 64:
-        raise ValueError("Die zusätzlichen Prüfungen müssen als geordnete Liste vorliegen.")
+        raise ValueError("The additional checks must be an ordered list.")
     try:
         effective, harness = contracts.validate_target(project, base)
     except contracts.MissingInheritedChecks as error:
         base = remove_missing_inherited_checks(base, error.checks)
         effective, harness = contracts.validate_target(project, base)
     if harness is None:
-        raise ValueError("Verbinde ein Repository mit freigegebenen Prüfaktionen.")
+        raise ValueError("Connect a repository with approved check actions.")
     existing = {
         key: editable_station(station) for key, station in layout.canonical(effective["stations"]).items()
         if station.get("role") == "check"
@@ -188,7 +188,7 @@ def edit_checks(base, project, edits):
     stations = {}
     for entry in edits:
         if not isinstance(entry, dict) or set(entry) != {"id", "label", "checks"}:
-            raise ValueError("Eine zusätzliche Prüfung braucht ID, Bezeichnung und Prüfaktionen.")
+            raise ValueError("An additional check needs an ID, a label and check actions.")
         key, label, checks = (entry[field] for field in ("id", "label", "checks"))
         if (
             not isinstance(key, str)
@@ -196,24 +196,24 @@ def edit_checks(base, project, edits):
             or key.startswith("engine_")
             or key in reserved or key in stations
         ):
-            raise ValueError(f"Ungültige oder doppelte Prüfstation: {key}")
+            raise ValueError(f"Invalid or duplicate check station: {key}")
         if not isinstance(label, str) or not 1 <= len(label.strip()) <= 100:
-            raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
+            raise ValueError(f"{key}: A short label is required.")
         if not isinstance(checks, list) or not checks or not all(isinstance(item, str) for item in checks):
-            raise ValueError(f"{key}: Wähle eine freigegebene Prüfaktion aus.")
+            raise ValueError(f"{key}: Choose an approved check action.")
         prior = existing.get(key, {})
         if checks != prior.get("checks"):
             if key in inherited:
-                raise ValueError(f"{key}: Die Prüfaktionen aus dem Projektvertrag bleiben erforderlich.")
+                raise ValueError(f"{key}: The check actions from the project contract remain required.")
             for action in checks:
                 if action not in harness["check_catalog"]:
-                    raise ValueError(f"{key}: {action} ist keine freigegebene Prüfaktion aus dem Projektvertrag.")
+                    raise ValueError(f"{key}: {action} is not an approved check action from the project contract.")
         station = prior or {"role": "check", "kind": "script", "next": {"failed": layout.BUILTIN["rework"]}}
         stations[key] = {**station, "label": label.strip(), "checks": list(checks)}
         if key in inherited:
             stations[key] = editable_station(stations[key], inherited=True)
     if inherited - stations.keys():
-        raise ValueError("Prüfstationen aus dem Projektvertrag bleiben erforderlich.")
+        raise ValueError("Check stations from the project contract remain required.")
     # Keep only the overrides and the ordered prefix needed to reproduce the editor's route.
     # The rest still belongs to the project, even when it appeared in the submitted list.
     project_order = {key: position for position, key in enumerate(harness["inherited_checks"])}
@@ -303,27 +303,27 @@ def validate_flow(value):
         }
         or not {"version", "name", "start", "limits", "stations"} <= set(value)
     ):
-        raise ValueError("version, name, start, limits und stations müssen erhalten bleiben.")
+        raise ValueError("version, name, start, limits and stations must be kept.")
     if type(value["version"]) is not int or value["version"] != 1:
-        raise ValueError("Die Linie benötigt Version 1 und beginnt mit der Spezifikation.")
+        raise ValueError("The line needs version 1 and starts with the specification.")
     # Designer serialization must retain explicit opt-outs from portfolio routing.
     result_routes.merge(value, value, hub=True, keep_opt_out=True)
     if result_routes.configured(value) and isinstance(value.get("publish"), dict) and value["publish"].get("mode") == "none":
-        raise ValueError("routing oder release_check benötigt eine aktive Übergabe.")
+        raise ValueError("routing or release_check needs an active handoff.")
     if "workflow" in value and value["workflow"] != layout.BUILTIN:
-        raise ValueError("Die verbindliche Feature-Vorlage kann hier nicht geändert werden. Ändere den Stationsnamen über das Feld label der Station im Startup.")
+        raise ValueError("The binding feature template cannot be changed here. Change the station name through the station’s label field in the startup.")
     if not isinstance(value["name"], str) or not 1 <= len(value["name"].strip()) <= 100:
-        raise ValueError("Der Name muss zwischen 1 und 100 Zeichen haben.")
+        raise ValueError("The name must have between 1 and 100 characters.")
     if "resources" in value:
         if value["resources"] is None:
-            raise ValueError("resources muss memory_mb und tmp_mb enthalten.")
+            raise ValueError("resources must contain memory_mb and tmp_mb.")
         core.runner_resources(value["resources"])
     write_policy.validate(value.get("project_access", {}))
     for project_id in value.get("project_access", {}):
         if not core.get("projects", project_id):
-            raise ValueError("Unbekanntes Projekt in project_access: " + project_id)
+            raise ValueError("Unknown project in project_access: " + project_id)
     if value.get("acceptance", "plan") not in ("plan", "local"):
-        raise ValueError("acceptance muss plan oder local sein.")
+        raise ValueError("acceptance must be plan or local.")
     if "publish" in value:
         from windmill_factory import publication
 
@@ -342,36 +342,36 @@ def validate_flow(value):
     from windmill_factory import budgets
 
     if not isinstance(limits, dict) or set(limits) - {"budget"} != set(ranges):
-        raise ValueError("Die vier Ausführungslimits müssen erhalten bleiben.")
+        raise ValueError("The four execution limits must be kept.")
     budgets.validate(limits.get("budget", {}))
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
-            raise ValueError(f"{key} muss eine ganze Zahl zwischen {low} und {high} sein.")
+            raise ValueError(f"{key} must be a whole number between {low} and {high} sein.")
     options = layout.choices(value.get("line", {}))
     expected = layout.topology(baseline, options)
     inactive = value.get("inactive_stations", {})
     if not isinstance(inactive, dict):
-        raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
+        raise ValueError("Only disabled stations can be kept for later.")
     stations = value["stations"]
     if not isinstance(stations, dict) or len(stations) > 64 or any(
         not isinstance(station, dict) or not isinstance(station.get("next"), dict)
         for station in stations.values()
     ):
-        raise ValueError("Die Linie braucht gültige Stationen und Übergänge.")
+        raise ValueError("The line needs valid stations and transitions.")
     names = layout.aliases(stations)
     if value.get("routing") and value["routing"]["stations"].keys() & (layout.RESERVED | stations.keys()):
-        raise ValueError("routing: Stations-IDs müssen in der gesamten Linie eindeutig sein.")
+        raise ValueError("routing: Station IDs must be unique across the entire line.")
     if value["start"] != names.get(baseline["start"]):
-        raise ValueError("Die Linie beginnt mit der Spezifikation.")
+        raise ValueError("The line starts with the specification.")
     if any(not isinstance(item, dict) for item in inactive.values()) or (
         layout.aliases(inactive).keys() - (layout.OPTIONAL - expected.keys())
     ) or inactive.keys() & stations.keys():
-        raise ValueError("Nur deaktivierte Stationen können vorgemerkt werden.")
+        raise ValueError("Only disabled stations can be kept for later.")
     stations = layout.canonical(stations)
     extra = layout.feature_checks(stations, expected)
     for key in value["stations"] | inactive:
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_"):
-            raise ValueError(f"Ungültige ID für eine zusätzliche Station: {key}")
+            raise ValueError(f"Invalid ID for an additional station: {key}")
     layout.install_checks(expected, extra)
     for key, station in stations.items():
         old = expected[key]
@@ -390,39 +390,39 @@ def validate_flow(value):
             "resources",
         }:
             raise ValueError(
-                f"{key}: Unterstützt sind label, instructions, resources und Modellwahl sowie die vorhandenen Ablaufangaben."
+                f"{key}: Supported fields are label, instructions, resources and the model choice, plus the existing flow settings."
             )
         if "inherit_checks" in station and (
             key not in extra or station["inherit_checks"] is not True or {"checks", "setup"} & station.keys()
         ):
-            raise ValueError(f"{key}: Eine geerbte Prüfung übernimmt die Aktionen aus dem Projektvertrag.")
+            raise ValueError(f"{key}: An inherited check takes its actions from the project contract.")
         if "inherit_position" in station and (station["inherit_position"] is not True or not station.get("inherit_checks")):
-            raise ValueError(f"{key}: Nur eine geerbte Prüfung kann ihre Position aus dem Projektvertrag übernehmen.")
+            raise ValueError(f"{key}: Only an inherited check can take its position from the project contract.")
         allowed_routes = [old["next"]]
         allowed_routes.extend(
             {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
             if layout.retryable(outcome, target, old)
         )
         if station.get("role") != ("check" if key in extra else None):
-            raise ValueError(f"{key}: Ungültige Stationsrolle.")
+            raise ValueError(f"{key}: Invalid station role.")
         if station.get("next") not in allowed_routes or any(
             type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
             for field in ("number", "kind")
         ):
             raise ValueError(
-                f"{key}: Nummer, Jobtyp oder Übergang passt nicht zur Linie. Freigabe und Reviews dürfen nicht umgangen werden."
+                f"{key}: Number, job type or transition does not fit the line. Approval and reviews must not be bypassed."
             )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
-            raise ValueError(f"{key}: Eine kurze Bezeichnung ist erforderlich.")
+            raise ValueError(f"{key}: A short label is required.")
         if "wait_seconds" in station and (
             station["kind"] != "human"
             or type(station["wait_seconds"]) is not int
             or not 60 <= station["wait_seconds"] <= 2592000
         ):
-            raise ValueError(f"{key}: wait_seconds ist nur für die Freigabe von 60 bis 2592000 erlaubt.")
+            raise ValueError(f"{key}: wait_seconds is allowed for the approval only, from 60 to 2592000.")
         if "budget" in station:
             if station["kind"] != "agent":
-                raise ValueError("Stationsbudgets gelten nur für KI-Stationen.")
+                raise ValueError("Station budgets apply to AI stations only.")
             budgets.validate(station["budget"])
         for field in ("step_seconds", "agent_turns"):
             if field in station:
@@ -430,11 +430,11 @@ def validate_flow(value):
                 if (field == "agent_turns" and station["kind"] != "agent") or (
                     type(station[field]) is not int or not low <= station[field] <= high
                 ):
-                    raise ValueError(f"{key}: Ungültiges Limit {field}.")
+                    raise ValueError(f"{key}: Invalid limit {field}.")
         if "acceptance" in station and (
             station["kind"] != "agent" or station["acceptance"] not in ("plan", "local")
         ):
-            raise ValueError(f"{key}: Ungültige Abnahmeregel.")
+            raise ValueError(f"{key}: Invalid acceptance rule.")
         for field in ("skills", "available_skills", "tools", "before", "after"):
             prefixes = {"skills": "skills.", "available_skills": "skills.", "tools": ("scripts.", "checks.")}
             if field not in station:
@@ -450,9 +450,9 @@ def validate_flow(value):
                 )
                 or len(set(items)) != len(items)
             ):
-                raise ValueError(f"{key}: {field} benötigt eindeutige IDs an einer Agentenstation.")
+                raise ValueError(f"{key}: {field} needs unique IDs on an agent station.")
             if "skills.grilling" in items and key not in ("specify", "plan_review"):
-                raise ValueError("Grill me braucht eine Planungsstation mit Rückfragen.")
+                raise ValueError("Grill me needs a planning station that can ask questions.")
         for field in ("setup", "checks", "inputs"):
             if field not in station:
                 continue
@@ -468,12 +468,12 @@ def validate_flow(value):
                 )
                 or len(set(ids)) != len(ids)
             ):
-                raise ValueError(f"{key}: Ungültige Zuordnung für {field}.")
+                raise ValueError(f"{key}: Invalid mapping for {field}.")
         if "effort" in station:
             from windmill_factory import model_registry
 
             if station["kind"] != "agent":
-                raise ValueError("Thinking gibt es nur für KI-Stationen.")
+                raise ValueError("Thinking is available for AI stations only.")
             model_registry.validate_effort(station["effort"])
         if "provider_id" in station or "model" in station:
             from windmill_factory import model_registry
@@ -484,12 +484,12 @@ def validate_flow(value):
                 or not isinstance(station.get("model"), str)
                 or not 1 <= len(station["model"].strip()) <= 200
             ):
-                raise ValueError(f"{key}: Nur KI-Stationen dürfen ein Modell mit optionalem Anbieter wählen.")
+                raise ValueError(f"{key}: Only AI stations can select a model, with an optional provider.")
             if "provider_id" in station:
                 model_registry.require(station["provider_id"])
         if "resources" in station:
             if station["kind"] == "human" or station["resources"] is None:
-                raise ValueError(f"{key}: Ressourcen sind nur für KI- und Skript-Jobs erlaubt.")
+                raise ValueError(f"{key}: Resources are allowed for AI and script jobs only.")
             core.runner_resources(station["resources"])
         if "draft_action" in station:
             action = station["draft_action"]
@@ -499,7 +499,7 @@ def validate_flow(value):
                 or len(action) > 80
                 or action != action.strip()
             ):
-                raise ValueError("draft_action ist ein kurzer Text für den Brief.")
+                raise ValueError("draft_action is a short text for the brief.")
         if "crew" in station or "refinement" in station:
             refinement = station.get("refinement")
             if (
@@ -508,17 +508,17 @@ def validate_flow(value):
                 or not isinstance(refinement, str)
                 or not 1 <= len(refinement.strip()) <= 8000
             ):
-                raise ValueError("Nur der Brief unterstützt crew (pair oder ai) und refinement als Text.")
+                raise ValueError("Only the brief supports crew (pair or ai) and refinement as text.")
         instructions = station.get("instructions", "")
         if not isinstance(instructions, str) or len(instructions) > 8000:
-            raise ValueError(f"{key}: instructions muss Text mit höchstens 8000 Zeichen sein.")
+            raise ValueError(f"{key}: instructions must be text of at most 8000 characters.")
         if instructions and station["kind"] != "agent":
-            raise ValueError(f"{key}: Zusätzliche Agenten-Anweisungen sind nur an KI-Stationen möglich.")
+            raise ValueError(f"{key}: Additional agent instructions are possible on AI stations only.")
     if inactive:
         # Validate parked settings too. Their edges are regenerated on reactivation.
         for key, prior in inactive.items():
             if not isinstance(prior, dict) or not isinstance(prior.get("next"), dict):
-                raise ValueError(f"{key}: Ungültige gespeicherte Station.")
+                raise ValueError(f"{key}: Invalid saved station.")
         check = layout.configure(value, dict.fromkeys(layout.DEFAULTS, True), baseline)
         validate_flow(check)
     return value
@@ -530,9 +530,9 @@ def save(content, revision, factory_id=None, process_scope="startup", process_di
     with core.LOCK:
         current = read(factory_id)
         if current["revision"] != revision:
-            raise Conflict("Die Fabrik wurde inzwischen geändert. Bitte den Vorschlag erneut prüfen.")
+            raise Conflict("The factory has changed in the meantime. Please review the proposal again.")
         proposal = process_files.prepare(factory_id, content, process_scope)
         if proposal["digest"] != process_digest:
-            raise Conflict("Die Dateiänderung hat sich geändert. Bitte erneut prüfen und genehmigen.")
+            raise Conflict("The file change has changed. Please review and approve it again.")
         sha = process_files.apply(factory_id, proposal)
         return {**read(factory_id), "commit": sha, "process_change": proposal}

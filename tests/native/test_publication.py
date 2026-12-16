@@ -111,7 +111,7 @@ def test_startup_template_and_no_delivery(result):
 def test_pre_delivery_history_cannot_be_pushed(result):
     run, pushes = result
     del run["delivery"]
-    with pytest.raises(ValueError, match="Prüfversuch"):
+    with pytest.raises(ValueError, match="check attempt"):
         core.publish("abc")
     assert pushes == []
 
@@ -129,7 +129,7 @@ def test_integration_stops_before_pushing_to_a_changed_base(result, monkeypatch)
     monkeypatch.setattr(core, "command", remote)
     publication.publish("abc")
     assert len(commands) == 1 and commands[0][1] == "ls-remote"
-    assert not run["published"] and "Zielbranch" in run["publish_error"]
+    assert not run["published"] and "target branch" in run["publish_error"]
     body = publication.description(run, publication.DEFAULT)
     assert all(value in body for value in ("first", "abc123", "second", "def456"))
 
@@ -139,7 +139,7 @@ def test_individual_delivery_requires_clean_receipt(result):
     run["flow"]["release_check"] = {"check": "git_merge"}
     for receipt in ({}, {"target": "integration"}, {"target": "stop"}):
         run["release_decision"] = receipt
-        with pytest.raises(ValueError, match="Einzelveröffentlichung"):
+        with pytest.raises(ValueError, match="individual publication"):
             publication.publish("abc")
     assert not commands
 

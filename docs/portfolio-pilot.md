@@ -1,26 +1,25 @@
-# Portfolio im Factory Hub
+# Portfolio in the Factory Hub
 
-Der Import übernimmt jedes Projekt aus `projects.yaml → projects` als Fabrik
-mit einer **Portfoliolinie**. Ist genau eine vorhandene Fabrik mit einem
-gleichnamigen Projekt verbunden, erscheint sie auf dem Board nur einmal.
-Bei aktivierter Recherche zeigt ihre Übersicht **Standardlinie** und
-**Ideenentwicklung** gemeinsam. **Auftrag prüfen** öffnet die bisherige
-Portfoliolinie für das Planreview. Bei deaktivierter Recherche bleibt
-die Planprüfung direkt als Linie sichtbar.
-Bei einer mehrdeutigen Zuordnung bleiben die Fabriken getrennt.
+The import takes over every project from `projects.yaml → projects` as a factory
+with a **portfolio line**. If exactly one existing factory is connected to a
+project of the same name, it appears on the board only once. With research
+activated, its overview shows the **standard line** and **idea development**
+together. **Review order** opens the previous portfolio line for the plan review.
+With research deactivated, the plan check stays visible directly as a line. If the
+assignment is ambiguous, the factories stay separate.
 
-| Bestandteil | Quelle und Aufgabe |
+| Component | Source and task |
 |---|---|
-| Portfolio | Die **Ideenwerkstatt** zeigt Vorschläge aus `ideas/NNN-*.md`. **Ideenlinie ansehen** öffnet den Ablauf `discovery` des Portfolios. |
-| Idee | Eine Idee kann Input für ein Startup, der Keim eines neuen Startups oder noch offen sein. Im optionalen Markdown-Abschnitt `## Ziel` steht dafür der registrierte Projektname oder `new-startup`. Vorschläge ohne Zuordnung bleiben im Portfolio. Ein Owner entscheidet über die Auswahl. |
-| Portfoliolinie | Die Fabrik zeigt `workflows.feature` aus der `factory.yaml` des jeweiligen Startups. Ohne eigene Datei gilt die Vorgabe des Portfolios. Bedingungen und Übergänge stehen unter `on`. |
-| Startup-Schnittstelle | `factory-interface.yaml` bindet benannte Aktionen an Befehle und Ressourcen an Dateien im Startup-Repo. Die Vorprüfung liest sie aus dem gepinnten Git-Commit. Projektmetadaten einer vorhandenen `startup.yaml` können dort bleiben. |
-| Ausführung | Windmill führt die Eingangsstation aus und übergibt einen erfolgreichen Auftrag am Ausgang zu `sprowi.plan-review` an den lokalen Sprowi-Worker. Ein Job hält Commit, Playbook- und Auftragshash sowie die nächste Station fest. |
-| Weitere Stationen | Der Entwurf sieht Sprowi für Ideenvorschläge, Planung, Umsetzung und Review vor. Projektcode und Checks sollen in separaten, kurzlebigen Sandboxes laufen. Das Planreview läuft in einer Sprowi-Sandbox. Umsetzung und Veröffentlichung nach Freigabe sind für diesen Importpfad noch offen. |
+| Portfolio | The **idea workshop** shows proposals from `ideas/NNN-*.md`. **View idea line** opens the portfolio's `discovery` process. |
+| Idea | An idea can be input for a startup, the seed of a new startup or still open. The optional Markdown section `## Target` states the registered project name or `new-startup`. The earlier heading `## Ziel` is still read. Proposals without an assignment stay in the portfolio. An owner decides on the selection. |
+| Portfolio line | The factory shows `workflows.feature` from the respective startup's `factory.yaml`. Without its own file, the portfolio default applies. Conditions and transitions are under `on`. |
+| Startup interface | `factory-interface.yaml` binds named actions to commands and resources to files in the startup repository. The preflight reads them from the pinned Git commit. Project metadata of an existing `startup.yaml` can stay there. |
+| Execution | Windmill runs the intake station and hands a successful order at the output to `sprowi.plan-review` over to the local Sprowi worker. A job records the commit, playbook and order hash and the next station. |
+| Further stations | The design provides for Sprowi for idea proposals, planning, implementation and review. Project code and checks are to run in separate, short-lived sandboxes. The plan review runs in a Sprowi sandbox. Implementation and publication after approval are still open for this import path. |
 
-## Lokal ausprobieren
+## Try it locally
 
-Starte den Factory Hub mit `python3 scripts/start-compose.py`. Die folgenden Befehle laufen im Runner-Repository mit installiertem `requirements.txt`. `HUB` bezeichnet den lokalen Portfolio-Checkout mit `projects.yaml`, `ideas/` und `projects/startups/<name>/`.
+Start the Factory Hub with `python3 scripts/start-compose.py`. The following commands run in the runner repository with `requirements.txt` installed. `HUB` denotes the local portfolio checkout with `projects.yaml`, `ideas/` and `projects/startups/<name>/`.
 
 ```sh
 .venv/bin/python scripts/portfolio-pilot.py --hub "$HUB" import
@@ -28,84 +27,78 @@ Starte den Factory Hub mit `python3 scripts/start-compose.py`. Die folgenden Bef
   --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF"
 ```
 
-Der Default ist `$HUB/factory.yaml` im Format des [Template-Vorschlags](https://github.com/Deploy-your-Startup/startup-factory-template/pull/66). Liegt das Playbook noch in einem separaten Template-Checkout, vor `import` oder `run` die Option `--playbook /pfad/zur/factory.yaml` angeben. Für einen abgetrennten Startup-Checkout kann `run --repo /pfad/zum/worktree` verwenden. Der Import zeigt den lokalen Entwurf, der Lauf liest die Produktionslinie und Schnittstelle des Startups aus `--ref`. Private Projektdaten, Ergebnisdateien und Token gehören ins ignorierte Compose-Datenverzeichnis.
+The default is `$HUB/factory.yaml` in the format of the [template proposal](https://github.com/Deploy-your-Startup/startup-factory-template/pull/66). If the playbook is still in a separate template checkout, give the option `--playbook /path/to/factory.yaml` before `import` or `run`. For a separate startup checkout, `run --repo /path/to/worktree` can be used. The import shows the local draft; the run reads the startup's production line and interface from `--ref`. Private project data, result files and tokens belong in the ignored Compose data directory.
 
-## Im Factory Hub navigieren
+## Navigate in the Factory Hub
 
-Alle Fabriken stehen unabhängig voneinander auf einem Board. Ein erneuter
-Import übernimmt Änderungen am Projektverzeichnis, an den Ideen und an den
-Portfoliolinien.
+All factories stand independently of each other on one board. Importing again takes
+over changes to the project registry, the ideas and the portfolio lines.
 
-- Ziehe eine Fabrik an ihren neuen Platz. Escape bricht das Ziehen ab.
-  Die Anordnung bleibt in diesem Browser unter derselben Adresse gespeichert.
-  Aufträge und Produktionslinien bleiben unverändert.
-- Ziehe die freie Fläche oder halte beim Ziehen die Leertaste gedrückt, um den
-  Ausschnitt zu verschieben. Das Mausrad zoomt zum Zeiger. Auf dem Touchscreen
-  kannst du zwei Finger auseinanderziehen. Beim Hineinzoomen erscheinen bis
-  zu drei Stationsnamen pro Fabrik.
-- **Alle einpassen** zeigt alle Fabriken und löscht Such- und Statusfilter.
-  **Anordnung zurücksetzen** stellt die ursprünglichen Plätze wieder her.
-  Du kannst diese Aktion direkt rückgängig machen.
-- In **Fabrik finden** fokussiert die Eingabetaste den ersten Treffer.
-  Drücke sie erneut, um ihn zu öffnen. **Liste** zeigt auch lange Namen
-  und Aufträge. Auf dem Board verschieben Pfeiltasten den Ausschnitt und
-  Umschalt + Pfeiltasten die fokussierte Fabrik. Mit + und − zoomst du,
-  mit 0 passt du alle Fabriken ein.
+- Drag a factory to its new place. Escape cancels dragging. The layout is saved in
+  this browser under the same address. Orders and production lines stay unchanged.
+- Drag the free area, or hold the space bar while dragging, to move the view. The
+  mouse wheel zooms towards the pointer. On a touchscreen you can spread two fingers.
+  When you zoom in, up to three station names appear per factory.
+- **Fit all** shows all factories and clears the search and status filters. **Reset
+  layout** restores the original places. You can undo this action immediately.
+- In **Find factory**, Enter focuses the first match. Press it again to open it.
+  **List** also shows long names and orders. On the board, the arrow keys move the
+  view and Shift + arrow keys move the focused factory. Use + and − to zoom and 0 to
+  fit all factories.
 
-### Produktionslinien und Läufe einer Fabrik
+### A factory's production lines and runs
 
-Bei mehreren Läufen öffnet der Klick auf die Fabrik ihre Übersicht.
-Das gilt auch für die Liste und **Läufe ansehen** bei Sprowi. Bei einem
-einzelnen aktuellen Lauf gelangst du direkt zum Auftrag oder Bericht.
-Wenn beide Linien verfügbar sind, öffnet sich vor dem ersten Lauf die
-Linienauswahl. Sprowi bietet dafür **Produktionslinien ansehen** an.
-Im Designer, im Auftrag und auf der Portfoliolinie führt **Zur Fabrik**
-zur Übersicht. **Alle Fabriken** bringt dich zurück zum Factory Hub.
+If there are several runs, clicking the factory opens its overview. This also applies
+to the list and to **View runs** at Sprowi. With a single current run you go straight
+to the order or report. If both lines are available, the line selection opens before
+the first run. Sprowi offers **View production lines** for this. In the designer, in
+the order and on the portfolio line, **Go to factory** leads to the overview. **All
+factories** takes you back to the Factory Hub.
 
-Pro verfügbarer Produktionslinie siehst du die Zahl der Stationen und
-offenen Läufe. **Standardlinie** öffnet den [Designer](station-contracts.md),
-**Neuer Auftrag** das zugehörige Formular. **Ideenentwicklung** zeigt die Rechercheläufe
-dieses Startups. **Auftrag prüfen** öffnet das importierte Feature-Playbook. Wähle eine Station und öffne **Liniendetails**, um
-ihre möglichen Übergänge zu sehen.
+For each available production line you see the number of stations and open runs.
+**Standard line** opens the [designer](station-contracts.md), **New order** the
+corresponding form. **Idea development** shows this startup's research runs. **Review
+order** opens the imported feature playbook. Select a station and open **Line
+details** to see its possible transitions.
 
-| Gruppe | Welche Läufe erscheinen hier? |
+| Group | Which runs appear here? |
 | --- | --- |
-| **Du bist dran** | Offene Rückfragen und ausstehende Freigaben |
-| **In Arbeit** | Laufende Aufträge und Jobs in der Warteschlange |
-| **Verlauf** | Ergebnisse, gestoppte Läufe und frühere Versuche |
+| **Your turn** | Open questions and pending approvals |
+| **In progress** | Running orders and jobs in the queue |
+| **History** | Results, stopped runs and earlier attempts |
 
-Bei mehreren Versuchen eines Auftrags auf der Standardlinie zählt nur der
-neueste als offen. Jeder Versuch bleibt einzeln erreichbar. Ein Portfoliolauf,
-der zugleich im Verlauf und als aktueller Lauf vorliegt, erscheint einmal.
-Wenn die Fabrik beide Linien hat, nennt jeder Eintrag die zugehörige Linie.
-Eine Fabrik mit einer offenen Frage und einem parallel laufenden Auftrag
-findest du unter **Du bist dran** und unter **Arbeitet**.
+If an order on the standard line has several attempts, only the latest counts as open.
+Every attempt stays individually accessible. A portfolio run that exists both in the
+history and as the current run appears once. If the factory has both lines, each entry
+names the corresponding line. A factory with an open question and an order running in
+parallel can be found under **Your turn** and under **Working**.
 
-### Adressen und Browsernavigation
+### Addresses and browser navigation
 
-| Ziel | Adresse |
+The parameter names are kept from earlier versions so that saved links keep working.
+
+| Target | Address |
 | --- | --- |
-| Fabrik mit Standardlinie | `?fabrik=<ID>&view=runs` |
-| Fabrik nur mit Portfoliolinie | `?fabrik=<Projektname>&linie=portfolio&view=runs` |
-| Designer der Standardlinie | `?fabrik=<ID>&view=design` |
-| Ideenentwicklung im Startup | `?fabrik=<Projektname>&linie=ideen` |
-| Portfoliolinie | `?fabrik=<Projektname>&linie=portfolio` |
-| Lauf der Standardlinie | `?run=<Lauf-ID>` |
-| Bericht der Portfoliolinie | `?lauf=<Job-ID>` |
+| Factory with a standard line | `?fabrik=<ID>&view=runs` |
+| Factory with only a portfolio line | `?fabrik=<project name>&linie=portfolio&view=runs` |
+| Designer of the standard line | `?fabrik=<ID>&view=design` |
+| Idea development in the startup | `?fabrik=<project name>&linie=ideen` |
+| Portfolio line | `?fabrik=<project name>&linie=portfolio` |
+| Run of the standard line | `?run=<run ID>` |
+| Report of the portfolio line | `?lauf=<job ID>` |
 
-Kopiere die Adresse aus dem Browser, um das Ziel nach der Anmeldung wieder
-zu öffnen. Ältere Lesezeichen werden beim Öffnen umgeschrieben. Wenn du aus
-der Fabrikübersicht einen Lauf öffnest, führt **Zurück** zuerst zum gewählten
-Eintrag und beim nächsten Schritt zum vorherigen Board-Ausschnitt mit Suche,
-Filter und Fokus. Zoomen erzeugt keine zusätzlichen Verlaufseinträge.
+Copy the address from the browser to open the target again after signing in. Older
+bookmarks are rewritten when opened. If you open a run from the factory overview,
+**Back** first leads to the selected entry and, at the next step, to the previous board
+view with search, filter and focus. Zooming creates no additional history entries.
 
-## Umfang der Portfoliolinie
+## Scope of the portfolio line
 
-Der Eingang muss `feature.prepare` mit einem `ready`- und einem `failed`-Ausgang sein. Ein echter Windmill-Worker prüft Auftrag, Schnittstellen-Version, vorhandene Test-Richtlinie und deklarierte Checks. Die native Verzweigung wählt das im Playbook angegebene Ziel. Der CLI-Exitcode ist 0 für eine erfolgreiche Vorprüfung und 2 für fachliche Befunde. Die Dateien unter `.local/compose/portfolio-runs/` enthalten je Job das Ergebnis. Die Portfoliolinie zeigt die letzte Vorprüfung für ein passendes Playbook.
+The intake must be `feature.prepare` with a `ready` and a `failed` output. A real Windmill worker checks the order, interface version, existing test policy and declared checks. The native branch chooses the target given in the playbook. The CLI exit code is 0 for a successful preflight and 2 for findings. The files under `.local/compose/portfolio-runs/` contain the result for each job. The portfolio line shows the last preflight for a matching playbook.
 
-Beim Kartenalbum-Vergleich fehlte am Basis-Commit von PR #99 die Schnittstelle. Der erste Job nahm den Ausgang zu `stop`. Ein lokaler Testcommit auf derselben Basis ergänzte die Test-Richtlinie und drei bestehende mise-Checks. Mit demselben Auftrag und Playbook erreichte der zweite Job den Ausgang zu `plan-review`. Dieser frühere CLI-Vergleich endete an der Übergabe. Auf der Portfoliolinie führt Windmill inzwischen auch das Modellreview aus und zeichnet den Übergang zur nächsten Station auf. Offene Entscheidungen für Justin und Philipp sind die Modell- und Budgetbindung pro Station und die Übergabe von Sandbox-Nachweisen an Windmill.
+In the Kartenalbum comparison, the interface was missing at the base commit of PR #99. The first job took the output to `stop`. A local test commit on the same base added the test policy and three existing mise checks. With the same order and playbook, the second job reached the output to `plan-review`. This earlier CLI comparison ended at the handoff. On the portfolio line, Windmill now also runs the model review and records the transition to the next station. Open decisions for Justin and Philipp are the model and budget binding per station and the handoff of sandbox evidence to Windmill.
 
-## Prüfen
+## Checks
 
 ```sh
 .venv/bin/python -m pytest -q
@@ -114,94 +107,88 @@ node tests/factory-runs-browser.cjs
 node tests/native/portfolio-browser.cjs
 ```
 
-Der Board-Test prüft Platzieren, Zoom, Suche, Liste und Verlauf mit 10 und
-50 Fabriken. Der zweite Browsertest deckt parallele Aufträge, frühere Versuche
-und die Auswahl bei verknüpften Produktionslinien ab. Der letzte Test erwartet
-einen laufenden lokalen Factory Hub mit importiertem Portfolio. Er öffnet die
-Ideenliste, die Ideenlinie und die importierten Fabriken über die angemeldete
-Oberfläche. `tests/status-browser.cjs` und `tests/registry-browser.cjs` prüfen
-Live-Status, Berichte und Projektwechsel mit kontrollierten Daten.
+The board test checks placement, zoom, search, list and history with 10 and 50
+factories. The second browser test covers parallel orders, earlier attempts and the
+selection with linked production lines. The last test expects a running local Factory
+Hub with an imported portfolio. It opens the idea list, the idea line and the imported
+factories through the signed-in interface. `tests/status-browser.cjs` and
+`tests/registry-browser.cjs` check live status, reports and project switching with
+controlled data.
 
-## Einen Auftrag auf der Portfoliolinie starten
+## Start an order on the portfolio line
 
-Starte den Hub mit `scripts/start-compose.py --portfolio "$HUB"`. Der lokale
-Sprowi-Worker nimmt dann auch direkte Aufträge über den Windmill-Zugang des
-Hubs an. Ein bereits laufender älterer Worker muss nach Abschluss seiner Jobs
-neu gestartet werden. Beim manuellen Worker-Start schaltet `--line-orders`
-diese Funktion frei. Nur vertrauenswürdigen Personen Zugang geben. Starts
-können Modellkosten verursachen.
+Start the Hub with `scripts/start-compose.py --portfolio "$HUB"`. The local Sprowi
+worker then also accepts direct orders through the Hub's Windmill access. An older
+worker that is already running must be restarted after its jobs have finished. When
+starting the worker manually, `--line-orders` enables this function. Give access to
+trusted people only. Starts can incur model costs.
 
-- **Portfoliolinie → Neuer Auftrag** öffnet Titel und Beschreibung. Mit
-  **Auftrag starten** prüft die Linie den letzten Commit im sauberen lokalen
-  Checkout des registrierten Projekts. Das importierte Playbook muss passen.
-  Je nach Übergang folgt das Planreview. Für die Umsetzung wechsle zur Standardlinie.
-- **Ideenlinie ansehen → Neuer Auftrag** startet nach **Auftrag starten** eine
-  neue Recherche. Projektfokus und Recherchewunsch sind optional. Sprowi
-  recherchiert mit den eingerichteten Quellen, bewertet die Vorschläge und
-  erfasst geprüfte Ideen unter `ideas/` in einem lokalen Git-Commit. Über
-  **Ideen ansehen** öffnest du die Ideenwerkstatt. Browseraufträge pushen
-  auch bei aktivierter CLI-Veröffentlichung keine Ideen.
+- **Portfolio line → New order** opens the title and description. With **Start
+  order**, the line checks the last commit in the clean local checkout of the
+  registered project. The imported playbook must match. Depending on the transition,
+  the plan review follows. Switch to the standard line for the implementation.
+- **View idea line → New order** starts new research after **Start order**. Project
+  focus and research request are optional. Sprowi researches with the configured
+  sources, assesses the proposals and records checked ideas under `ideas/` in a local
+  Git commit. **View ideas** opens the idea workshop. Browser orders push no ideas,
+  even if CLI publication is activated.
 
-### Auftrag alternativ per CLI vorbereiten
+### Alternatively, prepare an order with the CLI
 
-Lege einen Auftrag mit seinem Git-Stand im lokalen Factory Hub ab.
+Place an order with its Git revision in the local Factory Hub.
 
 ```sh
 .venv/bin/python scripts/portfolio-pilot.py --hub "$HUB" stage \
   --project "$STARTUP" --ref "$REVISION" --brief "$BRIEF" --title "$TITLE"
 ```
 
-Öffne die **Portfoliolinie**. Sie zeigt den vorbereiteten Auftrag.
-Unter **Liniendetails** findest du den Commit und nach dem Start die Job-ID.
-**Lauf starten** startet den Windmill-Job an der Eingangsstation des Playbooks.
-Die Portfoliolinie zeigt den erreichten Übergang, bei fehlendem Sprowi-Adapter
-den blockierten Planreview. Eine ausgewählte KI-Station zeigt Engine und Modell
-aus dem importierten Playbook. Ein laufender Job bleibt beim Schließen und
-Wiederöffnen sichtbar. Ein geändertes Playbook erfordert ein erneutes
-Vorbereiten des Auftrags.
+Open the **portfolio line**. It shows the prepared order. Under **Line details** you
+find the commit and, after the start, the job ID. **Start run** starts the Windmill
+job at the playbook's intake station. The portfolio line shows the transition reached
+or, if the Sprowi adapter is missing, the blocked plan review. A selected AI station
+shows the engine and model from the imported playbook. A running job stays visible when
+closed and reopened. A changed playbook requires the order to be prepared again.
 
-Bei einer eindeutig verknüpften Fabrik öffnet **Neuer Auftrag auf der
-Standardlinie** das Formular für einen eigenen Auftrag. Für den Start
-benötigst du einen verbundenen Modellanbieter. Unter **Liniendetails**
-öffnet **Standardlinie gestalten** den Designer.
+For a clearly linked factory, **New order on the standard line** opens the form for a
+separate order. You need a connected model provider to start it. Under **Line
+details**, **Design standard line** opens the designer.
 
-### Sprowi für das Planreview verbinden
+### Connect Sprowi for the plan review
 
-Verbinde beim Start den lokalen Portfolio-Checkout mit Sprowi. Er benötigt
-Docker Sandboxes, das konfigurierte Modellkonto und für
-jedes Startup einen sauberen Checkout unter `projects/startups/<name>` am
-vorbereiteten Commit. Die Produktionslinie und der Auftrag stammen aus dem
-ausgewählten Startup. Die Verbindung gilt für alle importierten Fabriken.
+Connect the local portfolio checkout to Sprowi at the start. It needs Docker Sandboxes,
+the configured model account and, for every startup, a clean checkout under
+`projects/startups/<name>` at the prepared commit. The production line and the order
+come from the selected startup. The connection applies to all imported factories.
 
 ```sh
 python3 scripts/start-compose.py --portfolio "$HUB"
 ```
 
-Der Start speichert die Auswahl privat unter `.local/`. Für eine Installation mit einem anderen Modellkonto lassen sich `--review-engine` und `--review-model` beim Start festlegen. Die Zugangsdaten bleiben auf dem Host. Siehe [Migration](sprowi.md). Während eines laufenden Reviews bleibt der Host-Worker aktiv.
+The start saves the selection privately under `.local/`. For an installation with a different model account, `--review-engine` and `--review-model` can be set at the start. The credentials stay on the host. See [migration](sprowi.md). The host worker stays active during a running review.
 
-**Lauf starten** legt einen Windmill-Flow an. Nach der Eingangsprüfung fordert dieser genau das Planreview an. Sprowi liest den gepinnten Auftrag und nutzt seine Agent-Sandbox. Windmill wartet auf das Urteil, folgt dem im Playbook benannten Ausgang und speichert das Ergebnis unter derselben Job-ID. Bei fehlender Verbindung oder ungültigem Urteil sieht der Owner den Fehler im Lauf.
+**Start run** creates a Windmill flow. After the intake check, it requests exactly the plan review. Sprowi reads the pinned order and uses its agent sandbox. Windmill waits for the verdict, follows the output named in the playbook and saves the result under the same job ID. If the connection is missing or the verdict is invalid, the owner sees the error in the run.
 
-**Aktuellen Lauf ansehen** öffnet die Auswertung. Der Link funktioniert auch nach einem Neuladen. **Letzte Läufe** enthält bis zu zehn Einträge pro Projekt. Die Auswertung zeigt das tatsächlich verwendete Modell, die Review-Dauer, offene Punkte und verfügbare Tokenmessungen. Bei Codex sind Cache-Lesezugriffe in den Eingabetokens enthalten. Die Gesamtsumme zählt Eingabe und Ausgabe jeweils einmal. Fehlende Messwerte erscheinen als „Nicht gemeldet“.
+**View current run** opens the evaluation. The link also works after a reload. **Recent runs** contains up to ten entries per project. The evaluation shows the model actually used, the review duration, open points and available token measurements. For Codex, cache reads are included in the input tokens. The total counts input and output once each. Missing measurements appear as “Not reported”.
 
-Ein aktiver Windmill-Lauf beleuchtet die Fabrik und bewegt ihr Förderband. Bei einer Übergabe an einen Menschen zeigt die Fabrik „Freigabe nötig“. Öffne im Bericht eine ausgeführte Station. Unter **In** liest du ihre Eingabedaten, unter **Out** ihr gespeichertes Ergebnis. Der Bericht übernimmt die Daten der Windmill-Jobs. Bei älteren Läufen ohne abrufbare Stationsdaten bleibt die gespeicherte Zusammenfassung sichtbar.
+An active Windmill run lights the factory and moves its conveyor belt. When work is handed to a human, the factory shows “Approval needed”. Open an executed station in the report. Under **In** you read its input data, under **Out** its saved result. The report takes over the data of the Windmill jobs. For older runs without retrievable station data, the saved summary stays visible.
 
-### Lokaler Direktzugang
+### Local direct access
 
-Für einen persönlichen Test auf dem eigenen Rechner kann der UI-Container den eingeschränkten Zugangsschlüssel für die Oberfläche verwenden. Dazu die UI an `127.0.0.1:8787` binden, die Datei mit dem UI-Schlüssel für den Prozess lesbar und schreibgeschützt einhängen und `FACTORY_LOCAL_UI_KEY_FILE` auf diesen Containerpfad setzen. Der Browser öffnet den Factory Hub dann direkt. Die Freischaltung gilt für lokale Browser auf diesem Rechner. Die Einstellung und die Schlüsseldatei gehören zur privaten Installation. Entfernt man die Einstellung und erstellt den UI-Container neu, erscheint wieder die Anmeldung.
+For a personal test on your own computer, the UI container can use the restricted access key for the interface. To do so, bind the UI to `127.0.0.1:8787`, mount the file with the UI key read-only and readable for the process, and set `FACTORY_LOCAL_UI_KEY_FILE` to this container path. The browser then opens the Factory Hub directly. This access applies to local browsers on this computer. The setting and the key file belong to the private installation. If you remove the setting and recreate the UI container, the sign-in appears again.
 
-### Registrierung beim Onboarding
+### Registration during onboarding
 
-Der Installer kann ein bestehendes Portfolio mit dieser Installation verbinden.
-Für jedes Startup übernimmt die App die GitHub-Adresse aus `projects.yaml`,
-klont das Repository und verknüpft es mit einer Fabrik in der Seitenleiste.
-Erneutes Onboarding verwendet bestehende Verbindungen. Bei widersprüchlichen
-Namen oder Adressen fordert die App eine Klärung an.
+The installer can connect an existing portfolio to this installation. For every
+startup, the app takes the GitHub address from `projects.yaml`, clones the repository
+and links it to a factory in the sidebar. Onboarding again uses existing connections.
+If names or addresses conflict, the app asks for clarification.
 
-Wer GitHub-Zugriff einrichtet, wählt im Browser die betroffenen Repositories
-des jeweiligen Owners und gewährt lesenden Zugriff auf die Inhalte. Der Token
-wird verdeckt eingegeben und als Windmill-Secret gespeichert. Ein bereits
-passender Token kann dem Prozess über `FACTORY_GITHUB_TOKEN` bereitgestellt
-werden. Die Modellauswahl öffnet sich beim ersten Start in der Oberfläche.
-Die Auswahl umfasst Claude mit Anthropic-API-Schlüssel, OpenAI, OpenRouter, Ollama und eigene kompatible Endpunkte. Für ein ChatGPT-Abo erfolgt die Anmeldung über den Gerätecode des Codex-Clients.
+When setting up GitHub access, select the respective owner's affected repositories in
+the browser and grant read access to the contents. The token is entered hidden and
+saved as a Windmill secret. A suitable existing token can be provided to the process
+through `FACTORY_GITHUB_TOKEN`. The model selection opens in the interface on first
+start. It includes Claude with an Anthropic API key, OpenAI, OpenRouter, Ollama and
+your own compatible endpoints. For a ChatGPT subscription, you sign in with the Codex
+client's device code.
 
-Die Abnahmekriterien für verbundene Startups stehen in [ADR 0001](adr/0001-portfolio-onboarding.md). Für lokale Tests unterstützt `scripts/onboard-portfolio.py` die Optionen `--local-checkouts` und `--port`.
+The acceptance criteria for connected startups are in [ADR 0001](adr/0001-portfolio-onboarding.md). For local tests, `scripts/onboard-portfolio.py` supports the options `--local-checkouts` and `--port`.

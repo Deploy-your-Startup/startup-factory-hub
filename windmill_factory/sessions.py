@@ -23,7 +23,7 @@ def record(step, run, messages):
         value = str(value)
         for secret in secrets:
             if secret:
-                value = value.replace(secret, "[Zugangsdaten ausgeblendet]")
+                value = value.replace(secret, "[Credentials hidden]")
         return value[:40000]
 
     events = []
@@ -35,14 +35,14 @@ def record(step, run, messages):
             except (ValueError, TypeError):
                 context = {}
             if isinstance(context, dict) and "task" in context:
-                events.append({"role": "user", "title": "Auftrag", "text": clean(context["task"])})
+                events.append({"role": "user", "title": "Order", "text": clean(context["task"])})
                 if context.get("feedback"):
                     events.append(
-                        {"role": "user", "title": "Deine Rückmeldung", "text": clean(context["feedback"])}
+                        {"role": "user", "title": "Your feedback", "text": clean(context["feedback"])}
                     )
             else:
                 events.append(
-                    {"role": "user", "title": "Nachricht", "text": clean(message.get("content", ""))}
+                    {"role": "user", "title": "Message", "text": clean(message.get("content", ""))}
                 )
         elif role == "assistant":
             if message.get("content"):
@@ -52,13 +52,13 @@ def record(step, run, messages):
                 events.append(
                     {
                         "role": "tool_call",
-                        "title": "Werkzeug · " + clean(function.get("name", "")),
+                        "title": "Tool · " + clean(function.get("name", "")),
                         "text": clean(function.get("arguments", "")),
                     }
                 )
         elif role == "tool":
             events.append(
-                {"role": "tool", "title": "Werkzeugausgabe", "text": clean(message.get("content", ""))}
+                {"role": "tool", "title": "Tool output", "text": clean(message.get("content", ""))}
             )
     path = core.DATA / "jobs" / step["id"] / "session.json"
     path.parent.mkdir(parents=True, exist_ok=True)

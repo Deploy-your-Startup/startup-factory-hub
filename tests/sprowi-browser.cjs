@@ -12,12 +12,12 @@ const state = {
   factories, factory:flow, stations:flow.stations, chats:[], project_registry:{connected:false},
   projects:factories.map(f => ({id:f.project_id,name:f.name,source:'https://example.invalid/'+f.name,ref:'HEAD'})),
   runs:[
-    {factory_id:'atelier', id:'approve', created:1, task:'Farben wählen', stage:'approval', state:'awaiting_approval'},
-    {factory_id:'kursplan', id:'build', created:2, task:'Kalender bauen', stage:'implement', state:'running'}
+    {factory_id:'atelier', id:'approve', created:1, task:'Choose colors', stage:'approval', state:'awaiting_approval'},
+    {factory_id:'kursplan', id:'build', created:2, task:'Build calendar', stage:'implement', state:'running'}
   ],
   portfolio:{halls:[],discovery:{stations:{}},ideas:[
-    {file:'001-links.md',title:'Freie Kursplätze per Link vergeben',target:'Kursplan',markdown:'# Link\n\n## Evidence\n\nDrei Anfragen <b>Text</b>',digest:'abc'},
-    {file:'002-tools.md',title:'Werkzeug teilen',target:'new-startup'}
+    {file:'001-links.md',title:'Assign free course places by link',target:'Kursplan',markdown:'# Link\n\n## Evidence\n\nThree requests <b>Text</b>',digest:'abc'},
+    {file:'002-tools.md',title:'Share tools',target:'new-startup'}
   ]},
   provider:{name:'Fixture',model:'test'}, model_providers:[], windmill:{configured:true}
 };
@@ -44,7 +44,7 @@ const state = {
         if (url.pathname === '/api/runs') {
           if (request.postDataJSON().factory_id === 'kursplan') {
             return route.fulfill({status:400,json:{
-              detail:'factory-interface.yaml fehlt oder ist keine reguläre Datei am gewählten Git-Stand.'
+              detail:'factory-interface.yaml is missing or is not a regular file at the selected Git revision.'
             }});
           }
           await pendingRun;
@@ -60,7 +60,7 @@ const state = {
       if (url.pathname === '/api/runs/approve') {
         const run = {...state.runs[0], messages:[], previous:{}, sha:'a'.repeat(40),
           configuration:{flow,provider:{model:'demo'}}, base_sha:'a'.repeat(40), human_request:{
-            kind:'approval', station:'approval', questions:[], summary:'Farben prüfen'
+            kind:'approval', station:'approval', questions:[], summary:'Check colors'
           }};
         return route.fulfill({json:{run,steps:[]}});
       }
@@ -68,18 +68,18 @@ const state = {
     });
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
     await page.goto('http://hub.test/');
-    await page.locator('#home-count').filter({hasText:'3 Fabriken'}).waitFor({timeout:5000});
-    const bubble = page.getByRole('region',{name:'Sprowi, Hub-Leiter'});
+    await page.locator('#home-count').filter({hasText:'3 factories'}).waitFor({timeout:5000});
+    const bubble = page.getByRole('region',{name:'Sprowi, Hub lead'});
     const button = name => page.getByRole('button',{name,exact:true});
     const board = page.getByRole('region',{name:'Factory Hub'});
     const stop = board.locator('a.campus-plot[data-sprowi]');
     const zoom = () => page.locator('#home-zoom-level').innerText();
     const arrived = () => page.locator('.sprowi-character[data-pose=wave]').waitFor();
     const home = () => page.locator('.wordmark').click();
-    const ideas = page.getByRole('dialog',{name:'Ideenwerkstatt'});
+    const ideas = page.getByRole('dialog',{name:'Idea workshop'});
     const pick = async title => {
-      await button('Ideen holen').click();
-      await ideas.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'Idee übernehmen'}).click();
+      await button('Get ideas').click();
+      await ideas.getByRole('listitem').filter({hasText:title}).getByRole('button',{name:'Use idea'}).click();
     };
 
     // GIVEN the real board WHEN asking for priorities, a named hall and an
@@ -91,36 +91,36 @@ const state = {
     await arrived();
     assert.ok(!await notice.isVisible());
     await page.keyboard.press('/');
-    await send('Was braucht mich?');
+    await send('What needs me?');
     assert.equal(await desk.locator('[data-id]').count(),1);
     assert.match(await desk.innerText(),/Atelier/);
-    assert.match(await desk.innerText(),/1 Fabrik\b/);
+    assert.match(await desk.innerText(),/1 factory\b/);
     // GIVEN a request for all factories WHEN the owner uses the new name
     // or a former command THEN Sprowi always answers in the current terms.
-    for (const command of ['Zeig mir alle Fabriken', 'Hallen', 'Factory Hub']) {
+    for (const command of ['Show me all factories', 'Halls', 'Factory Hub']) {
       await send(command);
       assert.equal(await desk.locator('[data-id]').count(),3);
-      assert.match(await desk.innerText(),/3 Fabriken/);
-      assert.doesNotMatch(await desk.innerText(),/\bHalle(n)?\b/);
+      assert.match(await desk.innerText(),/3 factories/);
+      assert.doesNotMatch(await desk.innerText(),/\bHalls?\b/);
     }
-    await send('Was ist das Wetter?');
-    assert.match(await desk.innerText(),/nicht verstanden/);
-    await send('Idee für Unbekannt: Kino');
-    assert.match(await desk.innerText(),/Ziel ist nicht eindeutig/);
+    await send('What is the weather?');
+    assert.match(await desk.innerText(),/did not understand/);
+    await send('Idea for Unknown: Cinema');
+    assert.match(await desk.innerText(),/destination is ambiguous/);
     await prompt.press('Escape');
     assert.ok(await bubble.isVisible());
-    await button('Sprowi fragen').click();
-    await send('Zeig mir die Fabrik Kursplan');
+    await button('Ask Sprowi').click();
+    await send('Show me the factory Kursplan');
     await stop.filter({hasText:'Kursplan'}).waitFor();
     await arrived();
 
     // GIVEN a filtered view WHEN the status of a hidden hall changes THEN
     // notify once, preserve the search, reveal only on request, and let the
     // user dismiss the next message without losing the current destination.
-    const search = page.getByRole('searchbox',{name:'Fabrik finden'});
+    const search = page.getByRole('searchbox',{name:'Find factory'});
     await search.fill('Atelier');
     state.runs[1].state='needs_input';
-    await notice.filter({hasText:'Kursplan hat eine Frage'}).waitFor({timeout:11500});
+    await notice.filter({hasText:'Kursplan has a question'}).waitFor({timeout:11500});
     assert.equal(await search.inputValue(),'Atelier');
     await notice.click();
     assert.equal(await search.inputValue(),'');
@@ -128,17 +128,17 @@ const state = {
     assert.ok(!await notice.isVisible());
     // A selected stop may be hidden behind the desk. A status refresh is
     // not an acknowledgement, and must leave the owner's text untouched.
-    await button('Sprowi fragen').click();
-    await prompt.fill('Idee für Kursplan: ');
+    await button('Ask Sprowi').click();
+    await prompt.fill('Idea for Kursplan: ');
     state.runs[1].state='completed';
-    await page.locator('.sprowi-alert:not([hidden])').filter({hasText:'Kursplan ist fertig'}).waitFor({state:'attached',timeout:15000});
-    assert.equal(await prompt.inputValue(),'Idee für Kursplan: ');
+    await page.locator('.sprowi-alert:not([hidden])').filter({hasText:'Kursplan is done'}).waitFor({state:'attached',timeout:15000});
+    assert.equal(await prompt.inputValue(),'Idea for Kursplan: ');
     await prompt.press('Escape');
-    await button('Meldung verwerfen').click();
+    await button('Dismiss notification').click();
     state.runs[1].state='running';
     state.runs[0].state='stopped';
-    await notice.filter({hasText:'Atelier hat angehalten'}).waitFor({timeout:11500});
-    await button('Meldung verwerfen').click();
+    await notice.filter({hasText:'Atelier has stopped'}).waitFor({timeout:11500});
+    await button('Dismiss notification').click();
     await search.fill('Kursplan');
     await search.fill('');
     assert.ok(!await notice.isVisible());
@@ -146,15 +146,15 @@ const state = {
 
     // GIVEN a requested inspection WHEN the owner stops it THEN keep the
     // selected hall. A complete inspection visits up to three then returns.
-    await button('Sprowi fragen').click();
-    await send('Schau mal in die Fabrik');
-    await button('Anhalten').click();
+    await button('Ask Sprowi').click();
+    await send('Take a look at the factory');
+    await button('Pause').click();
     assert.equal(await stop.getAttribute('data-id'),'atelier');
-    await button('Sprowi fragen').click();
-    await button('Kontrollgang').click();
-    await bubble.filter({hasText:'Kontrollgang 2 / 3'}).waitFor();
+    await button('Ask Sprowi').click();
+    await button('Inspection round').click();
+    await bubble.filter({hasText:'Inspection round 2 / 3'}).waitFor();
     assert.equal(await stop.getAttribute('data-id'),'kursplan');
-    await bubble.filter({hasText:'Kontrollgang beendet'}).waitFor({timeout:15000});
+    await bubble.filter({hasText:'Inspection round finished'}).waitFor({timeout:15000});
     assert.equal(await stop.count(),0);
     assert.deepEqual(writes,[]);
     state.runs[0].state='awaiting_approval';
@@ -164,7 +164,7 @@ const state = {
     // GIVEN a working hall and a waiting one WHEN touring THEN visit the
     // waiting hall first, walk to it and open its actual run without a write.
     await arrived();
-    assert.match(await bubble.innerText(),/Atelier wartet/);
+    assert.match(await bubble.innerText(),/Atelier is waiting/);
     // The guide keeps the DYS accent. Job signals use the same green and
     // amber as the original factory artwork, including the list and filters.
     const colors = await page.evaluate(() => {
@@ -190,9 +190,9 @@ const state = {
     assert.equal(colors.waiting,'rgb(244, 197, 114)');
     assert.equal(colors.waitingLamp,colors.waiting);
     assert.equal(colors.waitingWindow,'rgb(69, 72, 77)');
-    const avatar = button('Mit Sprowi sprechen');
+    const avatar = button('Talk to Sprowi');
     const start = await avatar.boundingBox();
-    await button('Rundgang').click();
+    await button('Tour').click();
     await page.locator('.sprowi-character[data-pose=walking]').waitFor();
     await arrived();
     const end = await avatar.boundingBox();
@@ -205,7 +205,7 @@ const state = {
     const roof = stop.locator('.mf-roof').first();
     const beforeWidth = (await roof.boundingBox()).width;
     const before = await zoom();
-    await button('Hineinzoomen').click();
+    await button('Zoom in').click();
     const savedZoom = await zoom();
     const zoomed = await avatar.boundingBox();
     const factor = (await roof.boundingBox()).width / beforeWidth;
@@ -220,63 +220,63 @@ const state = {
     assert.ok(Math.abs((await avatar.boundingBox()).x-edge)<2);
     for (let i=0;i<steps;i++) await board.press('ArrowLeft');
     assert.ok(Math.abs((await avatar.boundingBox()).x-zoomed.x)<2);
-    await button('Lauf öffnen').click();
-    await page.locator('#order-title').filter({hasText:'Farben wählen'}).waitFor();
+    await button('Open run').click();
+    await page.locator('#order-title').filter({hasText:'Choose colors'}).waitFor();
     assert.equal(new URL(page.url()).search,'?run=approve');
     state.runs[0].state='completed';
     await page.goBack();
-    await bubble.filter({hasText:'Das Ergebnis für Atelier'}).waitFor();
+    await bubble.filter({hasText:'The result for Atelier'}).waitFor();
     assert.equal(await zoom(),savedZoom);
     assert.equal(await stop.getAttribute('data-state'),'passed');
     await page.emulateMedia({reducedMotion:'reduce'});
-    await button('Weiter →').click();
-    assert.match(await bubble.innerText(),/Kursplan arbeitet/);
+    await button('Next →').click();
+    assert.match(await bubble.innerText(),/Kursplan is working/);
     assert.equal(await stop.getAttribute('data-id'),'kursplan');
     assert.equal(await page.locator('.sprowi-character').evaluate(e=>e.getAnimations({subtree:true}).length),0);
-    await button('Weiter →').press('Escape');
+    await button('Next →').press('Escape');
     await bubble.waitFor({state:'hidden'});
-    await button('Mit Sprowi sprechen').press('Enter');
+    await button('Talk to Sprowi').press('Enter');
     await bubble.waitFor();
 
     // GIVEN a filtered board WHEN changing views THEN only matching halls
     // are toured and a hidden hall cannot remain the current destination.
     await search.fill('Atelier');
-    await button('Rundgang').click();
+    await button('Tour').click();
     assert.equal(await stop.getAttribute('data-id'),'atelier');
-    await button('Zum Eingang').waitFor();
+    await button('To the entrance').waitFor();
     await page.locator('#home-list-toggle').click();
     await page.locator('#home-list a[data-sprowi][data-id="atelier"]').waitFor();
     await page.locator('#home-list-toggle').click();
     await search.fill('Markthalle');
-    await button('Rundgang').click();
+    await button('Tour').click();
     assert.equal(await stop.getAttribute('data-id'),'markthalle');
     assert.match(await bubble.innerText(),/Markthalle/);
-    assert.match(await bubble.innerText(),/Fabrik 1 \/ 1/);
-    assert.ok(await button('Fabrik öffnen').isVisible());
-    await button('Zum Eingang').click();
+    assert.match(await bubble.innerText(),/Factory 1 \/ 1/);
+    assert.ok(await button('Open factory').isVisible());
+    await button('To the entrance').click();
     await search.press('Escape');
     assert.deepEqual(writes,[]);
 
     await page.emulateMedia({reducedMotion:'no-preference'});
     // GIVEN a saved idea WHEN selecting a connected Factory THEN prepare an
     // editable order. A second handoff preserves the owner's unsent work.
-    await pick('Freie Kursplätze');
-    assert.equal(await ideas.getByLabel('Zielfabrik').inputValue(),'kursplan');
-    await ideas.getByText('Recherche lesen').click();
+    await pick('Free course places');
+    assert.equal(await ideas.getByLabel('Target factory').inputValue(),'kursplan');
+    await ideas.getByText('Read research').click();
     assert.equal(await ideas.locator('.idea-content b').count(),0);
-    await button('Auftrag vorbereiten').click();
+    await button('Prepare order').click();
     await page.locator('.idea-journey.sent').waitFor();
     const task = page.locator('#task');
     await task.waitFor();
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
-    assert.match(await task.inputValue(),/Freie Kursplätze.*ideas\/001-links.md/s);
-    assert.match(await task.inputValue(),/Drei Anfragen <b>Text<\/b>/);
-    await task.fill('Mein vorhandener Entwurf');
+    assert.match(await task.inputValue(),/free course places.*ideas\/001-links.md/s);
+    assert.match(await task.inputValue(),/Three requests <b>Text<\/b>/);
+    await task.fill('My existing draft');
     await home();
-    await pick('Freie Kursplätze');
-    await button('An Entwurf anhängen').click();
+    await pick('Free course places');
+    await button('Append to draft').click();
     await task.waitFor();
-    assert.match(await task.inputValue(),/^Mein vorhandener Entwurf\s+Freie Kursplätze/);
+    assert.match(await task.inputValue(),/^My existing draft\s+Assign free course places/);
     await home();
     await page.setViewportSize({width:320,height:800});
     const fits = async () => {
@@ -285,17 +285,17 @@ const state = {
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     };
     await fits();
-    await pick('Werkzeug teilen');
-    assert.equal(await ideas.getByLabel('Zielfabrik').inputValue(),'');
-    assert.ok(await button('Auftrag vorbereiten').isDisabled());
-    await ideas.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
+    await pick('Share tools');
+    assert.equal(await ideas.getByLabel('Target factory').inputValue(),'');
+    assert.ok(await button('Prepare order').isDisabled());
+    await ideas.getByRole('button',{name:'New factory',exact:true}).click();
     await page.keyboard.press('Escape');
     assert.deepEqual(writes,[]);
 
     // WHEN the owner confirms the new Factory THEN only the Factory is
     // created. The first order is still a draft, even on a narrow screen.
-    await pick('Werkzeug teilen');
-    await ideas.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
+    await pick('Share tools');
+    await ideas.getByRole('button',{name:'New factory',exact:true}).click();
     await page.locator('#factory-settings-name').fill('Verleih');
     await page.locator('#startup-cli summary').click();
     assert.match(await page.locator('#startup-cli code').textContent(),/startup bootstrap --output-dir projects\/startups --project-name verleih$/);
@@ -305,41 +305,41 @@ const state = {
     await page.emulateMedia({reducedMotion:'reduce'});
     await task.waitFor();
     assert.match(await page.locator('#composer-project').innerText(),/Verleih.*Atelier/);
-    assert.match(await task.inputValue(),/^Werkzeug teilen.*ideas\/002-tools.md/s);
+    assert.match(await task.inputValue(),/^Share tools.*ideas\/002-tools.md/s);
     await home();
 
     // GIVEN a changed import WHEN trying to reuse an open idea THEN the UI
     // refuses the stale selection. All seven halls are now on one board.
-    await pick('Freie Kursplätze');
-    state.portfolio.ideas[0].title = 'Anderer Inhalt';
+    await pick('Free course places');
+    state.portfolio.ideas[0].title = 'Different content';
     for (let i=0;i<3;i++) state.factories.push({id:'extra'+i,name:'Test '+i,configuration:flow});
-    await page.locator('#home-count').filter({hasText:'7 Fabriken'}).waitFor({state:'attached'});
-    await button('An Entwurf anhängen').click();
-    assert.match(await ideas.getByRole('alert').innerText(),/geändert/);
+    await page.locator('#home-count').filter({hasText:'7 factories'}).waitFor({state:'attached'});
+    await button('Append to draft').click();
+    assert.match(await ideas.getByRole('alert').innerText(),/changed/);
     await page.keyboard.press('Escape');
     assert.equal(await board.locator('a.campus-plot').count(),7);
-    await button('Rundgang').click();
+    await button('Tour').click();
     for (let i=0;i<6;i++) {
       await fits();
-      await button('Weiter →').click();
+      await button('Next →').click();
     }
     assert.match(await bubble.innerText(),/Test 2/);
     assert.equal(await stop.getAttribute('data-id'),'extra2');
     assert.equal(await stop.getAttribute('href'),'?fabrik=extra2&view=design');
     await fits();
-    await button('Zum Eingang').click();
+    await button('To the entrance').click();
     await fits();
     assert.deepEqual(writes,['/api/factories']);
 
     // GIVEN an idea for an older project WHEN Windmill rejects the missing
     // contract THEN the owner sees which file is missing and keeps the draft.
-    await pick('Anderer Inhalt');
-    await button('An Entwurf anhängen').click();
+    await pick('Different content');
+    await button('Append to draft').click();
     await task.waitFor();
     const rejected = await task.inputValue();
-    assert.match(rejected,/Anderer Inhalt/);
+    assert.match(rejected,/Different content/);
     await page.locator('#start').click();
-    await page.locator('#toast').filter({hasText:'factory-interface.yaml fehlt'}).waitFor();
+    await page.locator('#toast').filter({hasText:'factory-interface.yaml is missing'}).waitFor();
     assert.equal(await task.inputValue(),rejected);
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.deepEqual(writes,['/api/factories','/api/runs']);
@@ -347,9 +347,9 @@ const state = {
 
     // GIVEN a slow run request WHEN the owner switches halls and prepares
     // another idea THEN receiving the old run must leave the new draft alone.
-    await pick('Werkzeug teilen');
-    await ideas.getByLabel('Zielfabrik').selectOption('fresh');
-    await button('An Entwurf anhängen').click();
+    await pick('Share tools');
+    await ideas.getByLabel('Target factory').selectOption('fresh');
+    await button('Append to draft').click();
     await task.waitFor();
     const [request] = await Promise.all([
       page.waitForRequest('**/jobs/run/p/f/factory/new_run'),
@@ -357,15 +357,15 @@ const state = {
     ]);
     assert.equal(JSON.parse(request.postDataJSON().payload).value.factory_id,'fresh');
     await home();
-    await pick('Anderer Inhalt');
-    await button('An Entwurf anhängen').click();
+    await pick('Different content');
+    await button('Append to draft').click();
     await task.waitFor();
     const saved = await task.inputValue();
     assert.equal(saved,rejected);
     releaseRun();
-    await page.locator('#toast').filter({hasText:'Feature angenommen'}).waitFor();
+    await page.locator('#toast').filter({hasText:'Feature accepted'}).waitFor();
     assert.equal(await task.inputValue(),saved);
-    assert.ok(saved.startsWith('Mein vorhandener Entwurf'));
+    assert.ok(saved.startsWith('My existing draft'));
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
     assert.deepEqual(writes,['/api/factories','/api/runs','/api/runs']);
     assert.deepEqual(errors,[]);

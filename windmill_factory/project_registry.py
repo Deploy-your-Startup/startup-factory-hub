@@ -23,44 +23,44 @@ def source_key(source):
 
 def validate_source(source):
     if not isinstance(source, str) or not source.strip():
-        raise ValueError("Bitte eine Git-Adresse oder einen absoluten Repository-Pfad angeben.")
+        raise ValueError("Please specify a Git address or an absolute repository path.")
     source = source.strip()
     if source.startswith("https://"):
         core.validate_url(source)
     elif not Path(source).is_absolute() or not (Path(source) / ".git").exists():
-        raise ValueError("Eine HTTPS-Git-Adresse oder einen absoluten Repository-Pfad angeben.")
+        raise ValueError("Specify an HTTPS Git address or an absolute repository path.")
     return source
 
 
 def validate_ref(ref):
     if not isinstance(ref, str) or not ref.strip() or ref.startswith("-") or any(c.isspace() for c in ref):
-        raise ValueError("Bitte einen gültigen Ausgangsbranch angeben.")
+        raise ValueError("Please specify a valid base branch.")
     return ref.strip()
 
 
 def parse_projects(content):
     if len(content.encode()) > MAX_BYTES:
-        raise ValueError("projects.yaml darf höchstens 256 KiB groß sein.")
+        raise ValueError("projects.yaml may be at most 256 KiB in size.")
     try:
         document = yaml.safe_load(content)
     except yaml.YAMLError:
-        raise ValueError("projects.yaml enthält kein gültiges YAML.") from None
+        raise ValueError("projects.yaml does not contain valid YAML.") from None
     entries = document.get("projects") if isinstance(document, dict) else None
     if not isinstance(entries, list) or len(entries) > 100:
-        raise ValueError("projects.yaml benötigt eine Liste projects mit höchstens 100 Projekten.")
+        raise ValueError("projects.yaml needs a projects list with at most 100 projects.")
     projects, names, repositories = [], set(), set()
     for entry in entries:
         if not isinstance(entry, dict):
-            raise ValueError("Jedes Projekt benötigt name und repo.")
+            raise ValueError("Every project needs a name and repo.")
         name = entry.get("name")
         if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
-            raise ValueError("Jedes Projekt benötigt einen Namen mit höchstens 80 Zeichen.")
+            raise ValueError("Every project needs a name of at most 80 characters.")
         name = name.strip()
         source = validate_source(https(entry.get("repo")))
         ref = validate_ref(entry.get("ref", "HEAD"))
         key = (source_key(source), ref)
         if name.casefold() in names or key in repositories:
-            raise ValueError("Projektnamen und Repository-/Branch-Kombinationen müssen eindeutig sein.")
+            raise ValueError("Project names and repository/branch combinations must be unique.")
         names.add(name.casefold())
         repositories.add(key)
         projects.append({"name": name, "source": source, "ref": ref})
@@ -95,11 +95,11 @@ def read_projects(connection):
         sha = core.git(target, "rev-parse", "FETCH_HEAD^{commit}")
         size = int(core.git(target, "cat-file", "-s", sha + ":projects.yaml"))
         if size > MAX_BYTES:
-            raise ValueError("projects.yaml darf höchstens 256 KiB groß sein.")
+            raise ValueError("projects.yaml may be at most 256 KiB in size.")
         content = core.git(target, "show", sha + ":projects.yaml")
     except (RuntimeError, subprocess.TimeoutExpired):
         raise ValueError(
-            "Projektverzeichnis konnte nicht gelesen werden. Git-Adresse, Branch, Zugriff und projects.yaml prüfen."
+            "The project registry could not be read. Check the Git address, branch, access and projects.yaml."
         ) from None
     return sha, parse_projects(content)
 
@@ -169,7 +169,7 @@ def apply_projects(connection, projects):
 
 def save(source, ref="HEAD", git_token="", clear_git_token=False):
     if (core.DATA / "portfolio.json").exists():
-        raise ValueError("Das lokale Portfolio verwaltet bereits die projects.yaml.")
+        raise ValueError("The local portfolio already manages projects.yaml.")
     source, ref = validate_source(source), validate_ref(ref)
     with store.FileLock(core.DATA / "project-registry.lock"):
         store.invalidate()

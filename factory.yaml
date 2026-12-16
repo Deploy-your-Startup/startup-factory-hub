@@ -34,20 +34,20 @@ limits:
 stations:
   specify:
     number: 1
-    label: Feature spezifizieren
+    label: Specify feature
     kind: agent
     crew: pair
-    draft_action: Spezifikation erstellen
+    draft_action: Create specification
     refinement: >-
       Start with a rough idea. Explore the real repository and named inputs before asking.
       Reuse context.discussion and its confirmed answers. Separate evidence (cite paths),
       proposed defaults and unknowns. Never ask what the code can answer. Suggest the
       smallest useful scope. If a product choice changes the outcome, ask exactly one
-      focused question in German, with a recommended option and room for a free reply.
+      focused question in English, with a recommended option and room for a free reply.
       Keep the reply under 80 words. Never interpret a clarification as agreement.
       In context.phase explore, do not edit files or generate documents. Return questions
       if needed. Otherwise return pass and summarize the proposed scope, exclusions and
-      observable outcome in German so the owner can request the draft or refine further.
+      observable outcome in English so the owner can request the draft or refine further.
       In context.phase specify, when intent is clear,
       summarize the agreed goal and produce a ticket with actor, benefit, scope, exclusions,
       decisions and traceable requirements. Keep stable scenario IDs through revisions.
@@ -57,23 +57,23 @@ stations:
     next: {pass: plan_review, questions: specify, failed: stop}
   plan_review:
     number: 2
-    label: Planreview
+    label: Plan review
     kind: agent
     next: {pass: approval, revise: specify, questions: specify, failed: stop}
   approval:
     number: 3
-    label: Freigabe
+    label: Approval
     kind: human
     next: {approve: implement, revise: specify, reject: stop}
   implement:
     number: 4
-    label: Umsetzen
+    label: Implement
     kind: agent
     next: {pass: verify, failed: stop}
   verify:
     checks: [checks.test]
     number: 5
-    label: Patch & Tests prüfen
+    label: Check patch & tests
     kind: script
     next: {pass: review, failed: rework}
   review:
@@ -83,17 +83,17 @@ stations:
     next: {pass: result, revise: rework, failed: stop}
   result:
     number: 7
-    label: Übergabe
+    label: Handoff
     kind: script
     next: {failed: stop}
   rework:
     number: 8
-    label: Nacharbeit
+    label: Rework
     kind: script
     next: {pass: implement, failed: stop}
 workflow:
   policy: feature_delivery
-  line_label: Standardlinie
+  line_label: Standard line
   option_groups: [[review, second_review]]
   approval: approval
   approval_exempt: [specify, plan_review, approval]
@@ -104,9 +104,9 @@ workflow:
   handoff: result
   limits: {clarifications: 10}
   retry_labels:
-    plan_revisions: Limit für Planüberarbeitungen erreicht.
-    rework: Limit für Nacharbeit erreicht.
-    clarifications: Limit für Rückfragen erreicht.
+    plan_revisions: Limit for plan revisions reached.
+    rework: Limit for rework reached.
+    clarifications: Limit for questions reached.
   retry_counters: {plan_revisions: revision}
   retry_targets: {specify: plan_revisions, rework: rework}
   sequence:
@@ -118,29 +118,29 @@ workflow:
       option: plan_review
       enabled: true
       operation: review_plan
-      display: {icon: scan, short: Planreview, work: scan, parts: []}
+      display: {icon: scan, short: Plan review, work: scan, parts: []}
       ask_human: false
     - role: approval
       operation: approve_plan
-      display: {icon: stamp, short: Freigabe, work: stamp, parts: []}
+      display: {icon: stamp, short: Approval, work: stamp, parts: []}
     - role: implement
       operation: build
-      display: {icon: build, short: Bauen, work: build, parts: [base, core, top]}
+      display: {icon: build, short: Build, work: build, parts: [base, core, top]}
       variant:
         option: split_build
-        label: Backend umsetzen
+        label: Implement backend
         display: {short: Backend, parts: [base, core]}
     - role: frontend
       option: split_build
       enabled: false
       copy: implement
       operation: build_followup
-      label: Frontend umsetzen
+      label: Implement frontend
       display: {icon: build, short: Frontend, work: build, parts: [top]}
     - role: verify
       operation: verify_candidate
       required_pass: true
-      display: {icon: flask, short: Prüfen, work: scan, parts: [fins]}
+      display: {icon: flask, short: Check, work: scan, parts: [fins]}
     - role: review
       option: review
       enabled: true
@@ -153,16 +153,16 @@ workflow:
       copy: review
       operation: review_candidate
       required_pass: true
-      label: Zweite Meinung
-      display: {icon: shield, short: 2. Meinung, work: scan, parts: [nose]}
+      label: Second opinion
+      display: {icon: shield, short: 2nd opinion, work: scan, parts: [nose]}
     - role: result
       operation: handoff
       required_pass: true
-      display: {icon: launch, short: Übergabe, work: none, parts: []}
+      display: {icon: launch, short: Handoff, work: none, parts: []}
   side_stations:
     - role: rework
       operation: relay_feedback
-      display: {icon: wrench, short: Nacharbeit, work: inspect, parts: []}
+      display: {icon: wrench, short: Rework, work: inspect, parts: []}
   added_check:
     operation: check_candidate
     required_pass: true

@@ -11,7 +11,7 @@ workflows:
         on:
           pass: {to: empty_state}
       empty_state:
-        label: Leeren Zustand prüfen
+        label: Check empty state
         role: check
         kind: script
         checks: [checks.empty_state]
@@ -19,4 +19,4 @@ workflows:
           pass: {to: verify}
           failed: {to: rework}
       verify:
-        label: Suchfunktion abschließend prüfen
+        label: Final check of the search function

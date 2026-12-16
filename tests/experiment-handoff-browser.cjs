@@ -15,7 +15,7 @@ print(json.dumps([line.resolve_feature(core.FLOW, core.FLOW), product_experiment
 const digest = '5'.repeat(64);
 const factory = {id:'studio', name:'Studio', project_id:'atlas', configuration:flow};
 const parent = {
-  id:'abc123456789', factory_id:'studio', task:'Suchhinweise', state:'completed', stage:'choose',
+  id:'abc123456789', factory_id:'studio', task:'Search hints', state:'completed', stage:'choose',
   created:1700000000, messages:[], configuration:{flow:experiment},
 };
 const child = {
@@ -23,9 +23,9 @@ const child = {
   configuration:{flow}, experiment_source:{run_id:parent.id,digest},
 };
 const record = {
-  spec:{audience:'Suchende', distribution:'Suche', window:{start:'2026-01-01', end:'2026-01-02'},
-    primaryKpi:{minimumSample:10, successAtLeast:3, event:'Klick', source:'Zähler'}},
-  measurements:[{observation:{eventCount:4, sampleSize:10, source:'Zähler', recordedAt:'2026-01-03'},
+  spec:{audience:'Searchers', distribution:'Search', window:{start:'2026-01-01', end:'2026-01-02'},
+    primaryKpi:{minimumSample:10, successAtLeast:3, event:'Click', source:'Counter'}},
+  measurements:[{observation:{eventCount:4, sampleSize:10, source:'Counter', recordedAt:'2026-01-03'},
     evaluation:{verdict:'supported'}}],
   decision:'approve',
 };
@@ -56,7 +56,7 @@ async function main() {
       if (pathname === '/api/runs/'+child.id) return send({run:child, steps:[]});
       if (pathname === '/api/runs' && request.method()==='POST') {
         requests.push(request.postDataJSON());
-        if (requests.length===1) return route.fulfill({status:409,json:{detail:'Entscheidung veraltet'}});
+        if (requests.length===1) return route.fulfill({status:409,json:{detail:'Decision outdated'}});
         state.runs.push(child);
         parent.feature_run_id = child.id;
         return send(child);
@@ -65,10 +65,10 @@ async function main() {
       return send(null);
     });
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','experiment-fixture'));
-    const start = page.getByRole('button',{name:'Standardlinie starten →'});
+    const start = page.getByRole('button',{name:'Start standard line →'});
     // GIVEN a completed experiment without a pinned rule THEN no handoff is offered.
     await page.goto(origin+'/?run='+parent.id);
-    await page.getByText('Ziel erreicht',{exact:true}).waitFor();
+    await page.getByText('Goal reached',{exact:true}).waitFor();
     assert.equal(await start.count(),0);
     // WHEN an eligible result is displayed THEN a separate owner action is still necessary.
     record.feature_digest = digest;
@@ -77,12 +77,12 @@ async function main() {
     assert.equal(requests.length,0);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1));
     await start.click();
-    await page.getByText('Entscheidung veraltet').waitFor();
+    await page.getByText('Decision outdated').waitFor();
     assert.deepEqual(requests[0],{experiment_id:parent.id,experiment_digest:digest});
     // WHEN an explicit launch succeeds THEN both views link to the other without a duplicate start.
     await start.click();
-    await page.getByRole('link',{name:'← Zum bestätigten Produktexperiment'}).click();
-    const followup = page.getByRole('link',{name:'Folgeauftrag öffnen →'});
+    await page.getByRole('link',{name:'← To the confirmed product experiment'}).click();
+    const followup = page.getByRole('link',{name:'Open follow-up order →'});
     await followup.waitFor();
     assert.equal(await start.count(),0);
     assert.equal(await followup.getAttribute('href'),'?run='+child.id);

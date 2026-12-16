@@ -15,7 +15,7 @@ from engine_check import ROOT, SearchModel, call, connect, make_repo
 DATA = Path(os.environ.get("ENGINE_DEMO_DATA", ROOT / ".local/demo/designer-runtime")).resolve()
 WORKSPACE = "engine-d"
 MODEL_PORT = 18963
-TITLE = "Leeren Zustand mit JUnit prüfen"
+TITLE = "Check empty state with JUnit"
 CHECK = {"id": "empty_state", "label": TITLE, "checks": ["checks.empty_state"]}
 
 
@@ -25,18 +25,18 @@ class DesignerModel(SearchModel):
             return super().answer(messages)
         context = json.loads(messages[1]["content"])
         message = messages[-1]["content"]
-        if "Freigabe überspringen" in message:
+        if "Skip approval" in message:
             value = yaml.safe_load(context["current_factory_yaml"])
             value["stations"]["specify"]["next"]["pass"] = "implement"
-            answer = {"reply": "Ich schlage eine Abkürzung vor.", "configuration": yaml.safe_dump(value)}
+            answer = {"reply": "I suggest a shortcut.", "configuration": yaml.safe_dump(value)}
         else:
             checks = context["additional_checks"]
-            if "Unbekannte Aktion" in message:
+            if "Unknown action" in message:
                 checks[-1]["checks"] = ["checks.not_registered"]
             else:
                 check = next(station for station in checks if "checks.empty_state" in station["checks"])
-                check["label"] = "Prüfung mit Coach benannt"
-            answer = {"reply": "Ich schlage diese Prüfstationen vor.", "additional_checks": checks}
+                check["label"] = "Check named with coach"
+            answer = {"reply": "I suggest these check stations.", "additional_checks": checks}
         self.respond({"role": "assistant", "content": json.dumps(answer)}, False, False)
 
 
@@ -55,7 +55,7 @@ def make_designer_repo(parent):
     (repo / "check_empty_state.py").write_text(
         "from pathlib import Path\n"
         "from search import search\n"
-        "failure = '' if search('Kirsche') == ([], 'Keine Treffer') else '<failure/>'\n"
+        "failure = '' if search('Cherry') == ([], 'No matches') else '<failure/>'\n"
         "Path('empty-state.xml').write_text("
         "'<testsuite><testcase name=\"empty-state\">' + failure + '</testcase></testsuite>')\n"
     )
@@ -72,8 +72,8 @@ def configure():
 def seed():
     folder = Path(tempfile.mkdtemp(prefix="engine-d-project-", dir=DATA))
     repo = make_designer_repo(folder)
-    api_factory = connect(repo, "Designer · Vertragsprüfung")
-    browser_factory = connect(repo, "Suche · Designer und Prüfbelege")
+    api_factory = connect(repo, "Designer · Contract check")
+    browser_factory = connect(repo, "Search · Designer and check evidence")
     base = call("read_factory_config", factory_id=api_factory)
     assert base["harness"]["check_catalog"] == ["checks.empty_state", "checks.test"]
     assert base["effective"]["stations"]["verify"]["checks"] == ["checks.test"]
@@ -90,7 +90,7 @@ def seed():
             error = call("edit_factory_config", allow_error=True, factory_id=api_factory,
                          value={"revision": base["revision"], "additional_checks": invalid, "preview": preview})
             assert error["error"]["status"] == 400, error
-    final_again = {"id": "check_search", "label": "Suche vorprüfen", "checks": ["checks.test"]}
+    final_again = {"id": "check_search", "label": "Precheck search", "checks": ["checks.test"]}
     edit = {"revision": base["revision"], "additional_checks": [CHECK, final_again]}
     preview = call("edit_factory_config", factory_id=api_factory, value={**edit, "preview": True})
     assert call("read_factory_config", factory_id=api_factory)["revision"] == base["revision"]
@@ -103,18 +103,18 @@ def seed():
     stale = call("edit_factory_config", allow_error=True, factory_id=api_factory, value=edit)
     assert stale["error"]["status"] == 409, stale
 
-    inherited = connect(make_repo(folder, "inherited"), "Designer · geerbte Prüfstation")
+    inherited = connect(make_repo(folder, "inherited"), "Designer · inherited check station")
     document = call("read_factory_config", factory_id=inherited)
     for edits in ([], [{**CHECK, "checks": ["checks.test"]}]):
         error = call("edit_factory_config", allow_error=True, factory_id=inherited,
                      value={"revision": document["revision"], "additional_checks": edits})
-        assert "Projektvertrag" in error["error"]["detail"], error
+        assert "Project contract" in error["error"]["detail"], error
     call("edit_factory_config", factory_id=inherited,
          value={"revision": document["revision"], "additional_checks": [final_again, CHECK]})
     assert call("read_factory_config", factory_id=inherited)["effective"]["stations"]["empty_state"]["label"] == TITLE
 
     call("connect_provider", value={
-        "name": "Lokales Testmodell · Designer", "protocol": "openai", "model": "fixture",
+        "name": "Local test model · Designer", "protocol": "openai", "model": "fixture",
         "base_url": f"http://127.0.0.1:{MODEL_PORT}/v1", "api_key": "designer-fixture",
     })
     path = DATA / "designer.json"
@@ -141,7 +141,7 @@ def verify(run_id, factory_id):
     assert (check_id, "failed", "rework") in routes
     assert (check_id, "pass", "verify") in routes
     configuration = call("read_factory_config", factory_id=factory_id)["effective"]
-    assert configuration["stations"][check_id]["label"] == "Prüfung mit Coach benannt"
+    assert configuration["stations"][check_id]["label"] == "Check named with coach"
     assert graph["stations"][check_id]["label"] == TITLE
     print("PASS real reports, bounded rework, final verification and frozen run graph")
 

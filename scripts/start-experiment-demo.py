@@ -36,7 +36,7 @@ def main():
         [sys.executable, "tests/native/prepare_experiment_demo.py", "--data", str(RUNTIME)],
         env={**os.environ, "WM_BASE_URL": UPSTREAM}, cwd=ROOT, text=True,
     ).strip()
-    print("Produktexperiment öffnen: http://127.0.0.1:18952" + seed, flush=True)
+    print("Open product experiment: http://127.0.0.1:18952" + seed, flush=True)
     subprocess.run(
         ["node", "scripts/serve-ui.mjs"], cwd=ROOT, check=True,
         env={

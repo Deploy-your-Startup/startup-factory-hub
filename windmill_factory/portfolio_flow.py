@@ -52,7 +52,7 @@ def preview(line, args, review_request=None):
         if station["uses"] == "sprowi.plan-review":
             edges = {k: v["to"] for k, v in station["on"].items()}
             if not {"failed", "passed", "findings"} <= edges.keys():
-                raise ValueError("Das Planreview benötigt Ausgänge für passed, findings und failed.")
+                raise ValueError("The plan review needs outputs for passed, findings and failed.")
             source = Path(__file__).with_name("portfolio_review.py").read_text()
             metadata = {
                 "request": review_request,

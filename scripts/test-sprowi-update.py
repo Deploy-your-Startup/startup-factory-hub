@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory() as tmp:
     old = factory / "sprowi"
     records = {
         "projects/startup-factory.json": '{"limits":{"maxRounds":1}}',
-        "discovery/config.json": '{"language":"Deutsch"}',
+        "discovery/config.json": '{"language":"German"}',
         "tasks/demo/001-test/task.md": "custom brief",
         "runs/demo/result.json": "{}",
         "experiments/test/observation.json": "{}",

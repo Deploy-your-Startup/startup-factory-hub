@@ -8,7 +8,7 @@ def target(flow, stage):
         return flow
     station = flow["stations"].get(stage)
     if not station or station["kind"] == "human":
-        raise ValueError("Ressourcen sind nur für KI- und Skriptprozesse einstellbar.")
+        raise ValueError("Resources can be set for AI and script processes only.")
     return station
 
 
@@ -28,9 +28,9 @@ def read(factory_id, stage=None):
             "resources": own,
             "effective": core.runner_resources(own or inherited),
             "inherited": inherited,
-            "label": selected["label"] if stage else "Gemeinsame Fabrik-Vorgabe",
+            "label": selected["label"] if stage else "Shared factory default",
         }
 
 
 def save(factory_id, stage, resources, revision):
-    raise ValueError("Ressourcen werden am dauerhaften Windmill-Worker eingestellt, nicht pro Job.")
+    raise ValueError("Resources are set on the persistent Windmill worker, not per job.")

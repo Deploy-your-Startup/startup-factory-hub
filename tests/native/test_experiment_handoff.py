@@ -117,7 +117,7 @@ def test_later_opt_in_cannot_upgrade_old_runs_or_override_new_opt_out(tmp_path):
         path = repo / "factory.yaml"
         path.write_text(path.read_text().split("  experiment:")[0] + "  experiment: false\n")
         core.git(repo, "commit", "-qam", "Disable handoff")
-        assert "deaktiviert" in submit(new)["error"]["detail"]
+        assert "disabled" in submit(new)["error"]["detail"]
         assert len(core.all_items("runs")) == 2
 
 

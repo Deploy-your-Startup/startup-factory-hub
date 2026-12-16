@@ -100,10 +100,10 @@ class Reader:
 
     def run(self, run_id):
         if not isinstance(run_id, str) or not re.fullmatch(r"[a-f0-9]{12}", run_id):
-            raise ValueError("Bitte einen gültigen Lauf auswählen.")
+            raise ValueError("Please choose a valid run.")
         run = core.get("runs", run_id)
         if not run or factories.for_run(run) != self.factory["id"]:
-            raise ValueError("Der Lauf gehört nicht zu dieser Fabrik.")
+            raise ValueError("The run does not belong to this factory.")
         return run
 
     def snapshot(self, run_id=""):
@@ -111,7 +111,7 @@ class Reader:
             run = self.run(run_id)
             self.snapshots[run_id] = (core.get("projects", run["project_id"]), run["sha"])
         if run_id not in self.snapshots:
-            raise ValueError("Diese Fabrik hat noch kein verbundenes Repository.")
+            raise ValueError("This factory has no connected repository yet.")
         return self.snapshots[run_id]
 
     def repository_info(self):
@@ -121,7 +121,7 @@ class Reader:
             "name": self.project["name"],
             "ref": self.project["ref"],
             "sha": self.snapshot()[1],
-            "note": "Gespeicherter Quellstand. repository_refresh holt den aktuellen Branchstand.",
+            "note": "Saved source revision. repository_refresh fetches the current branch revision.",
         }
 
     def tree(self, project, sha):
@@ -142,33 +142,33 @@ class Reader:
 
     def blob(self, project, sha, path):
         if not path or path.startswith("/") or ".." in PurePosixPath(path).parts or secret_path(path):
-            raise ValueError("Dieser Dateipfad ist nicht lesbar; Zugangsdaten bleiben ausgeblendet.")
+            raise ValueError("This file path is not readable; credentials stay hidden.")
         entry = self.tree(project, sha).get(path)
         if not entry or entry["mode"] not in ("100644", "100755") or entry["kind"] != "blob":
-            raise ValueError("Keine reguläre Datei in diesem Commit. Verknüpfungen werden nicht verfolgt.")
+            raise ValueError("Not a regular file in this commit. Links are not followed.")
         size = int(core.git(core.mirror(project), "cat-file", "-s", entry["oid"]))
         if size > 1_000_000:
-            raise ValueError("Die Datei ist größer als 1 MB. Bitte eine kleinere Textdatei auswählen.")
+            raise ValueError("The file is larger than 1 MB. Please choose a smaller text file.")
         raw = subprocess.check_output(
             ["git", "-C", str(core.mirror(project)), "cat-file", "blob", entry["oid"]], timeout=30
         )
         if b"\0" in raw:
-            raise ValueError("Binärdateien können hier nicht als Text gelesen werden.")
+            raise ValueError("Binary files cannot be read as text here.")
         try:
             return raw.decode("utf-8")
         except UnicodeDecodeError:
-            raise ValueError("Die Datei ist kein UTF-8-Text.") from None
+            raise ValueError("The file is not UTF-8 text.") from None
 
     def inspect(self, action, path="", query="", run_id="", step_id="", section="summary", offset=0):
         if action not in ACTIONS or type(offset) is not int or not 0 <= offset <= 10_000_000:
-            raise ValueError("Ungültige Recherche-Anfrage.")
+            raise ValueError("Invalid research request.")
         if not all(isinstance(v, str) and len(v) <= 1000 for v in (path, query, run_id, step_id, section)):
-            raise ValueError("Ungültige Recherche-Parameter.")
+            raise ValueError("Invalid research parameters.")
         if action.startswith("repository_"):
             project, sha = self.snapshot(run_id)
             if action == "repository_refresh":
                 if run_id:
-                    raise ValueError("Ein Lauf behält seinen gespeicherten Commit.")
+                    raise ValueError("A run keeps its saved commit.")
                 with core.LOCK:
                     core.command(
                         [
@@ -200,7 +200,7 @@ class Reader:
                 ]
                 return clean({**evidence, **page(files, offset, 100)})
             if not query.strip():
-                raise ValueError("Bitte einen Suchtext angeben.")
+                raise ValueError("Please enter a search text.")
             paths = [
                 p for p, e in entries.items() if e["mode"] in ("100644", "100755") and not secret_path(p)
             ]
@@ -262,10 +262,10 @@ class Reader:
             )
         if action == "step_read":
             if not re.fullmatch(r"[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}", step_id):
-                raise ValueError("Ungültiger Prozessbesuch.")
+                raise ValueError("Invalid process visit.")
             step = core.get("steps", step_id)
             if not step:
-                raise ValueError("Prozessbesuch nicht gefunden.")
+                raise ValueError("Process visit not found.")
             self.run(step["run_id"])
             if section == "log":
                 log = core.DATA / "jobs" / step_id / "container.log"
@@ -286,13 +286,13 @@ class Reader:
                         else None,
                     }
                 else:
-                    result = {"items": [], "next_offset": None, "note": "Kein Protokoll vorhanden."}
+                    result = {"items": [], "next_offset": None, "note": "No log available."}
             elif section == "session":
                 result = page(sessions.read(step)["events"], offset, 30)
             elif section == "summary":
                 result = core.public_step(step)
             else:
-                raise ValueError("Unbekannte Prozessansicht.")
+                raise ValueError("Unknown process view.")
             return clean({"step_id": step_id, "run_id": step["run_id"], "section": section, "data": result})
         run = self.run(run_id)
         project = core.get("projects", run["project_id"])
@@ -315,7 +315,7 @@ class Reader:
             lines = yaml.safe_dump(run["flow"], allow_unicode=True, sort_keys=False).splitlines()
             return clean({"run_id": run_id, "section": section, **page(lines, offset, 120)})
         if section != "summary":
-            raise ValueError("Unbekannte Laufansicht.")
+            raise ValueError("Unknown run view.")
         changed = core.git(core.mirror(project), "diff", "--name-only", run["base_sha"], run["sha"])
         public_run = core.public_run(run)
         public_run.pop("history", None)
@@ -335,7 +335,7 @@ class Reader:
                     "changed_files": files["next_offset"],
                 },
                 "effective_write_paths": write_policy.allowed_paths(run, project),
-                "note": "run_read section=configuration zeigt die gespeicherte Factory-Konfiguration.",
+                "note": "run_read section=configuration shows the saved Factory configuration.",
             }
         )
 

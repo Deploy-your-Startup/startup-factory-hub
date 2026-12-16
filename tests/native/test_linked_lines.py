@@ -152,7 +152,7 @@ def test_automatic_link_batches_completion_events_once_and_records_start_failure
         # GIVEN an opt-in completion link WHEN earlier and duplicated events arrive THEN only new results count.
         assert enable(factory_id, automatic=True)["trigger"] == "production_line.completed"
         graph = overview()["integration_line"]
-        assert graph["line_label"] == "Integrationslinie"
+        assert graph["line_label"] == "Integration line"
         assert graph["stations"]["merge_candidates"]["requires_approval"]
         replay_completion(previous, env)
         first = completed(project, env, server, "first")

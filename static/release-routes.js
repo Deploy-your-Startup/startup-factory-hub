@@ -1,17 +1,17 @@
 // Display the resolved graph and recorded decisions separately. A configured
 // edge is not evidence that the worker actually took it.
 const outcomes = new Map(Object.entries({
-  clean:'Konfliktfrei', conflict:'Konflikt erkannt', failed:'Prüfung fehlgeschlagen',
-  matched:'Passende Datei geändert', unmatched:'Keine passende Datei geändert',
-  selection_required:'Manuelle Auswahl erforderlich',
-  called:'Linie aufgerufen', started:'Integrationslauf gestartet', completed:'Integrationslauf abgeschlossen',
+  clean:'No conflicts', conflict:'Conflict detected', failed:'Check failed',
+  matched:'Matching file changed', unmatched:'No matching file changed',
+  selection_required:'Manual selection required',
+  called:'Line called', started:'Integration run started', completed:'Integration run completed',
 }));
 const operations = new Map(Object.entries({
-  git_merge:'Git-Prüfung', changed_files:'Geänderte Dateien', workflow:'Integrationslinie',
+  git_merge:'Git check', changed_files:'Changed files', workflow:'Integration line',
 }));
 
 export function outcomeLabel(outcome, uses) {
-  if (outcome === 'failed' && uses === 'workflow') return 'Integration fehlgeschlagen';
+  if (outcome === 'failed' && uses === 'workflow') return 'Integration failed';
   return outcomes.get(outcome) ?? outcome;
 }
 
@@ -22,8 +22,8 @@ function element(tag, value) {
 }
 
 function destination(target) {
-  if (target === 'complete') return 'Ergebnis abschließen';
-  if (target === 'stop') return 'Auslieferung stoppen';
+  if (target === 'complete') return 'Complete result';
+  if (target === 'stop') return 'Stop delivery';
   return element('code', target);
 }
 
@@ -32,9 +32,9 @@ function routes(station, legacy = false) {
   for (const [outcome, target] of Object.entries(station.next)) {
     const row = element('div');
     const route = element('dd');
-    route.append(legacy && target === 'integration' ? 'Integrationslauf starten' : destination(target));
+    route.append(legacy && target === 'integration' ? 'Start integration run' : destination(target));
     const custom = station.uses==='workflow' && station.workflow!=='integration';
-    row.append(element('dt', custom ? (outcome==='completed'?'Linie abgeschlossen':'Linie fehlgeschlagen') : outcomeLabel(outcome, station.uses)), route);
+    row.append(element('dt', custom ? (outcome==='completed'?'Line completed':'Line failed') : outcomeLabel(outcome, station.uses)), route);
     list.append(row);
   }
   return list;
@@ -45,7 +45,7 @@ export function showReleasePolicy(config) {
   const legacy = config?.release_check;
   document.getElementById('linked-lines-release-policy').hidden = !graph && !legacy;
   document.getElementById('release-policy-title').textContent =
-    graph ? 'Wege vor der Auslieferung' : 'Git-Prüfung vor der Auslieferung';
+    graph ? 'Routes before delivery' : 'Git check before delivery';
   const container = document.getElementById('release-policy-routes');
   container.replaceChildren();
   if (!graph) {
@@ -89,15 +89,15 @@ export function showReleaseSteps(decision) {
   list.replaceChildren(...(decision.steps || []).map(step => {
     const entry = element('li');
     const custom = step.workflow && step.workflow!=='integration';
-    const caption = custom && step.outcome==='completed' ? 'Linie abgeschlossen' :
-      custom && step.outcome==='failed' ? 'Aufruf fehlgeschlagen' : outcomeLabel(step.outcome, step.uses);
+    const caption = custom && step.outcome==='completed' ? 'Line completed' :
+      custom && step.outcome==='failed' ? 'Call failed' : outcomeLabel(step.outcome, step.uses);
     if (step.line) entry.append(element('code',step.line),' / ');
     entry.append(element('code', step.station), ' · ', caption);
     if (step.outcome !== 'started') entry.append(' → ', destination(step.target));
     if (step.summary && step.summary !== decision.summary) entry.append(element('p', step.summary));
     if (step.matches?.length) {
       const details = element('details');
-      details.append(element('summary', 'Passende Dateien (' + step.matches.length + ')'));
+      details.append(element('summary', 'Matching files (' + step.matches.length + ')'));
       const files = element('ul');
       for (const path of step.matches) {
         const file = element('li');

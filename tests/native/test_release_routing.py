@@ -114,7 +114,7 @@ def test_superseded_landed_and_unchecked_candidates(tmp_path):
         # considers it THEN technical failure blocks release.
         failed = decide(selected)
         assert (failed["outcome"], failed["target"]) == ("failed", "stop")
-        assert "Prüfnachweis" in failed["summary"]
+        assert "check evidence" in failed["summary"]
         core.git(repo, "update-ref", branch, other["delivery"]["sha"])
 
         # GIVEN the older result is already part of the locally known target THEN it is skipped.

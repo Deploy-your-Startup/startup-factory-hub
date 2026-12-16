@@ -87,7 +87,7 @@ def main(config, model_request, *, script=None):
             record.update(verification.run_action(WORKDIR, key, action, run_hook, revision))
             records.append(verification.historical(record) | {"phase": phase})
             if record["outcome"] != "passed":
-                return {"status": "failed", "summary": f"Skript {key} fehlgeschlagen.", "hooks": records}
+                return {"status": "failed", "summary": f"Script {key} failed.", "hooks": records}
             if phase == "before":
                 before.append(record)
         if phase == "before":
@@ -105,7 +105,7 @@ def execute(config, model_request, script):
     if kind == "script":
         return script(config) if script else execute_actions(config)
     if kind != "agent":
-        raise ValueError("Dieser Worker führt nur Agenten und Skripte aus.")
+        raise ValueError("This worker runs agents and scripts only.")
     return execute_agent(config, model_request)
 
 
@@ -113,7 +113,7 @@ def execute_actions(config):
     harness = config["harness"]
     selected = config.get("actions", harness.get("selected"))
     if not selected:
-        raise ValueError("Keine ausführbare Aktion für diese Skriptstation.")
+        raise ValueError("No executable action for this script station.")
     capture = config.get("capture_output", selected if config.get("record_line") else [])
     revision = config.get("verification_sha")
     results = []
@@ -140,11 +140,11 @@ def execute_actions(config):
     return {
         "status": "pass" if passed else "failed",
         "summary": (
-            "Projektchecks bestanden."
+            "Project checks passed."
             if passed
-            else "Prüfung fehlgeschlagen: " + ", ".join(failures)
+            else "Check failed: " + ", ".join(failures)
             if failures
-            else "Keine Pflichtprüfung ausgeführt."
+            else "No mandatory check was run."
         ),
         "checks": results,
         "error_kind": "environment"
@@ -187,7 +187,7 @@ def execute_agent(config, model_request):
                 k: v for k, v in runtime.catalog().items() if k not in runtime.active
             }
         if runtime.missing():
-            raise ValueError("Pflichtpaket im gespeicherten Stand nicht aktiviert.")
+            raise ValueError("A mandatory package was not activated in the saved revision.")
         config["prompt"] += ("\nThe harness already activated context.active_packages. Follow their instructions "
                              "within the station policy and JSON format. Call activate_skill only for optional "
                              "packages. Use read_skill_file for references and run_action for permitted scripts.")
@@ -249,7 +249,7 @@ def execute_agent(config, model_request):
                         for q in questions
                     )
                 ):
-                    raise ValueError("Die Station hat keine konkrete Rückfrage geliefert.")
+                    raise ValueError("The station did not provide a specific question.")
             if runtime.access:
                 result["harness_events"] = runtime.events
             return result
@@ -266,5 +266,5 @@ def execute_agent(config, model_request):
         "status": "failed",
         "error_kind": "turn_limit",
         **({"harness_events": runtime.events} if runtime.access else {}),
-        "summary": "Das Limit für Modellaufrufe wurde erreicht. Der Worker sichert die zulässigen Änderungen.",
+        "summary": "The limit for model calls has been reached. The worker is saving the allowed changes.",
     }

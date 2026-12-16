@@ -1,152 +1,135 @@
-# ADR 0004 · Ein wiederverwendbarer Kern für Produktionslinien
+# ADR 0004 · A reusable core for production lines
 
-Entscheidung vom 13. Dezember 2026. Ergänzt [ADR 0002](0002-factory-hub.md)
-und [ADR 0003](0003-startup-delivery.md). Die [Standardlinie](../station-contracts.md)
-verbindet feste Rollen mit konfigurierbaren Prüfstationen.
+Decision of 13 December 2026. Extends [ADR 0002](0002-factory-hub.md)
+and [ADR 0003](0003-startup-delivery.md). The [standard line](../station-contracts.md)
+combines fixed roles with configurable check stations.
 
-## Entscheidung
+## Decision
 
-Wir entwickeln die Engine als abgrenzbaren Teil des Factory Hubs. Deploy
-Your Startup bleibt das erste Produkt, an dem wir sie erproben. Eine später
-eigenständig nutzbare Open-Source-Engine ist das Ziel. Ein eigenes Repository,
-ein zusätzlicher Dienst und eine zweite Oberfläche wären heute verfrüht.
+We develop the engine as a separable part of the Factory Hub. Deploy Your Startup
+remains the first product on which we prove it. The goal is an open-source engine that
+can later be used on its own. A separate repository, an additional service and a
+second interface would be premature today.
 
-- **Deploy Your Startup** verantwortet Portfolio, Sprowi, Vorlagen,
-  Produktexperimente, Wahl der Auslieferung und Betrieb. Hier legen wir fest,
-  welche Freigaben, Prüfungen und Reviews ein Feature benötigt.
-- **Die Engine** validiert die Linie, setzt diese Anforderungen durch,
-  führt Stationen aus und hält Entscheidungen und Nachweise fest. Windmill
-  bleibt der erste Ausführer. Der Kern kennt die Art einer Station und ihre
-  erlaubten Ergebnisse. Der Name einer Station gibt ihr keine Rechte.
-- **Designer und Fabrikansicht** teilen sich mit der Ausführung die aufgelöste
-  Linie. Die Vorschau zeigt Möglichkeiten, der Lauf zeigt echte Besuche,
-  Wartezeiten und Übergänge. Dieselbe Zeichnung funktioniert auch mit einer
-  anders benannten Prüfstation.
+- **Deploy Your Startup** is responsible for the portfolio, Sprowi, templates, product
+  experiments, choice of delivery and operations. Here we define which approvals,
+  checks and reviews a feature needs.
+- **The engine** validates the line, enforces these requirements, executes stations and
+  records decisions and evidence. Windmill remains the first executor. The core knows
+  the kind of a station and its permitted results. A station's name gives it no rights.
+- **The designer and factory view** share the resolved line with the execution. The
+  preview shows possibilities, the run shows real visits, waiting times and
+  transitions. The same drawing also works with a check station of a different name.
 
-Die erste Bewährungsprobe ist die bestehende Feature-Linie. Die zweite ist
-ein kleines Produktexperiment mit einer vorab vereinbarten Messregel, einer
-Beobachtung und einer Entscheidung des Owners. Eine Auslagerung prüfen wir,
-wenn beide Linien mit demselben Kern laufen und ein Beispiel ohne Portfolio
-und Sprowi auskommt.
+The first test is the existing feature line. The second is a small product experiment
+with a measurement rule agreed in advance, an observation and a decision by the owner.
+We will consider extracting the engine once both lines run on the same core and an
+example works without the portfolio and Sprowi.
 
-## Was aus dem Kern verschwinden soll
+## What should disappear from the core
 
-Heute bestimmt [line.py](../../windmill_factory/line.py) Reihenfolge und
-Namen, [flow.py](../../windmill_factory/flow.py) baut eigene Windmill-Zweige
-für die Feature-Linie und [factory-view.js](../../static/factory-view.js)
-kennt unter anderem die Namen für Freigabe und Raketenbau. Das erschwert
-eine zweite Linie. Wir ziehen diese Annahmen in die jeweilige Linienvorlage
-und ihre Regeln. Die Engine prüft vor dem Start, dass kein erreichbarer
-Auslieferungspfad Pflichtstationen umgehen kann.
+Today, [line.py](../../windmill_factory/line.py) determines order and names,
+[flow.py](../../windmill_factory/flow.py) builds separate Windmill branches for the
+feature line, and [factory-view.js](../../static/factory-view.js) knows, among other
+things, the names for approval and rocket building. This makes a second line harder.
+We move these assumptions into the respective line template and its rules. Before the
+start, the engine checks that no reachable delivery path can bypass mandatory stations.
 
-| Baustein | Wer entscheidet? | Was zählt als Nachweis? |
+| Building block | Who decides? | What counts as evidence? |
 | --- | --- | --- |
-| Agent | Das Modell schlägt eines der zugelassenen Ergebnisse vor. Die Engine prüft es. | Eingaben, Ergebnis und betroffener Stand |
-| Skript | Der Worker führt die freigegebene Aktions-ID aus dem Projektvertrag aus. | Aktion, Stand, Exit-Code und bei vereinbartem Bericht dessen frischer, gültiger Inhalt |
-| Mensch | Eine berechtigte Person entscheidet über die konkrete Vorlage. | Entscheidung für den vorgelegten Plan und Stand |
-| Übergang | Die Engine ordnet das geprüfte Ergebnis einer erlaubten Kante zu und kontrolliert die Limits. | Besuch, Ergebnis, gewählte Kante und verbleibende Versuche |
+| Agent | The model proposes one of the permitted results. The engine checks it. | Inputs, result and affected revision |
+| Script | The worker executes the approved action ID from the project contract. | Action, revision, exit code and, if a report is agreed, its fresh, valid content |
+| Human | An authorized person decides on the specific item presented. | Decision on the presented plan and revision |
+| Transition | The engine assigns the checked result to a permitted edge and enforces the limits. | Visit, result, chosen edge and remaining attempts |
 
-Eine Aktion wird durch ihre Implementierung bestimmt. Ein Name wie
-`verify`, ein Icon oder ein Prompt darf einem Agenten weder Schreibrechte
-noch die Befugnis geben, einen Skripterfolg oder eine Freigabe zu erzeugen.
-Bei fehlender Aktion, unbekanntem Ergebnis oder ausgeschöpfter Nacharbeit
-stoppt die Linie sicher. Frei formulierbare Bedingungen können als Aufgabe
-einer Agentenstation dienen. Für verbindliche Übergänge gelten ausschließlich
-die geprüften Ergebnisse.
+An action is determined by its implementation. A name such as `verify`, an icon or a
+prompt must give an agent neither write permissions nor the authority to create a script
+success or an approval. If an action is missing, a result is unknown or rework is
+exhausted, the line stops safely. Freely worded conditions can serve as a task for an
+agent station. Only checked results count for binding transitions.
 
-## Was bei der Auslieferung erhalten bleibt
+## What is preserved at delivery
 
-1. Der Hub löst Vorgaben, explizite Abwahlen und `factory-interface.yaml`
-   je Versuch auf. Linienstruktur, Aktionen, Rechte und Basiscommit stehen
-   für diesen Versuch fest. Modellwechsel für spätere Besuche bleiben im
-   Verlauf sichtbar. Bestehende Läufe behalten ihren bisherigen Stand.
-2. Meldet der Agent Erfolg und der Prozess liefert Exit-Code 1, ist die
-   Prüfung fehlgeschlagen. Dasselbe gilt bei Exit-Code 0 und einem
-   vereinbarten JUnit-Bericht mit Fehlern, ohne ausgeführte Tests oder
-   ohne frischen Bericht. Die [Prüfung](../../windmill_factory/worker.py)
-   bleibt unabhängig vom Modell. Nacharbeit ist begrenzt.
-3. Ein geänderter Kandidat braucht neue Prüfungen und die geforderten
-   unabhängigen Reviews. Nur der belegte Commit darf ausgeliefert werden.
-   Ein erneuter Übertragungsversuch verwendet denselben Commit. Abgewählte
-   Veröffentlichungen bleiben aus, auch bei Wiederholungen und im Designer.
+1. For each attempt, the Hub resolves defaults, explicit opt-outs and
+   `factory-interface.yaml`. Line structure, actions, permissions and base commit are
+   fixed for this attempt. Model changes for later visits stay visible in the history.
+   Existing runs keep their previous revision.
+2. If the agent reports success and the process returns exit code 1, the check has
+   failed. The same applies to exit code 0 with an agreed JUnit report that has
+   failures, no executed tests or is not fresh. The
+   [check](../../windmill_factory/worker.py) stays independent of the model. Rework is
+   limited.
+3. A changed candidate needs new checks and the required independent reviews. Only the
+   proven commit may be delivered. Another push attempt uses the same commit.
+   Deselected publications stay off, including for repetitions and in the designer.
 
-## Verhältnis zur Open Factory Spec
+## Relationship to the Open Factory Spec
 
-Stand 16. Dezember 2026. Wir behalten unser `factory.yaml` und den
-Projektvertrag `factory-interface.yaml`, jeweils in Version 1. Das Feld
-`schemaVersion: "0.2.0"` der [Open Factory Spec](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md)
-würde eine andere Syntax und Ausführungssemantik versprechen. Wir geben es
-daher nicht aus. Bestehende Projekte brauchen keine OFS-Migration.
+As of 16 December 2026. We keep our `factory.yaml` and the project contract
+`factory-interface.yaml`, each in version 1. The field `schemaVersion: "0.2.0"` of the
+[Open Factory Spec](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md)
+would promise a different syntax and execution semantics. We therefore do not emit it.
+Existing projects need no OFS migration.
 
-Die [Blueprints](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/blueprints.md)
-bieten ein gutes Modell für Stationen, Übergänge und menschliche Entscheidungen.
-Eine Produktabnahme kann als Gate über einer geprüften Lieferung beschrieben
-werden. Ihre Antwort gilt nur für den gezeigten Commit. Der Hub trennt die
-Anzeige eines PR-Links von der Berechtigung, diesen PR zu verändern.
-Beschreibende Stage Outputs allein legen weder den Typ eines Bildpaars
-noch die Lebensdauer einer interaktiven Vorschau fest. Diese fachlichen
-Anforderungen gehören in den Hub und den Projektvertrag.
+The [blueprints](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/blueprints.md)
+offer a good model for stations, transitions and human decisions. A product review can
+be described as a gate over a checked delivery. Its answer applies only to the commit
+shown. The Hub separates displaying a PR link from the permission to change that PR.
+Descriptive stage outputs alone define neither the type of an image pair nor the
+lifetime of an interactive preview. These domain requirements belong in the Hub and the
+project contract.
 
-### Was wir von Hooks übernehmen
+### What we adopt from hooks
 
 [OFS 0.2.0](https://github.com/warpdotdev/open-factory-spec/blob/main/SPEC.md#hook-sources-and-enforcement)
-ordnet Hook-Quellen und schützt Factory-Vorgaben vor dem Entfernen durch
-Worker. Worker können ihre geerbte Liste explizit leeren. Wir übernehmen
-als Entwurfsregeln die Trennung von optionalen Stationsvorgaben und
-verbindlichen Regeln sowie die Prüfung der Quelle vor Ausführung.
-Eine Deklaration verleiht keine Rechte. Für einen künftigen Import müssen
-Reihenfolge, explizite Abwahl und zwingende Vorgaben separat geprüft werden.
+orders hook sources and protects Factory requirements from removal by workers. Workers
+can explicitly clear their inherited list. As design rules, we adopt the separation of
+optional station defaults from binding rules, and checking the source before execution.
+A declaration grants no rights. For a future import, order, explicit opt-out and
+mandatory requirements must be checked separately.
 
-Das Hook-Profil der jeweiligen Runtime bestimmt Ereignisse, Nutzdaten,
-Befehle und Freigaben. Damit garantiert ein Hook allein keine bestandene
-Pflichtprüfung am Liefercommit. Unsere festen Aktionen, Exitcodes und
-gebundenen Nachweise bleiben maßgeblich. Ein unbekanntes Pflichtprofil
-blockiert die Ausführung. Ein Feld wie `x-dys` könnte die Darstellung
-beschreiben, garantiert aber keine portable Ausführung.
+The hook profile of the respective runtime determines events, payloads, commands and
+approvals. A hook alone therefore does not guarantee a passed mandatory check on the
+delivery commit. Our fixed actions, exit codes and bound evidence remain authoritative.
+An unknown mandatory profile blocks execution. A field such as `x-dys` could describe
+the presentation but does not guarantee portable execution.
 
-Wir trennen daher das Eingabeformat von der aufgelösten Linie. Ein späterer
-OFS-Importer kann dieselbe Linie erzeugen. Von ihr lesen Windmill,
-Designer und Rendering. Unbekannte Pflichtfunktionen müssen vor dem Start
-einen verständlichen Fehler liefern. Ein Export muss Verluste ausweisen und
-bei fehlenden Garantien die Ausgabe als ausführbare Linie verweigern.
+We therefore separate the input format from the resolved line. A later OFS importer can
+produce the same line. Windmill, designer and rendering read from it. Unknown mandatory
+functions must produce an understandable error before the start. An export must disclose
+losses and, if guarantees are missing, refuse output as an executable line.
 
-**Wann wechseln?** Wir prüfen einen Wechsel, sobald dieselben ausführbaren
-Szenarien über beide Eingabeformate dieselben erlaubten Übergänge,
-Blockaden, Nachweise und Auslieferungsentscheidungen ergeben. Dazu gehören
-auch alte Freigaben, ein geänderter Commit und deaktivierte Veröffentlichung.
-Bis dahin pflegen wir ein Eingabeformat. Eine zweite Runtime oder ein eigener
-öffentlicher Standard würde den Prüfaufwand heute verdoppeln.
+**When do we switch?** We will consider switching as soon as the same executable
+scenarios produce the same permitted transitions, blocks, evidence and delivery
+decisions through both input formats. This includes old approvals, a changed commit and
+disabled publication. Until then we maintain one input format. A second runtime or a
+public standard of our own would double the checking effort today.
 
-## Wie die Factory lernt
+## How the Factory learns
 
-[Scorer](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/scorers.md)
-bewerten abgeschlossene Arbeit anhand belegbarer Kriterien.
+[Scorers](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/scorers.md)
+assess completed work against verifiable criteria.
 [Benchmarks](https://github.com/warpdotdev/open-factory-spec/blob/main/docs/benchmarks.md)
-vergleichen Varianten an denselben Aufgaben. Bewertungen bleiben vom
-Auslieferungspfad getrennt. Sie können einen Änderungsvorschlag begründen.
-Die Übernahme entscheidet der Owner nach einem Vergleich. Ob ein Produkt
-Menschen hilft, messen wir separat an ihrem Verhalten.
+compare variants on the same tasks. Assessments stay separate from the delivery path.
+They can justify a proposed change. The owner decides on adoption after a comparison.
+Whether a product helps people is something we measure separately by their behavior.
 
-[Beispiel und Arbeitsaufteilung](../factory-engine-plan.md)
+[Example and division of work](../factory-engine-plan.md)
 
-## Nachprüfung der Engine
+## Follow-up check of the engine
 
-Nach der ersten Auslieferung fehlte eine Verbindung zwischen zusätzlichen
-Prüfstationen und dem Bericht. Ein unabhängiger Verhaltenstest zeigte zudem,
-dass auch ein fachlich unzureichender Test das richtige Szenario nennen kann.
-Deshalb trennt die zweite Bewertungsregel die Zuordnung zur Quelle vom
-fachlichen Urteil. Sie berücksichtigt nur die letzte vollständige Folge von
-Prüfungen und Reviews für den betreffenden Stand. Eine echte Wiederholung
-bleibt ein eigener Versuch mit Vorgänger, Git-Basis und Einstiegspunkt.
-Für die Beurteilung einer Regeländerung bleibt der kontrollierte Vergleich
-mit unabhängigem Verhaltenstest erforderlich.
+After the first delivery, there was no connection between additional check stations and
+the report. An independent behavior test also showed that even a test that is inadequate
+for the domain can name the right scenario. The second evaluation rule therefore
+separates the assignment to the source from the domain verdict. It considers only the
+last complete sequence of checks and reviews for the revision concerned. A real
+repetition remains a separate attempt with predecessor, Git base and entry point. To
+assess a rule change, the controlled comparison with an independent behavior test
+remains necessary.
 
-Die mitgelieferte Linienvorlage in `factory.yaml` enthält Reihenfolge,
-Rollen, Abzweigungen, Wiederholungslimits und Anzeige der Feature-Linie.
-Die Konfiguration eines Projekts darf Stations-IDs ändern. Der Hub weist
-die zugehörigen Operationen aus der vertrauenswürdigen Vorlage zu.
-Ein Projekt erhält durch eine Umbenennung keine neuen Schreibrechte.
-Git-Zugriffe, Prüfung, Freigabe und Übergabe bleiben ausführbarer Code.
-Das Hinzufügen einer neuen Art von Operation erfordert weiterhin eine
-Implementierung im Hub. Eine vorhandene Prüfung zu verdrahten oder eine
-Station umzubenennen erfordert keine Änderung des Ausführers.
+The line template supplied in `factory.yaml` contains the order, roles, branches, retry
+limits and display of the feature line. A project's configuration may change station IDs.
+The Hub assigns the corresponding operations from the trusted template. Renaming gives a
+project no new write permissions. Git access, check, approval and handoff remain
+executable code. Adding a new kind of operation still requires an implementation in the
+Hub. Wiring an existing check or renaming a station requires no change to the executor.

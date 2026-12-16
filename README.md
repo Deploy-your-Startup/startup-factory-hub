@@ -1,68 +1,68 @@
-# Factory Hub für Windmill
+# Factory Hub for Windmill
 
-Der **Factory Hub** zeigt alle Fabriken auf einem zoombaren Board. Eine
-**Fabrik** bündelt die verfügbaren **Produktionslinien** und die Läufe eines
-Projekts. Windmill steuert Planung, Rückfragen, Freigabe, Umsetzung, Prüfungen,
-Nacharbeit und Abschluss.
+The **Factory Hub** shows all factories on a zoomable board. A **factory**
+brings together the available **production lines** and the runs of a project.
+Windmill controls planning, questions, approval, implementation, checks,
+rework and completion.
 
-[Projektpakete interaktiv und in der Fabrik](docs/project-harness.md) ·
-[Begriffe und Navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
-[Auslieferung pro Startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
-[Engine und Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
-[Portfolio importieren und Produktionslinien öffnen](docs/portfolio-pilot.md) ·
-[KI wählt Bilder für einen PR](docs/visual-scenes.md)
+[Project packages, interactively and in the factory](docs/project-harness.md) ·
+[Terms and navigation · ADR 0002](docs/adr/0002-factory-hub.md) ·
+[Delivery per startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
+[Engine and Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
+[English throughout · ADR 0008](docs/adr/0008-english-hub.md) ·
+[Import a portfolio and open production lines](docs/portfolio-pilot.md) ·
+[AI chooses images for a PR](docs/visual-scenes.md)
 
-## Eine Suchfunktion durch die Fabrik schicken
+## Send a search function through the factory
 
-Was passiert, wenn alle Tests grün sind und die Suche bei null Treffern
-trotzdem keine Erklärung anzeigt? Probiere es mit synthetischen Projekten
-und lokalen Modellantworten aus.
+What happens when all tests are green and the search still gives no explanation
+for zero matches? Try it with synthetic projects and local model responses.
 
-| Frage | Einstieg | Woran du es erkennst |
+| Question | Where to start | What to look for |
 | --- | --- | --- |
-| Welchen Test haben wir vergessen? | [Suchrundgang mit Windmill](demos/engine-search/README.md) → Anforderungsnachweise | Für `SEARCH-MATCH` gibt es einen JUnit-Beleg. `SEARCH-EMPTY` bleibt offen. |
-| Was passiert mit einer Pflichtprüfung für den Leerzustand? | [Zusätzliche Prüfungen im Designer](docs/station-contracts.md#zusätzliche-prüfungen-im-designer-vorführen) | Nach dem Fehler führt die Linie zurück zur Umsetzung. Die nächste Prüfung gilt für den korrigierten Commit. |
-| Hilft eine strengere Review-Anweisung? | [Review-Varianten vergleichen](docs/review-comparison.md) | Einmal verbessert sich das Verhalten. Im Gegenbeispiel steigt nur der Score. |
-| Hilft der Suchhinweis echten Nutzern? | [Produktexperiment](docs/product-experiment.md) | Mit Beispielzahlen übst du die Entscheidung bei zu wenigen Daten und bei erreichtem Ziel. Für eine Produktaussage brauchst du eigene Beobachtungen. |
+| Which test did we forget? | [Search tour with Windmill](demos/engine-search/README.md) → Requirement evidence | There is JUnit evidence for `SEARCH-MATCH`. `SEARCH-EMPTY` stays open. |
+| What does a mandatory check for the empty state do? | [Additional checks in the designer](docs/station-contracts.md#demonstrate-additional-checks-in-the-designer) | After the failure, the line returns to implementation. The next check applies to the corrected commit. |
+| Does a stricter review instruction help? | [Compare review variants](docs/review-comparison.md) | Behavior improves once. In the counterexample only the score increases. |
+| Does the search hint help real users? | [Product experiment](docs/product-experiment.md) | Sample numbers let you practice the decision with too little data and with the goal reached. A claim about the product needs your own observations. |
 
-## Ziel für den selbst gehosteten Factory Hub
+## Goal for the self-hosted Factory Hub
 
-Jeder Owner betreibt eine eigene Instanz. Für den Umbau gilt das [Produktkonzept der AI Factory](https://deploy-your-startup.com/ai-factory/). Die Standardlinie startet mit acht Stationen und lässt sich um Projektprüfungen erweitern. Eine Fabrik kann ihren Build aufteilen, den Planreview weglassen und einen oder zwei Code-Reviews durchlaufen. Die folgenden Punkte beschreiben das längerfristige Ziel.
+Every owner runs their own instance. The rebuild follows the [AI Factory product concept](https://deploy-your-startup.com/ai-factory/). The standard line starts with eight stations and can be extended with project checks. A factory can split its build, leave out the plan review and go through one or two code reviews. The following points describe the longer-term goal.
 
-- **Eine editierbare Linie.** Eine versionierte Definition bestimmt Stationen, Übergänge, Modelle, Skills, Runden und Budget. Designer und Coach zeigen Änderungen als Vorschlag. Nach der Übernahme müssen die gezeichnete und die von Windmill ausgeführte Linie übereinstimmen. Jeder Lauf behält seinen Stand.
-- **Eine Schnittstelle pro Startup.** Die Linie fragt Aktionen und Dokumente mit Namen an. Das Startup liefert über seine `factory-interface.yaml` die passenden Kommandos, Testreports und Reviewregeln aus einem festen Commit. Fehlt ein benötigter Eintrag, meldet die Fabrik das vor dem ersten Modellaufruf.
-- **Ein nachvollziehbarer Lauf.** Der Owner gibt Brief und Szenarien vor dem Build frei. Die Prüfung läuft isoliert auf einer frischen Kopie. Zu jedem Szenario gehört ein bestandener Test. Befunde gehen mit ihrem Nachweis in eine begrenzte Nacharbeit. Ein unabhängiges Review geht der Übergabe des geprüften Patches voraus. Der Owner entscheidet über PR und Merge.
+- **One editable line.** A versioned definition determines stations, transitions, models, skills, rounds and budget. The designer and coach show changes as a proposal. Once applied, the line that is drawn and the line that Windmill executes must match. Every run keeps its revision.
+- **One interface per startup.** The line requests actions and documents by name. Through its `factory-interface.yaml`, the startup supplies the matching commands, test reports and review rules from a fixed commit. If a required entry is missing, the factory reports it before the first model call.
+- **One traceable run.** The owner approves the brief and scenarios before the build. The check runs in isolation on a fresh copy. Every scenario has a passed test. Findings go into limited rework together with their evidence. An independent review comes before the handoff of the checked patch. The owner decides on PR and merge.
 
-Die Fabrik soll für jeden Stationsbesuch Eingaben, tatsächliche Schritte, Ausgaben und die nächste Übergabe zeigen. Festgehaltene Einstellungen, Runden, Zeit und gemessene Nutzung machen Versuche vergleichbar. Fehlende Messwerte erscheinen als unbekannt.
+For each station visit, the factory should show inputs, the actual steps, outputs and the next handoff. Recorded settings, rounds, time and measured usage make attempts comparable. Missing measurements appear as unknown.
 
-## Vom Wunsch zum Auftrag
+## From wish to order
 
-Eine grobe Idee genügt. Die Standardlinie beginnt mit einem gemeinsamen Brief.
-Die KI liest das Projekt und fragt bei offenen Entscheidungen einzeln nach.
-Ergänze die Zusammenfassung im Gespräch oder wähle **Spezifikation erstellen**.
-Erst nach dem Entwurf und dem optionalen Planreview entscheidest du über den Build.
+A rough idea is enough. The standard line starts with a joint brief.
+The AI reads the project and asks about open decisions one at a time.
+Add to the summary in the conversation or choose **Create specification**.
+You decide on the build only after the draft and the optional plan review.
 
-In `workflows.feature.stations.specify` der Projektdatei `factory.yaml` legt
-`crew: pair` die Zusammenarbeit fest. `refinement` beschreibt die Gesprächsführung,
-`draft_action` benennt den Schritt zum Entwurf. Ein leerer Text überspringt diese
-Bestätigung. Mit `crew: ai` startet die Spezifikation direkt. Ergänze fachliche
-Vorgaben unter `instructions` und verweise mit `inputs` auf Projektressourcen.
+In `workflows.feature.stations.specify` of the project's `factory.yaml`,
+`crew: pair` defines the collaboration. `refinement` describes how the
+conversation is led, `draft_action` names the step to the draft. An empty text
+skips this confirmation. With `crew: ai` the specification starts directly. Add
+domain requirements under `instructions` and refer to project resources with `inputs`.
 
-Nacharbeit übergibt Checkausgaben und Reviewbefunde automatisch an die Umsetzung.
-Unter `rework.inputs` benannte Unterlagen erhalten die Builder ab der ersten Reparatur.
-`limits.rework` begrenzt die Wiederholungen. Das Übergangsziel `stop` beendet den Lauf an der aktuellen Station.
-Die Rakete bleibt dort stehen und der Lauf zeigt den Grund. Die Rückmeldung bleibt im Verlauf. Ältere Läufe behalten ihren Stand.
+Rework passes check output and review findings to implementation automatically.
+Builders receive documents named under `rework.inputs` from the first repair on.
+`limits.rework` limits the repetitions. The transition target `stop` ends the run at the current station.
+The rocket stays there and the run shows the reason. The feedback remains in the history. Older runs keep their revision.
 
-## Ein Startup verbinden
+## Connect a startup
 
-[Stationen und Projektfunktionen](docs/station-contracts.md) erklärt die
-beiden YAML-Dateien. Neue Aufträge benötigen eine versionierte
-`factory.yaml` und `factory-interface.yaml` im jeweiligen Startup-Repository.
-Sie bestimmen dessen Prozess, Aktionen und Nachweise.
+[Stations and project functions](docs/station-contracts.md) explains the two
+YAML files. New orders need a versioned `factory.yaml` and
+`factory-interface.yaml` in the respective startup repository. They determine
+its process, actions and evidence.
 
-## Frische Installation aus GitHub
+## Fresh installation from GitHub
 
-Voraussetzungen: Git, Python 3 und Docker mit BuildKit und Compose ab 2.17 (gemeinsame Build-Kontexte).
+Requirements: Git, Python 3 and Docker with BuildKit and Compose 2.17 or later (shared build contexts).
 
 ```sh
 git clone https://github.com/Deploy-your-Startup/startup-factory.git
@@ -70,250 +70,240 @@ cd startup-factory
 python3 scripts/start-compose.py
 ```
 
-Beim ersten Start kompiliert Docker Windmill v1.910.0 aus dem in [Windmill.Dockerfile](Windmill.Dockerfile) festgelegten und per Git-Prüfsumme verifizierten Quellstand. Der erste Build kann länger dauern und benötigt Platz für die Rust-Abhängigkeiten. Server und beide Worker verwenden dasselbe Build-Ergebnis. Sobald das öffentliche Paket für beide Architekturen vorliegt, kann `WINDMILL_DIST` in [compose.yaml](compose.yaml) auf dessen unveränderlichen GHCR-Digest gesetzt werden.
+On first start, Docker compiles Windmill v1.910.0 from the source revision pinned in [Windmill.Dockerfile](Windmill.Dockerfile) and verified by Git checksum. The first build can take longer and needs space for the Rust dependencies. The server and both workers use the same build result. Once the public package is available for both architectures, `WINDMILL_DIST` in [compose.yaml](compose.yaml) can be set to its immutable GHCR digest.
 
-Vor dem Upgrade einer bestehenden Installation laufende Aufträge abschließen, PostgreSQL und das lokale Factory-Datenverzeichnis sichern und die Wiederherstellung testen. Der Server migriert die Datenbank beim Start. Für eine Rückkehr zur vorherigen Version den dazugehörigen Datenstand wiederherstellen.
+Before upgrading an existing installation, finish running orders, back up PostgreSQL and the local Factory data directory and test the restore. The server migrates the database on start. To return to the previous version, restore the matching data.
 
-Wir bauen ohne Enterprise-Funktionen. Die Binary steht unter der AGPLv3. Die [Quellen und Bauanleitung](WINDMILL-SOURCE.md) sind frei zugänglich. Lizenztexte und Hinweise liegen unter `/usr/share/doc/windmill/`.
+We build without Enterprise features. The binary is licensed under the AGPLv3. The [sources and build instructions](WINDMILL-SOURCE.md) are freely available. License texts and notices are in `/usr/share/doc/windmill/`.
 
-Die zum Windmill-Paket gehörenden Build-Dateien [Windmill.Dockerfile](Windmill.Dockerfile), [windmill-notices.py](scripts/windmill-notices.py), [windmill.yml](.github/workflows/windmill.yml) und [WINDMILL-SOURCE.md](WINDMILL-SOURCE.md) dürfen unter der [GNU AGPL Version 3](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/LICENSE-AGPL) verwendet, geändert und weitergegeben werden. Das gilt auch für die Fassungen dieser Dateien in den zugehörigen Paketversionen. Diese Freigabe beschränkt sich auf die genannten Dateien.
+The build files that belong to the Windmill package, [Windmill.Dockerfile](Windmill.Dockerfile), [windmill-notices.py](scripts/windmill-notices.py), [windmill.yml](.github/workflows/windmill.yml) and [WINDMILL-SOURCE.md](WINDMILL-SOURCE.md), may be used, modified and distributed under the [GNU AGPL Version 3](https://github.com/windmill-labs/windmill/blob/b809c0bffb5356d8b3554f96725aa12c6f855c25/LICENSE-AGPL). This also applies to the versions of these files in the corresponding package versions. This permission is limited to the files named here.
 
-Danach `http://localhost:8787/` öffnen und den Schlüssel aus `.local/compose/native-ui-token` verwenden. Der Start erstellt Windmill, dauerhafte Worker und den Factory Hub und installiert die Skripte und den Workflow. Repository-Verbindungen, Konten und Aufträge richtest du anschließend in der Oberfläche ein.
+Then open `http://localhost:8787/` and use the key from `.local/compose/native-ui-token`. The start creates Windmill, persistent workers and the Factory Hub, and installs the scripts and the workflow. You then set up repository connections, accounts and orders in the interface.
 
-Die lesbare native Flow-Definition liegt unter [`windmill/order.flow.json`](windmill/order.flow.json). Sie wird aus [`windmill_factory/flow.py`](windmill_factory/flow.py) erzeugt und enthält keine lokalen Skripthashes oder Zugangsdaten. Die referenzierten Skripte werden durch den Installer bereitgestellt. Nach Ablaufänderungen `python3 scripts/export-windmill-flow.py` ausführen; `--check` prüft, ob der Export aktuell ist.
+The readable native flow definition is in [`windmill/order.flow.json`](windmill/order.flow.json). It is generated from [`windmill_factory/flow.py`](windmill_factory/flow.py) and contains no local script hashes or credentials. The installer provides the referenced scripts. After changing the flow, run `python3 scripts/export-windmill-flow.py`; `--check` verifies that the export is current.
 
-## Lokal öffnen
+## Open locally
 
-Die bereits umgestellte Instanz läuft auf **Port 8787**:
+The instance that has already been migrated runs on **port 8787**:
 
 ```sh
 python3 scripts/open-local.py
 ```
 
-Das öffnet einen persönlichen Zugangslink. Alternativ den Inhalt von `.local/native-ui-token` in das Anmeldefeld einfügen. Der frühere Zugangsschlüssel gilt nicht für die neue Windmill-Anbindung. Der neue Schlüssel darf die Skripte des Factory Hubs ausführen und Jobzustände lesen. Er ist kein unbeschränkter Windmill-Administratorschlüssel. Die Oberfläche speichert ihn nur in der Browsersitzung.
+This opens a personal access link. Alternatively, paste the content of `.local/native-ui-token` into the sign-in field. The previous access key is not valid for the new Windmill connection. The new key may run the Factory Hub's scripts and read job states. It is not an unrestricted Windmill administrator key. The interface stores it only in the browser session.
 
-Neustart der vorhandenen lokalen Installation:
+Restart the existing local installation:
 
 ```sh
 .venv/bin/python scripts/start-local-runtime.py
 .venv/bin/python scripts/serve-local.py --restart
 ```
 
-Windmill läuft auf Port 8800, seine internen Worker-Endpunkte auf 8801/8802. Diese Installation verwendet auf dem ARM-Host mit 16-KiB-Seiten den bereits eingerichteten QEMU-Startpfad. `start-local-runtime.py` setzt diese vorhandenen Binärdateien voraus. Eine neue Installation nutzt den Compose-Weg unten.
+Windmill runs on port 8800, its internal worker endpoints on 8801/8802. On the ARM host with 16 KiB pages, this installation uses the QEMU start path that is already set up. `start-local-runtime.py` expects these existing binaries. A new installation uses the Compose route described above.
 
-## Architektur
+## Architecture
 
 ```mermaid
 flowchart LR
-    Browser[Factory Hub] --> Web[Statische Dateien und API-Proxy :8787]
-    Web --> WM[Windmill-API und Flow-Engine]
+    Browser[Factory Hub] --> Web[Static files and API proxy :8787]
+    Web --> WM[Windmill API and flow engine]
     WM <--> DB[(Windmill PostgreSQL)]
-    WM --> Control[Worker für Bedienaktionen]
-    WM --> Work[Dauerhafte Worker für Projektarbeit]
-    Control <--> Data[(Git-Spiegel, Checkouts, Sitzungen und Codex-Konten)]
+    WM --> Control[Worker for UI actions]
+    WM --> Work[Persistent workers for project work]
+    Control <--> Data[(Git mirrors, checkouts, sessions and Codex accounts)]
     Work <--> Data
-    Work --> Model[Modellanbieter oder Codex CLI]
-    Work --> Git[Git-Repository]
+    Work --> Model[Model provider or Codex CLI]
+    Work --> Git[Git repository]
 ```
 
-- **Oberfläche:** `static/windmill-api.js` ordnet Bedienaktionen einzelnen Windmill-Skripten zu, startet Jobs und liest deren Ergebnis. `scripts/serve-ui.mjs` liefert Dateien aus und leitet `/api/` unverändert weiter. Dort liegt keine Geschäftslogik.
-- **Ablauf** – `windmill_factory/line.py` prüft die aufgelöste Linie und ihre erlaubten Übergänge. `windmill_factory/flow.py` erzeugt pro Versuch einen Windmill-Flow mit festgehaltenen Skriptversionen. Die Engine prüft das Ergebnis und bestimmt die nächste Station im gespeicherten Graphen. Windmill führt die zugehörigen Jobs aus und wartet bei menschlichen Entscheidungen. Bestehende Versuche ohne Graph behalten ihren bisherigen Ablauf.
-- **Fachdaten:** Fabriken, Projekte, Läufe und Stationsbesuche sind Windmill-Ressourcen. Zugangsdaten darin verweisen auf verschlüsselte Windmill-Secret-Variablen. Die Laufdaten bilden den sichtbaren Zustand ab. Windmill kontrolliert die Ausführung und den Abbruch.
-- **Projektarbeit:** Jeder Prozessbesuch erhält einen eigenen Git-Checkout. Der Worker führt Befehle direkt aus. Es gibt keinen zusätzlichen Container pro Job und keinen Docker-Socket im Worker. Git-Artefakte, Beratungen und private Codex-Konten liegen auf einem gemeinsamen dauerhaften Datenträger.
-- **Versionen:** Die Installation legt unveränderliche Kopien des Fachcodes unter `.local/releases/<hash>` an. Windmill-Skripthashes verweisen auf diese Kopien. Neue Installationen verändern bereits gestartete Abläufe nicht.
+- **Interface:** `static/windmill-api.js` maps UI actions to individual Windmill scripts, starts jobs and reads their results. `scripts/serve-ui.mjs` serves files and forwards `/api/` unchanged. It contains no business logic.
+- **Flow:** `windmill_factory/line.py` checks the resolved line and its allowed transitions. `windmill_factory/flow.py` generates one Windmill flow per attempt with pinned script versions. The engine checks the result and determines the next station in the saved graph. Windmill executes the corresponding jobs and waits for human decisions. Existing attempts without a graph keep their previous flow.
+- **Domain data:** Factories, projects, runs and station visits are Windmill resources. Credentials in them refer to encrypted Windmill secret variables. The run data reflects the visible state. Windmill controls execution and cancellation.
+- **Project work:** Every process visit gets its own Git checkout. The worker runs commands directly. There is no additional container per job and no Docker socket in the worker. Git artifacts, conversations and private Codex accounts are on a shared persistent volume.
+- **Versions:** The installation stores immutable copies of the application code under `.local/releases/<hash>`. Windmill script hashes refer to these copies. New installations do not change flows that have already started.
 
-Der gemeinsame Worker ist die gewählte Vertrauensgrenze. Einzelne Jobs haben getrennte Checkouts und bereinigte Umgebungsvariablen, aber keine eigene Betriebssystem-Isolation. Das ist für vertrauenswürdige Projekte gedacht; ein Shellprozess hat die Rechte seines Workers. Die Pfadprüfung schützt die übernommenen Git-Änderungen und ist keine Betriebssystem-Sicherheitsgrenze.
+The shared worker is the chosen trust boundary. Individual jobs have separate checkouts and cleaned environment variables, but no operating system isolation of their own. This is intended for trusted projects; a shell process has the rights of its worker. The path check protects the Git changes that are taken over and is not an operating system security boundary.
 
-## Bedienung
+## Using the Hub
 
-### Wenn eine Station unterbrochen wird
+### When a station is interrupted
 
-Öffne den Laufstatus oder **Prozess & Grund ansehen**. Bei einem technischen
-Stopp zeigen beide die betroffene Station, einen eingegrenzten Fehlergrund und
-den nächsten Schritt. Freie Fehlermeldungen aus Befehlen und Anbieterantworten
-werden dafür nicht übernommen. Prüfe bei einem Verbindungsabbruch zuerst, ob
-in Windmill noch ein Job arbeitet. **Erneut versuchen** erzeugt einen neuen
-Versuch, sofern es noch keinen Nachfolger gibt.
+Open the run status or **View process & reason**. After a technical stop, both
+show the affected station, a narrowed-down cause and the next step. Free-form
+error messages from commands and provider responses are not carried over. If a
+connection was lost, first check whether a job is still working in Windmill.
+**Try again** creates a new attempt, provided there is no successor yet.
 
-Wenn Windmill denselben Job erneut zustellt, bleibt es bei einem Stationsbesuch.
-Vor dem internen Push speichert der Hub den geprüften Commit und das Ergebnis
-in der Windmill-Ressource des Besuchs. Nach einem Abbruch gleicht er diesen
-Stand mit dem Git-Spiegel ab. Weicht der Branch ab, stoppt die Übernahme.
-Ohne gespeichertes Ergebnis legt der Hub den abgebrochenen Checkout beiseite
-und beginnt am gespeicherten Eingangscommit. Dabei können Modellaufrufe und
-Projektbefehle erneut ausgeführt werden. Der bisherige Verbrauch bleibt erhalten.
-Es gibt keine zusätzliche automatische Wiederholung durch den Hub.
+If Windmill delivers the same job again, it remains a single station visit.
+Before the internal push, the Hub saves the checked commit and the result in the
+Windmill resource of the visit. After an interruption it compares this state
+with the Git mirror. If the branch differs, the takeover stops. Without a saved
+result, the Hub sets the interrupted checkout aside and starts from the saved
+input commit. Model calls and project commands can run again in that case. The
+usage so far is kept. The Hub adds no further automatic retry.
 
-### Vom Factory Hub zum Lauf
+### From the Factory Hub to a run
 
-Suche über **Fabrik finden** oder öffne die **Liste**. Bei mehreren Läufen
-führt der Klick auf eine Fabrik zuerst in ihre Übersicht. Dort siehst du die
-Produktionslinien und die offenen Aufträge. **Du bist dran** zeigt Rückfragen
-und Freigaben, **In Arbeit** die aktiven und wartenden Jobs. Unter **Verlauf**
-findest du Ergebnisse, gestoppte Läufe und frühere Versuche. Bei einem
-einzelnen aktuellen Lauf öffnest du ihn direkt. Sind zwei Linien verfügbar
-und gibt es noch keinen Lauf, kannst du in der Übersicht die Linie wählen.
+Search with **Find factory** or open the **List**. If there are several runs,
+clicking a factory first opens its overview. It shows the production lines and
+the open orders. **Your turn** shows questions and approvals, **In progress**
+shows active and waiting jobs. **History** contains results, stopped runs and
+earlier attempts. If there is a single current run, you open it directly. If two
+lines are available and there is no run yet, you choose the line in the overview.
 
-Über **Zur Fabrik** kommst du aus dem Auftrag oder dem Designer zur Übersicht.
-**Standardlinie** öffnet den Designer, **Neuer Auftrag** das zugehörige Formular.
-Bei verbundenen Startups führt **Ideenentwicklung** zur gemeinsamen
-Ideenlinie mit festem Projektfokus. Unter **Auftrag prüfen** bleibt die
-Planprüfung am lokalen Git-Stand verfügbar. In der zentralen Ideenwerkstatt
-wählst du zwischen neuen Startups und einem bestehenden Projekt.
-Die [Anleitung zum Portfolio](docs/portfolio-pilot.md) beschreibt die Zuordnung.
+**Go to factory** takes you from the order or the designer to the overview.
+**Standard line** opens the designer, **New order** the corresponding form.
+For connected startups, **Idea development** leads to the shared idea line with
+a fixed project focus. **Review order** keeps the plan review available against
+the local Git revision. In the central idea workshop you choose between new
+startups and an existing project. The [portfolio guide](docs/portfolio-pilot.md)
+describes the assignment.
 
-### Produktionslinien planen
+### Schedule production lines
 
-Öffne **Zeitpläne → Zeitplan erstellen** im Designer, in der Ideenentwicklung
-oder in der Auftragsprüfung. Pro Plan wählst du Wochentage, Ortszeit, Zeitzone,
-Auftrag bzw. Recherchewunsch, Modellanbieter, Modell und optionale Grenzen
-für Tokens und API-Gegenwert in Euro pro Lauf. Mehrere Pläne erlauben
-verschiedene Zeiten und Aufträge. Neue Pläne sind zunächst pausiert.
-**Aktivieren** zeigt den nächsten Start an. Änderungen und Löschungen
-lassen bereits gestartete Aufträge weiterlaufen.
+Open **Schedules → Create schedule** in the designer, in idea development or in
+the order check. For each schedule you choose weekdays, local time, time zone,
+order or research request, model provider, model and optional limits for tokens
+and API equivalent in euros per run. Several schedules allow different times
+and orders. New schedules start paused. **Activate** shows the next start.
+Changes and deletions let orders that have already started continue.
 
-Windmill führt die Zeitpläne des lokalen Workspace auch bei geschlossenem
-Browser aus. Der Hub muss laufen. Für Recherche und Planprüfung muss auch
-der [lokale Sprowi-Worker](docs/sprowi.md) verbunden sein. Die Zeitpläne
-liegen im Datenvolume unter `schedules/`. Windmill erhält für den Start nur
-Kennung und Revision. Eine Änderung am verbundenen Projekt erfordert eine
-erneute Bestätigung des Standardplans. Ein offener Vorgänger desselben
-Standardplans verhindert den nächsten Start. Freigaben bleiben erhalten.
+Windmill runs the schedules of the local workspace even when the browser is
+closed. The Hub must be running. Research and plan review also need the
+[local Sprowi worker](docs/sprowi.md) to be connected. The schedules are in the
+data volume under `schedules/`. For the start, Windmill receives only an ID and
+revision. If the connected project changes, the standard schedule needs to be
+confirmed again. An open predecessor of the same standard schedule prevents the
+next start. Approvals still apply.
 
-In der `factory.yaml` genügt an einer KI-Station beispielsweise
-`review: {model: claude-sonnet-5-5}` unter `workflows.feature.stations`.
-Der Hub verwendet beim Start den Standardanbieter. Dieser muss das gewählte
-Modell unterstützen. Mit `provider_id` neben `model` lässt sich ein anderer
-verbundener Anbieter festlegen. Ein laufender Auftrag behält seine Auswahl.
+In `factory.yaml`, an AI station needs only, for example,
+`review: {model: claude-sonnet-5-5}` under `workflows.feature.stations`. At the
+start, the Hub uses the default provider, which must support the selected model.
+Adding `provider_id` next to `model` selects another connected provider. A running
+order keeps its selection.
 
-Ohne Modellwahl gelten die Vorgaben der Linie. Eine ausdrückliche Wahl auf
-der Standardlinie gilt für alle KI-Stationen des Laufs. Die Budgetprüfung
-erfolgt zwischen Modellaufrufen. Ein Aufruf kann das Limit überschreiten.
-Beim Erreichen des Limits pausiert ein Standardlauf. Sprowi stoppt dann
-oder wenn die benötigten Verbrauchsdaten fehlen. Der API-Gegenwert
-ist eine Schätzung anhand der hinterlegten Modellpreise.
+Without a model choice, the line defaults apply. An explicit choice on the
+standard line applies to all AI stations of the run. The budget is checked
+between model calls. One call can exceed the limit. When the limit is reached, a
+standard run pauses. Sprowi stops in that case, or when the required usage data
+is missing. The API equivalent is an estimate based on the stored model prices.
 
-### Mit Sprowi durch den Factory Hub
+### Through the Factory Hub with Sprowi
 
-[Alte Factory migrieren und die tägliche Ideenrecherche verbinden](docs/sprowi.md)
+[Migrate an old Factory and connect daily idea research](docs/sprowi.md)
 
-Über **Gelände** siehst du alle Fabriken auf einem durchgehenden Fabrikboden.
-Mit dem Mausrad, zwei Fingern oder **+** und **−** zoomst du. Ziehen oder
-die Pfeiltasten verschieben das gesamte Gelände. **Alle einpassen** oder
-**0** zeigt wieder alle Fabriken. **Nachtschicht** schaltet die Beleuchtung um.
-**Zum Board** bringt dich zurück zu deiner eigenen Anordnung. Der Browser
-merkt sich die gewählte Ansicht.
+**Campus** shows all factories on one continuous factory floor. Zoom with the
+mouse wheel, two fingers or **+** and **−**. Dragging or the arrow keys move the
+entire campus. **Fit all** or **0** shows all factories again. **Night shift**
+switches the lighting. **Back to board** returns you to your own layout. The
+browser remembers the chosen view.
 
-Klicke auf Sprowi, um seine Sprechblase zu öffnen. **Rundgang** führt zuerst
-zu offenen Fragen und Freigaben. Über **Weiter** besucht er die nächste Fabrik.
-Je nach Fabrik bietet er **Fabrik öffnen**, **Produktionslinien ansehen**,
-**Lauf öffnen** oder **Läufe ansehen** an. Schließe die Sprechblase, um den
-Rundgang zu beenden.
-Bei reduzierter Bewegung wechselt er direkt zur nächsten Fabrik.
+Click Sprowi to open his speech bubble. **Tour** goes to open questions and
+approvals first. **Next** takes him to the next factory. Depending on the
+factory, he offers **Open factory**, **View production lines**, **Open run** or
+**View runs**. Close the speech bubble to end the tour.
+With reduced motion he switches directly to the next factory.
 
-Über **Sprowi fragen** oder die Taste `/` siehst du die Fabriken nach
-Dringlichkeit. Sprowi versteht lokale Befehle und nutzt die Statusdaten
-des gesamten Boards. Du kannst zum Beispiel Folgendes eingeben.
+**Ask Sprowi** or the `/` key shows the factories by urgency. Sprowi understands
+local commands and uses the status data of the entire board. For example, you
+can enter the following.
 
-- „Was braucht mich?“ zeigt offene Entscheidungen und gestoppte Läufe.
-- „Zeig mir Kursplan“ führt direkt zur passenden Fabrik.
-- „Schau mal in die Fabriken“ startet einen automatischen **Kontrollgang**.
-  Sprowi besucht bis zu drei Fabriken und meldet anschließend, wo du gefragt
-  bist. **Anhalten** beendet den Kontrollgang an der aktuellen Fabrik.
-- „Idee für Kursplan: Freie Plätze per Link vergeben“ bereitet die Übergabe
-  an Kursplan vor. Unter **Eigene Idee** kannst du auch eine neue Fabrik
-  als Ziel wählen.
+- “What needs me?” shows open decisions and stopped runs.
+- “Show me Kursplan” goes straight to the matching factory.
+- “Take a look at the factories” starts an automatic **inspection round**.
+  Sprowi visits up to three factories and then reports where you are needed.
+  **Pause** ends the inspection round at the current factory.
+- “Idea for Kursplan: Assign free places by link” prepares the handoff to
+  Kursplan. Under **Own idea** you can also choose a new factory as the
+  destination.
 
-Solange der Factory Hub geöffnet ist, meldet Sprowi neue Rückfragen, Freigaben,
-Stopps und Ergebnisse. Die Meldungen bleiben in diesem Tab. Die Auswahl
-einer ausgeblendeten Fabrik hebt den Board-Filter auf. Sprowi genehmigt
-keine Pläne und startet keine Aufträge von selbst.
+The earlier German commands still work.
 
-Mit importierten Ideen öffnet **Ideen holen** die Ideenwerkstatt. Wähle
-**Idee übernehmen**, dann eine verbundene Fabrik oder **Neue Fabrik**.
-Eine neue Fabrik entsteht erst mit **Fabrik anlegen**. Du kannst ein
-vorhandenes Repository wählen oder es später verbinden. Sprowi übernimmt
-Titel und Dateipfad in den Auftragsentwurf. Ergänze die Details vor dem
-Start. Entwürfe bleiben im offenen Tab und gehen beim Neuladen verloren.
-Der Rundgang nutzt die vorhandenen Statusdaten und startet keine KI-Aufträge.
+While the Factory Hub is open, Sprowi reports new questions, approvals, stops
+and results. The notifications stay in this tab. Selecting a hidden factory
+clears the board filter. Sprowi does not approve plans or start orders on his own.
 
-### Fabriken anlegen, archivieren und löschen
+With imported ideas, **Get ideas** opens the idea workshop. Choose **Use idea**,
+then a connected factory or **New factory**. A new factory is created only with
+**Create factory**. You can choose an existing repository or connect one later.
+Sprowi copies the title and file path into the order draft. Add the details
+before starting. Drafts stay in the open tab and are lost on reload.
+The tour uses the existing status data and starts no AI orders.
 
-**Neue Fabrik** nimmt eine Git-Adresse oder eine vorhandene Verbindung an.
-Mit einem verbundenen Projektverzeichnis schreibt der Hub das Startup beim
-Verbinden in `projects.yaml`. Ein Name allein erzeugt einen Entwurf im Hub.
-Ohne Projektverzeichnis bleiben auch Repository-Verbindungen im Hub lokal.
+### Create, archive and delete factories
 
-Unter **Fabrik-Eigenschaften** kannst du eine Fabrik archivieren oder nach
-Eingabe ihres Namens endgültig löschen. Beide Aktionen entfernen den zugehörigen
-Eintrag aus `projects.yaml` und die Fabrik aus der aktiven Übersicht. Unter
-**Projektverzeichnis → Fabriken verwalten und Archiv öffnen** kannst du eine
-archivierte Fabrik mit ihren bisherigen Einstellungen und Projektfeldern
-wiederherstellen. Beende offene Standardläufe und laufende Portfolioaufträge
-zuerst. Bei mehrdeutigen Verbindungen bricht der Hub ab.
+**New factory** accepts a Git address or an existing connection. With a
+connected project registry, the Hub adds the startup to `projects.yaml` when it
+is connected. A name alone creates a draft in the Hub. Without a project
+registry, repository connections also stay local to the Hub.
 
-Löschen entfernt die Fabrik, ihre Standardläufe, Stationsbesuche und zugehörigen
-Hub-Chats. Die Git-Repositories, lokalen Projektordner, Deployments, bisherigen
-Portfolio-Belege und Windmill-Jobprotokolle bleiben erhalten. Die Registry-Prüfung
-kann einen verbliebenen Checkout als unregistriert melden.
+Under **Factory properties** you can archive a factory, or delete it permanently
+after entering its name. Both actions remove the corresponding entry from
+`projects.yaml` and the factory from the active overview. Under **Project
+registry → Manage factories and open archive** you can restore an archived
+factory with its previous settings and project fields. End open standard runs
+and running portfolio orders first. The Hub aborts if connections are ambiguous.
 
-- **Lokales Portfolio** mit `--portfolio` nutzt den lokalen Portfolio-Worker.
-  Dieser aktualisiert die Datei im Arbeitsverzeichnis und liest Änderungen auch
-  von der CLI neu ein. Git-Commit und Push der lokalen Hub-Änderungen bleiben
-  beim Eigentümer. Nach dem Update muss auch der lokale Worker den neuen Code
-  ausführen. Für neue Einträge wird eine GitHub-Adresse benötigt.
-- **Verknüpftes Git-Verzeichnis** verwendet den ausgewählten Branch. Der Hub
-  erstellt einen Commit und pusht ihn ohne Force-Push. Ein geänderter Stand
-  oder fehlende Schreibrechte führen zu einem Fehler. Aktualisiere das
-  Projektverzeichnis vor einem erneuten Versuch. GitHub-SSH-Adressen in der
-  YAML werden zum Verbinden in HTTPS-Adressen übersetzt.
+Deleting removes the factory, its standard runs, station visits and associated
+Hub chats. The Git repositories, local project folders, deployments, previous
+portfolio receipts and Windmill job logs are kept. The registry check may report
+a remaining checkout as unregistered.
 
-Git und Windmill speichern getrennt. Bei einem Verbindungsabbruch nach dem
-Schreiben den Verzeichnisstand und die Fabrik im Hub prüfen. Die Tests in
-`tests/native/test_catalog_edit.py`, `tests/native/registry.py` und
-`tests/native/browser.cjs` prüfen Git-Konflikte, Wiederherstellung, erneuten
-Import und die Namensbestätigung im Browser.
+- **Local portfolio** with `--portfolio` uses the local portfolio worker. It
+  updates the file in the working directory and also re-reads changes made by
+  the CLI. Committing and pushing the local Hub changes remains up to the owner.
+  After an update, the local worker must also run the new code. New entries need
+  a GitHub address.
+- **Linked Git registry** uses the selected branch. The Hub creates a commit and
+  pushes it without force. A changed revision or missing write access causes an
+  error. Refresh the project registry before trying again. GitHub SSH addresses
+  in the YAML are translated to HTTPS addresses for connecting.
 
-### Projekte verbinden
+Git and Windmill save separately. If the connection is lost after writing, check
+the registry revision and the factory in the Hub. The tests in
+`tests/native/test_catalog_edit.py`, `tests/native/registry.py` and
+`tests/native/browser.cjs` check Git conflicts, restoring, re-importing and the
+name confirmation in the browser.
 
-Über **Projektverzeichnis** im Factory Hub verbindest du ein Git-Repository mit
-einer `projects.yaml`. Gib die Git-Adresse, den Branch und bei Bedarf einen
-Zugriffstoken ein. Der Import liest die Liste `projects` mit `name`, `repo` und
-optional `ref` (Standard `HEAD`). Er lässt `tooling` aus. Auch bei einem lokalen
-Repository zählt der eingecheckte Stand des gewählten Branches.
+### Connect projects
 
-Der Factory Hub aktualisiert das Verzeichnis bei geöffneter Übersicht
-höchstens einmal pro Minute. **Projekte aktualisieren** lädt es sofort neu.
-Bestehende Fabriken werden anhand von Repository und Branch wiederverwendet.
-Namen, Konfigurationen und Läufe bleiben erhalten. Bei neuen Fabriken trägt
-der Import die Git-Adresse ein. Verbinde das Repository vor dem ersten Auftrag.
+Under **Project registry** in the Factory Hub you connect a Git repository that
+contains a `projects.yaml`. Enter the Git address, the branch and an access
+token if needed. The import reads the `projects` list with `name`, `repo` and
+optionally `ref` (default `HEAD`). It leaves out `tooling`. For a local
+repository too, the committed revision of the selected branch counts.
 
-Ein gespeicherter Verzeichnis-Token kann nur für Projekt-Repositories auf
-demselben HTTPS-Host und Port übernommen werden. Windmill speichert Tokens
-verschlüsselt und gibt sie nicht an die Oberfläche zurück. Ein leeres
-Tokenfeld behält den Zugang zum unveränderten Verzeichnis. Über die Checkbox
-kannst du ihn entfernen.
+While the overview is open, the Factory Hub refreshes the registry at most once
+per minute. **Refresh projects** reloads it immediately. Existing factories are
+reused based on repository and branch. Names, configurations and runs are kept.
+For new factories, the import enters the Git address. Connect the repository
+before the first order.
 
-Bei einem Abruffehler oder ungültigem YAML bleibt die letzte erfolgreiche
-Übersicht bestehen. Entfernte importierte Projekte verschwinden vom Board.
-Ihre Fabriken und bisherigen Läufe bleiben in der Seitenleiste erreichbar.
-Manuell angelegte Fabriken bleiben auch auf dem Board sichtbar.
+A saved registry token can be reused only for project repositories on the same
+HTTPS host and port. Windmill stores tokens encrypted and does not return them
+to the interface. An empty token field keeps the access to the unchanged
+registry. You can remove it with the checkbox.
 
-Repository verbinden, Modellzugang hinterlegen, Auftrag beschreiben und den geprüften Plan freigeben. Kommentarfenster, Enter zum Speichern, Shift+Enter für Zeilenumbrüche, Dateimarkierungen und kompakte Freigaben bleiben erhalten. Die Freigabe wird gegen den konkreten Plan-Digest geprüft. Ein veralteter Plan wird nicht freigegeben.
+After a retrieval error or invalid YAML, the last successful overview is kept.
+Imported projects that were removed disappear from the board. Their factories
+and previous runs remain accessible in the sidebar. Manually created factories
+also stay visible on the board.
 
-ChatGPT-Gerätecode-Anmeldungen laufen über die Codex CLI in einem eigenen Windmill-Job: Code vorbereiten, in die Zwischenablage kopieren und anschließend „Weiter zu OpenAI“. Warten, Statusabfragen und Abschluss funktionieren über getrennte Skriptaufrufe. Ein Abbruch beendet nur den zugehörigen Anmeldeprozess. Die tatsächliche Kontofreigabe erfolgt weiterhin bei OpenAI.
+Connect a repository, set up model access, describe the order and approve the reviewed plan. Comment windows, Enter to save, Shift+Enter for line breaks, file markers and compact approvals are kept. The approval is checked against the exact plan digest. An outdated plan is not approved.
 
-Prüfungen laufen mit den Werkzeugen des dauerhaften Workers. Ein fehlender Befehl oder ein erkanntes Ausführungsproblem wird als Umgebungsproblem behandelt und nicht durch wiederholte Code-Nacharbeit kaschiert. Standardmäßig öffnet der Hub nach erfolgreichem Abschluss für GitHub-Projekte einen Draft-PR gegen `main`.
-Der GitHub-Zugang braucht Schreibrechte für Contents und Pull requests. Die Ergebnisstation
-verlinkt den PR und erlaubt nach Übertragungsfehlern einen erneuten Versuch.
-Die [Produktabnahme](docs/product-review.md) speichert standardmäßig nur die Entscheidung. Optional kann eine Linie nach Bestätigung den PR mergen oder einen Entwurf schließen. Lokale Git-Projekte behalten die manuelle Branch-Übertragung.
+ChatGPT device code sign-ins run through the Codex CLI in their own Windmill job: prepare the code, copy it to the clipboard, then “Continue to OpenAI”. Waiting, status queries and completion work through separate script calls. Cancelling ends only the corresponding sign-in process. The actual account approval still takes place at OpenAI.
 
-### Veröffentlichung konfigurieren
+Checks run with the tools of the persistent worker. A missing command or a detected execution problem is treated as an environment problem and is not masked by repeated code rework. By default, the Hub opens a draft PR against `main` for GitHub projects after successful completion.
+The GitHub access needs write permission for Contents and Pull requests. The result station
+links the PR and allows another attempt after transfer errors.
+By default, the [product review](docs/product-review.md) saves only the decision. Optionally, a line can merge the PR or close a draft after confirmation. Local Git projects keep manual branch transfer.
 
-Jedes Startup legt diese Werte in seiner eigenen `factory.yaml` fest.
-Die initialen Dateien werden normalerweise vom Startup-Template angelegt.
-Das Beispiel zeigt die Vorgaben für GitHub. Bei einer bestehenden Datei genügt es,
-`publish` im vorhandenen Abschnitt `workflows.feature` anzupassen.
+### Configure publication
+
+Every startup defines these values in its own `factory.yaml`.
+The initial files are normally created by the startup template.
+The example shows the defaults for GitHub. In an existing file, it is enough to
+adjust `publish` in the existing `workflows.feature` section.
 
 ```yaml
 version: 1
@@ -323,105 +313,104 @@ workflows:
     publish: {mode: pull_request, automatic: true, draft: true, target: main}
 ```
 
-| `publish.mode` | Abschluss |
+| `publish.mode` | Completion |
 | --- | --- |
-| `none` | Rückmeldung nach dem Review, ohne Ergebnisstation oder Ergebnisbranch |
-| `local` | Geprüfter Branch im Hub, ohne Push |
-| `branch` | Geprüften Branch übertragen, ohne PR |
-| `pull_request` | Branch übertragen und GitHub-PR öffnen |
+| `none` | Feedback after the review, without a result station or result branch |
+| `local` | Checked branch in the Hub, without a push |
+| `branch` | Push the checked branch, without a PR |
+| `pull_request` | Push the branch and open a GitHub PR |
 
-Mit `automatic: false` startest du eine externe Veröffentlichung manuell am Ergebnis.
-Bei lokalen Git-Quellen bleibt die Branch-Übertragung manuell. Die Modi `none`
-und `local` erlauben auch dort keinen Push. Die Auswahl gilt für neue Versuche.
-Unter „Projekt & YAML“ im Designer steht die wirksame Auslieferung.
+With `automatic: false` you start an external publication manually from the result.
+For local Git sources, pushing the branch stays manual. The modes `none` and
+`local` do not allow a push there either. The choice applies to new attempts.
+“Project & YAML” in the designer shows the effective delivery.
 
-Jedes Startup besitzt eine eigene `factory.yaml` und `factory-interface.yaml`.
-Das Startup-Factory-Repository enthält das Projektverzeichnis und Werkzeug,
-keine gemeinsame Prozessdatei. Der Chat und der Designer lesen ausschließlich
-den Prozess aus dem gewählten Git-Branch des Startups. Vor dem Speichern zeigen sie Repository,
-Branch, Ausgangscommit und den konkreten Dateiunterschied. Erst die Genehmigung
-schreibt einen Commit. Ist der Branch inzwischen weitergelaufen, muss der
-Vorschlag erneut geprüft werden. Branchschutz und fehlende Schreibrechte
-werden als Fehler angezeigt; es gibt keinen stillen Datenbank-Ersatz.
+Every startup has its own `factory.yaml` and `factory-interface.yaml`.
+The Startup Factory repository contains the project registry and tooling, not a
+shared process file. The chat and the designer read only the process from the
+startup's selected Git branch. Before saving, they show the repository, branch,
+base commit and the exact file diff. Only the approval writes a commit. If the
+branch has moved on in the meantime, the proposal must be reviewed again. Branch
+protection and missing write access are shown as errors; there is no silent
+database fallback.
 
-Die initialen Dateien stammen normalerweise aus dem Startup-Template.
-Fehlen sie in einem älteren Projekt, kann der Chat eine ausdrückliche Einrichtung
-mit den eingebauten Engine-Standardwerten und passenden Projektaktionen
-vorschlagen. Erst die Genehmigung legt die Dateien im Startup an; eine
-Workspace-Datei wird weder importiert noch kopiert. Bis beide Dateien im
-verwendeten Git-Stand vorhanden und gültig sind, kann kein Feature-Lauf beginnen.
-`extends: hub` verwendet die vertrauenswürdigen Engine-Standardwerte.
+The initial files normally come from the startup template. If an older project
+lacks them, the chat can propose an explicit setup with the built-in engine
+defaults and suitable project actions. Only the approval creates the files in
+the startup; a workspace file is neither imported nor copied. No feature run can
+start until both files are present and valid in the Git revision being used.
+`extends: hub` uses the trusted engine defaults.
 
-Fehlt eine der Dateien, zeigen Designer und Auftragsformular die fehlenden
-Dateinamen und **Initialisieren**. Die Aktion öffnet den Fabrik-Chat und startet
-mit dem ausgewählten Modell eine Analyse von Projektstruktur, Dokumentation
-und vorhandenen Testbefehlen. Ohne Modellzugang kann dieser direkt im Chat
-verbunden werden. Bei unklaren Befehlen fragt der Agent nach. Er führt keine
-Projektbefehle aus und bereitet ausschließlich die fehlenden Dateien vor;
-vorhandene Verträge bleiben unverändert. Erst **Änderung genehmigen und in Git
-speichern** legt die Dateien an. Danach verschwindet der Einrichtungshinweis.
+If one of the files is missing, the designer and order form show the missing
+file names and **Initialize**. The action opens the factory chat and uses the
+selected model to start an analysis of the project structure, documentation and
+existing test commands. If there is no model access, it can be connected directly
+in the chat. If commands are unclear, the agent asks. It runs no project commands
+and prepares only the missing files; existing contracts stay unchanged. Only
+**Approve change and save in Git** creates the files. The setup notice then
+disappears.
 
-Frühere Hub-Konfigurationen bleiben gespeichert, haben bei verbundenen
-Repositories aber keinen Vorrang mehr. Im YAML-Editor lassen sie sich als
-Entwurf laden und nach Prüfung in Git übernehmen. Wurde bisher nur lokal,
-auf einen Branch oder nur nach manueller Freigabe veröffentlicht, blockiert
-der Hub neue Läufe, bis die betroffenen Einstellungen (`mode`, `automatic`)
-unter `workflows.feature.publish` im Startup ausdrücklich festgelegt sind.
-`mode: local` oder `mode: none` genügt, um externe Veröffentlichung auszuschließen.
-Der Hub speichert weiterhin
-Gespräche, Freigaben, Nachweise und die feste Prozesskonfiguration jedes
-Auftrags. Bereits gestartete Aufträge ändern sich nicht.
+Earlier Hub configurations remain saved but no longer take precedence for
+connected repositories. In the YAML editor they can be loaded as a draft and
+adopted into Git after review. If publication was previously local only, to a
+branch, or only after manual approval, the Hub blocks new runs until the affected
+settings (`mode`, `automatic`) are set explicitly under `workflows.feature.publish`
+in the startup. `mode: local` or `mode: none` is enough to rule out external
+publication. The Hub continues to save conversations, approvals, evidence and
+the fixed process configuration of each order. Orders that have already started
+do not change.
 
-[Entscheidung und Abnahmeszenarien](docs/adr/0006-process-files-in-git.md)
+[Decision and acceptance scenarios](docs/adr/0006-process-files-in-git.md)
 
-Interne Stationsberichte und Patchkopien bleiben im Hub. Standardmäßig bleibt
-auch der erzeugte Plan intern. Mit `planning_documents: include` übernimmt
-der Hub ihn in den geprüften Branch. `branch_prefix` und `commit_prefix`
-legen die Namenskonventionen fest. `body` ist eine Textvorlage für GitHub.
-Verfügbar sind `$title`, `$summary`, `$files`, `$checks`, `$notes`, `$run_id`
-und `$sha`. Ein wörtliches Dollarzeichen schreibt man als `$$`.
+Internal station reports and patch copies stay in the Hub. By default, the
+generated plan also stays internal. With `planning_documents: include`, the Hub
+adds it to the checked branch. `branch_prefix` and `commit_prefix` define the
+naming conventions. `body` is a text template for GitHub. Available variables are
+`$title`, `$summary`, `$files`, `$checks`, `$notes`, `$run_id` and `$sha`.
+A literal dollar sign is written as `$$`.
 
-Für wiederkehrende PR-Hinweise kann ein Startup beispielsweise die Ressource
-`release.notes: {path: docs/review-notes.md}` unter `resources` in
-`factory-interface.yaml` eintragen und `notes_resource: release.notes` unter
-`workflows.feature.publish` setzen. Der Inhalt erscheint über `$notes` im PR.
-Nur zur Veröffentlichung vorgesehene Texte auswählen. Die Prüfungen stammen
-aus den zugeordneten Aktionen des Startups. Rohprotokolle bleiben intern.
+For recurring PR notes, a startup can for example register the resource
+`release.notes: {path: docs/review-notes.md}` under `resources` in
+`factory-interface.yaml` and set `notes_resource: release.notes` under
+`workflows.feature.publish`. The content appears in the PR through `$notes`.
+Choose only texts intended for publication. The checks come from the startup's
+assigned actions. Raw logs stay internal.
 
-Bei älteren Läufen ohne separat geprüften Liefercommit einen neuen Versuch
-starten. Bei identischer Basis, Aufgabe, Freigabe, Prüfumgebung und
-unverändertem geprüften Code beginnt der Versuch mit neuen Prüfungen und
-Review. Eine geänderte Veröffentlichung allein erfordert keine erneute
-Implementierung. Bereits bestehende PRs werden nicht überschrieben.
+For older runs without a separately checked delivery commit, start a new
+attempt. With an identical base, task, approval and check environment and
+unchanged checked code, the attempt begins with new checks and a new review. A
+changed publication setting alone does not require a new implementation.
+Existing PRs are not overwritten.
 
-### Ergebnisse verknüpfen
+### Link results
 
-Im Designer einer Git-Fabrik **Ergebnisse verknüpfen** öffnen, die Integrationslinie
-aktivieren und speichern. Zwei abgeschlossene Läufe derselben Fabrik auswählen.
-Der Hub prüft die Übergaben und fixiert beide Liefercommits. Dieselbe Auswahl
-öffnet den vorhandenen Versuch. Ein neuer Versuch übernimmt die Quellen und
-braucht standardmäßig einen neuen Plan mit Freigabe.
+Open **Link results** in the designer of a Git factory, activate the integration
+line and save. Select two completed runs of the same factory. The Hub checks the
+handoffs and pins both delivery commits. The same selection opens the existing
+attempt. A new attempt takes over the sources and by default needs a new plan
+with approval.
 
-Optional startet die Linie nach jeweils zwei neuen geprüften Übergaben automatisch.
-Vorherige Ergebnisse bleiben manuell auswählbar. Integrationsläufe lösen selbst
-keine weitere Integration aus. Die Einstellung ist pro Fabrik standardmäßig aus.
+Optionally, the line starts automatically after every two new checked handoffs.
+Earlier results can still be selected manually. Integration runs do not trigger
+further integration themselves. The setting is off by default for each factory.
 
-In der Fabrikübersicht zeigt die Karte **Integrationslinie** die Zahl der Stationen
-und offenen Läufe. Ein Klick öffnet den aktiven Lauf oder bei Leerlauf die
-Auswahl der Ergebnisse. Die Laufansicht zeigt die Quellen und die Station **Zusammenführen**. Nach der
-Freigabe oder der Prüfung beider Quellfreigaben kombiniert Git die Änderungen. Die Umsetzung löst Textkonflikte und prüft
-das Zusammenspiel. Bei mehrdeutigen Dateioperationen oder Konfliktmarkierungen
-in der fertigen Änderung stoppt der Lauf. Die gewählten Prüfungen, Reviews und
-Übergaberegeln der Standardlinie gelten für den gemeinsamen Stand. Ein gemeinsamer
-PR enthält einen neu geprüften Liefercommit und verweist auf beide Quellen.
-Die ursprünglichen Branches und PRs bleiben bestehen. Wird der Zielbranch vor
-der Veröffentlichung weiterentwickelt, ist ein neuer Versuch erforderlich.
+In the factory overview, the **Integration line** card shows the number of
+stations and open runs. A click opens the active run or, when idle, the
+selection of results. The run view shows the sources and the **Combine**
+station. After the approval, or after both source approvals have been checked,
+Git combines the changes. The implementation resolves text conflicts and checks
+how the changes work together. The run stops on ambiguous file operations or
+conflict markers in the finished change. The standard line's selected checks,
+reviews and handoff rules apply to the combined revision. A shared PR contains a
+newly checked delivery commit and refers to both sources. The original branches
+and PRs are kept. If the target branch moves on before publication, a new
+attempt is required.
 
-#### Freigaben der beiden Quellen übernehmen
+#### Take over the approvals of both sources
 
-In der startup-eigenen `factory.yaml` kann neben `workflows.feature` und der
-Auslieferung eine eigene Linie für bereits geprüfte Lieferungen stehen.
-Das folgende Beispiel ergänzt den vorhandenen Abschnitt `workflows`.
+Next to `workflows.feature` and the delivery, a startup's own `factory.yaml` can
+contain a separate line for deliveries that have already been checked. The
+following example extends the existing `workflows` section.
 
 ```yaml
 workflows:
@@ -446,26 +435,25 @@ workflows:
         on: {pass: complete, failed: stop}
 ```
 
-Der Hub bindet beide menschlichen Planfreigaben an die ausgewählten Git-Stände.
-Fehlt ein Nachweis oder passt der Plan nicht mehr, stoppt die Integration.
-Die Konfliktanalyse kann bei Unklarheiten eine Rückfrage stellen. Nach der
-Antwort setzt sie die Analyse fort. Ein neuer Brief und ein zweites Planreview
-entfallen. Für die gemeinsame Änderung laufen Tests und Review erneut.
-Die normalen Nacharbeitsgrenzen gelten auch hier.
+The Hub binds both human plan approvals to the selected Git revisions. If
+evidence is missing or the plan no longer fits, the integration stops. The
+conflict analysis can ask a question if something is unclear and continues after
+the answer. A new brief and a second plan review are not needed. Tests and
+review run again for the combined change. The normal rework limits apply here
+too.
 
-Die Linie benötigt einen gemeinsamen Build und eine aktive Übergabe. Die IDs
-für Build, Prüfungen, Reviews und Übergabe folgen der Standardlinie. Zusätzliche
-Pflichtprüfungen müssen in derselben Reihenfolge mit `uses: feature.<ID>`
-aufgeführt sein. Ohne diesen Abschnitt oder mit `integration: false` gilt
-wieder die vollständige Planung. Welche Ergebnisse zur Integration gelangen,
-bestimmt die Auslieferungsregel separat.
+The line needs a shared build and an active handoff. The IDs for build, checks,
+reviews and handoff follow the standard line. Additional mandatory checks must
+be listed in the same order with `uses: feature.<ID>`. Without this section, or
+with `integration: false`, full planning applies again. The delivery rule
+determines separately which results reach the integration.
 
-### Übergabe nach Prüfergebnis steuern
+### Control the handoff by check result
 
-Ein Startup kann in seiner `factory.yaml` festlegen, welchen Weg ein
-geprüfter Liefercommit nimmt. Unter **Standardlinie → Ergebnisse verknüpfen**
-zeigt der Designer die möglichen Wege. Im Auftrag siehst du die tatsächlich
-besuchten Stationen, ihre Ergebnisse und das jeweilige Ziel.
+In its `factory.yaml`, a startup can define which route a checked delivery
+commit takes. The designer shows the possible routes under **Standard line →
+Link results**. In the order you see the stations actually visited, their
+results and the respective target.
 
 ```yaml
 version: 1
@@ -484,28 +472,27 @@ workflows:
         on: {completed: publish, failed: stop}
 ```
 
-Die bestehende Station `result` stellt den geprüften Commit bereit.
-`merge_probe` und `combine` sind selbst gewählte Stationsnamen. Nur `uses`
-bestimmt, welche Operation ausgeführt wird. Jede Kante darf auch die längere
-Schreibweise `clean: {to: publish}` verwenden. Die vorhandenen Stationen für
-Freigabe, Tests, Review und begrenzte Nacharbeit behalten ihre Pflichtwege.
+The existing station `result` provides the checked commit. `merge_probe` and
+`combine` are freely chosen station names. Only `uses` determines which
+operation runs. Every edge may also use the longer form `clean: {to: publish}`.
+The existing stations for approval, tests, review and limited rework keep their
+mandatory routes.
 
-- `publish` und `complete` schließen die Prüfung ab. Die bestehende
-  Veröffentlichungseinstellung entscheidet weiterhin über lokalen Abschluss,
-  Branch oder Pull Request. Die Regel erteilt keine Merge- oder Deploymentfreigabe.
-- `stop` hält die Auslieferung an. Auch manuelles Veröffentlichen bleibt
-  gesperrt. Technische Fehler müssen zu `stop` führen.
-- `workflow` kann die Integrationslinie aufrufen. Nur ein Git-Konflikt liefert
-  die beiden erforderlichen Eingaben. Der Quelllauf zeigt den Start und
-  verlinkt den neuen Lauf. Erst die konfigurierte Freigabe und frische Prüfungen
-  samt Review ermöglichen `completed`. Mit `completed: stop` bleibt auch das gemeinsame
-  Ergebnis lokal. Ein erneuter Versuch behält diese Entscheidungsvorgabe.
+- `publish` and `complete` finish the check. The existing publication setting
+  still decides between local completion, branch and pull request. The rule
+  grants no merge or deployment approval.
+- `stop` halts the delivery. Manual publishing stays blocked too. Technical
+  errors must lead to `stop`.
+- `workflow` can call the integration line. Only a Git conflict supplies the two
+  required inputs. The source run shows the start and links the new run. Only
+  the configured approval and fresh checks with a review make `completed`
+  possible. With `completed: stop`, the combined result stays local as well. A
+  further attempt keeps this decision rule.
 
-#### Eine weitere Station einfügen
+#### Insert another station
 
-Um beispielsweise Änderungen an der Infrastruktur grundsätzlich lokal zu
-halten, ersetze im Beispiel den Einstieg bei `result` und füge `scope` hinzu.
-Die übrigen Stationen bleiben stehen.
+For example, to always keep infrastructure changes local, replace the entry at
+`result` in the example and add `scope`. The other stations stay as they are.
 
 ```yaml
       result:
@@ -516,27 +503,26 @@ Die übrigen Stationen bleiben stehen.
         on: {matched: stop, unmatched: merge_probe, failed: stop}
 ```
 
-Ein Treffer genügt. Die Prüfung vergleicht den Liefercommit mit seiner Basis
-und berücksichtigt bei Umbenennungen beide Pfade. Groß- und Kleinschreibung
-zählen. `*` erfasst beliebig viele Zeichen einschließlich Schrägstrichen,
-`?` ein Zeichen. Das ist eine Auslieferungsregel, keine Schreibberechtigung.
+One match is enough. The check compares the delivery commit with its base and
+considers both paths for renames. Matching is case-sensitive. `*` matches any
+number of characters including slashes, `?` one character. This is a delivery
+rule, not a write permission.
 
-Der Hub prüft vor dem Start alle Ziele, Ergebnisse und Eingaben. Im
-Auslieferungsteil sind nur erreichbare, zyklenfreie Wege mit höchstens 64
-Stationen und höchstens einer Integrationsstation zulässig. Die Operationen
-laufen im Windmill-Abschlussschritt. Die Integration erhält einen eigenen
-Windmill-Lauf. Ein neuer Operationstyp benötigt eine Implementierung im Hub.
+Before the start, the Hub checks all targets, results and inputs. The delivery
+part allows only reachable, cycle-free routes with at most 64 stations and at
+most one integration station. The operations run in the Windmill completion step.
+The integration gets its own Windmill run. A new operation type needs an
+implementation in the Hub.
 
-#### Eine eigene Produktionslinie aufrufen
+#### Call your own production line
 
-In der Fabrikübersicht kannst du den [isometrischen Fabrikplan](docs/adr/0005-isometrische-fabrik.md)
-verschieben und zoomen. Wähle eine Maschine, um die möglichen Ausgänge
-zu sehen. Die Karte zeigt die aktuelle Konfiguration. Der einzelne Lauf
-behält seinen damaligen Weg.
+In the factory overview you can pan and zoom the [isometric factory floor](docs/adr/0005-isometric-factory.md).
+Select a machine to see its possible outputs. The map shows the current
+configuration. An individual run keeps the route it had at the time.
 
-Dieses Beispiel für eine Projektdatei fasst die Lieferprüfung in einer
-eigenen Linie zusammen. Bei einem konfliktfreien Ergebnis geht der Auftrag
-direkt zum Abschluss. Nur ein Konflikt startet die Integrationslinie.
+This example for a project file combines the delivery check in a line of its
+own. If there is no conflict, the order goes straight to completion. Only a
+conflict starts the integration line.
 
 ```yaml
 version: 1
@@ -551,7 +537,7 @@ workflows:
         workflow: release
         on: {completed: publish, failed: stop}
   release:
-    label: Auslieferung
+    label: Delivery
     start: merge_probe
     stations:
       merge_probe:
@@ -563,14 +549,14 @@ workflows:
         on: {completed: publish, failed: stop}
 ```
 
-Benannte Linien laufen im selben Auftrag. Sie können weitere Linien aufrufen.
-Bei Erfolg geht es am Ausgang `completed` des Aufrufers weiter. Die Grenze
-von 64 Stationen gilt einschließlich aller aufgelösten Aufrufe. Nach einer
-asynchronen Integration sind nur Abschluss oder Stopp möglich.
+Named lines run within the same order. They can call further lines. On success,
+processing continues at the caller's `completed` output. The limit of 64
+stations includes all resolved calls. After an asynchronous integration, only
+completion or stop is possible.
 
-#### Aus einem Experiment einen Auftrag machen
+#### Turn an experiment into an order
 
-Ergänze unter `workflows` auf derselben Ebene wie `feature` folgenden Eintrag.
+Add the following entry under `workflows`, on the same level as `feature`.
 
 ```yaml
   experiment:
@@ -578,73 +564,71 @@ Ergänze unter `workflows` auf derselben Ebene wie `feature` folgenden Eintrag.
       approved: {workflow: feature}
 ```
 
-Nach erfolgreicher Messung und Bestätigung kannst du einmalig einen eigenen
-Feature-Auftrag starten. Er durchläuft die reguläre Freigabe und Prüfung.
-Mit `approved: false` schaltest du eine geerbte Übergabe aus.
+After a successful measurement and confirmation, you can start one separate
+feature order. It goes through the regular approval and checks. Use
+`approved: false` to switch off an inherited handoff.
 
-#### Vererbung und bisherige Regeln
+#### Inheritance and earlier rules
 
-Im vollständigen Hub-Dokument stehen die neuen Stationen unter
-`routing.stations` mit `routing.start: merge_probe` anstelle von
-`result.on.pass`. Diese Form ist auch unter `workflows.feature.routing`
-zulässig. Verwende pro Ebene nur eine Schreibweise. Das Projekt kann
-eine geerbte Regel als Ganzes ersetzen oder mit `routing: false` abwählen.
-Dann greifen wieder die Einstellungen für verknüpfte Ergebnisse im Designer.
-Bestehende `release_check`-Regeln und gespeicherte Läufe bleiben gültig.
+In the complete Hub document, the new stations are under `routing.stations`,
+with `routing.start: merge_probe` instead of `result.on.pass`. This form is also
+allowed under `workflows.feature.routing`. Use only one notation per level. The
+project can replace an inherited rule as a whole or deselect it with
+`routing: false`. The designer settings for linked results then apply again.
+Existing `release_check` rules and saved runs remain valid.
 
-#### Wie der Git-Vergleich entscheidet
+#### How the Git comparison decides
 
-Die Operation `git_merge` vergleicht den neuen Stand mit den neuesten geprüften
-Ergebnissen anderer Aufträge derselben Fabrik, desselben Repositories, Zielbranches
-und Basiscommits. Bereits verwendete Eingaben werden übersprungen. Der Vergleich
-nutzt die lokale Git-Historie. Der Status externer PRs wird nicht abgefragt.
-Auch Änderungen in derselben Datei können konfliktfrei sein. Inhaltliche
-Unverträglichkeiten ohne Git-Konflikt erkennt diese Prüfung nicht.
+The `git_merge` operation compares the new revision with the latest checked
+results of other orders with the same factory, repository, target branch and base
+commit. Inputs that have already been used are skipped. The comparison uses the
+local Git history. The status of external PRs is not queried. Changes in the same
+file can also be free of conflicts. This check does not detect content that is
+incompatible without a Git conflict.
 
-- `clean` führt die konfigurierte Übergabe aus oder hält sie mit `stop` an.
-- `conflict` kann die Integrationslinie starten oder die Übergabe anhalten.
-  Bei mehreren Konfliktpartnern entscheidet der Mensch über die Auswahl.
-- `failed` sperrt die Veröffentlichung. Eine technisch fehlgeschlagene Prüfung
-  ist kein Beleg für einen Konflikt.
+- `clean` performs the configured handoff or halts it with `stop`.
+- `conflict` can start the integration line or halt the handoff. If there are
+  several conflict partners, a human decides on the selection.
+- `failed` blocks publication. A check that failed for technical reasons is not
+  evidence of a conflict.
 
-Bereits erstellte PRs bleiben offen. Die Integrationslinie startet keine weitere
-Integration. Die Laufansicht zeigt die Entscheidung und das Ziel.
-Die Regel ersetzt die automatische Paarbildung für diese Versuche.
+PRs that already exist stay open. The integration line starts no further
+integration. The run view shows the decision and the target. For these attempts,
+the rule replaces automatic pairing.
 
-### Standardlinie bearbeiten
+### Edit the standard line
 
-Wähle in der Fabrik **Standardlinie** und im Designer **Linie bearbeiten**. Die Vorschau zeigt die Stationen und Übergänge
-deiner Fabrik. Teile den Build in Backend und Frontend auf oder fordere eine zweite
-Meinung an. Lege fest, wie oft eine Änderung zur Nacharbeit zurückgehen darf. Die
-menschliche Freigabe, die Projektprüfungen und mindestens ein Code-Review bleiben
-Pflicht. Erst nach der Übernahme gilt die Linie für neue Aufträge und neue Versuche.
-Laufende Aufträge behalten ihre bisherige Linie.
+Choose **Standard line** in the factory and **Edit line** in the designer. The
+preview shows the stations and transitions of your factory. Split the build into
+backend and frontend or request a second opinion. Define how often a change may
+go back for rework. The human approval, the project checks and at least one code
+review remain mandatory. The line applies to new orders and new attempts only
+once you apply it. Running orders keep their previous line.
 
-Im Designer wählst du pro KI-Station unter **Auftrag & Modell** den Zugang,
-das Modell und **Thinking**. Neue Aufträge und Versuche verwenden ohne eigene
-Vorgabe `medium`. Wähle **Standard des Modells**, wenn der Anbieter die Stufe
-selbst bestimmen soll oder das Modell keine Thinking-Stufen unterstützt.
+In the designer you choose the access, the model and **Thinking** for each AI
+station under **Order & model**. Without a setting of their own, new orders and
+attempts use `medium`. Choose **Model default** if the provider should determine
+the level itself or the model does not support thinking levels.
 
-Im Lauf zeigt die Stationsliste Modell und Thinking. Klicke auf eine KI-Station
-und dann auf **Ändern**, um beide Werte nur für diesen Lauf zu speichern.
-Die Änderung greift beim nächsten Besuch dieser Station. Unter **Prozess
-anschauen → Ergebnis & Besuchsdetails** bleiben die Werte jedes Besuchs sichtbar.
-Bei älteren und beendeten Läufen öffnet **Vorgabe ändern** die Einstellungen
-für neue Aufträge und Versuche dieser Fabrik.
+In the run, the station list shows the model and thinking. Click an AI station
+and then **Change** to save both values for this run only. The change takes effect
+on the next visit to this station. The values of every visit stay visible under
+**View process → Result & visit details**. For older and finished runs, **Change
+default** opens the settings for new orders and attempts of this factory.
 
-Unter **Projekt & YAML** findest du Anweisungen, Nachweise und Limits. Die
-[Konfigurationsanleitung](docs/station-contracts.md) erklärt, wie du die Linie
-im Portfolio oder im Startup versionierst und wie die Einstellungen zusammenwirken.
+**Project & YAML** contains instructions, evidence and limits. The
+[configuration guide](docs/station-contracts.md) explains how to version the line
+in the portfolio or in the startup and how the settings work together.
 
-## Dauerhafte Worker mit Docker Compose
+## Persistent workers with Docker Compose
 
 ```sh
 python3 scripts/start-compose.py
 ```
 
-Compose startet PostgreSQL, Windmill, dauerhafte Projekt-/Bedien-Worker und die statische Oberfläche. Die Erstinstallation ersetzt das Windmill-Standardpasswort und richtet Skripte, Flow und UI-Zugang ein. Daten liegen unter `.local/compose`; der UI-Schlüssel dort heißt ebenfalls `native-ui-token`.
+Compose starts PostgreSQL, Windmill, persistent project and control workers and the static interface. The first installation replaces the Windmill default password and sets up scripts, flow and UI access. Data is stored under `.local/compose`; the UI key there is also called `native-ui-token`.
 
-RAM wird am Worker eingestellt, beispielsweise in `.local/compose.env`:
+RAM is set on the worker, for example in `.local/compose.env`:
 
 ```dotenv
 FACTORY_WORKERS=4
@@ -653,31 +637,31 @@ FACTORY_WORKER_MEMORY=1g
 FACTORY_CONTROL_MEMORY=512m
 ```
 
-Anschließend `docker compose --env-file .local/compose.env up -d worker control` ausführen. Änderungen können Worker neu starten; laufende Arbeit vorher abschließen. Windmill startet je Container einen Worker. Die Standardwerte verteilen 4 GiB auf vier Projekt-Worker und 1 GiB auf zwei Bedien-Worker. Die Speicherwerte gelten **pro Container**. Prüfe bei einem Upgrade die bisherigen Werte in `.local/compose.env`, damit sich das Gesamtlimit nicht ungewollt vervielfacht. Für speicherintensive Jobs kannst du die Anzahl reduzieren und den Speicher pro Container erhöhen.
+Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults distribute 4 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
 
-`Worker.Dockerfile` enthält Python, Node/npm, Git, Codex, mise, uv und grundlegende Build-Werkzeuge. Projektabhängige Dienste oder zusätzliche Systempakete müssen dort ergänzt werden. Lokale Git-Quellen müssen für die Compose-Worker unter demselben Pfad eingebunden sein; alternativ HTTPS-Remotes verwenden. `HOME` liegt auf dem ausführbaren persistenten Datenträger, nicht auf einem `noexec`-tmpfs.
+`Worker.Dockerfile` contains Python, Node/npm, Git, Codex, mise, uv and basic build tools. Project-specific services or additional system packages must be added there. Local Git sources must be mounted at the same path for the Compose workers; alternatively, use HTTPS remotes. `HOME` is on the executable persistent volume, not on a `noexec` tmpfs.
 
-Die Compose-Konfiguration ist validiert. Ein vollständiger Neubau dieses Images wurde auf dem vorliegenden Host nicht durchgeführt; die laufende Umstellung wurde mit den lokalen Windmill-Workern geprüft.
+The Compose configuration has been validated. A complete rebuild of this image was not carried out on the present host; the migration in operation was checked with the local Windmill workers.
 
-## HTTPS und Zertifikate im Worker
+## HTTPS and certificates in the worker
 
-Windmill startet Jobs mit einer bereinigten Umgebung. Der Installer übernimmt deshalb die Zertifikatspfade ausdrücklich in die Skripte: `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` und `NODE_EXTRA_CA_CERTS`. Ohne explizite SSL-Vorgabe verwendet er auf Linux den vorhandenen System-Zertifikatsspeicher `/etc/ssl/certs/ca-certificates.crt`. Zertifikats- und Hostnamenprüfung bleiben aktiviert.
+Windmill starts jobs with a cleaned environment. The installer therefore passes the certificate paths explicitly into the scripts: `SSL_CERT_FILE`, `SSL_CERT_DIR`, `REQUESTS_CA_BUNDLE`, `CURL_CA_BUNDLE` and `NODE_EXTRA_CA_CERTS`. Without an explicit SSL setting, on Linux it uses the existing system certificate store `/etc/ssl/certs/ca-certificates.crt`. Certificate and host name verification stay enabled.
 
-Bei einem eigenen Zertifikatsspeicher `SSL_CERT_FILE` vor der Installation auf dessen absoluten Pfad setzen. Die Datei muss auf allen beteiligten Workern verfügbar sein; in Compose muss die CA im Worker-Image installiert oder dort eingebunden werden. Fehlende explizite Pfade brechen die Installation ab. Nach Änderungen den Installer erneut ausführen. Bereits gestartete Flows behalten ihre Skriptversion; einen wegen Zertifikaten gestoppten Auftrag über **Erneut versuchen** als neuen Lauf starten.
+If you use your own certificate store, set `SSL_CERT_FILE` to its absolute path before the installation. The file must be available on all workers involved; with Compose, the CA must be installed in the worker image or mounted there. Missing explicit paths abort the installation. Run the installer again after changes. Flows that have already started keep their script version; restart an order that stopped because of certificates as a new run with **Try again**.
 
-## Installation aktualisieren / Altbestand importieren
+## Update the installation / import existing data
 
 ```sh
 .venv/bin/python scripts/install-windmill-native.py --workspace factory --data .local
 ```
 
-Der Installer verwendet einen vorhandenen `WM_TOKEN` oder meldet sich mit dem lokalen Windmill-Administratorkonto an. `--base-url` und `--password-file` erlauben eine andere Instanz. `--import-legacy` übernimmt die vorhandene `.local/factory.sqlite` einmalig, ohne existierende native Datensätze zu überschreiben. Den alten Server vorher beenden, damit keine weiteren Schreibzugriffe stattfinden.
+The installer uses an existing `WM_TOKEN` or signs in with the local Windmill administrator account. `--base-url` and `--password-file` allow a different instance. `--import-legacy` takes over the existing `.local/factory.sqlite` once, without overwriting existing native records. Stop the old server first so that no further writes take place.
 
-Die abgeschlossene lokale Migration hat **1 Projekt, 2 Fabriken, 7 Läufe und 65 Prozessbesuche** übernommen. Historische Läufe werden nicht automatisch neu gestartet. Der wartende Lauf `86966163c39a` ist mit ursprünglichem Status archiviert; er kann über „Erneut versuchen“ einen neuen Windmill-Lauf mit neuer Planfreigabe erhalten. Git-Spiegel, Artefakte und Kontodaten blieben an ihren bisherigen Orten.
+The completed local migration took over **1 project, 2 factories, 7 runs and 65 process visits**. Historical runs are not restarted automatically. The waiting run `86966163c39a` is archived with its original status; “Try again” can give it a new Windmill run with a new plan approval. Git mirrors, artifacts and account data stayed in their previous locations.
 
-Das Datenbankabbild und der vorige Stand liegen lokal unter `.local/before-native-windmill/`; der ausgebaute Backend-Code und seine alten Tests unter `.local/retired-factory-backend/`. Diese Verzeichnisse enthalten private Daten und gehören nicht in ein öffentliches Repository. Die alte SQLite-Datei wird von der neuen Laufzeit nicht mehr benutzt.
+The database image and the previous state are stored locally under `.local/before-native-windmill/`, the removed backend code and its old tests under `.local/retired-factory-backend/`. These directories contain private data and do not belong in a public repository. The new runtime no longer uses the old SQLite file.
 
-## Prüfen
+## Checks
 
 ```sh
 .venv/bin/python -m pytest -q
@@ -686,97 +670,95 @@ npm run test:evidence
 npm run test:browser
 ```
 
-`node tests/factory-floor-browser.cjs` prüft die Fabrikübersicht auch in der CI.
-Der Test liest die erwarteten Linien aus einer aufgelösten YAML-Konfiguration
-und vergleicht Namen und IDs mit Fabrikplan und Karten sowie deren Anzahl mit
-dem Zähler. Er öffnet eine eigene Linie bei ausgeblendetem Plan und prüft die
-Beschriftung der Standardlinie im Designer.
+`node tests/factory-floor-browser.cjs` also checks the factory overview in CI.
+The test reads the expected lines from a resolved YAML configuration and compares
+names and IDs with the factory floor and cards, and their number with the
+counter. It opens a separate line with the floor hidden and checks the label of
+the standard line in the designer.
 
-`test:evidence` öffnet die [Prüfnachweise](docs/verification-evidence.md),
-die Auswertung und den Review-Vergleich in Chromium. Dafür genügen die
-lokalen Modell- und Windmill-Testgegenstellen. Der
-[Suchrundgang](demos/engine-search/README.md) startet zusätzlich eine
-eigene Windmill-Instanz mit zwei Beispielfabriken.
+`test:evidence` opens the [check evidence](docs/verification-evidence.md), the
+evaluation and the review comparison in Chromium. The local model and Windmill
+test doubles are sufficient for this. The
+[search tour](demos/engine-search/README.md) additionally starts its own Windmill
+instance with two example factories.
 
-Für den Rundgang und beide Ideenübergaben genügt mit installierten
-Entwicklungsabhängigkeiten und Chromium auch `node tests/sprowi-browser.cjs`.
-Dieser Browsertest verwendet lokale Antworten an der Windmill-Schnittstelle.
+For the tour and both idea handoffs, `node tests/sprowi-browser.cjs` is also
+sufficient once the development dependencies and Chromium are installed. This
+browser test uses local responses at the Windmill interface.
 
-Die Integrationstests benötigen die laufende lokale Windmill-Instanz. Sie verwenden ausschließlich den separaten Workspace `factory-native-test`, temporäre Git-Repositories und lokale Modell-/Codex-Testgegenstellen. Sie testen echte native Jobs und Flows: Planung, Freigabe, veraltete Entscheidungen, Rückfragen, Planrevision, Nacharbeit, Schleifenlimit, Abbruch, unerlaubte Schreibpfade, Gerätecode-Anmeldung und die Browseranbindung. Es entstehen keine bezahlten Modellaufrufe.
+The integration tests need the running local Windmill instance. They use only the separate workspace `factory-native-test`, temporary Git repositories and local model/Codex test doubles. They test real native jobs and flows: planning, approval, outdated decisions, questions, plan revision, rework, loop limit, cancellation, forbidden write paths, device code sign-in and the browser connection. No paid model calls are made.
 
-Bei einem separat installierten Browser `CHROMIUM_PATH` setzen. Die Kommentar-/Status-Browsertests verwenden kontrollierte Fachdaten über die echte native API-Anbindung der Oberfläche.
+If the browser is installed separately, set `CHROMIUM_PATH`. The comment and status browser tests use controlled domain data through the interface's real native API connection.
 
-## Anforderungsnachweise
+## Requirement evidence
 
-Öffne einen abgeschlossenen Lauf und wähle **Anforderungsnachweise → Jetzt
-lokal auswerten**. Die Factory liest Plan, Git-Stand und die letzte gültige
-Prüfkette. Sie speichert einen eigenen Bericht im Hub, ohne ein Modell zu
-starten oder eine Freigabe zu verändern. **Test zugeordnet** führt zur
-Quelle des Tests. Das Urteil über das tatsächliche Verhalten bleibt separat.
-[Anleitung und Grenzen der Auswertung](docs/requirement-evaluation.md)
+Open a completed run and choose **Requirement evidence → Evaluate locally now**.
+The Factory reads the plan, the Git revision and the last valid chain of checks.
+It saves a separate report in the Hub without starting a model or changing an
+approval. **Test assigned** leads to the source of the test. The verdict on the
+actual behavior stays separate.
+[Guide and limits of the evaluation](docs/requirement-evaluation.md)
 
-### Frühere Versuche vergleichen
+### Compare earlier attempts
 
-Unter **Monitoring** kannst du eine Fabrik auswählen. Die Tabelle
-**Versuche desselben Auftrags** verlinkt den unmittelbaren Vorgänger und
-seinen Nachfolger. Vergleiche Nacharbeit, Dauer, Eingriffe und Git-Basis.
-Achte auf den Einstieg unter der Lauf-ID. Wer mit einem geprüften Kandidaten
-wieder einsteigt, spart die Planungszeit. Eine einzelne schnellere
-Wiederholung belegt noch keine Verbesserung der Linie. Bei fehlenden
-Messwerten siehst du einen Strich. Offene Versuche sind gekennzeichnet.
-Ohne verknüpfte Versuche entfällt die Tabelle.
+Under **Monitoring** you can select a factory. The table **Attempts of the same
+order** links the immediate predecessor and its successor. Compare rework,
+duration, interventions and Git base. Note the entry point below the run ID.
+Re-entering with a checked candidate saves the planning time. A single faster
+repetition does not prove that the line has improved. Missing measurements are
+shown as a dash. Open attempts are marked. Without linked attempts, the table is
+omitted.
 
-## Review-Varianten vergleichen
+## Compare review variants
 
-Die [lokale Vergleichsdemo](docs/review-comparison.md) zeigt gepaarte
-Review-Versuche für dieselbe Suche in der Factory. Sie zeigt den Score
-neben einem zurückgehaltenen Verhaltenstest, Fehlalarmen und Abbrüchen.
+The [local comparison demo](docs/review-comparison.md) shows paired review
+attempts for the same search in the Factory. It shows the score next to a
+held-back behavior test, false positives and aborts.
 
-## Produktexperimente
+## Product experiments
 
-Das [Produktexperiment](docs/product-experiment.md) hat einen eigenen reproduzierbaren
-Browsertest mit echten Windmill-Jobs und einer lokalen Vorführung.
+The [product experiment](docs/product-experiment.md) has its own reproducible
+browser test with real Windmill jobs and a local demonstration.
 
-## Verbrauch eines Laufs
+## Usage of a run
 
-Bei neuen Läufen der Standardlinie zeigt die Kopfzeile Tokens und API-Gegenwert.
-Öffne die Anzeige für Summen je Station und die Station für Modell, Dauer und
-einzelne Aufrufe. Die Ansicht aktualisiert sich mit dem Lauf alle fünf Sekunden.
-Ein weiterer Besuch derselben Station zählt mit. Ein neuer Versuch hat eigene
-Summen. Der Designer und Verbindungstests laufen außerhalb des Auftrags.
+For new runs of the standard line, the header shows tokens and API equivalent.
+Open the display for totals per station, and the station for model, duration and
+individual calls. The view refreshes with the run every five seconds. Another
+visit to the same station is included. A new attempt has its own totals. The
+designer and connection tests run outside the order.
 
-Die Factory speichert pro Aufruf einen lokalen Datensatz unter
-`jobs/<step>/usage/` ohne Prompt, Antwort oder Zugangsdaten. Die Eingabe enthält
-Cache-Lese- und Schreibvorgänge, die Ausgabe enthält Reasoning, soweit gemeldet.
-Fehlende Details können in den Gesamtsummen enthalten sein. Fehlende Summen oder
-Tarife erscheinen als unbekannt oder anteilig. Bei Abbruch können noch Antworten
-ausstehen. Bei Sprowi erscheinen die verfügbaren Summen nach dem Planreview
-im Bericht und nach neuer Recherche in der Ideenwerkstatt.
+For each call, the Factory stores a local record under `jobs/<step>/usage/`
+without prompt, response or credentials. Input includes cache reads and writes,
+output includes reasoning where reported. Missing details may be contained in
+the totals. Missing totals or prices appear as unknown or partial. After a
+cancellation, responses may still be outstanding. For Sprowi, the available
+totals appear in the report after the plan review and in the idea workshop after
+new research.
 
-Der [Preiskatalog](windmill_factory/usage.py) enthält ausgewählte Standardtarife für Text
-in USD pro Million Tokens, mit fünf Minuten Cache-Schreibdauer bei Claude.
-Quellen sind die [OpenAI-Modellseiten](https://developers.openai.com/api/docs/models/gpt-6.2-sol),
-[Claude-Preise](https://platform.claude.com/docs/en/about-claude/pricing) und der
-[EZB-Referenzkurs vom 11.12.2026](https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/12/20261211.pdf).
-Tarife und Wechselkurs werden im Katalog manuell versioniert. Die Standardlinie
-speichert den Stand beim Start. Der API-Gegenwert ist eine Schätzung ohne
-Sondertarife, Zuschläge für langen Kontext, Tools oder Steuern. Gemeldete
-USD-Beträge und Credits erscheinen separat.
+The [price catalog](windmill_factory/usage.py) contains selected standard prices
+for text in USD per million tokens, with a five-minute cache write duration for
+Claude. Sources are the [OpenAI model pages](https://developers.openai.com/api/docs/models/gpt-6.2-sol),
+[Claude pricing](https://platform.claude.com/docs/en/about-claude/pricing) and the
+[ECB reference rate of 11 December 2026](https://www.ecb.europa.eu/stats/exchange/eurofxref/shared/pdf/2026/12/20261211.pdf).
+Prices and exchange rate are versioned manually in the catalog. The standard line
+saves the revision at the start. The API equivalent is an estimate without
+special rates, long-context surcharges, tools or taxes. Reported USD amounts and
+credits appear separately.
 
-Tests für diese Abläufe stehen in `tests/native/smoke.py`, `tests/native/login.py`,
+Tests for these processes are in `tests/native/smoke.py`, `tests/native/login.py`,
 `tests/native/test_station_effort.py`, `tests/native/test_portfolio_review.py`
-und `tests/status-browser.cjs`. Reale Abrechnungen sind nicht Teil der Tests.
+and `tests/status-browser.cjs`. Real billing is not part of the tests.
 
-## Budgets und Pausen in der Standardlinie
+## Budgets and pauses in the standard line
 
-Im Designer öffnest du die Fabrik oder eine KI-Station und wählst **Budget**.
-Du kannst Tokens, Euro oder beides begrenzen. Leere Felder erben die Vorgaben.
-Ohne Vorgabe gibt es kein Limit. Unter **Budgets für diesen Lauf** kannst du
-einzelne Werte für einen neuen Auftrag ändern. Eine Wiederholung startet mit
-neuen Zählern und den ursprünglichen Auftragsvorgaben. Freigaben während
-einer Pause gelten nur für den laufenden Versuch.
+In the designer, open the factory or an AI station and choose **Budget**. You can
+limit tokens, euros or both. Empty fields inherit the defaults. Without a default
+there is no limit. Under **Budgets for this run** you can change individual
+values for a new order. A repetition starts with new counters and the original
+order settings. Approvals during a pause apply only to the current attempt.
 
-Beispiel für die `factory.yaml` eines Startups, mit frei gewählten Beträgen
+Example for a startup's `factory.yaml`, with freely chosen amounts
 
 ```yaml
 version: 1
@@ -795,75 +777,72 @@ workflows:
           max_tokens: 500000
 ```
 
-Der Eurobetrag basiert auf dem API-Gegenwert des Aufrufs, bei fehlendem
-Tarif ersatzweise auf den gemeldeten USD-Kosten. Der Kurs bleibt für den
-Versuch fest. Die Anzeige warnt standardmäßig ab 80 Prozent. Wiederholte
-Besuche derselben Station zählen zusammen. Für jeden Lauf führt Windmill
-die Modellaufrufe der Standardlinie nacheinander aus. Der Hub prüft vor und
-nach jedem Aufruf die gesetzten Limits. **Ein einzelner Aufruf kann das
-Budget überschreiten.** Die Abrechnung des Anbieters kann abweichen.
+The euro amount is based on the API equivalent of the call or, if no price is
+available, on the reported USD cost. The rate stays fixed for the attempt. The
+display warns from 80 percent by default. Repeated visits to the same station are
+counted together. For each run, Windmill executes the standard line's model calls
+one after another. The Hub checks the limits before and after each call. **A
+single call can exceed the budget.** The provider's billing may differ.
 
-Sobald ein Limit erreicht ist, wartet der Lauf bis zu 30 Tage unter **Du bist
-dran**. Der Worker gibt seinen Platz frei. Checkout, Gespräch, noch nicht
-ausgeführte Modellantwort und Fortschritt bleiben in der privaten Laufzeit
-gespeichert. Die Datei `jobs/<step>/budget-resume.json` enthält den Kontext
-für die Fortsetzung und gehört nicht ins Repository. Gib für alle erreichten
-Limits neue Gesamtwerte über dem Verbrauch ein oder beende den Lauf.
-Fehlen Messdaten für ein gesetztes Limit, kannst du dieses Limit ausdrücklich
-für den Rest des Laufs aufheben oder den Lauf beenden. Planfreigaben bleiben
-separat. Alte Läufe, Designer-Chat und eigenständige Sprowi-Jobs behalten
-ihre bisherigen Regeln.
+As soon as a limit is reached, the run waits for up to 30 days under **Your
+turn**. The worker frees its slot. The checkout, conversation, model response
+that has not yet been executed and progress stay saved in the private runtime.
+The file `jobs/<step>/budget-resume.json` contains the context for resuming and
+does not belong in the repository. Enter new totals above the usage for all
+limits reached, or end the run. If measurements are missing for a limit, you can
+explicitly lift this limit for the rest of the run or end the run. Plan approvals
+stay separate. Old runs, the designer chat and standalone Sprowi jobs keep their
+previous rules.
 
-Die Tests in `tests/native/smoke.py` prüfen mehrere Pausen desselben Laufs,
-veraltete Entscheidungen und den Abschluss bis zum geprüften Git-Ergebnis.
-`tests/status-browser.cjs` prüft die Budgetfelder, das Speichern im Designer
-und die Freigabe. Die Git-Vererbung prüft `tests/native/test_contracts.py`.
+The tests in `tests/native/smoke.py` check several pauses of the same run,
+outdated decisions and completion up to the checked Git result.
+`tests/status-browser.cjs` checks the budget fields, saving in the designer and
+the approval. `tests/native/test_contracts.py` checks the Git inheritance.
 
-## Produktvision
+## Product vision
 
-[Von der Idee zum beobachtbaren Experiment](VISION.md) beschreibt die
-Aufgaben von Sprowi, Factory Hub und Startup-CLI. Zum Ausprobieren siehe
-[Recherche und Übergabe](docs/sprowi.md#vom-recherchelauf-zum-auftrag).
+[From idea to observable experiment](VISION.md) describes the tasks of Sprowi,
+Factory Hub and the Startup CLI. To try it out, see
+[Research and handoff](docs/sprowi.md#from-research-run-to-order).
 
-### Updates auf GitHub
+### Updates on GitHub
 
-Dependabot prüft Docker-Images, Python, npm und GitHub Actions wöchentlich.
-Sicherheitsupdates laufen unabhängig davon. Den Git-Verweis in der ADD-Zeile
-von `Windmill.Dockerfile` prüft [Watch Windmill releases](.github/workflows/windmill-watch.yml)
-täglich um 05:23 UTC und bei manuellem Start auf main. Für die neueste stabile
-Version erscheint ein Issue mit Versionsvergleich und Release Notes. Möglicherweise
-zutreffende Sicherheitsmeldungen erhalten je ein eigenes Issue mit dem Präfix
-`[Security]`, auch ohne neue Version. Unklare Versionsbereiche bitte manuell
-prüfen. Geschlossene Meldungen werden für denselben Tag bzw. dieselbe GHSA
-nicht erneut angelegt. Der Workflow aktualisiert die Laufzeit nicht automatisch.
+Dependabot checks Docker images, Python, npm and GitHub Actions weekly. Security
+updates run independently. [Watch Windmill releases](.github/workflows/windmill-watch.yml)
+checks the Git reference in the ADD line of `Windmill.Dockerfile` daily at 05:23
+UTC and when started manually on main. For the latest stable version, an issue
+appears with a version comparison and release notes. Security advisories that may
+apply each get their own issue with the prefix `[Security]`, even without a new
+version. Please check unclear version ranges manually. Closed notices are not
+created again for the same tag or the same GHSA. The workflow does not update the
+runtime automatically.
 
-Lokaler Probelauf mit angemeldeter GitHub CLI: `python3 scripts/windmill_watch.py`.
+Local trial run with a signed-in GitHub CLI: `python3 scripts/windmill_watch.py`.
 
-## Markenfarben
+## Brand colors
 
-Die Website pflegt die [Farbvarianten und Logos](https://github.com/Deploy-your-Startup/deploy-your-startup-website/tree/main/frontend/brand).
-Kopiere die exportierte Datei `frontend/public/brand.css` als `static/palette.css` in den Hub.
-Der Hub lädt sie lokal ohne Zugriff auf die Website. Zum Umschalten im Hub genügt
-`data-brand="blue"` oder `data-brand="gold"` am HTML-Wurzelelement in `static/index.html`.
-Ohne Attribut gilt die exportierte Vorgabe. Die Farben der Maschinen und der
-Auftragszustände bleiben davon unabhängig.
+The website maintains the [color variants and logos](https://github.com/Deploy-your-Startup/deploy-your-startup-website/tree/main/frontend/brand).
+Copy the exported file `frontend/public/brand.css` to the Hub as `static/palette.css`.
+The Hub loads it locally without accessing the website. To switch in the Hub, set
+`data-brand="blue"` or `data-brand="gold"` on the HTML root element in `static/index.html`.
+Without the attribute, the exported default applies. The colors of the machines and the
+order states are independent of it.
 
-### Bilder in der automatischen Abnahme
+### Images in the automated review
 
-Für eine ausgewählte `checks.*`-Aktion mit `evidence` kann das Projekt in
-`factory-interface.yaml` zusätzlich `review_images: true` setzen. Das erlaubt
-die Übertragung der Vorher- und Nachherbilder an den Modellanbieter der
-Reviewstation. Nur synthetische Daten verwenden und ein bildfähiges Modell wählen.
-Ohne diese Option bleiben die Bilder aus den Modellanfragen heraus.
-Der Worker prüft die Belege am Liefercommit und bindet die PNGs bei jedem
-Reviewaufruf in der Reihenfolge der Szenen ein. Bei abweichenden Hashes
-stoppt die Prüfung. Freigaben und Veröffentlichung bleiben unverändert.
+For a selected `checks.*` action with `evidence`, the project can additionally set
+`review_images: true` in `factory-interface.yaml`. This permits the before and after
+images to be sent to the review station's model provider. Use synthetic data only and
+choose a model that supports images. Without this option, the images stay out of the
+model requests. The worker checks the evidence against the delivery commit and includes
+the PNGs in scene order in every review call. If hashes differ, the check stops.
+Approvals and publication stay unchanged.
 
-### Freigaben unter Windmill OSS 1.910
+### Approvals with Windmill OSS 1.910
 
-Die authentifizierte Hub-Aktion prüft die Entscheidung und fordert für den
-aktuellen Warteschritt eine native Windmill-Signatur an. Die UI erhält keine
-Signatur. Der Flow prüft die Entscheidung und den Planstand beim Fortsetzen
-erneut. Die separate Windmill-Option für angemeldete Genehmiger verlangt in
-diesem Build Enterprise. Bereits gestartete Flows behalten ihren bisherigen
-Graphen. Bei einem dort blockierten Freigabeschritt ist ein neuer Versuch nötig.
+The authenticated Hub action checks the decision and requests a native Windmill
+signature for the current waiting step. The UI never receives a signature. When
+resuming, the flow checks the decision and the plan revision again. Windmill's
+separate option for signed-in approvers requires Enterprise in this build. Flows that
+have already started keep their previous graph. If an approval step is blocked there,
+a new attempt is needed.

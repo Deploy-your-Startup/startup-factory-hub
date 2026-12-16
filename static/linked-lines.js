@@ -52,8 +52,8 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
     $('linked-lines-picker').disabled = busy || dirty() || !enough;
     $('linked-lines-start').disabled = busy || dirty() || count !== 2;
     $('linked-lines-selection').textContent = enough
-      ? count === 2 ? 'Zwei Ergebnisse ausgewählt.' : 'Wähle genau zwei Ergebnisse.'
-      : 'Für einen Integrationslauf brauchst du zwei geprüfte Ergebnisse.';
+      ? count === 2 ? 'Two results selected.' : 'Choose exactly two results.'
+      : 'You need two checked results for an integration run.';
     reload.hidden = Boolean(config?.available && !config.enabled && !hasPolicy(config) && !stale && !error.textContent);
     reload.disabled = busy;
   }
@@ -74,14 +74,14 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
   async function load() {
     const request = session;
     request.busy = true;
-    status.textContent = 'Verknüpfung wird geladen …';
+    status.textContent = 'Loading linked results …';
     error.textContent = '';
     syncControls();
     try {
       const config = await api(request.path);
       if (!active(request)) return;
       showConfig(config);
-      status.textContent = config.available ? '' : 'Verbinde zuerst ein Repository mit dieser Fabrik.';
+      status.textContent = config.available ? '' : 'Connect a repository to this factory first.';
       error.textContent = config.error || '';
     } catch (failure) {
       if (!active(request)) return;
@@ -111,14 +111,14 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
     if (save.disabled) return;
     const request = session;
     request.busy = true;
-    status.textContent = 'Einstellungen werden gespeichert …';
+    status.textContent = 'Saving settings …';
     error.textContent = '';
     syncControls();
     try {
       const config = await api(request.path, {revision: request.config.revision, ...changes()});
       if (!active(request)) return;
       showConfig(config);
-      status.textContent = 'Einstellungen gespeichert.';
+      status.textContent = 'Settings saved.';
       error.textContent = config.error || '';
     } catch (failure) {
       if (!active(request)) return;
@@ -137,7 +137,7 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
     if ($('linked-lines-start').disabled) return;
     const request = session;
     request.busy = true;
-    status.textContent = 'Integrationslauf wird gestartet …';
+    status.textContent = 'Starting integration run …';
     error.textContent = '';
     syncControls();
     try {
@@ -146,7 +146,7 @@ export function initLinkedLines({api, getContext, selectRun, toast}) {
         dialog.close();
         await selectRun(run.id);
       } else {
-        toast('Integrationslauf gestartet.');
+        toast('Integration run started.');
       }
     } catch (failure) {
       if (!active(request)) return;

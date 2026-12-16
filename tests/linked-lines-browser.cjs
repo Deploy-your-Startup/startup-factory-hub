@@ -16,19 +16,19 @@ print(json.dumps([feature, integration_line.resolve(feature)]))
 `], {cwd:root, encoding:'utf8'}));
 
 const factory = {id:'studio', name:'Studio', project_id:'atlas', configuration:flow};
-const emptyFactory = {id:'empty', name:'Neue Fabrik', project_id:null, configuration:flow};
+const emptyFactory = {id:'empty', name:'New factory', project_id:null, configuration:flow};
 const base_sha = 'a'.repeat(40);
 const eligible = [
-  {run_id:'form', sha:'1'.repeat(40), title:'Formular prüfen'},
-  {run_id:'list', sha:'2'.repeat(40), title:'Liste verbessern'},
-  {run_id:'copy', sha:'3'.repeat(40), title:'Beschriftungen prüfen'},
+  {run_id:'form', sha:'1'.repeat(40), title:'Check form'},
+  {run_id:'list', sha:'2'.repeat(40), title:'Improve list'},
+  {run_id:'copy', sha:'3'.repeat(40), title:'Check labels'},
 ];
 const run = (id, task, extra = {}) => ({
   id, factory_id:'studio', project_id:'atlas', order_id:id, task, state:'completed', stage:'result',
   created:1700000000, messages:[], base_sha, configuration:{flow}, ...extra,
 });
 const sourceRuns = eligible.map(source => run(source.run_id, source.title));
-const linkedRun = run('integration','Formular und Liste integrieren', {
+const linkedRun = run('integration','Integrate form and list', {
   state:'running', stage:'merge_candidates', created:1700000001, configuration:{flow:integration},
   run_inputs:eligible.slice(0,2).map(source => ({...source, base_sha})),
 });
@@ -66,7 +66,7 @@ async function main() {
         if (conflict) {
           conflict = false;
           config.revision = 'rev-2';
-          return route.fulfill({status:409,json:{detail:'Die Verknüpfung wurde inzwischen geändert.'}});
+          return route.fulfill({status:409,json:{detail:'The link has changed in the meantime.'}});
         }
         config = {...config, ...value, revision:'rev-saved', eligible:value.enabled ? eligible : []};
         return send(config);
@@ -77,7 +77,7 @@ async function main() {
         assert.deepEqual(value,{run_ids:['form','list']});
         if (rejected) {
           rejected = false;
-          return route.fulfill({status:409,json:{detail:'Ein anderes Ergebnis ist bereits in Arbeit.'}});
+          return route.fulfill({status:409,json:{detail:'Another result is already in progress.'}});
         }
         state.runs.push(linkedRun);
         config.last_run_id = linkedRun.id;
@@ -92,11 +92,11 @@ async function main() {
     });
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','linked-lines-fixture'));
     const button = name => page.getByRole('button',{name,exact:true});
-    const dialog = page.getByRole('dialog',{name:'Ergebnisse verknüpfen'});
-    const enable = dialog.getByRole('checkbox',{name:'Verknüpfung aktivieren'});
-    const auto = dialog.getByRole('checkbox',{name:'Automatisch starten'});
-    const save = button('Einstellungen speichern');
-    const start = button('Integrationslauf starten');
+    const dialog = page.getByRole('dialog',{name:'Link results'});
+    const enable = dialog.getByRole('checkbox',{name:'Enable linking'});
+    const auto = dialog.getByRole('checkbox',{name:'Start automatically'});
+    const save = button('Save settings');
+    const start = button('Start integration run');
     const openDesigner = id => page.goto(origin+'/?fabrik='+id+'&view=design');
 
     // GIVEN a regular production line, WHEN opening its designer, THEN the
@@ -106,9 +106,9 @@ async function main() {
     await page.locator('#runs-designer').waitFor();
     assert.ok(await card.isHidden());
     await openDesigner('studio');
-    await page.locator('#designer-hall').getByRole('link',{name:'Umsetzen bearbeiten'}).waitFor();
+    await page.locator('#designer-hall').getByRole('link',{name:'Implement · Edit'}).waitFor();
     assert.deepEqual(requests,[]);
-    await button('Ergebnisse verknüpfen').click();
+    await button('Link results').click();
     await enable.waitFor();
     assert.ok(!await enable.isChecked() && await auto.isDisabled());
     assert.ok(await save.isDisabled() && await start.isHidden());
@@ -116,35 +116,35 @@ async function main() {
     // A stale settings revision preserves the server's copy and exposes a reload.
     await enable.check();
     await save.click();
-    await dialog.getByRole('alert').getByText(/inzwischen geändert/).waitFor();
+    await dialog.getByRole('alert').getByText(/has changed in the meantime/).waitFor();
     assert.ok(await save.isDisabled());
-    await button('Neu laden').click();
+    await button('Reload').click();
     await page.locator('#linked-lines-enabled:enabled').waitFor();
     assert.ok(!await enable.isChecked());
 
     await enable.check();
     await auto.check();
     await save.click();
-    await dialog.getByText('Einstellungen gespeichert.',{exact:true}).waitFor();
+    await dialog.getByText('Settings saved.',{exact:true}).waitFor();
     assert.deepEqual(requests.at(-1),{method:'POST',value:{revision:'rev-2',enabled:true,automatic:true}});
 
     // The configuration remains per factory and the chooser requires exactly two sources.
     await page.keyboard.press('Escape');
     await page.setViewportSize({width:360,height:800});
     await openDesigner('empty');
-    await button('Ergebnisse verknüpfen').click();
-    await dialog.getByText('Verbinde zuerst ein Repository mit dieser Fabrik.').waitFor();
+    await button('Link results').click();
+    await dialog.getByText('Connect a repository to this factory first.').waitFor();
     assert.ok(await enable.isHidden());
     await page.keyboard.press('Escape');
     await openDesigner('studio');
-    await button('Ergebnisse verknüpfen').click();
-    const first = dialog.getByRole('checkbox',{name:/Formular prüfen/});
-    const second = dialog.getByRole('checkbox',{name:/Liste verbessern/});
-    const third = dialog.getByRole('checkbox',{name:/Beschriftungen prüfen/});
+    await button('Link results').click();
+    const first = dialog.getByRole('checkbox',{name:/Check form/});
+    const second = dialog.getByRole('checkbox',{name:/Improve list/});
+    const third = dialog.getByRole('checkbox',{name:/Check labels/});
     await first.waitFor();
     assert.ok(await auto.isChecked());
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
-    assert.match(await dialog.innerText(), /Formular prüfen\s+111111111111/);
+    assert.match(await dialog.innerText(), /Check form\s+111111111111/);
     await first.check();
     assert.ok(await start.isDisabled());
     await second.check();
@@ -152,45 +152,45 @@ async function main() {
     assert.ok(await start.isDisabled());
     await third.uncheck();
     await start.click();
-    await dialog.getByRole('alert').getByText(/bereits in Arbeit/).waitFor();
+    await dialog.getByRole('alert').getByText(/already in progress/).waitFor();
     assert.ok(await first.isChecked() && await second.isChecked());
     await start.click();
     await dialog.waitFor({state:'hidden'});
 
-    const sourceList = page.getByRole('region',{name:'Verknüpfte Ergebnisse'});
+    const sourceList = page.getByRole('region',{name:'Linked results'});
     await sourceList.waitFor();
     assert.equal(new URL(page.url()).search,'?run=integration');
-    assert.match(await page.locator('#run-line').innerText(),/Integrationslinie/);
-    assert.match(await sourceList.innerText(),/Stand 111111111111\s+Basis aaaaaaaaaaaa/);
-    const merge = page.locator('#factory-hall').getByRole('link',{name:'Ergebnisse zusammenführen'});
+    assert.match(await page.locator('#run-line').innerText(),/Integration line/);
+    assert.match(await sourceList.innerText(),/Revision 111111111111\s+Base aaaaaaaaaaaa/);
+    const merge = page.locator('#factory-hall').getByRole('link',{name:'Combine results'});
     assert.equal(await merge.getAttribute('data-station'),'merge_candidates');
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await merge.click();
-    await page.getByRole('dialog',{name:'Ergebnisse zusammenführen'}).waitFor();
+    await page.getByRole('dialog',{name:'Combine results'}).waitFor();
     await page.keyboard.press('Escape');
-    await sourceList.getByRole('link',{name:/Formular prüfen/}).click();
+    await sourceList.getByRole('link',{name:/Check form/}).click();
     await page.waitForURL(origin+'/?run=form');
-    await page.locator('#factory-hall').getByRole('link',{name:'Umsetzen'}).waitFor();
+    await page.locator('#factory-hall').getByRole('link',{name:'Implement'}).waitFor();
     assert.ok(await sourceList.isHidden());
 
     await page.goto(origin+'/?fabrik=studio&view=runs');
     const entry = page.locator('#runs-content a[href="?run=integration"]');
-    await entry.getByText(/Integrationslinie/).waitFor();
-    assert.match(await page.locator('#runs-designer').innerText(),/Keine offenen Läufe/);
+    await entry.getByText(/Integration line/).waitFor();
+    assert.match(await page.locator('#runs-designer').innerText(),/No open runs/);
     await card.waitFor();
-    assert.match(await card.innerText(),/Integrationslinie/);
-    assert.match(await card.innerText(),/9 Stationen · 1 offen/);
-    assert.match(await page.locator('#runs-count').innerText(),/2 Produktionslinien/);
+    assert.match(await card.innerText(),/Integration line/);
+    assert.match(await card.innerText(),/9 stations · 1 open/);
+    assert.match(await page.locator('#runs-count').innerText(),/2 production lines/);
     const line = {entry:'intake',spine:['intake'],stations:{
-      intake:{label:'Auftrag prüfen',uses:'feature.prepare',crew:'machine',on:{}}
+      intake:{label:'Review order',uses:'feature.prepare',crew:'machine',on:{}}
     }};
     state.portfolio = {ideas:[],discovery:line,halls:[{name:'Atlas',line,runs:[],receipt:null}]};
-    state.experiment_line = {...flow,line_label:'Produktexperiment'};
+    state.experiment_line = {...flow,line_label:'Product experiment'};
     factory.integration_line = integration;
     await page.setViewportSize({width:1118,height:780});
     await page.reload();
     await card.waitFor();
-    assert.match(await page.locator('#runs-count').innerText(),/4 Produktionslinien · 4 Läufe · 1 offen/);
+    assert.match(await page.locator('#runs-count').innerText(),/4 production lines · 4 runs · 1 open/);
     const cards = page.locator('#production-lines .production-line:visible');
     assert.equal(await cards.count(),4);
     assert.equal(new Set(await cards.evaluateAll(items=>items.map(item=>item.offsetTop))).size,2);
@@ -201,25 +201,25 @@ async function main() {
     state.runs = [...sourceRuns];
     await page.goto(origin+'/?fabrik=studio&view=runs');
     await card.waitFor();
-    assert.match(await card.innerText(),/Keine offenen Läufe/);
+    assert.match(await card.innerText(),/No open runs/);
     await card.click();
     await dialog.waitFor();
     await page.keyboard.press('Escape');
     await openDesigner('studio');
-    await button('Ergebnisse verknüpfen').click();
-    await dialog.getByRole('link',{name:/Letzten Integrationslauf öffnen/}).waitFor();
+    await button('Link results').click();
+    await dialog.getByRole('link',{name:/Open latest integration run/}).waitFor();
 
     // A project-owned route replaces the switches and leaves manual starts available.
     config = {...config, release_check:{
       check:'git_merge', next:{clean:'complete', conflict:'integration', failed:'stop'},
     }};
     const configWrites = requests.filter(request => request.method === 'POST').length;
-    await button('Neu laden').click();
-    const rule = dialog.getByRole('region',{name:'Git-Prüfung vor der Auslieferung'});
+    await button('Reload').click();
+    const rule = dialog.getByRole('region',{name:'Git check before delivery'});
     await rule.waitFor();
-    assert.match(await rule.innerText(),/Konfliktfrei\s+Ergebnis abschließen/);
-    assert.match(await rule.innerText(),/Konflikt erkannt\s+Integrationslauf starten/);
-    assert.match(await rule.innerText(),/Prüfung fehlgeschlagen\s+Auslieferung stoppen/);
+    assert.match(await rule.innerText(),/No conflicts\s+Complete result/);
+    assert.match(await rule.innerText(),/Conflict detected\s+Start integration run/);
+    assert.match(await rule.innerText(),/Check failed\s+Stop delivery/);
     assert.ok(await save.isHidden() && await auto.isHidden() && await enable.isHidden());
     await first.check();
     await second.check();
@@ -230,27 +230,27 @@ async function main() {
     // Publishing stays blocked while the release check runs and after it routes a conflict.
     const checkedFlow = {...flow, release_check:config.release_check};
     sourceRuns[0].configuration = {flow:checkedFlow};
-    await sourceList.getByRole('link',{name:/Formular prüfen/}).click();
-    const receipt = page.getByRole('region',{name:'Prüfung vor der Auslieferung'});
-    const integrationLink = receipt.getByRole('link',{name:'Integrationslauf öffnen →'});
-    await page.getByRole('region',{name:'Aktueller Laufstatus'}).getByText('Auslieferungsprüfung läuft',{exact:true}).waitFor();
+    await sourceList.getByRole('link',{name:/Check form/}).click();
+    const receipt = page.getByRole('region',{name:'Check before delivery'});
+    const integrationLink = receipt.getByRole('link',{name:'Open integration run →'});
+    await page.getByRole('region',{name:'Current run status'}).getByText('Delivery check running',{exact:true}).waitFor();
     assert.ok(await receipt.isHidden());
-    const handoff = page.locator('#factory-hall').getByRole('link',{name:'Übergabe',exact:true});
-    const process = page.getByRole('dialog',{name:'Übergabe'});
-    const publish = button('Pull Request erstellen ↗');
+    const handoff = page.locator('#factory-hall').getByRole('link',{name:'Handoff',exact:true});
+    const process = page.getByRole('dialog',{name:'Handoff'});
+    const publish = button('Create pull request ↗');
     await handoff.click();
     await process.waitFor();
     assert.ok(await publish.isHidden());
     sourceRuns[0].release_decision = {
-      outcome:'conflict', target:'integration', summary:'Ein Konflikt wird auf der Integrationslinie bearbeitet.',
+      outcome:'conflict', target:'integration', summary:'A conflict is handled on the integration line.',
       conflicts:['ui/forms.ts'], partners:['list'],
     };
-    await page.locator('#run-release-route').filter({hasText:'Konflikt erkannt · An Integrationslinie'}).waitFor();
+    await page.locator('#run-release-route').filter({hasText:'Conflict detected · To integration line'}).waitFor();
     assert.ok(await publish.isHidden());
     await page.keyboard.press('Escape');
-    await receipt.getByText('Konflikt erkannt · An Integrationslinie').waitFor();
+    await receipt.getByText('Conflict detected · To integration line').waitFor();
     assert.match(await receipt.innerText(),/ui\/forms\.ts/);
-    assert.equal(await receipt.getByRole('link',{name:'Liste verbessern'}).getAttribute('href'),'?run=list');
+    assert.equal(await receipt.getByRole('link',{name:'Improve list'}).getAttribute('href'),'?run=list');
     assert.ok(await integrationLink.isHidden());
     sourceRuns[0].release_decision.run_id = 'integration';
     await integrationLink.click();
@@ -258,16 +258,16 @@ async function main() {
     assert.ok(await receipt.isHidden());
 
     sourceRuns[1].configuration = {flow:checkedFlow};
-    sourceRuns[1].release_decision = {outcome:'clean', target:'complete', summary:'Die Git-Zusammenführung war konfliktfrei.'};
-    await sourceList.getByRole('link',{name:/Liste verbessern/}).click();
-    await receipt.getByText('Konfliktfrei · Ergebnis abgeschlossen').waitFor();
+    sourceRuns[1].release_decision = {outcome:'clean', target:'complete', summary:'The Git merge had no conflicts.'};
+    await sourceList.getByRole('link',{name:/Improve list/}).click();
+    await receipt.getByText('No conflicts · Result completed').waitFor();
     await handoff.click();
     await publish.waitFor();
 
     sourceRuns[2].configuration = {flow:checkedFlow};
-    sourceRuns[2].release_decision = {outcome:'failed', target:'stop', summary:'Die Git-Prüfung konnte nicht abgeschlossen werden.'};
+    sourceRuns[2].release_decision = {outcome:'failed', target:'stop', summary:'The Git check could not be completed.'};
     await page.goto(origin+'/?run=copy');
-    await receipt.getByText('Prüfung fehlgeschlagen · Auslieferung gestoppt').waitFor();
+    await receipt.getByText('Check failed · Delivery stopped').waitFor();
     assert.ok(await integrationLink.isHidden());
     await handoff.click();
     await process.waitFor();
@@ -280,9 +280,9 @@ async function main() {
     config = {...config, trigger:'routing', enabled:false, automatic:false,
       routing:{start:'scope', stations:{scope}}};
     await openDesigner('studio');
-    await button('Ergebnisse verknüpfen').click();
-    const routes = dialog.getByRole('region',{name:'Wege vor der Auslieferung'});
-    await routes.getByRole('heading',{name:/Start.*scope.*Geänderte Dateien/}).waitFor();
+    await button('Link results').click();
+    const routes = dialog.getByRole('region',{name:'Routes before delivery'});
+    await routes.getByRole('heading',{name:/Start.*scope.*Changed files/}).waitFor();
     assert.match(await routes.innerText(),/backend\/\*\.lock, ui\/<em>test<\/em>\.ts/);
     assert.equal(await routes.locator('em').count(),0);
     assert.ok(await save.isHidden() && await enable.isHidden() && await start.isHidden());
@@ -295,12 +295,12 @@ async function main() {
       scope:{...scope,next:{matched:'compare',unmatched:'compare',failed:'stop'}},
     }};
     config = {...config, enabled:true, routing};
-    await button('Neu laden').click();
-    await routes.getByRole('heading',{name:/compare.*Git-Prüfung/}).waitFor();
+    await button('Reload').click();
+    await routes.getByRole('heading',{name:/compare.*Git check/}).waitFor();
     assert.deepEqual(await routes.locator('h4 code').allTextContents(),['scope','compare','integration']);
-    assert.match(await routes.innerText(),/Passende Datei geändert\s+compare/);
-    assert.match(await routes.innerText(),/Konflikt erkannt\s+integration/);
-    assert.match(await routes.innerText(),/Integrationslauf abgeschlossen\s+Auslieferung stoppen/);
+    assert.match(await routes.innerText(),/Matching file changed\s+compare/);
+    assert.match(await routes.innerText(),/Conflict detected\s+integration/);
+    assert.match(await routes.innerText(),/Integration run completed\s+Stop delivery/);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     assert.ok(await start.isDisabled() && await save.isHidden());
     assert.equal(requests.filter(request => request.method === 'POST').length,configWrites);
@@ -310,24 +310,24 @@ async function main() {
     sourceRuns[0].configuration = {flow:{...flow,routing}};
     delete sourceRuns[0].release_decision;
     await page.goto(origin+'/?run=form');
-    await page.getByRole('region',{name:'Aktueller Laufstatus'}).getByText('Auslieferungsprüfung läuft',{exact:true}).waitFor();
+    await page.getByRole('region',{name:'Current run status'}).getByText('Delivery check running',{exact:true}).waitFor();
     await handoff.click();
     await process.waitFor();
     assert.ok(await publish.isHidden());
     await page.keyboard.press('Escape');
-    const steps = receipt.getByRole('list',{name:'Gewählter Weg'});
+    const steps = receipt.getByRole('list',{name:'Chosen route'});
     sourceRuns[0].release_decision = {
-      outcome:'conflict',target:'integration',run_id:'integration',summary:'Der Integrationslauf wurde gestartet.',
+      outcome:'conflict',target:'integration',run_id:'integration',summary:'The integration run was started.',
       steps:[
-        {station:'scope',uses:'changed_files',outcome:'matched',target:'compare',summary:'Eine Datei passt.',matches:['backend/uv.lock']},
+        {station:'scope',uses:'changed_files',outcome:'matched',target:'compare',summary:'One file matches.',matches:['backend/uv.lock']},
         {station:'compare',uses:'git_merge',outcome:'conflict',target:'integration'},
         {station:'integration',uses:'workflow',outcome:'started',target:'integration'},
       ],
     };
     await steps.waitFor();
-    assert.match(await steps.innerText(),/scope · Passende Datei geändert → compare\s+Eine Datei passt\./);
-    assert.match(await steps.innerText(),/compare · Konflikt erkannt → integration\s+integration · Integrationslauf gestartet/);
-    await steps.getByText('Passende Dateien (1)').click();
+    assert.match(await steps.innerText(),/scope · Matching file changed → compare\s+One file matches\./);
+    assert.match(await steps.innerText(),/compare · Conflict detected → integration\s+integration · Integration run started/);
+    await steps.getByText('Matching files (1)').click();
     await steps.getByText('backend/uv.lock').waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     Object.assign(linkedRun,{state:'completed',stage:'result',
@@ -338,17 +338,17 @@ async function main() {
     await process.waitFor();
     assert.ok(await publish.isHidden());
     await page.keyboard.press('Escape');
-    linkedRun.release_decision = {outcome:'completed',target:'stop',summary:'Die Regel hält das Ergebnis zurück.',
+    linkedRun.release_decision = {outcome:'completed',target:'stop',summary:'The rule holds back the result.',
       steps:[{station:'integration',uses:'workflow',outcome:'completed',target:'stop'}]};
-    await receipt.getByText('Integrationslauf abgeschlossen · Auslieferung gestoppt').waitFor();
-    assert.match(await steps.innerText(),/integration · Integrationslauf abgeschlossen → Auslieferung stoppen/);
+    await receipt.getByText('Integration run completed · Delivery stopped').waitFor();
+    assert.match(await steps.innerText(),/integration · Integration run completed → Stop delivery/);
     await handoff.click();
     await process.waitFor();
     assert.ok(await publish.isHidden());
 
     // A compatible result skips the workflow entirely and allows publication.
     sourceRuns[1].configuration = {flow:{...flow,routing}};
-    sourceRuns[1].release_decision = {outcome:'clean',target:'complete',summary:'Keine Konflikte.',
+    sourceRuns[1].release_decision = {outcome:'clean',target:'complete',summary:'No conflicts found.',
       steps:[
         {station:'scope',uses:'changed_files',outcome:'unmatched',target:'compare'},
         {station:'compare',uses:'git_merge',outcome:'clean',target:'complete'},
@@ -356,26 +356,26 @@ async function main() {
     await page.goto(origin+'/?run=list');
     await steps.waitFor();
     assert.equal(await steps.getByRole('listitem').count(),2);
-    assert.match(await steps.innerText(),/compare · Konfliktfrei → Ergebnis abschließen/);
+    assert.match(await steps.innerText(),/compare · No conflicts → Complete result/);
     assert.ok(await integrationLink.isHidden());
     await handoff.click();
     await publish.waitFor();
     // Multiple conflicts stop dispatch and expose the manual selection path.
     sourceRuns[2].configuration = {flow:{...flow,routing}};
-    sourceRuns[2].release_decision = {outcome:'conflict',target:'stop',summary:'Mehrere Ergebnisse stehen in Konflikt.',
+    sourceRuns[2].release_decision = {outcome:'conflict',target:'stop',summary:'Several results conflict.',
       selection_required:true,partners:['form','list'],
       steps:[{station:'integration',uses:'workflow',outcome:'selection_required',target:'stop'}]};
     await page.goto(origin+'/?run=copy');
-    await steps.getByText(/Manuelle Auswahl erforderlich/).waitFor();
+    await steps.getByText(/Manual selection required/).waitFor();
     assert.equal(await receipt.getByRole('link',{name:'Designer'}).getAttribute('href'),'?fabrik=studio&view=design');
     assert.ok(await integrationLink.isHidden());
     // Completed work may still be held, or belong to an integration run.
     await page.goto(origin+'/?fabrik=studio&view=runs');
     const history = page.locator('#runs-content');
-    await history.getByRole('link',{name:/Formular prüfen.*An Integrationslinie übergeben/}).waitFor();
-    await history.getByRole('link',{name:/Liste verbessern.*Ergebnis bereit/}).waitFor();
-    await history.getByRole('link',{name:/Beschriftungen prüfen.*Manuelle Auswahl erforderlich/}).waitFor();
-    await history.getByRole('link',{name:/Formular und Liste integrieren.*Auslieferung gestoppt/}).waitFor();
+    await history.getByRole('link',{name:/Check form.*Handed over to the integration line/}).waitFor();
+    await history.getByRole('link',{name:/Improve list.*Result ready/}).waitFor();
+    await history.getByRole('link',{name:/Check labels.*Manual selection required/}).waitFor();
+    await history.getByRole('link',{name:/Integrate form and list.*Delivery stopped/}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     console.log('PASS linked lines: settings, source selection, provenance, mobile, project routing, publication state and async receipt updates');

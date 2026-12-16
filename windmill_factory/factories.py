@@ -53,15 +53,15 @@ def public(value):
 def require(factory_id):
     value = core.get("factories", factory_id)
     if not value:
-        raise ValueError("Fabrik nicht gefunden.")
+        raise ValueError("Factory not found.")
     return value
 
 
 def create(name, project_id=None, *, registry=None):
     if not name.strip() or len(name.strip()) > 80:
-        raise ValueError("Gib der Fabrik einen Namen mit höchstens 80 Zeichen.")
+        raise ValueError("Give the factory a name of at most 80 characters.")
     if project_id and not core.get("projects", project_id):
-        raise ValueError("Repository nicht gefunden.")
+        raise ValueError("Repository not found.")
     with core.LOCK:
         value = {
             "id": uuid.uuid4().hex[:12],
@@ -78,9 +78,9 @@ def create(name, project_id=None, *, registry=None):
 
 def update(factory_id, name, project_id=None):
     if not name.strip() or len(name.strip()) > 80:
-        raise ValueError("Gib der Fabrik einen Namen mit höchstens 80 Zeichen.")
+        raise ValueError("Give the factory a name of at most 80 characters.")
     if project_id and not core.get("projects", project_id):
-        raise ValueError("Repository nicht gefunden.")
+        raise ValueError("Repository not found.")
     with core.LOCK:
         value = require(factory_id)
         value.update(name=name.strip(), project_id=project_id)
@@ -94,7 +94,7 @@ def default_for_project(project_id):
         migrate()
         choices = [f for f in core.all_items("factories") if f.get("project_id") == project_id]
     if len(choices) > 1:
-        raise ValueError("Dieses Repository gehört zu mehreren Fabriken. Bitte eine Fabrik auswählen.")
+        raise ValueError("This repository belongs to several factories. Please choose a factory.")
     if not choices:
-        raise ValueError("Für dieses Repository fehlt eine Fabrik.")
+        raise ValueError("There is no factory for this repository.")
     return choices[0]

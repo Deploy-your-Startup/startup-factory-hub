@@ -1,15 +1,15 @@
-const number = new Intl.NumberFormat('de-DE');
+const number = new Intl.NumberFormat('en-GB');
 export function money(value, currency = 'EUR') {
-  if (value == null) return 'unbekannt';
-  const format = new Intl.NumberFormat('de-DE', {style:'currency', currency, maximumFractionDigits:4});
+  if (value == null) return 'unknown';
+  const format = new Intl.NumberFormat('en-GB', {style:'currency', currency, maximumFractionDigits:4});
   return value > 0 && value < 0.0001 ? '< ' + format.format(0.0001) : format.format(value);
 }
 
 function totals(row) {
-  const part = key => row[key] != null && row[key + '_missing'] ? ' (anteilig)' : '';
-  const count = row.total == null ? 'Tokens unbekannt' : number.format(row.total) + ' Tokens' + part('total');
-  const api = 'API-Gegenwert ' + money(row.api_eur) + part('api_usd');
-  const reported = row.reported_usd == null ? '' : ' · Gemeldet ' + money(row.reported_eur) + part('reported_usd');
+  const part = key => row[key] != null && row[key + '_missing'] ? ' (partial)' : '';
+  const count = row.total == null ? 'Tokens unknown' : number.format(row.total) + ' tokens' + part('total');
+  const api = 'API equivalent ' + money(row.api_eur) + part('api_usd');
+  const reported = row.reported_usd == null ? '' : ' · Reported ' + money(row.reported_eur) + part('reported_usd');
   return count + ' · ' + api + reported;
 }
 
@@ -20,29 +20,29 @@ export function showUsage(detail) {
   if (!usage) return;
   if (panel.dataset.run !== detail.run.id) panel.open = false;
   panel.dataset.run = detail.run.id;
-  panel.querySelector('summary').textContent = usage.summary.calls ? totals(usage.summary) : 'Noch keine Modellaufrufe';
+  panel.querySelector('summary').textContent = usage.summary.calls ? totals(usage.summary) : 'No model calls yet';
   const body = panel.querySelector('div');
   const open = new Set([...body.querySelectorAll('details[open]')].map(d => d.dataset.stage));
   body.replaceChildren();
   const fx = usage.pricing;
   const note = document.createElement('p');
-  note.textContent = 'API-Gegenwert zum Standardtarif · Katalog ' + fx.version +
-    ' · 1 € = ' + number.format(fx.usd_per_eur) + ' USD (EZB ' + fx.fx_date +
-    ') · Abo und tatsächliche Abrechnung können abweichen. Anteilig bedeutet, dass Angaben fehlen.';
+  note.textContent = 'API equivalent at the standard rate · Catalog ' + fx.version +
+    ' · 1 € = ' + number.format(fx.usd_per_eur) + ' USD (ECB ' + fx.fx_date +
+    ') · Subscription and actual billing may differ. Partial means that some data is missing.';
   body.append(note);
   for(const row of usage.limits||[]){
-    const title = row.scope === 'run' ? 'Gesamtlauf' : detail.run.configuration.flow.stations[row.scope].label;
-    const format = row.key === 'max_cost' ? value => money(value) : value => number.format(value)+' Tokens';
+    const title = row.scope === 'run' ? 'Entire run' : detail.run.configuration.flow.stations[row.scope].label;
+    const format = row.key === 'max_cost' ? value => money(value) : value => number.format(value)+' tokens';
     const item = document.createElement('label');
     item.className = 'budget-meter';
     const meter = document.createElement('progress');
     meter.max = row.limit;
     meter.value = row.spent;
     item.dataset.tone = row.reached ? 'limit' : row.warning ? 'warning' : 'normal';
-    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · unvollständig':''),meter);
+    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · incomplete':''),meter);
     body.append(item);
   }
-  if(usage.limits?.some(r=>r.warning||r.reached)) panel.querySelector('summary').textContent += ' · Budget prüfen';
+  if(usage.limits?.some(r=>r.warning||r.reached)) panel.querySelector('summary').textContent += ' · Check budget';
   for (const [stage, row] of Object.entries(usage.stations)) {
     const group = document.createElement('details');
     group.dataset.stage = stage;
@@ -53,14 +53,14 @@ export function showUsage(detail) {
     group.append(heading);
     for (const call of usage.calls.filter(c => c.stage === stage)) {
       const line = document.createElement('p');
-      const status = call.state === 'pending' ? 'Antwort ausstehend' : call.state === 'failed' ? 'Fehlgeschlagen' : '';
-      const tokens = call.total == null ? 'Tokens unbekannt' :
-        'Eingabe ' + number.format(call.input) + ' (Cache gelesen ' + number.format(call.cached) +
-        ', geschrieben ' + number.format(call.cache_write) + ') · Ausgabe ' + number.format(call.output) +
-        ' (davon Reasoning ' + number.format(call.reasoning) + ')';
+      const status = call.state === 'pending' ? 'Response pending' : call.state === 'failed' ? 'Failed' : '';
+      const tokens = call.total == null ? 'Tokens unknown' :
+        'Input ' + number.format(call.input) + ' (cache read ' + number.format(call.cached) +
+        ', written ' + number.format(call.cache_write) + ') · Output ' + number.format(call.output) +
+        ' (of which reasoning ' + number.format(call.reasoning) + ')';
       line.textContent = [call.model, call.protocol, status, call.seconds == null ? '' : number.format(call.seconds) + ' s',
-        tokens, 'API-Gegenwert ' + money(call.api_usd, 'USD'),
-        call.reported_usd == null ? '' : 'Gemeldet ' + money(call.reported_usd, 'USD')].filter(Boolean).join(' · ');
+        tokens, 'API equivalent ' + money(call.api_usd, 'USD'),
+        call.reported_usd == null ? '' : 'Reported ' + money(call.reported_usd, 'USD')].filter(Boolean).join(' · ');
       group.append(line);
     }
     body.append(group);

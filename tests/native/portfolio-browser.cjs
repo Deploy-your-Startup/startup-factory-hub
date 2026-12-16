@@ -16,17 +16,17 @@ const root = path.resolve(__dirname, '../..');
     await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/#token=' + encodeURIComponent(token));
     for (const hall of catalog.halls) {
       if (!(await page.locator('#workspace-drawer').isVisible())) await page.locator('#drawer-toggle').click();
-      const edit = page.getByRole('button', {name: hall.name + ' · Fabrik bearbeiten', exact: true});
+      const edit = page.getByRole('button', {name: hall.name + ' · Edit factory', exact: true});
       await edit.waitFor({timeout: 15000});
       assert.equal(await edit.count(), 1);
       await edit.click();
       await page.locator('#designer-new-order').click();
       await page.locator('#task').waitFor();
       const connection = await page.locator('#composer-project').innerText();
-      assert.ok(connection.startsWith('Auftrag für ' + hall.name + ' · ' + hall.name), connection);
+      assert.ok(connection.startsWith('Order for ' + hall.name + ' · ' + hall.name), connection);
       await page.locator('.wordmark').click();
     }
-    await page.getByRole('button', {name: /^Ideenwerkstatt ·/}).click();
+    await page.getByRole('button', {name: /^Idea workshop ·/}).click();
     assert.equal(await page.locator('#portfolio-idea-list li').count(), catalog.ideas.length);
     const scroll = await page.locator('#portfolio-idea-list').evaluate(list => {
       const dialog = list.closest('dialog'), close = dialog.querySelector('button');
@@ -38,10 +38,10 @@ const root = path.resolve(__dirname, '../..');
     });
     assert.ok(scroll.fixed && scroll.outside && scroll.fits);
     if (catalog.ideas.length > 30) assert.ok(scroll.scrollable && scroll.moved);
-    await page.getByRole('dialog').getByRole('button', {name: 'Schließen'}).click();
-    await page.getByRole('button', {name: 'Ideenlinie ansehen'}).click();
+    await page.getByRole('dialog').getByRole('button', {name: 'Close'}).click();
+    await page.getByRole('button', {name: 'View idea line'}).click();
     assert.equal(await page.locator('#portfolio-hall .hall-station').count(), Object.keys(catalog.discovery.stations).length);
-    await page.getByRole('button', {name: '← Alle Fabriken'}).click();
+    await page.getByRole('button', {name: '← All factories'}).click();
     assert.equal(await page.locator('#home-campus .campus-plot[data-project]').count(), catalog.halls.length);
     let lineAccessVerified = false;
     async function selectHall(name) {
@@ -52,14 +52,14 @@ const root = path.resolve(__dirname, '../..');
         const overview = page.locator('#factory-runs');
         await overview.waitFor();
         assert.equal(await overview.locator('#runs-title').innerText(), name);
-        const standard = overview.getByRole('link', {name: /^Standardlinie/});
-        const experiment = overview.getByRole('link', {name: /^Produktexperiment/});
-        const portfolio = overview.getByRole('link', {name: /^Portfoliolinie/});
-        const research = overview.getByRole('link', {name: /^Ideenentwicklung/});
+        const standard = overview.getByRole('link', {name: /^Standard line/});
+        const experiment = overview.getByRole('link', {name: /^Product experiment/});
+        const portfolio = overview.getByRole('link', {name: /^Portfolio line/});
+        const research = overview.getByRole('link', {name: /^Idea development/});
         const offersResearch = await research.isVisible();
         const lines = await overview.locator('#production-lines a:visible strong').allTextContents();
         assert.deepEqual(lines.sort(), [
-          offersResearch ? 'Ideenentwicklung' : 'Portfoliolinie', 'Produktexperiment', 'Standardlinie',
+          offersResearch ? 'Idea development' : 'Portfolio line', 'Product experiment', 'Standard line',
         ].sort());
         if (!lineAccessVerified) {
           await standard.click();
@@ -67,13 +67,13 @@ const root = path.resolve(__dirname, '../..');
           await page.goBack();
           await overview.waitFor();
           await experiment.click();
-          await page.getByRole('region', {name: 'Produktexperiment'})
-            .getByRole('button', {name: /^Produktexperiment starten/}).waitFor();
+          await page.getByRole('region', {name: 'Product experiment'})
+            .getByRole('button', {name: /^Start product experiment/}).waitFor();
           await page.goBack();
           await overview.waitFor();
           lineAccessVerified = true;
         }
-        await (offersResearch ? overview.getByRole('button', {name: 'Auftrag prüfen', exact: true}) : portfolio)
+        await (offersResearch ? overview.getByRole('button', {name: 'Review order', exact: true}) : portfolio)
           .click();
         return new URL(page.url()).search;
       }
@@ -106,17 +106,17 @@ const root = path.resolve(__dirname, '../..');
       if (hall.name === process.env.FACTORY_TEST_ORDER_PROJECT) {
         const latest = path.join(data, 'portfolio-latest', hall.name + '.json');
         const prior = fs.existsSync(latest) && JSON.parse(fs.readFileSync(latest)).job;
-        await page.getByRole('button', {name:'Lauf starten'}).click();
-        await page.waitForFunction(() => /Windmill startet|Windmill führt/.test(document.querySelector('#portfolio-receipt').textContent));
-        await page.waitForFunction(() => /Eingangsprüfung bestanden|Planreview abgeschlossen/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:1860000});
+        await page.getByRole('button', {name:'Start run'}).click();
+        await page.waitForFunction(() => /Windmill is starting|Windmill is executing/.test(document.querySelector('#portfolio-receipt').textContent));
+        await page.waitForFunction(() => /Intake check passed|Plan review completed/.test(document.querySelector('#portfolio-receipt').textContent), null, {timeout:1860000});
         const receipt = JSON.parse(fs.readFileSync(latest));
         assert.notEqual(receipt.job, prior);
         assert.ok(['ready','passed','findings'].includes(receipt.outcome));
         assert.ok(fs.existsSync(path.join(data, 'portfolio-runs', receipt.job + '.json')));
       }
-      await page.getByRole('button', {name:'Produktionslinie vergrößern'}).click();
+      await page.getByRole('button', {name:'Zoom in production line'}).click();
       assert.equal(await page.locator('#portfolio-zoom-reset').textContent(), '120 %');
-      await page.getByRole('button', {name:'Produktionslinie einpassen'}).click();
+      await page.getByRole('button', {name:'Fit production line'}).click();
       assert.ok(await page.locator('#portfolio-source').isHidden());
       const link = page.locator('#portfolio-hall .hall-station').first();
       await link.focus();
@@ -125,16 +125,16 @@ const root = path.resolve(__dirname, '../..');
       assert.ok(await page.locator('#portfolio-executor').textContent());
       assert.equal(await link.getAttribute('data-selected'), 'true');
       assert.equal(await page.locator('#portfolio-hall [data-selected=true]').count(), 1);
-      await page.getByRole('button', {name: '← Alle Fabriken'}).click();
+      await page.getByRole('button', {name: '← All factories'}).click();
     }
     if (process.env.FACTORY_TEST_STANDARD_PROJECT) {
       await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
       await page.locator('#portfolio-details summary').click();
-      await page.getByRole('button', {name:'Standardlinie gestalten'}).click();
+      await page.getByRole('button', {name:'Design standard line'}).click();
       await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
       await page.locator('#designer-home').click();
       await selectHall(process.env.FACTORY_TEST_STANDARD_PROJECT);
-      await page.getByRole('button', {name:'Neuer Auftrag auf der Standardlinie'}).click();
+      await page.getByRole('button', {name:'New order on the standard line'}).click();
       await page.waitForFunction(() => document.activeElement?.id === 'task');
       assert.ok(await page.locator('#composer').isVisible());
       if (await page.locator('#composer-provider').isVisible()) {
@@ -150,14 +150,14 @@ const root = path.resolve(__dirname, '../..');
       assert.ok(measured.total > 0);
       await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/?lauf=' + job);
       await page.locator('#report-metrics strong').first().waitFor();
-      assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('de-DE').format(measured.total));
+      assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('en-GB').format(measured.total));
       assert.ok((await page.locator('#report-stations').innerText()).includes(receipt.assessment.model));
-      await page.locator('#report-stations').getByRole('button',{name:'Auftrag prüfen'}).click();
-      await page.locator('#report-trace').getByRole('button',{name:'Auftrag ↗',exact:true}).click();
+      await page.locator('#report-stations').getByRole('button',{name:'Review order'}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Order ↗',exact:true}).click();
       assert.ok((await page.locator('#reader-body').innerText()).trim().length > 0);
       await page.locator('#reader').press('Escape');
-      await page.locator('#report-stations').getByRole('button',{name:/Planreview/}).click();
-      await page.locator('#report-trace').getByRole('button',{name:'Stationsergebnis ↗'}).click();
+      await page.locator('#report-stations').getByRole('button',{name:/Plan review/}).click();
+      await page.locator('#report-trace').getByRole('button',{name:'Station result ↗'}).click();
       assert.equal(JSON.parse(await page.locator('#reader-body').innerText()).assessment.usage.total, measured.total);
       await page.locator('#reader').press('Escape');
       assert.ok((await page.locator('#report-identity').textContent()).includes(job));

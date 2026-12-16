@@ -23,10 +23,10 @@ class Ambiguous(RoutingBoundary):
             assert len(context["source_plans"]) == 2
             if not context["answers"]:
                 return {"role": "assistant", "content": json.dumps({
-                    "status": "questions", "summary": "Fachliche Entscheidung",
-                    "questions": ["Welche Darstellung soll erhalten bleiben?"],
+                    "status": "questions", "summary": "Functional decision",
+                    "questions": ["Which presentation should be kept?"],
                 })}
-            assert context["answers"] == ["Beide"]
+            assert context["answers"] == ["Both"]
         return super().model(messages)
 
 
@@ -61,7 +61,7 @@ def test_pinned_sources_with_question_and_held_delivery(tmp_path):
                 env.setenv("WM_JOB_ID", str(uuid.uuid4()))
                 gate = execution.prepare_gate(rid, "questions", stage)
                 execution.consume_gate(rid, {
-                    "action": "reply", "feedback": "Beide", "question_id": core.get("runs", rid)["step"],
+                    "action": "reply", "feedback": "Both", "question_id": core.get("runs", rid)["step"],
                 }, gate["gate_job_id"])
             env.setenv("WM_JOB_ID", str(uuid.uuid4()))
             execution.checkpoint(rid, "advance", stage)
@@ -77,7 +77,7 @@ def test_pinned_sources_with_question_and_held_delivery(tmp_path):
         assert final["delivery"]["sha"] != first["delivery"]["sha"]
         source = core.get("runs", first["id"])
         core.put("runs", first["id"], source | {"approval_digest": "stale"})
-        with pytest.raises(ValueError, match="Quelllauf"):
+        with pytest.raises(ValueError, match="source run"):
             integration_line.source_plans(child)
 
 

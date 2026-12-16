@@ -12,17 +12,17 @@ export function arrangeTopDownHall(container,scene){
  const mainRows=Math.ceil(route.length/3),branchTop=TOP+mainRows*ROW+32;
  for(const [i,s] of branches.entries())positions.set(s.id,{x:LEFT+(i%3)*STEP,y:branchTop+Math.floor(i/3)*ROW,row:mainRows+Math.floor(i/3)});
  const height=(branches.length?branchTop+(Math.ceil(branches.length/3)-1)*ROW:TOP+(mainRows-1)*ROW)+110;
- const svg=node('svg',{class:'hall-svg topdown-hall',viewBox:`0 0 ${WIDTH} ${height}`,role:'group','aria-label':'Fabrik in der Draufsicht'});
+ const svg=node('svg',{class:'hall-svg topdown-hall',viewBox:`0 0 ${WIDTH} ${height}`,role:'group','aria-label':'Factory from above'});
  const markerId=container.id+'-floor-arrow',gridId=container.id+'-floor-grid';
  const defs=node('defs'),marker=node('marker',{id:markerId,viewBox:'0 0 8 8',refX:6,refY:4,markerWidth:5,markerHeight:5,orient:'auto',markerUnits:'userSpaceOnUse'});
  marker.append(node('path',{d:'M1 1L7 4L1 7',fill:'none',stroke:'#9cbedc','stroke-width':1.5}));
  const pattern=node('pattern',{id:gridId,width:24,height:24,patternUnits:'userSpaceOnUse'});pattern.append(node('path',{d:'M24 0H0V24',class:'floor-grid'}));defs.append(marker,pattern);svg.append(defs);
  const floor=node('g',{'aria-hidden':'true'});
  floor.append(node('rect',{class:'wall-f',x:10,y:10,width:WIDTH-20,height:height-20,rx:14}),node('rect',{class:'slab-t',x:22,y:22,width:WIDTH-44,height:height-44,rx:7}),node('rect',{x:23,y:23,width:WIDTH-46,height:height-46,fill:`url(#${gridId})`,rx:7}));
- floor.append(node('text',{class:'topdown-caption',x:48,y:58},'FABRIKBODEN · DRAUFSICHT'));
+ floor.append(node('text',{class:'topdown-caption',x:48,y:58},'FACTORY FLOOR · TOP VIEW'));
  for(let x=80;x<WIDTH-60;x+=96)floor.append(node('rect',{class:'win',x,y:12,width:40,height:6,rx:2}));
- if(branches.length)floor.append(node('path',{class:'topdown-divider',d:`M48 ${branchTop-88}H${WIDTH-48}`}),node('text',{class:'topdown-caption',x:48,y:branchTop-69},'ABZWEIGE & NACHARBEIT'));
- floor.append(node('text',{class:'topdown-caption',x:48,y:height-40},'── HAUPTABLAUF     ··· ABZWEIGE BEIM ANWÄHLEN'));
+ if(branches.length)floor.append(node('path',{class:'topdown-divider',d:`M48 ${branchTop-88}H${WIDTH-48}`}),node('text',{class:'topdown-caption',x:48,y:branchTop-69},'BRANCHES & REWORK'));
+ floor.append(node('text',{class:'topdown-caption',x:48,y:height-40},'── MAIN FLOW     ··· BRANCHES WHEN SELECTED'));
  svg.append(floor);
  const paths=node('g',{'aria-hidden':'true',class:'topdown-paths'});
  for(const [index,e] of [...scene.edges.values()].entries()){
@@ -46,7 +46,7 @@ export function arrangeTopDownHall(container,scene){
   a.append(node('rect',{class:'plate',x:-5,y:-5,width:W+10,height:H+10,rx:9}),node('rect',{class:'topdown-station',width:W,height:H,rx:7}));
   a.append(node('rect',{class:'cell-t',x:12,y:12,width:42,height:40,rx:5}));
   const icon=node('g',{transform:'translate(21 20)'});icon.append(glyph);a.append(icon);
-  a.append(node('text',{class:'topdown-number',x:66,y:29},String(station.number).padStart(2,'0')),node('text',{class:'topdown-kind',x:66,y:46},{pair:'MENSCH + KI',ai:'KI-AGENT',human:'FREIGABE',machine:'AUTOMATISCH'}[station.crew]||'PROZESS'),node('circle',{class:'lamp',cx:W-15,cy:21,r:3.5}));
+  a.append(node('text',{class:'topdown-number',x:66,y:29},String(station.number).padStart(2,'0')),node('text',{class:'topdown-kind',x:66,y:46},{pair:'HUMAN + AI',ai:'KI-AGENT',human:'APPROVAL',machine:'AUTOMATIC'}[station.crew]||'PROCESS'),node('circle',{class:'lamp',cx:W-15,cy:21,r:3.5}));
   // Straight labels with two lines; no perspective distortion or rotated text.
   const label=node('text',{class:'topdown-label',x:13,y:77}),words=station.label.split(/\s+/),lines=[''];
   for(const word of words){if((lines.at(-1)+' '+word).trim().length>22&&lines.at(-1))lines.push(word);else lines[lines.length-1]=(lines.at(-1)+' '+word).trim();}

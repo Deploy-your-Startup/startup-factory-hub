@@ -1,5 +1,5 @@
 // Shared semantics for the hall, station list and process dialogs.
-export const stationLabels={pending:'Noch nicht besucht',previous:'Nur in der vorigen Runde besucht',queued:'In Warteschlange',running:'Arbeitet',waiting:'Mensch benötigt',passed:'Erledigt',findings:'Befund · Nacharbeit nötig',failed:'Fehlgeschlagen',stopped:'Lauf gestoppt'};
+export const stationLabels={pending:'Not visited yet',previous:'Visited in the previous round only',queued:'Queued',running:'Working',waiting:'Human needed',passed:'Done',findings:'Finding · Rework needed',failed:'Failed',stopped:'Run stopped'};
 export function stoppedAt(detail){
  const run=detail?.run;
  if(run?.state!=='stopped')return null;
@@ -7,7 +7,7 @@ export function stoppedAt(detail){
  // Older runs visited a notification job after the actual work.
  const work=detail.steps.filter(step=>!['stop','feedback'].includes(step.stage)).at(-1);
  const decision=run.messages?.filter(m=>(run.configuration?.flow?.stations?.[m.station]?.role||m.station)==='approval'&&m.digest).at(-1);
- if(decision?.text?.startsWith('Plan abgelehnt')&&(!work||decision.time>=work.created))return decision.station;
+ if(decision?.text?.startsWith('Plan rejected')&&(!work||decision.time>=work.created))return decision.station;
  return work?.stage||run.stage;
 }
 export function stationStatus(key,detail){
@@ -38,10 +38,10 @@ export function releasePending(run) {
 // history, without suggesting its result is available for publication.
 export function releaseStatus(run) {
  if(run.state!=='completed')return null;
- if(releasePending(run))return ['running','Auslieferungsprüfung läuft'];
+ if(releasePending(run))return ['running','Delivery check running'];
  const decision=run.release_decision;
- if(decision?.target==='integration')return ['passed','An Integrationslinie übergeben'];
- if(decision?.target==='stop')return ['interrupted',decision.selection_required?'Manuelle Auswahl erforderlich':'Auslieferung gestoppt'];
+ if(decision?.target==='integration')return ['passed','Handed over to the integration line'];
+ if(decision?.target==='stop')return ['interrupted',decision.selection_required?'Manual selection required':'Delivery stopped'];
  return null;
 }
 export function runStatus(detail){
@@ -51,53 +51,53 @@ export function runStatus(detail){
  const lastWork=steps.filter(s=>!['stop','feedback'].includes(s.stage)).at(-1);
  const issue=lastWork&&(['revise','failed'].includes(lastWork.result?.status)||lastWork.state==='failed')?lastWork:null;
  const base={tone:'neutral',title:'',message:'',next:'',source:null,reason:'',finding:''};
- if(run.state==='budget_paused')return {...base,tone:'waiting',title:'Budgetpause · '+label(run.stage),message:'Dein Arbeitsstand bleibt erhalten. Erhöhe die erreichten Limits oder beende den Lauf.',source:run.stage};
- if(request)return {...base,tone:'waiting',title:'HUMAN benötigt · '+label(request.station),message:request.kind==='approval'?'Die Umsetzung wartet auf deine Planfreigabe.':request.kind==='decision'?request.summary:'Die Fabrik wartet auf deine Antwort.',next:'Öffne die Entscheidung, um Kontext und Verlauf zu sehen.',source:request.station};
+ if(run.state==='budget_paused')return {...base,tone:'waiting',title:'Budget pause · '+label(run.stage),message:'Your work is kept. Raise the limits that were reached or end the run.',source:run.stage};
+ if(request)return {...base,tone:'waiting',title:'HUMAN needed · '+label(request.station),message:request.kind==='approval'?'Implementation is waiting for your plan approval.':request.kind==='decision'?request.summary:'The factory is waiting for your answer.',next:'Open the decision to see context and history.',source:request.station};
  if(run.state==='stopped'){
   const location=stoppedAt(detail);
   if(run.failure){
-   const replay=run.failure.redeliveries?' Windmill hat denselben Job erneut zugestellt.':'';
-   return {...base,tone:'stopped',title:'Lauf gestoppt · '+label(location),message:'Dieser Lauf setzt sich nicht automatisch fort.'+replay,reason:run.error,source:location,next:run.failure.next};
+   const replay=run.failure.redeliveries?' Windmill delivered the same job again.':'';
+   return {...base,tone:'stopped',title:'Run stopped · '+label(location),message:'This run does not continue automatically.'+replay,reason:run.error,source:location,next:run.failure.next};
   }
   const stop=steps.filter(s=>s.stage==='stop').at(-1);
-  return {...base,tone:'stopped',title:'Lauf gestoppt · '+label(location),message:'Dieser Lauf wartet auf keine Chatantwort und setzt sich nicht automatisch fort.',reason:run.error||stop?.result?.summary||run.previous?.summary||'Der Lauf wurde beendet.',finding:issue?.stage===location&&issue.result?.summary!==run.error?issue.result?.summary||'':'',source:location,next:issue?'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die Wiederholungszähler beginnen neu. Das automatische Limit gilt auch für diesen Versuch. Bestehende Blocker oder fehlende Schreibrechte solltest du vorher im Fabrik-Chat klären.':'Mit „Erneut versuchen“ startest du denselben Auftrag ab der Planung. Die bisherigen Versuche bleiben erhalten.'};
+  return {...base,tone:'stopped',title:'Run stopped · '+label(location),message:'This run is not waiting for a chat answer and does not continue automatically.',reason:run.error||stop?.result?.summary||run.previous?.summary||'The run was ended.',finding:issue?.stage===location&&issue.result?.summary!==run.error?issue.result?.summary||'':'',source:location,next:issue?'“Try again” starts the same order from planning. The retry counters start over. The automatic limit applies to this attempt too. Resolve existing blockers or missing write permissions in the factory chat first.':'“Try again” starts the same order from planning. Earlier attempts are kept.'};
  }
- if(['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Nächster Schritt in Warteschlange · ':'Fabrik arbeitet · ')+label(run.stage),message:'Aktuell ist keine Antwort von dir nötig.',next:issue?'Die Fabrik bearbeitet den Befund automatisch weiter. Erst „HUMAN benötigt“ verlangt eine Antwort.':'Neue Ergebnisse erscheinen automatisch.',finding:issue?.result?.summary||'',source:run.stage};
- if(run.state==='completed'&&run.release_decision?.target==='integration')return {...base,tone:'waiting',title:'Lauf abgeschlossen · Integration vorgesehen',message:run.release_decision.summary,source:run.stage};
- if(run.state==='completed'&&run.release_decision?.target==='stop')return {...base,tone:'stopped',title:'Lauf abgeschlossen · Auslieferung gestoppt',message:run.release_decision.summary,source:run.stage};
- if(run.state==='completed'&&(run.configuration?.flow?.publish?.mode||'none')==='none')return {...base,tone:'passed',title:'Lauf abgeschlossen',message:'Die Rückmeldung liegt im Lauf bereit.',next:'Für diese Linie ist keine Auslieferung vorgesehen.',source:run.stage};
- if(run.state==='completed'&&releasePending(run))return {...base,tone:'waiting',title:'Auslieferungsprüfung läuft',message:'Die Fabrik prüft den nächsten Schritt vor der Auslieferung.',source:run.stage};
- if(run.state==='completed')return {...base,tone:'passed',title:'Lauf abgeschlossen · Ergebnis bereit',message:'Kein Agent arbeitet mehr. Du kannst die Ergebnisse prüfen.',next:run.publish_error||(run.pr_url?'Den Pull Request kannst du am Ergebnis öffnen.':run.configuration?.flow?.publish?.mode==='local'?'Der Ergebnisbranch bleibt lokal.':run.published?'Der Ergebnisbranch wurde übertragen.':'Der Ergebnisbranch kann nach deiner Prüfung übertragen werden.'),source:run.stage};
- if(run.state==='needs_input')return {...base,tone:'waiting',title:'Lauf wartet · Rückmeldung prüfen',message:'Es wurde keine konkrete Rückfrage gespeichert.',next:'Prüfe die letzte Rückmeldung und die Jobausgabe.',source:run.stage};
+ if(['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Next step queued · ':'Factory working · ')+label(run.stage),message:'No answer from you is needed right now.',next:issue?'The factory continues working on the finding automatically. Only “HUMAN needed” requires an answer.':'New results appear automatically.',finding:issue?.result?.summary||'',source:run.stage};
+ if(run.state==='completed'&&run.release_decision?.target==='integration')return {...base,tone:'waiting',title:'Run completed · Integration planned',message:run.release_decision.summary,source:run.stage};
+ if(run.state==='completed'&&run.release_decision?.target==='stop')return {...base,tone:'stopped',title:'Run completed · Delivery stopped',message:run.release_decision.summary,source:run.stage};
+ if(run.state==='completed'&&(run.configuration?.flow?.publish?.mode||'none')==='none')return {...base,tone:'passed',title:'Run completed',message:'The feedback is available in the run.',next:'No delivery is planned for this line.',source:run.stage};
+ if(run.state==='completed'&&releasePending(run))return {...base,tone:'waiting',title:'Delivery check running',message:'The factory is checking the next step before delivery.',source:run.stage};
+ if(run.state==='completed')return {...base,tone:'passed',title:'Run completed · Result ready',message:'No agent is working anymore. You can review the results.',next:run.publish_error||(run.pr_url?'You can open the pull request from the result.':run.configuration?.flow?.publish?.mode==='local'?'The result branch stays local.':run.published?'The result branch was pushed.':'The result branch can be pushed after your review.'),source:run.stage};
+ if(run.state==='needs_input')return {...base,tone:'waiting',title:'Run waiting · Review feedback',message:'No specific question was saved.',next:'Check the latest feedback and the job output.',source:run.stage};
  return base;
 }
 
 // A process reports its own visit/decision, independently of the overall order.
 export function processStatus(stage,detail,stepId=null){
  const run=detail?.run;
- const base={tone:'neutral',title:'Noch nicht besucht',message:'Für diesen Prozess wurde noch kein Besuch aufgezeichnet.',next:'',source:stage,reason:'',finding:''};
+ const base={tone:'neutral',title:'Not visited yet',message:'No visit has been recorded for this process yet.',next:'',source:stage,reason:'',finding:''};
  if(run?.state==='budget_paused'&&stage===run.stage)return runStatus(detail);
- if(!run)return {...base,title:'Noch kein Auftrag',message:'Für diesen Prozess gibt es noch keinen Lauf.'};
+ if(!run)return {...base,title:'No order yet',message:'There is no run for this process yet.'};
  const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;
- if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:(request.kind==='approval'?'Freigabe nötig':'Antwort nötig'),message:request.kind==='approval'?(request.summary||'Dieser Plan wartet auf deine Freigabe.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Öffne die Entscheidung über die Statuskarte im Prozessmenü.'};
+ if(request?.station===stage&&(!stepId||request.kind==='approval'||request.step_id===stepId))return {...base,tone:'waiting',title:(request.kind==='approval'?'Approval needed':'Answer needed'),message:request.kind==='approval'?(request.summary||'This plan is waiting for your approval.'):(request.questions||[]).map(q=>typeof q==='string'?q:q.question).join('\n')||request.summary,next:'Open the decision from the status card in the process menu.'};
  if(stage===stoppedAt(detail)&&(!stepId||(run.failure&&visit===visits.at(-1)))){
   const status=runStatus(detail);
-  if(run.failure)return {...status,title:"Hier gestoppt"};
-  return {...base,tone:'stopped',title:'Hier gestoppt',message:status.reason,finding:status.finding};
+  if(run.failure)return {...status,title:"Stopped here"};
+  return {...base,tone:'stopped',title:'Stopped here',message:status.reason,finding:status.finding};
  }
  if(!stepId&&(run.configuration?.flow?.stations?.[stage]?.role||stage)==='approval'){
   const decision=run.messages?.filter(m=>m.station===stage&&m.digest).at(-1);
-  if(decision){const approved=decision.text==='Plan freigegeben.';return {...base,tone:approved?'passed':'neutral',title:(approved?'Freigegeben':decision.text.startsWith('Plan abgelehnt')?'Abgelehnt':'Überarbeitung angefordert'),message:decision.text};}
-  if(run.approved_sha)return {...base,tone:'passed',title:'Freigegeben',message:'Der Plan wurde freigegeben.'};
-  return {...base,message:'Für diesen Versuch wurde noch keine Planfreigabe angefordert.'};
+  if(decision){const approved=decision.text==='Plan approved.';return {...base,tone:approved?'passed':'neutral',title:(approved?'Approved':decision.text.startsWith('Plan rejected')?'Rejected':'Revision requested'),message:decision.text};}
+  if(run.approved_sha)return {...base,tone:'passed',title:'Approved',message:'The plan was approved.'};
+  return {...base,message:'No plan approval has been requested for this attempt yet.'};
  }
- if(!visit){if(run.stage===stage&&['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'In Warteschlange':'Arbeitet'),message:run.state==='queued'?'Dieser Prozess wartet auf seinen nächsten Job.':'Dieser Prozess wird ausgeführt.'};return base;}
- if(!stepId&&stationStatus(stage,detail)==='previous')return {...base,title:'Vorige Runde',message:'Für die neue Runde liegt noch kein Ergebnis vor. Die bisherigen Besuche findest du im Verlauf.'};
- const prefix='Besuch '+(visits.indexOf(visit)+1)+(visit.redeliveries?' · Erneut zugestellt':'')+' · ';
- if(visit.state==='cancelled')return {...base,tone:'stopped',title:prefix+'Abgebrochen',message:visit.result?.summary||'Dieser Besuch wurde abgebrochen.'};
- if(['queued','running'].includes(visit.state))return {...base,tone:'running',title:prefix+(visit.state==='queued'?'In Warteschlange':'Arbeitet'),message:visit.state==='queued'?'Dieser Besuch wartet auf die Ausführung.':'Neue Ausgaben erscheinen im Verlauf.'};
+ if(!visit){if(run.stage===stage&&['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Queued':'Working'),message:run.state==='queued'?'This process is waiting for its next job.':'This process is running.'};return base;}
+ if(!stepId&&stationStatus(stage,detail)==='previous')return {...base,title:'Previous round',message:'There is no result for the new round yet. Earlier visits are in the history.'};
+ const prefix='Visit '+(visits.indexOf(visit)+1)+(visit.redeliveries?' · Delivered again':'')+' · ';
+ if(visit.state==='cancelled')return {...base,tone:'stopped',title:prefix+'Cancelled',message:visit.result?.summary||'This visit was cancelled.'};
+ if(['queued','running'].includes(visit.state))return {...base,tone:'running',title:prefix+(visit.state==='queued'?'Queued':'Working'),message:visit.state==='queued'?'This visit is waiting to run.':'New output appears in the history.'};
  const status=visit.result?.status;
- if(status==='questions'){const answered=run.messages?.some(m=>m.role==='user'&&m.question_id===visit.id);return {...base,title:prefix+(answered?'Rückfrage beantwortet':'Rückfrage dokumentiert'),message:visit.result.summary||'Dieser Besuch hat eine Rückfrage erstellt.',next:'Dieser historische Besuch wartet auf keine neue Antwort.'};}
+ if(status==='questions'){const answered=run.messages?.some(m=>m.role==='user'&&m.question_id===visit.id);return {...base,title:prefix+(answered?'Question answered':'Question documented'),message:visit.result.summary||'This visit created a question.',next:'This historical visit is not waiting for a new answer.'};}
  const failed=visit.state==='failed'||['failed','reject'].includes(status),findings=status==='revise';
- return {...base,tone:failed?'stopped':findings?'findings':'passed',title:prefix+(failed?'Fehlgeschlagen':findings?'Befunde · Nacharbeit nötig':'Abgeschlossen'),message:visit.result?.summary||'Dieser Besuch ist abgeschlossen.',next:findings?'Die Befunde gehören zu diesem Besuch. Öffne den Verlauf für die Einzelheiten.':''};
+ return {...base,tone:failed?'stopped':findings?'findings':'passed',title:prefix+(failed?'Failed':findings?'Findings · Rework needed':'Completed'),message:visit.result?.summary||'This visit is completed.',next:findings?'The findings belong to this visit. Open the history for details.':''};
 }

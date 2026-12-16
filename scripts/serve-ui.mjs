@@ -37,7 +37,7 @@ const server = http.createServer(async (req,res) => {
       try {
         headers.authorization = 'Bearer ' + (await readFile(localKeyFile, 'utf8')).trim();
       } catch {
-        res.writeHead(503);res.end('Lokaler Zugang nicht verfügbar.');return;
+        res.writeHead(503);res.end('Local access not available.');return;
       }
       delete headers['x-factory-local'];
     }

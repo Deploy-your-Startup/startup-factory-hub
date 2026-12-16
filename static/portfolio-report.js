@@ -3,15 +3,15 @@ import {showReader} from './reader-ui.js';
 import {labelOf} from './portfolio-ui.js';
 
 const el = id => document.getElementById(id);
-const number = new Intl.NumberFormat('de-DE');
+const number = new Intl.NumberFormat('en-GB');
 function node(tag, value) {
   const item = document.createElement(tag);
   item.textContent = value;
   return item;
 }
 
-const stepNames = {prepare:'Auftrag prüfen', plan_review:'Planreview', route_ready:'Übergabe', route_failed:'Übergabe'};
-const inputNames = {brief:'Auftrag', interface:'Factory-Interface', resources:'Ressourcen', receipt:'Eingangsprüfung', request:'Review-Auftrag', edges:'Ausgänge'};
+const stepNames = {prepare:'Review order', plan_review:'Plan review', route_ready:'Handoff', route_failed:'Handoff'};
+const inputNames = {brief:'Order', interface:'Factory-Interface', resources:'Resources', receipt:'Intake check', request:'Review order', edges:'Outputs'};
 let selectedStep;
 function traceView(run, step) {
   const host = el('report-trace');
@@ -37,15 +37,15 @@ function traceView(run, step) {
   }
   if (step.id === 'plan_review') {
     const brief = run.steps.find(s => s.id === 'prepare')?.inputs.brief;
-    if (brief) file(inputs, 'Zugehöriger Auftrag', brief);
+    if (brief) file(inputs, 'Related order', brief);
   }
-  file(inputs, 'Eingabedaten', step.inputs);
+  file(inputs, 'Input data', step.inputs);
   const center = node('section','');
   center.className = 'station-block';
   const head = node('div','');
   head.className = 'station-block-head';
-  head.append(node('h3',stepNames[step.id]), node('span', step.success == null ? 'In Arbeit' :
-    step.success && !['failed','error'].includes(step.output?.outcome) ? 'Abgeschlossen' : 'Gestoppt'));
+  head.append(node('h3',stepNames[step.id]), node('span', step.success == null ? 'In progress' :
+    step.success && !['failed','error'].includes(step.output?.outcome) ? 'Completed' : 'Stopped'));
   center.append(head);
   const meta = node('div','');
   meta.className = 'station-block-body';
@@ -55,21 +55,21 @@ function traceView(run, step) {
   center.append(meta);
   host.append(center);
   const outputs = section('block-output','Out');
-  if (step.output == null) outputs.append(node('p','Ausgabe steht aus'));
+  if (step.output == null) outputs.append(node('p','Output pending'));
   else {
-    if (step.output.assessment) file(outputs, 'Planreview', step.output.assessment);
-    file(outputs, 'Stationsergebnis', step.output);
+    if (step.output.assessment) file(outputs, 'Plan review', step.output.assessment);
+    file(outputs, 'Station result', step.output);
   }
 }
 
 function render(run) {
   const review = run.assessment;
   const next = labelOf({label:run.next_label || run.next});
-  el('report-title').textContent = run.title || 'Lauf der Fabrik';
+  el('report-title').textContent = run.title || 'Factory run';
   el('report-project').textContent = run.project;
-  el('report-status').textContent = run.outcome === 'running' ? (run.active_review ? 'Sprowi prüft den Plan …' : 'Windmill führt den Lauf aus …')
-    : review ? (review.outcome === 'failed' ? 'Planreview gestoppt' : 'Planreview abgeschlossen · Nächste Station: ' + next)
-    : (run.outcome === 'ready' ? 'Eingangsprüfung bestanden' : 'Lauf gestoppt');
+  el('report-status').textContent = run.outcome === 'running' ? (run.active_review ? 'Sprowi is reviewing the plan …' : 'Windmill is executing the run …')
+    : review ? (review.outcome === 'failed' ? 'Plan review stopped' : 'Plan review completed · Next station: ' + next)
+    : (run.outcome === 'ready' ? 'Intake check passed' : 'Run stopped');
   el('report-identity').textContent = 'Windmill ' + run.job + ' · Git ' + run.revision.slice(0,12);
   const metrics = el('report-metrics');
   metrics.replaceChildren();
@@ -80,30 +80,30 @@ function render(run) {
   }
   if (review) {
     const usage = review.usage;
-    metric('Tokens gesamt', usage ? number.format(usage.total) : 'Nicht gemeldet');
+    metric('Total tokens', usage ? number.format(usage.total) : 'Not reported');
     if (usage) {
-      metric('Eingabe', number.format(usage.input));
-      metric('Davon aus Cache', number.format(usage.cached));
-      metric('Ausgabe', number.format(usage.output));
+      metric('Input', number.format(usage.input));
+      metric('Of which cached', number.format(usage.cached));
+      metric('Output', number.format(usage.output));
     }
     if (review.credits != null) metric('AI-Credits', number.format(review.credits));
     if (review.costs) {
-      metric('API-Gegenwert', money(review.costs.api_eur));
-      if (review.costs.reported_usd != null) metric('Gemeldet', money(review.costs.reported_eur));
-      metric('Wechselkurs vom ' + review.pricing.fx_date, '1 € = ' + review.pricing.usd_per_eur + ' USD');
+      metric('API equivalent', money(review.costs.api_eur));
+      if (review.costs.reported_usd != null) metric('Reported', money(review.costs.reported_eur));
+      metric('Exchange rate of ' + review.pricing.fx_date, '1 € = ' + review.pricing.usd_per_eur + ' USD');
     }
     const seconds = Math.round((Date.parse(review.finished) - Date.parse(review.started)) / 1000);
-    if (Number.isFinite(seconds)) metric('Review-Dauer', number.format(seconds) + ' s');
+    if (Number.isFinite(seconds)) metric('Review duration', number.format(seconds) + ' s');
   }
   el('report-stations-title').hidden = false;
   const visits = el('report-stations');
-  visits.replaceChildren(node('li', 'Eingangsprüfung · ' + (review || run.active_review || run.outcome === 'ready' ? 'bestanden' :
-    run.outcome === 'running' ? 'Lauf aktiv' : 'gestoppt')));
-  if (run.active_review) visits.append(node('li', 'Planreview läuft'));
+  visits.replaceChildren(node('li', 'Intake check · ' + (review || run.active_review || run.outcome === 'ready' ? 'passed' :
+    run.outcome === 'running' ? 'Run active' : 'stopped')));
+  if (run.active_review) visits.append(node('li', 'Plan review running'));
   if (review) {
-    visits.append(node('li', ['Planreview', review.model, review.outcome === 'failed' ? 'gestoppt' :
-      review.outcome === 'findings' ? 'offene Punkte' : 'bestanden'].filter(Boolean).join(' · ')));
-    visits.append(node('li', 'Übergabe an ' + next));
+    visits.append(node('li', ['Plan review', review.model, review.outcome === 'failed' ? 'stopped' :
+      review.outcome === 'findings' ? 'open items' : 'passed'].filter(Boolean).join(' · ')));
+    visits.append(node('li', 'Handoff to ' + next));
   }
   const steps = run.steps || [];
   if (steps.length) {
@@ -126,14 +126,14 @@ function render(run) {
     }
     traceView(run,current);
   } else {
-    el('report-trace').replaceChildren(node('p','Für diesen Lauf sind derzeit keine Stationsdaten verfügbar.'));
+    el('report-trace').replaceChildren(node('p','No station data is currently available for this run.'));
     el('report-trace').className = '';
   }
   const findings = el('report-findings');
   findings.replaceChildren();
   if (review?.error) findings.append(node('p', review.error));
   if (review?.findings?.length) {
-    findings.append(node('h3', 'Offene Punkte aus dem Review'));
+    findings.append(node('h3', 'Open items from the review'));
     for (const finding of review.findings) {
       const row = node('article', '');
       row.append(node('strong', finding.problem), node('p', finding.fix));
@@ -159,8 +159,8 @@ export function initPortfolioReport(api) {
     }
     selectedStep = url.searchParams.get('schritt');
     for (const id of ['report-stations','report-trace','report-findings','report-metrics','report-identity','report-project']) el(id).replaceChildren();
-    el('report-title').textContent = 'Laufauswertung';
-    el('report-status').textContent = 'Lauf wird geladen …';
+    el('report-title').textContent = 'Run evaluation';
+    el('report-status').textContent = 'Loading run …';
     async function load() {
       if (generation !== generationId) return;
       if (!document.querySelector('main').hidden && el('auth-wall').hidden) {

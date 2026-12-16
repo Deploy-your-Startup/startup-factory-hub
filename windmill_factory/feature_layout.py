@@ -18,12 +18,12 @@ RESERVED = set(SPECS) | TERMINALS | {"feedback", "failure", "specification_quest
 
 def choices(changes):
     if not isinstance(changes, dict) or set(changes) - DEFAULTS.keys():
-        raise ValueError("Unbekannte Linienoption. Die menschliche Freigabe und Prüfung sind Pflicht.")
+        raise ValueError("Unknown line option. Human approval and checking are required.")
     if any(type(value) is not bool for value in changes.values()):
-        raise ValueError("Linienoptionen müssen true oder false sein.")
+        raise ValueError("Line options must be true or false.")
     result = DEFAULTS | changes
     if any(not any(result[option] for option in group) for group in BUILTIN["option_groups"]):
-        raise ValueError("Mindestens ein unabhängiges Code-Review ist erforderlich.")
+        raise ValueError("At least one independent code review is required.")
     return result
 
 
@@ -60,7 +60,7 @@ def aliases(stations):
             not isinstance(role, str)
             or role not in SPECS or role in result or (key in RESERVED and key != role)
         ):
-            raise ValueError(f"{key}: Ungültige oder doppelte Stationsrolle.")
+            raise ValueError(f"{key}: Invalid or duplicate station role.")
         result[role] = key
     return result
 
@@ -79,7 +79,7 @@ def remap(stations, names):
                 station["role"] = role
         station["next"] = {outcome: names.get(target, target) if isinstance(target, str) else target for outcome, target in station["next"].items()}
         if name in result:
-            raise ValueError(f"{name}: Stations-IDs müssen eindeutig sein.")
+            raise ValueError(f"{name}: Station IDs must be unique.")
         result[name] = station
     return result
 
@@ -105,7 +105,7 @@ def advance(station):
 def feature_checks(stations, expected):
     """Read extra checks from their execution order in canonical role space."""
     if not expected.keys() <= stations.keys():
-        raise ValueError("Freigabe, Prüfung und unabhängiges Review sind Pflicht.")
+        raise ValueError("Approval, checking and an independent review are required.")
     anchor = BUILTIN["checks_before"]
     predecessor = next(key for key, station in expected.items() if station["next"].get(advance(station)) == anchor)
     extras = stations.keys() - expected.keys()
@@ -120,11 +120,11 @@ def feature_checks(stations, expected):
             or station["next"]["failed"] not in (BUILTIN["rework"], "stop")
             or not (station.get("checks") or station.get("inherit_checks") is True)
         ):
-            raise ValueError(f"{key}: Zusätzliche Prüfungen brauchen Aktionen und gültige Übergänge.")
+            raise ValueError(f"{key}: Additional checks need actions and valid transitions.")
         checks[key] = station
         key = station["next"]["pass"]
     if key != anchor or checks.keys() != extras:
-        raise ValueError("Zusätzliche Prüfungen müssen vor der abschließenden Prüfung liegen.")
+        raise ValueError("Additional checks must come before the final check.")
     return checks
 
 

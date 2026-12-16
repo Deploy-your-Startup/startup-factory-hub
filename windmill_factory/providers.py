@@ -105,7 +105,7 @@ def chat_completion(provider, payload, *, write_workspace=None):
         response = client.post(provider["base_url"].rstrip("/") + endpoint, headers=headers, json=body)
     if response.status_code >= 400:
         raise RuntimeError(
-            f"Modellanbieter meldet HTTP {response.status_code}. Adresse, Schlüssel und Modell prüfen."
+            f"Model provider returned HTTP {response.status_code}. Check the address, key and model."
         )
     result = response.json()
     if anthropic:
@@ -129,7 +129,7 @@ def chat_completion(provider, payload, *, write_workspace=None):
             "choices": [{"message": message}],
         }
     if not result.get("choices"):
-        raise ValueError("Der Anbieter liefert keine Chat-Completions-Antwort.")
+        raise ValueError("The provider does not return a chat completions response.")
     return result
 
 
@@ -174,7 +174,7 @@ def responses_completion(provider, payload):
         response = client.post(provider["base_url"].rstrip("/") + "/responses", headers=headers, json=body)
     if response.status_code >= 400:
         raise RuntimeError(
-            f"Modellverbindung meldet HTTP {response.status_code}. Bitte Zugang und Modell prüfen."
+            f"Model connection returned HTTP {response.status_code}. Please check access and model."
         )
     if "text/event-stream" in response.headers.get("content-type", "") or response.text.lstrip().startswith(
         ("data:", "event:")
@@ -189,9 +189,9 @@ def responses_completion(provider, payload):
             if event.get("type") == "response.completed":
                 result = event["response"]
             elif event.get("type") in ("error", "response.failed", "response.incomplete"):
-                raise RuntimeError("Der Modellanbieter konnte die Antwort nicht abschließen.")
+                raise RuntimeError("The model provider could not complete the response.")
         if result is None:
-            raise RuntimeError("Die Modellantwort wurde unterbrochen.")
+            raise RuntimeError("The model response was interrupted.")
     else:
         result = response.json()
     content, calls = [], []
@@ -207,7 +207,7 @@ def responses_completion(provider, payload):
                 }
             )
     if not content and not calls:
-        raise RuntimeError("Der Anbieter hat keine nutzbare Antwort geliefert.")
+        raise RuntimeError("The provider returned no usable response.")
     message = {"role": "assistant", "content": "\n".join(content) or None}
     if calls:
         message["tool_calls"] = calls

@@ -19,10 +19,10 @@ function mount(container) {
   const view = create('div','ff-viewport'), world=create('div','ff-world');
   view.tabIndex=0;
   view.setAttribute('role','region');
-  view.setAttribute('aria-label','Produktionslinien erkunden');
+  view.setAttribute('aria-label','Explore production lines');
   view.append(world);
   const controls = create('div','ff-zoom');
-  const minus = button('','Verkleinern'), reset = button('','Ansicht zurücksetzen'), plus = button('','Vergrößern');
+  const minus = button('','Zoom out'), reset = button('','Reset view'), plus = button('','Zoom in');
   minus.textContent='−';
   plus.textContent='+';
   controls.append(minus,reset,plus);

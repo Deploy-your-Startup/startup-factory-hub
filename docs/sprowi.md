@@ -1,38 +1,36 @@
-# Sprowi im Factory Hub
+# Sprowi in the Factory Hub
 
-Windmill startet die Ideenrecherche und das Planreview. Ein lokaler Worker im Hub
-betreibt die Docker Sandboxes. Die Standardlinie übernimmt Feature-Aufträge,
-Freigaben, Verifikation und Veröffentlichung. Aus einem alten Auftrag wird
-erst ein neuer Lauf, wenn du den Brief im Hub öffnest und den Lauf startest.
+Windmill starts the idea research and the plan review. A local worker in the Hub
+operates the Docker Sandboxes. The standard line handles feature orders, approvals,
+verification and publication. An old order becomes a new run only when you open the
+brief in the Hub and start the run.
 
-## Bestehendes Portfolio übernehmen
+## Take over an existing portfolio
 
-1. Beende alte Läufe. Pausiere auch externe Zeitpläne und Automationen in
-   separaten Klonen. Sichere das Portfolio einschließlich ignorierter Dateien.
-   Bei einem alten LaunchAgent zeigt der Import die betroffene plist an.
-   Entlade nur diesen Agenten mit `launchctl bootout gui/$(id -u) "$PLIST"`
-   und verschiebe die plist in dein Backup. Behalte Uhrzeit und Modell.
-2. Setze `HUB` auf den absoluten Pfad der aktualisierten Hub-Installation.
-   Führe im Portfolio mit Python ab 3.11 folgende Befehle aus.
+1. End old runs. Also pause external schedules and automations in separate clones.
+   Back up the portfolio including ignored files. If there is an old LaunchAgent, the
+   import shows the plist concerned. Unload only this agent with
+   `launchctl bootout gui/$(id -u) "$PLIST"` and move the plist to your backup. Keep
+   the time and model.
+2. Set `HUB` to the absolute path of the updated Hub installation. In the portfolio,
+   run the following commands with Python 3.11 or later.
 
 ```sh
 python3 "$HUB/scripts/migrate-sprowi.py" .
 python3 "$HUB/scripts/migrate-sprowi.py" . --apply
 ```
 
-Der Import vergleicht die Dateien per SHA-256. Die private Kopie liegt in
-`.factory-hub/sprowi/legacy/`. Einstellungen, Aufgaben, Versuche, Läufe,
-Feedback und Verlauf liegen zusätzlich im aktiven Datenverzeichnis
-`.factory-hub/sprowi/`. Dieses Verzeichnis separat privat sichern.
-Die ausführbaren Module kommen ausschließlich aus dem installierten Hub.
-Mit dem Import werden weder Aufträge gestartet noch Zeitpläne aktiviert.
-Die bisherigen Modell- und Veröffentlichungsoptionen vor dem Start prüfen.
-Die Option `publish.enabled` kann Ideen in das konfigurierte private Repository pushen.
+The import compares the files by SHA-256. The private copy is in
+`.factory-hub/sprowi/legacy/`. Settings, tasks, trials, runs, feedback and history are
+additionally in the active data directory `.factory-hub/sprowi/`. Back up this
+directory separately and privately. The executable modules come only from the installed
+Hub. The import neither starts orders nor activates schedules. Check the previous model
+and publication options before the start. The option `publish.enabled` can push ideas to
+the configured private repository.
 
-3. Prüfe bei sauberem Git-Stand das Template-Update. Ersetze `$VERSION`
-   durch die freigegebene Version. Bei Konflikten zuerst die Änderungen
-   prüfen. Der abschließende Befehl verschiebt nur unveränderte Restdateien
-   nach `retired/` und verweigert abweichende Dateien.
+3. With a clean Git state, check the template update. Replace `$VERSION` with the
+   approved version. If there are conflicts, check the changes first. The final command
+   moves only unchanged leftover files to `retired/` and refuses files that differ.
 
 ```sh
 startup template update --version "$VERSION" --dry-run
@@ -42,23 +40,21 @@ mise run test
 git status --short
 ```
 
-4. Prüfe und committe die Änderungen. Bewahre eigene Anpassungen der bisherigen
-   Skills auf. Entferne veraltete lokale Kopien von `sprowi-task` und
-   `idea-personas` aus den Agentenverzeichnissen, nachdem du sie gesichert hast.
-   Übertrage projektspezifische Prüfungen aus `projects/*.json` bewusst in
-   `factory-interface.yaml`. Der Hub aktiviert keine importierten Shellbefehle
-   als Feature-Prüfungen. Ideen bleiben als Markdown unter `ideas/`.
-   Ein Rückweg ist ein separater Checkout des vorherigen Commits mit der
-   gesicherten privaten Historie. Stoppe vor einem Wechsel den neuen Zeitplan.
+4. Check and commit the changes. Keep your own adaptations of the previous skills.
+   Remove outdated local copies of `sprowi-task` and `idea-personas` from the agent
+   directories after you have backed them up. Transfer project-specific checks from
+   `projects/*.json` to `factory-interface.yaml` deliberately. The Hub does not
+   activate imported shell commands as feature checks. Ideas stay as Markdown under
+   `ideas/`. The way back is a separate checkout of the previous commit with the
+   backed-up private history. Stop the new schedule before switching.
 
-## Zeitplan und lokale Befehle
+## Schedule and local commands
 
-Für eine manuelle Installation das Portfolio einmal mit
-`python3 "$HUB/scripts/start-compose.py" --portfolio "$PWD"` verbinden.
-Das initialisiert auch neue Portfolios. Node 24, yq, Git, Docker Desktop,
-ein angemeldetes sbx mit `--skills=off` und ein Modellkonto werden für
-die Recherche benötigt. Codex nutzt die lokale Anmeldung, Claude den
-Keychain-Eintrag `SPROWI_CLAUDE`. Im Portfolio ausführen.
+For a manual installation, connect the portfolio once with
+`python3 "$HUB/scripts/start-compose.py" --portfolio "$PWD"`. This also initializes new
+portfolios. Research needs Node 24, yq, Git, Docker Desktop, a signed-in sbx with
+`--skills=off` and a model account. Codex uses the local sign-in, Claude the Keychain
+entry `SPROWI_CLAUDE`. Run in the portfolio.
 
 ```sh
 "$HUB/scripts/sprowi.sh" doctor --engine codex
@@ -66,37 +62,34 @@ Keychain-Eintrag `SPROWI_CLAUDE`. Im Portfolio ausführen.
 "$HUB/scripts/sprowi.sh" discover schedule --engine codex --at 08:00
 ```
 
-Erst nach Prüfung der Vorschau mit `--install` aktivieren. launchd nutzt die
-lokale Zeitzone. Andere Scheduler rufen im selben Ordner
-`"$HUB/scripts/sprowi.sh" discover run --engine codex` auf. Der Befehl liefert
-eine Windmill-Job-ID. Der Hub muss laufen. Ohne Verbindung gibt es keinen
-lokalen Ersatzlauf. Ein abgeschlossener Tag wird wiederverwendet.
-`ideas --for <projekt>` fordert ausdrücklich eine weitere Recherche an.
-Ergebnisse erscheinen nach Aktualisierung in der Ideenwerkstatt.
-Bei Fehlern den Windmill-Job und `runs/_windmill/<job>/worker.log` prüfen.
+Activate with `--install` only after checking the preview. launchd uses the local time
+zone. Other schedulers call `"$HUB/scripts/sprowi.sh" discover run --engine codex` in
+the same folder. The command returns a Windmill job ID. The Hub must be running. Without
+a connection there is no local substitute run. A completed day is reused.
+`ideas --for <project>` explicitly requests further research. Results appear in the idea
+workshop after a refresh. In case of errors, check the Windmill job and
+`runs/_windmill/<job>/worker.log`.
 
-`select <idee.md> <slug>` legt einen Versuchsplan an. Nach Festlegung der
-Messwerte erzeugt `new <projekt> <name> --experiment <slug>` einen Brief
-für die Standardlinie. Beobachtungen in `observation.json` eintragen und
-mit `evaluate <slug>` auswerten. Für Feedback siehe `discover --help`.
+`select <idea.md> <slug>` creates an experiment plan. Once the measurements are defined,
+`new <project> <name> --experiment <slug>` creates a brief for the standard line. Enter
+observations in `observation.json` and evaluate them with `evaluate <slug>`. For
+feedback, see `discover --help`.
 
 ## Tests
 
-`node --test sprowi/*.test.mjs` prüft die Stationen mit lokalen Gegenstellen.
-`python3 scripts/test-sprowi-update.py <template-checkout>` verwendet den
-Startup-CLI und die Git-Historie ab v0.1.42. Für den Windmill-Test ausschließlich
-eine frische separate Compose-Testinstallation verwenden. Mit
-`FACTORY_HUB_PORT=<testport> python3 scripts/test-discovery-windmill.py`
-werden zwei echte Jobs mit einem bereits geprüften Testarchiv gestartet.
+`node --test sprowi/*.test.mjs` checks the stations with local test doubles.
+`python3 scripts/test-sprowi-update.py <template-checkout>` uses the Startup CLI and the
+Git history from v0.1.42. For the Windmill test, use only a fresh, separate Compose test
+installation. `FACTORY_HUB_PORT=<test port> python3 scripts/test-discovery-windmill.py`
+starts two real jobs with a test archive that has already been checked.
 
-## Vom Recherchelauf zum Auftrag
+## From research run to order
 
-[Produktvision und Zuständigkeiten](../VISION.md). Unter **Ideenwerkstatt →
-Ideen generieren** startet Sprowi eine Recherche mit drei Vorschlägen.
-Wähle neue Startups oder ein Projekt. **Feature-Ideen finden** in der
-Fabrik öffnet denselben Dialog für dieses Projekt. Nach dem Import übernehmen
-Startups die Vorgaben aus der Portfolio-Datei `factory.yaml`. Dieses Beispiel
-ergänzt die vorhandene Feature-Linie.
+[Product vision and responsibilities](../VISION.md). Under **Idea workshop → Generate
+ideas**, Sprowi starts research with three proposals. Choose new startups or a project.
+**Find feature ideas** in the factory opens the same dialog for that project. After the
+import, startups take over the defaults from the portfolio file `factory.yaml`. This
+example extends the existing feature line.
 
 ```yaml
 version: 1
@@ -106,54 +99,49 @@ workflows:
     stations: {}
   discovery:
     enabled: true
-    focus: Welche wiederkehrende Arbeit lässt sich vereinfachen?
+    focus: Which recurring work can be simplified?
     outputs: {ideas: idea}
 ```
 
-Der Katalog kennt zurzeit den Typ `idea` für nummerierte Markdown-Karten
-unter `ideas/`. Ein Startup kann den Fokus ändern oder seinen Einstieg mit
-`enabled: false` ausschalten. Die Einstellung gilt für Hub-Aufträge.
+The catalog currently knows the type `idea` for numbered Markdown cards under `ideas/`.
+A startup can change the focus or switch off its entry point with `enabled: false`. The
+setting applies to Hub orders.
 
-Unter **Zeitpläne** erstellst du [wiederkehrende Aufträge](../README.md#produktionslinien-planen).
-Die zentrale Ideenwerkstatt verwaltet die Recherchepläne aller Projekte und
-den Fokus **Neue Startups**. In der Fabrik öffnet **Ideenentwicklung**
-dieselbe Linie mit festem Projektfokus und eigener Laufhistorie. Die
-Recherche legt neue Karten lokal unter `ideas/` an. Du wählst aus,
-welche Karte als Auftrag in die Standardlinie geht. Beim Start einer neuen
-Fabrik bleibt die Einrichtung bei der Startup CLI.
+Under **Schedules** you create [recurring orders](../README.md#schedule-production-lines).
+The central idea workshop manages the research schedules of all projects and the focus
+**New startups**. In the factory, **Idea development** opens the same line with a fixed
+project focus and its own run history. The research creates new cards locally under
+`ideas/`. You choose which card goes to the standard line as an order. When a new factory
+is started, setup stays with the Startup CLI.
 
-Für einen separaten täglichen Zeitplan gibt es eine CLI-Vorschau mit
-`scripts/sprowi.sh discover schedule --for <projekt> --at 08:00`.
-Vor der Installation die privaten Veröffentlichungseinstellungen prüfen.
-Geplante CLI-Läufe können direkt pushen. Vermeide doppelte Zeitpläne im Hub und in der CLI.
+For a separate daily schedule, there is a CLI preview with
+`scripts/sprowi.sh discover schedule --for <project> --at 08:00`. Check the private
+publication settings before installing it. Scheduled CLI runs can push directly. Avoid
+duplicate schedules in the Hub and the CLI.
 
-**Rechercheläufe** zeigt die letzten 50 Versuche mit Dauer, Status, Commit
-und verfügbaren Verbrauchsdaten. Die Zuordnung vergleicht Pfad und Inhalt.
-Ein Import lässt die Historie bestehen. Die Ergebnisse sind bereits nach
-dem lokalen Commit sichtbar. Wenn das private Repository konfiguriert ist
-und der letzte Recherche-Commit direkt auf dem entfernten Standardbranch
-aufsetzt, öffnet `scripts/sprowi.sh discover propose --commit <sha>` einen
-PR. Nur neu angelegte Karten sind zulässig. Mit der ausdrücklichen Option
-`--merge` wird der geprüfte Stand per Merge-Commit integriert. Der Befehl
-wartet nicht auf ausstehende CI-Prüfungen. Nach einer externen Freigabe den
-Checkout aktualisieren und das Portfolio neu importieren.
+**Research runs** shows the last 50 attempts with duration, status, commit and available
+usage data. The assignment compares path and content. An import keeps the history. The
+results are already visible after the local commit. If the private repository is
+configured and the last research commit is directly on top of the remote default branch,
+`scripts/sprowi.sh discover propose --commit <sha>` opens a PR. Only newly created cards
+are allowed. With the explicit option `--merge`, the checked revision is integrated by
+merge commit. The command does not wait for pending CI checks. After an external
+approval, update the checkout and import the portfolio again.
 
-**Recherche lesen → Idee übernehmen** übergibt den Text an den vorhandenen
-Auftragsentwurf. Bei einer neuen Fabrik kann das Repository später verbunden
-werden. Die Oberfläche bereitet für das Terminal im Portfolio den interaktiven
-Aufruf von `startup bootstrap` vor. Die CLI richtet das Projekt ein. Domains,
-Kosten und Infrastruktur separat prüfen. Der Entwurf bleibt im Tab, bis du
-ihn abschickst oder die Seite neu lädst. Die Animation bestätigt den Zustand
-im Hub. Sie bestätigt weder ein Repository noch ein Deployment.
+**Read research → Use idea** passes the text to the existing order draft. For a new
+factory, the repository can be connected later. The interface prepares the interactive
+call of `startup bootstrap` for the terminal in the portfolio. The CLI sets up the
+project. Check domains, costs and infrastructure separately. The draft stays in the tab
+until you submit it or reload the page. The animation confirms the state in the Hub. It
+confirms neither a repository nor a deployment.
 
-Der mobile Windmill-Test in `sprowi/discovery.integration.test.mjs` benötigt
-ein frisches `LINE_TEST_DATA` mit dem Workspace `factory-native-test` und dem
-gleichen Datenverzeichnis als `/factory-data` im Worker. Er prüft Recherche,
-Neuladen, Zuordnung und Gründung mit lokalen Modellgegenstellen.
+The mobile Windmill test in `sprowi/discovery.integration.test.mjs` needs a fresh
+`LINE_TEST_DATA` with the workspace `factory-native-test` and the same data directory as
+`/factory-data` in the worker. It checks research, reloading, assignment and founding with
+local model test doubles.
 
-Wenn sich die Karten im PR ändern, verbinde nach dem normalen Merge die
-geprüften Fassungen mit ihrem Ursprung. Verwende beim Portfolio-Import
-`import --reviewed <Windmill-Job-ID> <vollständige-Merge-SHA>`.
-Der Import prüft beide Git-Stände und alle Karten gegen den Checkout.
-Die Werkstatt zeigt den Merge und öffnet die geprüften Fassungen.
-Der ursprüngliche Laufbeleg bleibt unverändert.
+If the cards change in the PR, link the reviewed versions to their origin after the normal
+merge. For the portfolio import, use
+`import --reviewed <Windmill job ID> <full merge SHA>`. The import checks both Git
+revisions and all cards against the checkout. The workshop shows the merge and opens the
+reviewed versions. The original run receipt stays unchanged.

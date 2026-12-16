@@ -64,7 +64,7 @@ def main():
         try:
             execution.execute_stage(run_id, "specify")
         except ValueError as error:
-            assert "veraltet" in str(error)
+            assert "outdated" in str(error)
         else:
             raise AssertionError("stale worker accepted")
         assert (work / "interrupted.txt").is_file()

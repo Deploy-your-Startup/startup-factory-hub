@@ -15,7 +15,7 @@ def portfolio_ideas(hub, names):
             raise ValueError("Idea exceeds 64 KiB")
         markdown = file.read_text()
         title = next((s[2:] for s in markdown.splitlines() if s.startswith("# ")), None)
-        target = re.search(r"^## Ziel[ \t]*\n\s*([^#\n]+)", markdown, re.MULTILINE)
+        target = re.search(r"^## (?:Target|Ziel)[ \t]*\n\s*([^#\n]+)", markdown, re.MULTILINE)
         destination = target.group(1).strip() if target else None
         if title:
             ideas.append({
@@ -38,13 +38,13 @@ def run_discovery(request, data, review, lock):
     try:
         result = review(request, data)
         if result["outcome"] != "passed":
-            receipt["error"] = result.get("error", "Discovery fehlgeschlagen.")
+            receipt["error"] = result.get("error", "Discovery failed.")
             return result
         with lock:
             index = data / "portfolio.json"
             catalog = read(index)
             if catalog is None:
-                raise ValueError("Portfolio fehlt")
+                raise ValueError("Portfolio is missing")
             old = {(item["file"], item.get("digest")) for item in catalog["ideas"]}
             receipt["outputs"] = [
                 {"file": item["file"], "digest": item.get("digest")}
@@ -75,7 +75,7 @@ def history(data):
         if row["outcome"] == "running" and (
             datetime.now(timezone.utc) - datetime.fromisoformat(row["started"])
         ).total_seconds() > 1860:
-            row.update(outcome="failed", error="Zeitlimit überschritten. Worker-Protokoll prüfen.")
+            row.update(outcome="failed", error="Time limit exceeded. Check the worker log.")
     return rows
 
 
@@ -86,9 +86,9 @@ def research_settings(value, inherited=None):
         return settings
     options = value.get("workflows", {}).get("discovery", {})
     if not isinstance(options, dict) or set(options) - set(settings):
-        raise ValueError("Unbekannte Einstellung für die Ideenentwicklung.")
+        raise ValueError("Unknown setting for idea development.")
     settings.update(options)
     if (type(settings["enabled"]) is not bool or not isinstance(settings["focus"], str)
             or len(settings["focus"]) > 1000 or settings["outputs"] != {"ideas": "idea"}):
-        raise ValueError("Ungültige Einstellungen für die Ideenentwicklung.")
+        raise ValueError("Invalid settings for idea development.")
     return settings

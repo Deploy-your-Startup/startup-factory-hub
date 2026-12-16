@@ -349,7 +349,7 @@ def main():
         value={
             "action": "revise",
             "digest": run["approval_digest"],
-            "feedback": "Bitte den Plan erneut prüfen.",
+            "feedback": "Please review the plan again.",
         },
     )
     # Wait until a NEW gate is reached, rather than accepting the still-visible old projection.
@@ -385,7 +385,7 @@ def main():
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "stopped" and run["rework"] == 0
-    assert run["stage"] == "verify" and "Nacharbeit" in run["error"]
+    assert run["stage"] == "verify" and "Rework" in run["error"]
     print("PASS zero rework budget stops after failed check", flush=True)
     # Stop while a project command is running; no late commit may be accepted.
     run = call("new_run", value={"factory_id": factory["id"], "task": "slow greeting"})
@@ -411,7 +411,7 @@ def main():
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "stopped" and not run["branch"]
     assert run["stage"] == "implement" and run["failure"]["code"] == "paths", run.get("error")
-    assert "Schreibbereich" in run["error"]
+    assert "write area" in run["error"]
     print("PASS forbidden path fails native job and stops flow", flush=True)
     # GIVEN the same startup without delivery WHEN it completes THEN no result job or branch exists.
     config_path = repo / "factory.yaml"

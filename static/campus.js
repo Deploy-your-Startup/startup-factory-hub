@@ -20,7 +20,7 @@ export function createCampus({open,onMove}) {
     host.hidden = !active;
     page.classList.toggle('on-campus',active);
     toggle.setAttribute('aria-pressed',String(active));
-    toggle.querySelector('span').textContent = active ? 'Zum Board' : 'Gelände';
+    toggle.querySelector('span').textContent = active ? 'Back to board' : 'Campus';
     if (!active) {
       host.replaceChildren();
       anchors.clear();
@@ -40,18 +40,18 @@ export function createCampus({open,onMove}) {
     }
     const ideas = document.getElementById('portfolio-ideas');
     if (!filtered && !document.getElementById('portfolio-workshop').hidden) {
-      plots.push({label:'Ideenwerkstatt',statusLabel:ideas.textContent.split('·').pop().trim(),
+      plots.push({label:'Idea workshop',statusLabel:ideas.textContent.split('·').pop().trim(),
         stations:[],status:'pending',href:'#',action:ideas});
     }
     if (!filtered) {
-      plots.push({label:'Neue Fabrik',statusLabel:'Freier Platz',stations:[],status:'setup',href:'#',
+      plots.push({label:'New factory',statusLabel:'Free plot',stations:[],status:'setup',href:'#',
         action:document.getElementById('home-new-factory')});
     }
     host.innerHTML = renderFactoryFloor(plots,{html,title:'Factory Hub'});
     svg = host.querySelector('svg');
     const {x,y,width,height} = svg.viewBox.baseVal;
     extent = {x:x+width/2, y:y+height/2, width, height};
-    svg.setAttribute('aria-label','Fabriken');
+    svg.setAttribute('aria-label','Factories');
     for (const [index,link] of svg.querySelectorAll('a.campus-plot').entries()) {
       const plot = plots[index];
       link.classList.add('yard-plot');
@@ -75,7 +75,7 @@ export function createCampus({open,onMove}) {
           open(item.plot);
         };
         if (plot.entries?.length>1) {
-          link.querySelector('.floor-sub').textContent = plot.openCount ? plot.openCount+' OFFEN' : plot.entries.length+' LÄUFE';
+          link.querySelector('.floor-sub').textContent = plot.openCount ? plot.openCount+' OPEN' : plot.entries.length+' RUNS';
         }
       }
       link.onkeydown = event => {

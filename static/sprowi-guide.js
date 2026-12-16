@@ -7,29 +7,29 @@ const distance = (a,b) => Math.hypot(b.x-a.x, b.y-a.y);
 
 function greeting(halls, hasIdeas, announcement) {
   const first = halls[0]?.plot;
-  if (!first) return 'Hier ist noch Platz für deine erste Fabrik. Was möchtest du bauen?';
+  if (!first) return 'There is still room here for your first factory. What would you like to build?';
   if (announcement === first.id) {
     const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status)).length;
-    if (urgent > 1) return urgent+' Fabriken brauchen dich. Ich zeige dir, wo du anfangen kannst.';
-    return 'Es gibt Neuigkeiten. Soll ich dich direkt zur Fabrik bringen?';
+    if (urgent > 1) return urgent+' factories need you. I will show you where to start.';
+    return 'There is news. Shall I take you straight to the factory?';
   }
-  if (first.status === 'waiting') return first.label + (first.statusLabel === 'Antwort nötig'
-    ? ' hat eine Frage an dich. Ich zeige dir, wo.' : ' wartet auf deine Freigabe. Gehen wir hin?');
-  if (first.status === 'interrupted') return 'Bei ' + first.label + ' hat ein Lauf angehalten. Schauen wir nach?';
-  if (hasIdeas) return 'Ich habe Ideen für dich. Wollen wir eine davon in deiner Fabrik ausprobieren?';
-  if (first.status === 'running') return first.label + ' arbeitet gerade. Komm mit auf einen Rundgang!';
-  return 'Wollen wir zusammen nachsehen, was in den Fabriken los ist?';
+  if (first.status === 'waiting') return first.label + (first.statusLabel === 'Answer needed'
+    ? ' has a question for you. I will show you where.' : ' is waiting for your approval. Shall we go there?');
+  if (first.status === 'interrupted') return 'At ' + first.label + ', a run has stopped. Shall we take a look?';
+  if (hasIdeas) return 'I have ideas for you. Shall we try one in your factory?';
+  if (first.status === 'running') return first.label + ' is working right now. Join me on a tour!';
+  return 'Shall we check together what is going on in the factories?';
 }
 
 function report({label, status, statusLabel}) {
-  if (status === 'waiting') return statusLabel === 'Antwort nötig'
-    ? 'Bei ' + label + ' ist eine Frage offen. Magst du sie beantworten?'
-    : 'Hier bei ' + label + ' kannst du jetzt den Plan prüfen.';
-  if (status === 'running') return label + ' arbeitet gerade. Möchtest du den Lauf sehen?';
-  if (status === 'interrupted') return 'Der Lauf bei ' + label + ' hat angehalten. Schauen wir in den Bericht?';
-  if (status === 'passed') return 'Das Ergebnis für ' + label + ' ist da. Wollen wir es ansehen?';
-  if (statusLabel === 'Repository verbinden') return 'Bei ' + label + ' fehlt noch die Verbindung zum Repository.';
-  if (statusLabel === 'Bereit') return label + ' ist bereit für einen neuen Auftrag.';
+  if (status === 'waiting') return statusLabel === 'Answer needed'
+    ? 'At ' + label + ', a question is open. Would you like to answer it?'
+    : 'Here at ' + label + ', you can review the plan now.';
+  if (status === 'running') return label + ' is working right now. Would you like to see the run?';
+  if (status === 'interrupted') return 'The run at ' + label + ' has stopped. Shall we look at the report?';
+  if (status === 'passed') return 'The result for ' + label + ' is ready. Shall we look at it?';
+  if (statusLabel === 'Connect repository') return 'At ' + label + ', the repository connection is still missing.';
+  if (statusLabel === 'Ready') return label + ' is ready for a new order.';
   return label + ' · ' + statusLabel;
 }
 
@@ -40,19 +40,19 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
   guide.className = 'sprowi-guide';
   guide.innerHTML = `
     <div class="sprowi-dock">
-      <button class="sprowi-avatar" type="button" aria-controls="sprowi-bubble" aria-label="Mit Sprowi sprechen">
+      <button class="sprowi-avatar" type="button" aria-controls="sprowi-bubble" aria-label="Talk to Sprowi">
         <svg class="sprowi-character" viewBox="0 0 72 100" aria-hidden="true">${sprowiFigure()}</svg>
       </button>
     </div>
-    <section id="sprowi-bubble" aria-label="Sprowi, Hub-Leiter">
-      <div class="sprowi-byline"><strong>Sprowi</strong><small>Hub-Leiter</small></div>
+    <section id="sprowi-bubble" aria-label="Sprowi, Hub lead">
+      <div class="sprowi-byline"><strong>Sprowi</strong><small>Hub lead</small></div>
       <p aria-live="polite"></p>
       <div class="sprowi-options">
-        <button type="button" class="sprowi-ask" aria-label="Sprowi fragen" aria-haspopup="dialog">Sprowi fragen <kbd aria-hidden="true">/</kbd></button>
+        <button type="button" class="sprowi-ask" aria-label="Ask Sprowi" aria-haspopup="dialog">Ask Sprowi <kbd aria-hidden="true">/</kbd></button>
         <button type="button" class="sprowi-tour"></button>
         <button type="button" class="sprowi-action"></button>
       </div>
-      <button type="button" aria-label="Sprechblase schließen" class="sprowi-close">×</button>
+      <button type="button" aria-label="Close speech bubble" class="sprowi-close">×</button>
     </section>`;
   host.closest('.board-stage').after(guide);
   const dock = guide.querySelector('.sprowi-dock');
@@ -228,23 +228,23 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
   function describe() {
     const index = halls.indexOf(target);
     guide.classList.toggle('inspecting',!!route);
-    guide.querySelector('small').textContent = route ? 'Kontrollgang '+(route.indexOf(target?.plot.id)+1)+' / '+route.length :
-      target ? 'Fabrik '+(index+1)+' / '+halls.length : 'Hub-Leiter';
+    guide.querySelector('small').textContent = route ? 'Inspection round '+(route.indexOf(target?.plot.id)+1)+' / '+route.length :
+      target ? 'Factory '+(index+1)+' / '+halls.length : 'Hub lead';
     tour.hidden = !halls.length;
-    tour.textContent = route ? 'Anhalten' : !target ? 'Rundgang' : index < halls.length-1 ? 'Weiter →' : 'Zum Eingang';
+    tour.textContent = route ? 'Pause' : !target ? 'Tour' : index < halls.length-1 ? 'Next →' : 'To the entrance';
     if (target) {
       const plot = target.plot;
       const multiple = plot.entries.length > 1;
-      message.textContent = multiple ? plot.label+' hat '+plot.entries.length+' Läufe. '+
-        (plot.openCount === 1 ? 'Einer ist noch offen.' : plot.openCount ? plot.openCount+' sind noch offen.' : 'Alle sind beendet.') : report(plot);
-      action.textContent = multiple ? 'Läufe ansehen' : plot.overview ? 'Produktionslinien ansehen' : plot.runId || plot.job ? 'Lauf öffnen' : 'Fabrik öffnen';
+      message.textContent = multiple ? plot.label+' has '+plot.entries.length+' runs. '+
+        (plot.openCount === 1 ? 'One is still open.' : plot.openCount ? plot.openCount+' are still open.' : 'All have ended.') : report(plot);
+      action.textContent = multiple ? 'View runs' : plot.overview ? 'View production lines' : plot.runId || plot.job ? 'Open run' : 'Open factory';
     } else {
       if (recap && halls.length) {
         const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status));
-        message.textContent = urgent.length ? 'Kontrollgang beendet. '+(urgent.length===1 ? 'Eine Fabrik braucht dich.' : urgent.length+' Fabriken brauchen dich.')+
-          ' Fang bei '+urgent[0].plot.label+' an.' : 'Kontrollgang beendet. Momentan braucht keine Fabrik deine Entscheidung.';
-      } else message.textContent = noResults ? 'Keine Fabrik passt zum aktuellen Filter.' : greeting(halls, hasIdeas,alerts.currentId);
-      action.textContent = hasIdeas ? 'Ideen holen' : 'Neue Fabrik';
+        message.textContent = urgent.length ? 'Inspection round finished. '+(urgent.length===1 ? 'One factory needs you.' : urgent.length+' factories need you.')+
+          ' Start with '+urgent[0].plot.label+'.' : 'Inspection round finished. No factory needs your decision right now.';
+      } else message.textContent = noResults ? 'No factory matches the current filter.' : greeting(halls, hasIdeas,alerts.currentId);
+      action.textContent = hasIdeas ? 'Get ideas' : 'New factory';
     }
     avatar.setAttribute('aria-expanded', String(!bubble.hidden));
   }

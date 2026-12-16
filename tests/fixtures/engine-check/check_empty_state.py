@@ -1,3 +1,3 @@
 from search import search
 
-assert search("Kirsche") == ([], "Keine Treffer")
+assert search("Cherry") == ([], "No matches")

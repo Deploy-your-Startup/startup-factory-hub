@@ -9,12 +9,12 @@ import sys
 def main():
     namespace = runpy.run_path(str(Path(sys.argv[1]) / "search.py"))
     search = namespace["search"]
-    entries = ["Birne", "Apfel"]
+    entries = ["Pear", "Apple"]
     print(
         json.dumps(
             {
-                "SEARCH-MATCH": search(entries, "Birne") == ["Birne"],
-                "SEARCH-EMPTY": search(entries, "Pflaume") == ["Keine Treffer"],
+                "SEARCH-MATCH": search(entries, "Pear") == ["Pear"],
+                "SEARCH-EMPTY": search(entries, "Plum") == ["No matches"],
             }
         )
     )

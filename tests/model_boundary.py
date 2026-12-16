@@ -6,7 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 
 GREETING_SCENARIOS = {"Hello": "GREETING-PLAIN", "Hello!": "GREETING-EXCLAMATION"}
-GREETING_FIX = "Ergänze das Ausrufezeichen in greeting.txt und übernimm dieselbe Begrüßung in index.html."
+GREETING_FIX = "Add the exclamation mark in greeting.txt and use the same greeting in index.html."
 GREETING_CHECK = f"SCENARIOS = {GREETING_SCENARIOS!r}\n" + """\
 from pathlib import Path
 
@@ -31,7 +31,7 @@ def split_greeting(context, messages, model, authorization):
     assert ("PRIVATE_UI_GUIDE" in messages[0]["content"]) == (stage == "frontend")
     if messages[-1]["role"] == "tool":
         assert json.loads(messages[-1]["content"])["exit_code"] == 0
-    result = {"status": "pass", "summary": stage + " geprüft."}
+    result = {"status": "pass", "summary": stage + " checked."}
     cmd = None
     if stage in {"implement", "frontend"}:
         repairing = "rework" in context or "source_status" in context["previous"]
@@ -39,8 +39,8 @@ def split_greeting(context, messages, model, authorization):
     if stage == "specify":
         if context["phase"] == "explore":
             assert "Create/update proposal.md" not in messages[0]["content"]
-            return {"status": "pass", "summary": "Begrüßung als Überschrift anzeigen."}, None
-        assert context["discussion"][-1]["answer"] == "Ticket entwerfen"
+            return {"status": "pass", "summary": "Show greeting as a heading."}, None
+        assert context["discussion"][-1]["answer"] == "Draft ticket"
         result["documents"] = {
             "proposal.md": "Show the backend greeting in an h1, with an exclamation mark.",
             "tasks.md": "Implement the greeting and page, then run python3 check.py.",
@@ -226,7 +226,7 @@ class Model(BaseHTTPRequestHandler):
                             "role": "assistant",
                             "content": json.dumps(
                                 {
-                                    "reply": "Repository und früheren Lauf geprüft: " + theme,
+                                    "reply": "Checked repository and earlier run: " + theme,
                                     "configuration": None,
                                 }
                             ),
@@ -240,7 +240,7 @@ class Model(BaseHTTPRequestHandler):
                             "role": "assistant",
                             "content": json.dumps(
                                 {
-                                    "reply": "Planreview mit Rückfragen",
+                                    "reply": "Plan review with questions",
                                     "patch": {
                                         "stations": {
                                             "plan_review": {
@@ -267,13 +267,13 @@ class Model(BaseHTTPRequestHandler):
                     assert "available_projects" in context and "recent_orders" in context
                     factory["limits"]["rework"] = 2
                     factory["stations"]["plan_review"]["instructions"] = (
-                        "Prüfe vor der Umsetzung die benötigten Schreibpfade."
+                        "Check the required write paths before implementation."
                     )
                     if "rename factory" in question:
-                        meta = {"name": "Zweite Factory umbenannt"}
+                        meta = {"name": "Second factory renamed"}
                     if "continue after apply" in question:
                         factory["stations"]["specify"]["instructions"] = (
-                            "Beschreibe Rückfragen mit Kontext und zwei konkreten Optionen."
+                            "Describe questions with context and two specific options."
                         )
                     if "unknown repo" in question:
                         meta = {"project_id": "missing-repository"}
@@ -296,7 +296,7 @@ class Model(BaseHTTPRequestHandler):
                         {
                             "reply": payload["model"]
                             if "report selected model" in question
-                            else "Der Theme-Pfad benötigt eine gezielte Schreibfreigabe. Der bestehende Lauf bleibt unverändert.",
+                            else "The theme path needs a targeted write permission. The existing run stays unchanged.",
                             "factory": None if "advice only" in question else meta,
                             "configuration": None
                             if "advice only" in question or "metadata only" in question
@@ -320,32 +320,32 @@ class Model(BaseHTTPRequestHandler):
 
             if "configured instructions" in task and stage == "specify":
                 assert "CONFIGURED_INSTRUCTION_PROOF" in messages[0]["content"]
-            result = {"status": "pass", "summary": stage + " geprüft."}
+            result = {"status": "pass", "summary": stage + " checked."}
             cmd = None
             if task == "rough greeting":
                 answers = context["answers"]
                 if not answers:
-                    result.update(status="questions", questions=["Welche Begrüßung?", "Noch eine Frage?"])
+                    result.update(status="questions", questions=["Which greeting?", "Another question?"])
                 elif context.get("phase") == "explore":
-                    result["summary"] = "Hallo" if len(answers) == 1 else "Hallo auf der Startseite"
+                    result["summary"] = "Hello" if len(answers) == 1 else "Hello on the home page"
                 elif stage == "plan_review":
                     assert "Station skill skills.grilling" in messages[0]["content"]
                     assert context["before"][0]["output"] == "hook-proof"
                     if len(answers) == 3:
-                        result.update(status="questions", questions=["Mit Ausrufezeichen?"])
+                        result.update(status="questions", questions=["With an exclamation mark?"])
                 elif (
                     context["previous"].get("status") == "questions"
                     and len(answers) == 3
                     and not context["previous"].get("draft_offer")
                 ):
-                    result.update(status="questions", questions=["Mit Ausrufezeichen?"])
+                    result.update(status="questions", questions=["With an exclamation mark?"])
                 else:
-                    assert context["discussion"][0]["questions"][0]["question"] == "Welche Begrüßung?"
-                    assert answers[:2] == ["Hallo", "Nur auf der Startseite."]
+                    assert context["discussion"][0]["questions"][0]["question"] == "Which greeting?"
+                    assert answers[:2] == ["Hello", "Only on the home page."]
                     result["documents"] = {
-                        "proposal.md": "Hallo auf der Startseite",
+                        "proposal.md": "Hello on the home page",
                         "tasks.md": "Test the home page.",
-                        "specs/feature/spec.md": "GIVEN a visitor WHEN opening home THEN show Hallo",
+                        "specs/feature/spec.md": "GIVEN a visitor WHEN opening home THEN show Hello",
                     }
             elif task == "split greeting proof":
                 result, cmd = split_greeting(
@@ -355,21 +355,21 @@ class Model(BaseHTTPRequestHandler):
                 spec = context["spec_path"]
                 if "structured question" in task and context["answers"]:
                     assert context["discussion"][0]["answer"] == "Hello"
-                    assert context["discussion"][0]["questions"][0]["question"] == "Welche Beschriftung?"
+                    assert context["discussion"][0]["questions"][0]["question"] == "Which label?"
                     assert "context.discussion" in messages[0]["content"]
                 if "question" in task and not context["feedback"]:
                     result = {
                         "status": "questions",
-                        "summary": "Welche Beschriftung?",
+                        "summary": "Which label?",
                         "questions": [
                             {
-                                "question": "Welche Beschriftung?",
-                                "context": "Die Beschriftung erscheint als Begrüßung in der Anwendung.",
-                                "options": ["Hello", "Hallo"],
+                                "question": "Which label?",
+                                "context": "The label appears as a greeting in the application.",
+                                "options": ["Hello", "Hello"],
                             }
                         ]
                         if "structured" in task
-                        else ["Welche Beschriftung?"],
+                        else ["Which label?"],
                     }
                 elif task == "Add a greeting":
                     assert '"documents"' in messages[0]["content"]

@@ -35,53 +35,53 @@ async function exercise(browser, url, evidence, width) {
   try {
     // GIVEN a real local run with a successful verification and two stored evaluations
     await page.goto(url);
-    const open = page.getByRole('button', {name:'Anforderungsnachweise'});
+    const open = page.getByRole('button', {name:'Requirement evidence'});
     // WHEN the owner opens the report from the completed run
     await open.click();
-    const dialog = page.getByRole('dialog', {name:'Anforderungsnachweise'});
-    await dialog.getByText('Synthetische Beispieldaten').waitFor();
+    const dialog = page.getByRole('dialog', {name:'Requirement evidence'});
+    await dialog.getByText('Synthetic sample data').waitFor();
     // THEN the separate view preserves the actual facts and both scenario verdicts.
-    await dialog.getByText('Laufdaten', {exact:true}).click();
-    assert.equal(await dialog.getByText('checks.test · Exit-Code 0', {exact:true}).isVisible(), true);
-    await dialog.getByText('Laufdaten', {exact:true}).click();
-    assert.equal(await dialog.getByText('Bewertungsregel · 1 Test zugeordnet · 1 offen · 0 Widersprüche · 0 unbekannt',
+    await dialog.getByText('Run data', {exact:true}).click();
+    assert.equal(await dialog.getByText('checks.test · Exit code 0', {exact:true}).isVisible(), true);
+    await dialog.getByText('Run data', {exact:true}).click();
+    assert.equal(await dialog.getByText('Evaluation rule · 1 test assigned · 1 open · 0 contradictions · 0 unknown',
       {exact:true}).count(), 1);
     const match = dialog.getByRole('article').filter({hasText:'SEARCH-MATCH'});
     const empty = dialog.getByRole('article').filter({hasText:'SEARCH-EMPTY'});
-    assert.equal(await match.getByText('Bewertungsregel · Test zugeordnet', {exact:true}).count(), 1);
+    assert.equal(await match.getByText('Evaluation rule · Test assigned', {exact:true}).count(), 1);
     assert.equal(await match.getByText('fixture-verify / checks.test', {exact:true}).count(), 2);
     assert.match(await match.innerText(), /results\.xml · SEARCH-MATCH · PASSED/);
-    assert.equal(await empty.getByText('Bewertungsregel · Offen', {exact:true}).count(), 1);
+    assert.equal(await empty.getByText('Evaluation rule · Open', {exact:true}).count(), 1);
     assert.match(await empty.innerText(), /spec\.md:10/);
     assert.match(await match.innerText(), /test_search\.py:\d+/);
-    const modelVerdict = match.getByText('Modellurteil · Belegt', {exact:true});
+    const modelVerdict = match.getByText('Model verdict · Supported', {exact:true});
     assert.equal(await modelVerdict.count(), 1);
-    assert.equal(await empty.getByText('Modellurteil · Offen', {exact:true}).count(), 1);
+    assert.equal(await empty.getByText('Model verdict · Open', {exact:true}).count(), 1);
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth));
     if (width < 500) await empty.scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(evidence, width < 500 ? 'report-mobile.png' : 'report-desktop.png')});
-    await dialog.getByRole('combobox', {name:'Auswertung'}).selectOption({index:1});
+    await dialog.getByRole('combobox', {name:'Evaluation'}).selectOption({index:1});
     await modelVerdict.waitFor({state:'hidden'});
-    await dialog.getByRole('button', {name:'Schließen'}).click();
+    await dialog.getByRole('button', {name:'Close'}).click();
     assert.equal(await dialog.isVisible(), false);
     assert.equal(await open.evaluate(el => el === document.activeElement), true);
     if (width > 500) {
       // A fresh model-free report is an independent write. Reopening retains earlier reports.
       await open.click();
-      const calculate = dialog.getByRole('button', {name:'Jetzt lokal auswerten'});
+      const calculate = dialog.getByRole('button', {name:'Evaluate locally now'});
       await calculate.click();
-      await dialog.getByText('Lokale Auswertung gespeichert.').waitFor();
+      await dialog.getByText('Local evaluation saved.').waitFor();
       assert.equal(await dialog.getByRole('option').count(), 3);
       assert.equal(await modelVerdict.isVisible(), false);
-      await dialog.getByRole('button', {name:'Schließen'}).click();
+      await dialog.getByRole('button', {name:'Close'}).click();
       const endpoint = '**/jobs/run/p/f/factory/run_evaluations';
       const denied = await page.request.post(new URL('/api/w/requirement-demo/jobs/run/p/f/factory/run_evaluations', url).href,
         {data:{payload:JSON.stringify({run_id:'demo-search'})}});
       assert.equal(denied.status(), 401);
       await page.route(endpoint, route => route.abort());
       await open.click();
-      await dialog.getByText('Die Auswertungen sind gerade nicht verfügbar.').waitFor();
-      await dialog.getByRole('button', {name:'Schließen'}).click();
+      await dialog.getByText('The evaluations are currently unavailable.').waitFor();
+      await dialog.getByRole('button', {name:'Close'}).click();
       await page.unroute(endpoint);
     }
     assert.deepEqual(errors, []);

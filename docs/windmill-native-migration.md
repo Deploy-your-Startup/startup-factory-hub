@@ -1,32 +1,32 @@
-# Windmill-Migration – umgesetzt
+# Windmill migration – completed
 
-Stand: 9. Dezember 2026. Die lokale Anwendung auf Port 8787 verwendet Windmill als einzige Ablauf- und Jobplattform. Der frühere FastAPI-Server und dessen Scheduler sind beendet und aus der aktiven Anwendung entfernt.
+As of 9 December 2026. The local application on port 8787 uses Windmill as its only process and job platform. The former FastAPI server and its scheduler have been stopped and removed from the active application.
 
-## Ersetzte Bausteine
+## Components replaced
 
-| Vorher | Jetzt |
+| Before | Now |
 |---|---|
-| Factory-REST-API | Oberfläche startet einzelne authentifizierte Windmill-Skripte |
-| Python-Scheduler mit `tick` und `transition` | Native Windmill-Flows mit Branches und While-Loops |
-| Freigabe in eigener Zustandsmaschine | Native Suspend-/Resume-Schritte mit zusätzlicher Plan-Digest-Prüfung |
-| Windmill-Job ruft `/internal/execute` auf | Direkte Ausführung des Fachschritts im Worker |
-| Neuer Docker-Container je Job | Dauerhafter Worker, eigener Git-Checkout je Prozessbesuch |
-| SQLite als Factory-Datenbank | Windmill-Ressourcen und Secret-Variablen |
-| RAM-/tmpfs-Limits pro Job | Kapazitätsgrenzen der dauerhaften Worker |
-| In-Memory-Anmeldeversuch | Persistierter Gerätecode-Versuch mit eigenem Windmill-Job |
+| Factory REST API | Interface starts individual authenticated Windmill scripts |
+| Python scheduler with `tick` and `transition` | Native Windmill flows with branches and while loops |
+| Approval in its own state machine | Native suspend/resume steps with an additional plan digest check |
+| Windmill job calls `/internal/execute` | Domain step executed directly in the worker |
+| New Docker container per job | Persistent worker, separate Git checkout per process visit |
+| SQLite as the Factory database | Windmill resources and secret variables |
+| RAM/tmpfs limits per job | Capacity limits of the persistent workers |
+| In-memory sign-in attempt | Persisted device code attempt with its own Windmill job |
 
-Die vorhandene Oberfläche, Git-Schreibregeln, Modelle, Beratungen, Artefakte und Kommentaransichten bleiben erhalten. Ablaufmetadaten für die Darstellung sind keine zweite ausführbare Ablaufsteuerung. Neue Skriptinstallationen erzeugen unveränderliche Codekopien und Windmill-Skriptversionen.
+The existing interface, Git write rules, models, consultations, artifacts and comment views are kept. Process metadata for the display is not a second executable process control. New script installations create immutable code copies and Windmill script versions.
 
-## Bezug zum früheren Node-Fehler
+## Relation to the earlier Node error
 
-Das frühere Job-Setup setzte `HOME=/tmp` und band `/tmp` als `noexec`-tmpfs ein. Damit konnte mise unter HOME eine ausführbare Node-Datei installieren, während der Kernel ihre Ausführung trotzdem verweigerte. Ein reproduzierter Test mit einer Datei mit Ausführungsrechten zeigte denselben Fehler auf `noexec` und erfolgreiche Ausführung auf einem ausführbaren Mount. Die ursprünglichen Logs des betroffenen Laufs allein belegen weiterhin nur `Permission denied (os error 13)`.
+The earlier job setup set `HOME=/tmp` and mounted `/tmp` as a `noexec` tmpfs. This allowed mise to install an executable Node file under HOME while the kernel still refused to execute it. A reproduced test with a file with execute permissions showed the same error on `noexec` and successful execution on an executable mount. On their own, the original logs of the affected run still prove only `Permission denied (os error 13)`.
 
-Der neue Startpfad verwendet ein persistentes, ausführbares Worker-HOME und keinen zusätzlichen Job-Container. Ein Test prüft die Ausführung eines Werkzeugs aus HOME. Andere Umgebungsfehler – fehlende Dienste, Pakete, Rechte oder falsch eingebundene Datenträger – werden dadurch nicht automatisch behoben. Der historische Auftrag wurde nicht erneut ausgeführt und seine Fachprüfungen werden nicht als erfolgreich ausgegeben.
+The new start path uses a persistent, executable worker HOME and no additional job container. A test checks the execution of a tool from HOME. Other environment errors – missing services, packages, permissions or incorrectly mounted volumes – are not fixed automatically by this. The historical order was not run again and its domain checks are not presented as successful.
 
-## Übernahme und Nachweise
+## Migration and evidence
 
-1 Projekt, 2 Factories, 7 Läufe und 65 Prozessbesuche wurden anhand ihrer IDs mit dem SQLite-Altbestand abgeglichen. Der noch wartende alte Lauf ist archiviert; neue Versuche laufen ausschließlich in Windmill. Das ursprüngliche SQLite-Abbild und der alte Code bleiben als lokale Rückfallkopie erhalten.
+1 project, 2 factories, 7 runs and 65 process visits were compared with the old SQLite data by their IDs. The old run that was still waiting is archived; new attempts run only in Windmill. The original SQLite image and the old code are kept as a local fallback copy.
 
-Geprüft wurden echte Windmill-Flows mit lokalem Modellersatz: erfolgreicher Auftrag samt separatem Ergebnisbranch, Rückfrage/Antwort, veraltete Freigabe, Revision, Nacharbeit, Null-Nacharbeitsbudget, Abbruch und unerlaubte Dateiänderung. Die Gerätecode-Anmeldung wurde mit einer lokalen Codex-Testgegenstelle über getrennte Jobs getestet. Browserprüfungen decken die native API-Anbindung sowie bestehende Kommentar- und Statusfunktionen ab.
+Real Windmill flows were checked with a local model substitute: a successful order with a separate result branch, question/answer, outdated approval, revision, rework, zero rework budget, cancellation and a forbidden file change. The device code sign-in was tested with a local Codex test double over separate jobs. Browser checks cover the native API connection and the existing comment and status functions.
 
-Die Compose-Konfiguration ist geprüft; ein vollständiger neuer Image-Build ist auf diesem Host nicht Teil des Nachweises. Die umgestellte lokale Instanz nutzt die vorhandenen Windmill-Binaries und dauerhaften Workerprozesse. Betriebsdetails und Testbefehle stehen in der [README](../README.md).
+The Compose configuration has been checked; a complete new image build on this host is not part of the evidence. The migrated local instance uses the existing Windmill binaries and persistent worker processes. Operating details and test commands are in the [README](../README.md).

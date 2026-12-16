@@ -14,7 +14,7 @@ const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=te
 let hooks,factoryId='',selected=null,signature='',propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const equal=(a,b)=>canonical(a)===canonical(b);
-const limitNames={plan_revisions:'Planüberarbeitungen',rework:'Nacharbeitsschleifen',agent_turns:'Agentenschritte pro Job',step_seconds:'Zeitlimit pro Job (Sekunden)'};
+const limitNames={plan_revisions:'Plan revisions',rework:'Rework loops',agent_turns:'Agent steps per job',step_seconds:'Time limit per job (seconds)'};
 let setZoom,syncLineEditor,closeLinkedLines;
 function comparison(){
  const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
@@ -33,35 +33,35 @@ function comparison(){
   oldMeta:meta,newMeta:pending?preview.factory_after:meta};
 }
 function globalRows(c){
- const project=id=>id?(hooks.getContext().state.projects.find(p=>p.id===id)?.name||'Repository')+' · '+id:'Nicht verbunden';
+ const project=id=>id?(hooks.getContext().state.projects.find(p=>p.id===id)?.name||'Repository')+' · '+id:'Not connected';
  return [
-  ['Name der Fabrik',c.oldMeta.name,c.newMeta.name],['Repository',project(c.oldMeta.project_id),project(c.newMeta.project_id)],
-  ['Name der Produktionslinie',c.before.name,c.after.name],
+  ['Factory name',c.oldMeta.name,c.newMeta.name],['Repository',project(c.oldMeta.project_id),project(c.newMeta.project_id)],
+  ['Production line name',c.before.name,c.after.name],
   ...Object.entries(limitNames).map(([key,title])=>[title,c.before.limits[key],c.after.limits[key]]),
   ...resourceRows(c.before,c.after,hooks.getContext().state.runner_resources),
-  ['Laufbudget',c.before.limits.budget,c.after.limits.budget],
-  ['Zusätzliche Schreibfreigaben',c.before.project_access||{},c.after.project_access||{}],
+  ['Run budget',c.before.limits.budget,c.after.limits.budget],
+  ['Additional write permissions',c.before.project_access||{},c.after.project_access||{}],
  ];
 }
 function stationRows(c,stage){
  const old=c.before.stations[stage]||{},next=c.after.stations[stage];
- const kind={agent:'KI-Agent',script:'Skript',human:'Mensch'};
- const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Gespeicherter Zugang'):'Workspace-Standard')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Modellstandard');
+ const kind={agent:'KI-Agent',script:'Script',human:'Human'};
+ const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Saved access'):'Workspace default')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Model default');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
- return [['Bezeichnung',old.label,next.label],['Position',old.number,next.number],['Ausführung',old.crew==='pair'?'Mensch + KI':kind[old.kind]||old.kind,next.crew==='pair'?'Mensch + KI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Stationsbudget',old.budget,next.budget],['Modell',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Pakete bei Bedarf',old.available_skills||[],next.available_skills||[]],['Projektaktionen',old.tools??'Standard',next.tools??'Standard'],['Projektdateien',old.inputs||[],next.inputs||[]],['Skripte davor',old.before||[],next.before||[]],['Skripte danach',old.after||[],next.after||[]],['Anweisungen',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Übergänge',transitions(old),transitions(next)]];
+ return [['Label',old.label,next.label],['Position',old.number,next.number],['Execution',old.crew==='pair'?'Human + AI':kind[old.kind]||old.kind,next.crew==='pair'?'Human + AI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Station budget',old.budget,next.budget],['Model',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Packages on demand',old.available_skills||[],next.available_skills||[]],['Project actions',old.tools??'Standard',next.tools??'Standard'],['Project files',old.inputs||[],next.inputs||[]],['Scripts before',old.before||[],next.before||[]],['Scripts after',old.after||[],next.after||[]],['Instructions',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Transitions',transitions(old),transitions(next)]];
 }
-function display(value){if(value===null||value===undefined||value==='')return 'Nicht festgelegt';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'Keine zusätzlichen Einträge';return String(value);}
+function display(value){if(value===null||value===undefined||value==='')return 'Not set';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'No additional entries';return String(value);}
 function appendRows(host,rows){
- for(const [title,before,after] of rows){const changed=!equal(before,after),card=node('article','','property-card');card.dataset.changed=String(changed);card.append(node('h3',title+(changed?' · Änderung':'')));
+ for(const [title,before,after] of rows){const changed=!equal(before,after),card=node('article','','property-card');card.dataset.changed=String(changed);card.append(node('h3',title+(changed?' · Change':'')));
   const values=node('div','','property-values');
-  for(const [label,value] of changed?[['Bisher',before],['Vorschlag',after]]:[['Aktuell',before]]){const cell=node('div');cell.append(node('small',label),node('pre',display(value)));values.append(cell);}
+  for(const [label,value] of changed?[['Before',before],['Proposal',after]]:[['Current',before]]){const cell=node('div');cell.append(node('small',label),node('pre',display(value)));values.append(cell);}
   card.append(values);host.append(card);
  }
 }
 function appendCommandBlock(host,commands,label,changed){
  const block=node('section','','script-commands');block.dataset.changed=String(changed);block.setAttribute('aria-label',label);
- const heading=node('div','','script-commands-heading');heading.append(node('span',label),node('small',commands.length+' Kommandos · /repo'));block.append(heading);
- if(!commands.length)block.append(node('p','Keine Prüfkommandos konfiguriert.','script-empty'));
+ const heading=node('div','','script-commands-heading');heading.append(node('span',label),node('small',commands.length+' commands · /repo'));block.append(heading);
+ if(!commands.length)block.append(node('p','No check commands configured.','script-empty'));
  for(const [index,command] of commands.entries()){
   const line=node('div','','script-command-line'),number=node('span',String(index+1).padStart(2,'0'),'script-line-number');number.setAttribute('aria-hidden','true');
   const pre=node('pre'),code=node('code',command);pre.append(code);line.append(number,pre);block.append(line);
@@ -72,27 +72,27 @@ function appendScriptProperties(host,c,stage){
  if(c.after.stations[stage].kind!=='script')return;
  const projects=hooks.getContext().state.projects,old=projects.find(p=>p.id===c.oldMeta.project_id),next=projects.find(p=>p.id===c.newMeta.project_id);
  const isCheck=!!c.after.stations[stage].checks?.length||(c.after.stations[stage].role||stage)==='verify';
- const section=node('section','','station-script');section.setAttribute('aria-label','Skriptausführung');section.append(node('h3',isCheck?'Prüfaktionen':'Ausgeführtes Skript'));
+ const section=node('section','','station-script');section.setAttribute('aria-label','Script execution');section.append(node('h3',isCheck?'Check actions':'Executed script'));
  const parameters=node('div','','script-parameters');
  if(isCheck){
-  section.append(node('p','Die ausgewählten Aktionen laufen im eigenen Checkout. Schlägt die Einrichtung fehl, stoppen die Prüfungen.','hint'));
+  section.append(node('p','The selected actions run in their own checkout. If setup fails, the checks stop.','hint'));
   const before=c.oldStationCommands?.[stage]??((c.after.stations[stage].role||stage)==='verify'?c.oldCommands??old?.commands:undefined)??[];
   const after=c.stationCommands?.[stage]??((c.after.stations[stage].role||stage)==='verify'?c.commands??next?.commands:undefined)??[];
-  if(!before.length&&!after.length)section.append(node('p',next?'Öffne „Projekt & YAML“, um die Schnittstelle zu prüfen.':'Noch kein Repository verbunden. Es sind keine Prüfkommandos verfügbar.','script-empty'));
-  else if(equal(before,after))appendCommandBlock(section,after,'Prüfskript',false);
-  else{appendCommandBlock(section,before,'Bisher',false);appendCommandBlock(section,after,'Vorschlag',true);}
+  if(!before.length&&!after.length)section.append(node('p',next?'Open “Project & YAML” to review the interface.':'No repository connected yet. No check commands are available.','script-empty'));
+  else if(equal(before,after))appendCommandBlock(section,after,'Check script',false);
+  else{appendCommandBlock(section,before,'Before',false);appendCommandBlock(section,after,'Proposal',true);}
 
- }else section.append(node('p','Interner Runner-Schritt „'+stage+'“. Er erzeugt eine Statusrückmeldung; hier sind keine eigenen Shell-Kommandos hinterlegt. Artefakte und Git-Übergaben verarbeitet anschließend die Fabrik.','hint'));
- appendRows(parameters,[['Arbeitsverzeichnis','Eigener Git-Checkout','Eigener Git-Checkout'],['Ausführung','Windmill-Worker','Windmill-Worker']]);
+ }else section.append(node('p','Internal runner step “'+stage+'”. It produces a status response; no shell commands of its own are configured here. The factory then processes artifacts and Git handoffs.','hint'));
+ appendRows(parameters,[['Working directory','Own Git checkout','Own Git checkout'],['Execution','Windmill-Worker','Windmill-Worker']]);
  section.append(parameters);
- const button=node('button','Runner-Skript ansehen ↗','quiet');button.type='button';button.classList.add('station-script-source');
- button.onclick=async()=>{button.disabled=true;const owner=factoryId;try{const source=await hooks.api('/factory/runner-script',undefined,true);if(factoryId===owner&&propertiesStage===stage&&$('designer-properties').open)await hooks.showReader('Aktuelles Windmill-Worker-Skript',source);}catch(error){hooks.toast(error.message);}finally{button.disabled=false;}};
- section.append(button,node('p','Die Befehle stammen aus factory-interface.yaml. Die Auswahl steht in factory.yaml.','hint'));host.append(section);
+ const button=node('button','View runner script ↗','quiet');button.type='button';button.classList.add('station-script-source');
+ button.onclick=async()=>{button.disabled=true;const owner=factoryId;try{const source=await hooks.api('/factory/runner-script',undefined,true);if(factoryId===owner&&propertiesStage===stage&&$('designer-properties').open)await hooks.showReader('Current Windmill worker script',source);}catch(error){hooks.toast(error.message);}finally{button.disabled=false;}};
+ section.append(button,node('p','The commands come from factory-interface.yaml. The selection is in factory.yaml.','hint'));host.append(section);
 }
 async function openContract(panel){
  if(panel.childElementCount)return;
  const owner=factoryId,stage=propertiesStage,url='/factory/config?factory_id='+encodeURIComponent(owner);
- const status=node('p','Lade Projektvertrag …','hint');panel.append(status);
+ const status=node('p','Loading project contract …','hint');panel.append(status);
  try{
   const config=await hooks.api(url+(stage?'&stage='+encodeURIComponent(stage):''));
   if(!panel.isConnected||owner!==factoryId)return;
@@ -103,26 +103,26 @@ async function openContract(panel){
     await hooks.api(url,{revision:config.revision,stage,budget});
     await hooks.refresh();
     if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
-    hooks.toast('Budget für neue Läufe gespeichert.');
+    hooks.toast('Budget for new runs saved.');
    });
    return;
   }
   if(harness){
-   status.textContent='factory-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Vorschau':'');
+   status.textContent='factory-interface.yaml · '+harness.sha.slice(0,12)+(harness.sha!==harness.base_sha?' · Preview':'');
    const station=effective.stations[stage];
-   const rows=[['Abnahme',(station?.acceptance||effective.acceptance)==='local'?'Lokal für den Ergebnisbranch':'Gemäß freigegebenem Plan']];
+   const rows=[['Acceptance',(station?.acceptance||effective.acceptance)==='local'?'Local for the result branch':'According to the approved plan']];
    const policy=effective.publish;
    if(policy){
-    const target={none:'Keine Auslieferung',local:'Nur lokaler Branch',branch:'Branch übertragen',pull_request:(policy.draft?'Draft-PR':'Pull Request')+' → '+policy.target}[policy.mode];
-    const trigger=['branch','pull_request'].includes(policy.mode)?(policy.automatic?' · automatisch':' · manuell'):'';
-    rows.push(['Auslieferung',target+trigger]);
-    if(policy.mode!=='none')rows.push(['Planungsdokumente',policy.planning_documents==='include'?'Im Branch':'Intern']);
+    const target={none:'No delivery',local:'Local branch only',branch:'Push branch',pull_request:(policy.draft?'Draft PR':'Pull request')+' → '+policy.target}[policy.mode];
+    const trigger=['branch','pull_request'].includes(policy.mode)?(policy.automatic?' · automatic':' · manual'):'';
+    rows.push(['Delivery',target+trigger]);
+    if(policy.mode!=='none')rows.push(['Planning documents',policy.planning_documents==='include'?'In the branch':'Internal']);
    }
    if(station){
-    rows.push(['Zeitlimit (Sekunden)',station.step_seconds??effective.limits.step_seconds]);
-    if(station.crew==='pair')rows.push(['Zusammenarbeit','Mensch + KI'],['Refinement',station.refinement],['Entwurf',station.draft_action||'Automatisch']);
-    if(station.kind==='human')rows.push(['Freigabefrist (Sekunden)',station.wait_seconds??2592000]);
-    if(station.kind==='agent')rows.push(['Modellaufrufe',station.agent_turns??effective.limits.agent_turns],['Auftrag',station.instructions||'Standard']);
+    rows.push(['Time limit (seconds)',station.step_seconds??effective.limits.step_seconds]);
+    if(station.crew==='pair')rows.push(['Collaboration','Human + AI'],['Refinement',station.refinement],['Draft',station.draft_action||'Automatic']);
+    if(station.kind==='human')rows.push(['Approval deadline (seconds)',station.wait_seconds??2592000]);
+    if(station.kind==='agent')rows.push(['Model calls',station.agent_turns??effective.limits.agent_turns],['Order',station.instructions||'Default']);
    }
    for(const [id,action] of Object.entries(harness.actions||{})){
     const users=Object.values(effective.stations).filter(s=>[s.setup,s.checks,s.before,s.after,s.tools].some(ids=>ids?.includes(id))).map(s=>s.label);
@@ -130,19 +130,19 @@ async function openContract(panel){
      const verify=Object.entries(effective.stations).find(([key,s])=>(s.role||key)==='verify');
      if(verify)users.push(verify[1].label);
     }
-    rows.push([id+' · '+(users.join(', ')||'ungenutzt'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
+    rows.push([id+' · '+(users.join(', ')||'unused'),{argv:action.argv,...(action.report?{report:action.report}:{})}]);
    }
    for(const [id,resource] of Object.entries(harness.resources||{})){
     const users=Object.values(effective.stations).filter(s=>s.inputs?.includes(id)).map(s=>s.label);
-    if(policy?.notes_resource===id)users.push('PR-Hinweise');
-    rows.push([id+' · '+(users.join(', ')||'ungenutzt'),resource.path]);
+    if(policy?.notes_resource===id)users.push('PR notes');
+    rows.push([id+' · '+(users.join(', ')||'unused'),resource.path]);
    }
    appendRows(panel,rows.map(([k,v])=>[k,v,v]));
-  }else status.textContent=config.contract_error||'Noch kein Repository verbunden.';
+  }else status.textContent=config.contract_error||'No repository connected yet.';
   const editor=node('textarea','');editor.rows=14;editor.style.width='100%';editor.value=config.station_content??config.content;
-  const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml im Factory Hub');label.append(editor);
-  const save=node('button','Fabrik-Einstellungen speichern','quiet');save.type='button';
-  const notice=node('p','Vor dem Speichern prüfst und genehmigst du die Änderung an der factory.yaml dieses Startups. Sie gilt für neue Versuche.','hint');
+  const label=node('label',stage?'Station in factory.yaml · '+stage:'factory.yaml in the Factory Hub');label.append(editor);
+  const save=node('button','Save factory settings','quiet');save.type='button';
+  const notice=node('p','Before saving, you review and approve the change to this startup’s factory.yaml. It applies to new attempts.','hint');
   save.disabled=comparison().pending;
   save.onclick=async()=>{
    save.disabled=true;
@@ -150,7 +150,7 @@ async function openContract(panel){
     await hooks.api(url,{revision:config.revision,content:editor.value,stage});
     await hooks.refresh();
     if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
-    hooks.toast('Fabrik-Einstellungen gespeichert.');
+    hooks.toast('Factory settings saved.');
    }catch(error){notice.textContent=error.message;save.disabled=false;}
   };
   panel.append(label,notice,save);
@@ -160,9 +160,9 @@ function renderProperties(){
  const c=comparison(),stage=propertiesStage,station=stage?c.after.stations[stage]:null;
  $('factory-actions').hidden=!!station;
  if(!station)lifecycleButtons($('factory-actions'),c.factory);
- $('designer-properties-title').textContent=station?station.label:'Fabrik-Eigenschaften';
- $('designer-properties-state').textContent=c.pending?'VORSCHAU · NOCH NICHT ÜBERNOMMEN':c.stale?'VORSCHLAG VERALTET · AKTUELLER STAND':'AKTUELLER STAND';
- $('designer-properties-note').textContent=c.pending?'Grün markierte Eigenschaften sind vorgeschlagene Änderungen. Sie werden erst über „Änderungen übernehmen“ gespeichert.':c.stale?'Die Fabrik wurde inzwischen verändert. Bitte im Chat einen aktualisierten Vorschlag anfordern. Hier siehst du die aktuellen Eigenschaften.':'Bearbeite die Einstellungen direkt oder besprich Änderungen im Chat.';
+ $('designer-properties-title').textContent=station?station.label:'Factory properties';
+ $('designer-properties-state').textContent=c.pending?'PREVIEW · NOT APPLIED YET':c.stale?'PROPOSAL OUTDATED · CURRENT STATE':'CURRENT STATE';
+ $('designer-properties-note').textContent=c.pending?'Properties marked green are proposed changes. They are saved only when you choose “Apply changes”.':c.stale?'The factory has changed in the meantime. Please request an updated proposal in the chat. You are seeing the current properties.':'Edit the settings directly or discuss changes in the chat.';
  syncStationModelAvailability(stage,c.pending);
  const next=canonical([factoryId,stage,c.before,c.after,c.oldCommands,c.commands,c.oldStationCommands,c.stationCommands,c.oldMeta,c.newMeta,c.pending,hooks.getContext().state.projects,hooks.getContext().state.runner_resources,hooks.getContext().state.model_providers]);
  if(next===propertiesSignature)return;propertiesSignature=next;
@@ -176,23 +176,23 @@ async function selectStation(stage){
 function render(){
  const factory=hooks.getContext().factory;if(!factory||factory.id!==factoryId)return;
  const c=comparison(),changed=new Set(Object.keys(c.after.stations).filter(id=>!equal(c.before.stations[id],c.after.stations[id]))),globals=globalRows(c).filter(([,a,b])=>!equal(a,b)).length;
- syncLineEditor(factory,c.pending?'Übernimm zuerst den offenen Vorschlag oder beginne ein neues Gespräch.':isCoachBusy()?'Die Fabrik wird noch bearbeitet.':'',equal);
+ syncLineEditor(factory,c.pending?'Apply the open proposal first or start a new conversation.':isCoachBusy()?'The factory is still being edited.':'',equal);
  if(selected&&!c.after.stations[selected])selected=null;
  syncFactoryCoachTarget(factory,selected,c.stale);
  if(propertiesStage&&!c.after.stations[propertiesStage]){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
  $('designer-title').textContent=factory.name;
- $('designer-selection').textContent=selected?c.after.stations[selected].label:'Gesamte Standardlinie';
- $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Fabrik-Eigenschaften'+(globals?' · '+globals+' Änderungen':'');
- $('designer-preview-status').textContent=c.stale?'Vorschlag veraltet · Bitte im Chat aktualisieren. Die Grafik zeigt den aktuellen Stand.':c.coach.proposal?.error?'Vorschlag noch ungültig · Die Grafik zeigt den aktuellen Stand.':c.pending?'Vorschau · '+changed.size+(changed.size===1?' geänderter Prozess':' geänderte Prozesse')+(globals?' · '+globals+' gemeinsame Eigenschaften':'')+' · Grün anklicken für Details · Noch nicht übernommen':c.coach.applied?'Änderungen übernommen · Die Grafik zeigt die gespeicherte Standardlinie.':'Aktuelle Standardlinie · kein offener Vorschlag';
+ $('designer-selection').textContent=selected?c.after.stations[selected].label:'Entire standard line';
+ $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Factory properties'+(globals?' · '+globals+' changes':'');
+ $('designer-preview-status').textContent=c.stale?'Proposal outdated · Please update it in the chat. The graphic shows the current state.':c.coach.proposal?.error?'Proposal not valid yet · The graphic shows the current state.':c.pending?'Preview · '+changed.size+(changed.size===1?' changed process':' changed processes')+(globals?' · '+globals+' shared properties':'')+' · Click green for details · Not applied yet':c.coach.applied?'Changes applied · The graphic shows the saved standard line.':'Current standard line · no open proposal';
  $('designer-preview-status').dataset.pending=String(c.pending);
- $('designer-hall-hint').textContent=c.pending?(globals?'Klicke auf die grün markierte Halle, um die Änderungen an den gemeinsamen Eigenschaften zu sehen.':'Wähle eine grüne Station, um die vorgeschlagenen Änderungen zu sehen.'):'Wähle eine Station, um ihre Eigenschaften und ihr Modell zu sehen.';
+ $('designer-hall-hint').textContent=c.pending?(globals?'Click the green hall to see the changes to the shared properties.':'Choose a green station to see the proposed changes.'):'Choose a station to see its properties and model.';
  const next=canonical([conversation,factory,c.after,c.newMeta,selected,[...changed],globals]);
  if(next!==signature){signature=next;
   const focused=$('designer-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
   renderConfigurationHall($('designer-hall'),c.after,c.newMeta.name,selected,selectStation,conversation,globals>0);
-  for(const a of $('designer-hall').querySelectorAll('a')){const id=a.getAttribute('href').replace('#configure-','');a.dataset.changed=String(changed.has(id));if(changed.has(id))a.setAttribute('aria-label',c.after.stations[id].label+' bearbeiten · Änderung vorgeschlagen');}
+  for(const a of $('designer-hall').querySelectorAll('a')){const id=a.getAttribute('href').replace('#configure-','');a.dataset.changed=String(changed.has(id));if(changed.has(id))a.setAttribute('aria-label',c.after.stations[id].label+' · Edit · Change proposed');}
 
   if(focused)[...$('designer-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus();
  }

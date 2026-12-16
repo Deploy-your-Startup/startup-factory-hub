@@ -9,8 +9,8 @@ const flow = JSON.parse(execFileSync(path.join(root, '.venv/bin/python'),
 const provider = {name:'Fixture',model:'test'};
 const factories = [
   {id:'kursplan',name:'Kursplan',project_id:'project'},
-  {id:'ohne',name:'Ohne Projekt',project_id:null},
-  {id:'alt',name:'Archiv',project_id:'project',registry:{imported:true,active:false}}
+  {id:'without',name:'Without project',project_id:null},
+  {id:'alt',name:'Archive',project_id:'project',registry:{imported:true,active:false}}
 ].map(factory => ({...factory,configuration:flow}));
 const state = {
   factories, factory:flow, stations:flow.stations, chats:[], project_registry:{connected:false},
@@ -46,18 +46,18 @@ const state = {
     await page.addInitScript(() => sessionStorage.setItem('factory-windmill-token','local-test'));
     await page.goto('http://hub.test/');
     const button = name => page.getByRole('button',{name,exact:true});
-    const dialog = page.getByRole('dialog',{name:'Eigene Idee'});
-    const input = dialog.getByLabel('Deine Idee');
-    const target = dialog.getByLabel('Zielfabrik');
+    const dialog = page.getByRole('dialog',{name:'Own idea'});
+    const input = dialog.getByLabel('Your idea');
+    const target = dialog.getByLabel('Target factory');
     const task = page.locator('#task');
-    const ask = page.getByRole('textbox',{name:'Frage oder Idee für Sprowi'});
+    const ask = page.getByRole('textbox',{name:'Question or idea for Sprowi'});
     const openPanel = async () => {
-      if (!await ask.isVisible()) await button('Sprowi fragen').click();
+      if (!await ask.isVisible()) await button('Ask Sprowi').click();
       await ask.waitFor();
     };
     const openIdea = async () => {
       await openPanel();
-      await button('Eigene Idee').click();
+      await button('Own idea').click();
       await input.waitFor();
     };
     const home = () => page.locator('.wordmark').click();
@@ -65,15 +65,15 @@ const state = {
     // GIVEN no portfolio WHEN a personal idea names a connected Factory THEN
     // both fields remain editable until confirmation and no source is invented.
     await openPanel();
-    const proposal = 'Schüler können sich auf eine Warteliste setzen';
-    await ask.fill('Idee für die Fabrik Kursplan: ' + proposal);
+    const proposal = 'Students can join a waiting list';
+    await ask.fill('Idea for the factory Kursplan: ' + proposal);
     await ask.press('Enter');
     assert.equal(await input.inputValue(),proposal);
     assert.equal(await target.inputValue(),'kursplan');
-    assert.deepEqual(await target.locator('option').allTextContents(),['Fabrik wählen …','Kursplan']);
-    const edited = proposal + '\nOhne Anmeldung und ohne App.';
+    assert.deepEqual(await target.locator('option').allTextContents(),['Choose factory …','Kursplan']);
+    const edited = proposal + '\nWithout signing up and without an app.';
     await input.fill(edited);
-    await button('Auftrag vorbereiten').click();
+    await button('Prepare order').click();
     await task.waitFor();
     assert.equal(await task.inputValue(),edited);
     assert.equal(new URL(page.url()).searchParams.get('fabrik'),'kursplan');
@@ -86,18 +86,18 @@ const state = {
     assert.equal(await input.inputValue(),'');
     assert.ok(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= innerWidth));
     await target.selectOption('kursplan');
-    await button('An Entwurf anhängen').click();
-    assert.match(await dialog.getByRole('alert').innerText(),/zuerst deine Idee/);
+    await button('Append to draft').click();
+    assert.match(await dialog.getByRole('alert').innerText(),/your idea first/);
     const limit = await task.evaluate(el => el.maxLength);
     await input.fill('a'.repeat(limit+1));
-    await dialog.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
-    assert.match(await dialog.getByRole('alert').innerText(),/Idee ist zu lang/);
+    await dialog.getByRole('button',{name:'New factory',exact:true}).click();
+    assert.match(await dialog.getByRole('alert').innerText(),/idea is too long/);
     await input.fill('a'.repeat(limit));
-    await button('An Entwurf anhängen').click();
-    assert.match(await dialog.getByRole('alert').innerText(),/Entwurf ist zu lang/);
-    const addition = 'Erinnerung per E-Mail';
+    await button('Append to draft').click();
+    assert.match(await dialog.getByRole('alert').innerText(),/draft is too long/);
+    const addition = 'Reminder by email';
     await input.fill(addition);
-    await button('An Entwurf anhängen').click();
+    await button('Append to draft').click();
     await task.waitFor();
     assert.equal(await task.inputValue(),edited+'\n\n'+addition);
     await home();
@@ -106,25 +106,25 @@ const state = {
     // THEN keep the text for another destination. Canceling creates nothing.
     await openIdea();
     await target.selectOption('kursplan');
-    const own = 'Werkzeug in der Nachbarschaft verleihen';
+    const own = 'Lend tools in the neighborhood';
     await input.fill(own);
     factories[0].registry = {imported:true,active:false};
-    await page.locator('#home-count').filter({hasText:'1 Fabrik'}).waitFor({state:'attached'});
-    await button('An Entwurf anhängen').click();
-    assert.match(await dialog.getByRole('alert').innerText(),/Fabrik hat sich geändert/);
-    await dialog.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
+    await page.locator('#home-count').filter({hasText:'1 factory'}).waitFor({state:'attached'});
+    await button('Append to draft').click();
+    assert.match(await dialog.getByRole('alert').innerText(),/factory has changed/);
+    await dialog.getByRole('button',{name:'New factory',exact:true}).click();
     await page.locator('#factory-settings-name').press('Escape');
     assert.deepEqual(writes,[]);
 
     // WHEN the owner confirms the new Factory without a repository THEN
     // preserve the idea as an editable draft and require a connection to run.
     await openPanel();
-    await ask.fill('Was braucht mich?');
+    await ask.fill('What needs me?');
     await ask.press('Enter');
     await openIdea();
     assert.equal(await input.inputValue(),own);
     assert.equal(await target.count(),0);
-    await dialog.getByRole('button',{name:'Neue Fabrik',exact:true}).click();
+    await dialog.getByRole('button',{name:'New factory',exact:true}).click();
     await page.locator('#factory-settings-name').fill('Verleih');
     await page.locator('#factory-settings-save').click();
     await task.waitFor();

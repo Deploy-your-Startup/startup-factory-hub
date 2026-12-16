@@ -7,12 +7,12 @@ const toggle = document.getElementById('toggle-task');
 const fullscreen = document.getElementById('run-fullscreen');
 let currentRun;
 let releaseSignature;
-const releaseTargets = {complete:'Ergebnis abgeschlossen', integration:'An Integrationslinie', stop:'Auslieferung gestoppt'};
+const releaseTargets = {complete:'Result completed', integration:'To integration line', stop:'Delivery stopped'};
 
 function expandTask(expanded) {
   title.classList.toggle('expanded', expanded);
   toggle.setAttribute('aria-expanded', String(expanded));
-  toggle.textContent = expanded ? 'Weniger anzeigen' : 'Mehr anzeigen';
+  toggle.textContent = expanded ? 'Show less' : 'Show more';
 }
 
 toggle.onclick = () => expandTask(!title.classList.contains('expanded'));
@@ -23,7 +23,7 @@ new ResizeObserver(measureTask).observe(title);
 
 function focusLine(active) {
   document.body.classList.toggle('line-fullscreen', active);
-  fullscreen.textContent = active ? '⛶ Vollbild beenden' : '⛶ Vollbild';
+  fullscreen.textContent = active ? '⛶ Exit full screen' : '⛶ Full screen';
 }
 
 function leaveFullscreen() {
@@ -67,7 +67,7 @@ function renderInputs(inputs, selectRun) {
     bindRunLink(link, source.run_id, selectRun);
     link.textContent = source.title;
     const hashes = document.createElement('small');
-    for (const [label, sha] of [['Stand', source.sha], ['Basis', source.base_sha]]) {
+    for (const [label, sha] of [['Revision', source.sha], ['Base', source.base_sha]]) {
       if (!sha) continue;
       const field = document.createElement('span');
       field.textContent = label + ' ';
@@ -115,7 +115,7 @@ function renderReleaseDecision(run, selectRun, runs) {
   partners.querySelector('ul').replaceChildren(...(decision.partners || []).map(id => {
     const item = document.createElement('li');
     const link = document.createElement('a');
-    link.textContent = runs.find(other => other.id === id)?.task || 'Lauf ' + id.slice(0, 12);
+    link.textContent = runs.find(other => other.id === id)?.task || 'Run ' + id.slice(0, 12);
     bindRunLink(link, id, selectRun);
     item.append(link);
     return item;

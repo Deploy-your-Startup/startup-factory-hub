@@ -47,7 +47,7 @@ def PlainTextResponse(text, **kwargs):
 
 
 class Provider(BaseModel):
-    name: str = "Mein Modellanbieter"
+    name: str = "My model provider"
     protocol: Literal["openai", "anthropic", "responses", "codex"] = "openai"
     base_url: str
     model: str = ""
@@ -275,7 +275,7 @@ def connect_provider(value: Provider):
     provider = value.model_dump()
     core.validate_url(provider["base_url"])
     if not provider["model"].strip():
-        raise ValueError("Bitte ein Modell auswählen.")
+        raise ValueError("Please choose a model.")
     old = core.get("settings", "provider") or {}
     same_endpoint = provider["base_url"].rstrip("/") == old.get("base_url", "").rstrip("/") and provider[
         "protocol"
@@ -309,7 +309,7 @@ def registered_provider_value(value: RegisteredProvider):
         old = model_registry.require(value.id)
         if old.get("oauth_id"):
             if provider["api_key"] or any(provider[k] != old[k] for k in ("base_url", "protocol")):
-                raise ValueError("ChatGPT-Zugänge werden über die Browser-Anmeldung verwaltet.")
+                raise ValueError("ChatGPT access is managed through the browser sign-in.")
             provider.update({k: old[k] for k in ("oauth_id", "auth_type", "account_email") if k in old})
         if not provider["api_key"] and all(provider[k] == old[k] for k in ("base_url", "protocol")):
             provider["api_key"] = old.get("api_key", "")
@@ -369,16 +369,16 @@ def run_station_model(factory_id: str, stage: str, value: RunStationModel):
         if factories.for_run(run) != factory_id:
             raise HTTPException(404)
         if run.get("stopped") or run["state"] in ("completed", "stopped", "failed", "cancelled"):
-            raise HTTPException(409, "Dieser Lauf ist beendet.")
+            raise HTTPException(409, "This run has ended.")
         if run.get("model_revision") != value.revision:
-            raise HTTPException(409, "Bitte die aktuellen Einstellungen des Laufs neu öffnen.")
+            raise HTTPException(409, "Please reopen the current settings of the run.")
         current = run.get("station_providers", {}).get(stage)
         if not current or run["flow"]["stations"][stage]["kind"] != "agent":
-            raise ValueError("Modell und Thinking gibt es nur für KI-Stationen.")
+            raise ValueError("Model and thinking are available for AI stations only.")
         model_registry.validate_effort(value.effort)
         model = value.model.strip()
         if not model or model.startswith("$var:"):
-            raise ValueError("Bitte ein Modell auswählen.")
+            raise ValueError("Please choose a model.")
         provider = (
             current if value.provider_id == current.get("id") else model_registry.require(value.provider_id)
         )
@@ -406,12 +406,12 @@ def station_model(factory_id: str, stage: str, value: StationModel | RunStationM
         current = factory_config.read(factory_id)
         if current["revision"] != value.revision:
             raise factory_config.Conflict(
-                "Die Fabrik wurde inzwischen geändert. Bitte den Prozess erneut öffnen."
+                "The factory has changed in the meantime. Please open the process again."
             )
         flow = factory_config.editable_flow(current, target_project(factory_id), stage)
         station = flow["stations"].get(stage)
         if not station or station["kind"] != "agent":
-            raise ValueError("Eine Modellauswahl gibt es nur für KI-Stationen.")
+            raise ValueError("A model choice is available for AI stations only.")
         if "effort" in value.model_fields_set:
             station["effort"] = value.effort
         if value.provider_id is None and value.model is None:
@@ -575,7 +575,7 @@ def artifact(run_id: str, path: str):
     if not run:
         raise HTTPException(404)
     if ".." in Path(path).parts or not path.startswith((run["spec_path"] + "/", ".factory/" + run_id + "/")):
-        raise HTTPException(400, "Ungültiger Artefaktpfad.")
+        raise HTTPException(400, "Invalid artifact path.")
     project = core.get("projects", run["project_id"])
     return PlainTextResponse(core.git(core.mirror(project), "show", run["sha"] + ":" + path))
 
@@ -622,7 +622,7 @@ def step_log(step_id: str):
     if step.get("execution") == "windmill":
         return str(store.request("GET", store.api("/jobs_u/get_logs/" + step_id)))
     path = core.DATA / "jobs" / step_id / "container.log"
-    return PlainTextResponse(path.read_text()[-60000:] if path.exists() else "Job wartet auf einen Worker.")
+    return PlainTextResponse(path.read_text()[-60000:] if path.exists() else "Job is waiting for a worker.")
 
 
 def step_session(step_id: str):
@@ -673,7 +673,7 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
     if stage is not None:
         station = document["effective"]["stations"].get(stage)
         if not station:
-            raise ValueError("Unbekannte Station.")
+            raise ValueError("Unknown station.")
         if station["kind"] == "agent":
             from windmill_factory import local_skills
 
@@ -698,7 +698,7 @@ def edited_yaml(value, current, project, factory_id):
         if not factory_id or any(
             x is not None for x in (value.line, value.content, value.rework, value.selection, value.additional_checks)
         ):
-            raise ValueError("Budgets separat für eine Fabrik speichern.")
+            raise ValueError("Save budgets for one factory separately.")
         base = factory_config.editable_flow(current, project, value.stage)
         target = base["stations"][value.stage] if value.stage else base["limits"]
         if value.budget:
@@ -709,24 +709,24 @@ def edited_yaml(value, current, project, factory_id):
         if (not factory_id or not value.stage or not value.selection
                 or set(value.selection) - {"skills", "available_skills", "tools", "inputs", "before", "after"}
                 or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
-            raise ValueError("Ungültige Stationsauswahl.")
+            raise ValueError("Invalid station selection.")
         base = factory_config.editable_flow(current, project, value.stage)
         base["stations"][value.stage].update(value.selection)
     elif value.line is not None or value.additional_checks is not None:
         if not factory_id or value.stage is not None or value.content is not None:
-            raise ValueError("Linienoptionen gelten für genau eine Fabrik ohne gleichzeitige YAML-Änderung.")
+            raise ValueError("Line options apply to exactly one factory without a simultaneous YAML change.")
         base = factory_config.parse(current["content"])
         if value.line is not None:
             if set(value.line) != set(feature_layout.DEFAULTS) or value.rework is None:
-                raise ValueError("Alle Linienoptionen und das Nacharbeitslimit sind erforderlich.")
+                raise ValueError("All line options and the rework limit are required.")
             base = feature_layout.configure(base, value.line, factory_config.parse(core.CONFIG_PATH.read_text()))
             base["limits"]["rework"] = value.rework
         elif value.rework is not None:
-            raise ValueError("Das Nacharbeitslimit gehört zu den Linienoptionen.")
+            raise ValueError("The rework limit belongs to the line options.")
         if value.additional_checks is not None:
             base = factory_config.edit_checks(base, project, value.additional_checks)
     elif value.content is None or value.rework is not None:
-        raise ValueError("Die Konfiguration der Fabrik fehlt.")
+        raise ValueError("The factory configuration is missing.")
     elif value.stage is not None:
         base = factory_config.editable_flow(current, project, value.stage)
         base["stations"][value.stage] = factory_config.parse(value.content)
@@ -740,7 +740,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
         with core.LOCK:
             current = factory_config.read(factory_id)
             if value.revision != current["revision"]:
-                raise factory_config.Conflict("Die Fabrik wurde inzwischen geändert. Bitte öffne sie erneut.")
+                raise factory_config.Conflict("The factory has changed in the meantime. Please open it again.")
             project = target_project(factory_id)
             content = edited_yaml(value, current, project, factory_id)
             factory_config.validate(content)
@@ -779,7 +779,7 @@ def runner_script():
     try:
         return PlainTextResponse(path.read_text())
     except OSError:
-        raise ValueError("Das konfigurierte Runner-Skript ist auf dem Server nicht lesbar.") from None
+        raise ValueError("The configured runner script is not readable on the server.") from None
 
 
 def coach_models():
@@ -788,7 +788,7 @@ def coach_models():
 
 def coach_message(value: CoachRequest):
     if not value.message.strip():
-        raise ValueError("Bitte beschreiben, was geändert werden soll.")
+        raise ValueError("Please describe what should change.")
     return coach.discuss(**value.model_dump())
 
 
@@ -823,7 +823,7 @@ def inspect_factory(
     offset: int = 0,
 ):
     if action == "repository_refresh":
-        raise ValueError("Zum Aktualisieren den Aktualisieren-Button verwenden.")
+        raise ValueError("Use the refresh button to refresh.")
     return coach_context.Reader(factory_id).inspect(action, path, query, run_id, step_id, section, offset)
 
 
@@ -894,7 +894,7 @@ def start_line(value, settings=None):
     catalog = read(core.DATA / "portfolio.json") or {}
     hall = next((h for h in catalog.get("halls", []) if h["name"] == value.project), None)
     if not catalog or (value.project and not hall):
-        raise HTTPException(404, "Projekt oder Portfolio fehlt. Bitte neu importieren.")
+        raise HTTPException(404, "Project or portfolio is missing. Please import again.")
     request = {"job": job, "kind": value.line, "project": value.project, "brief": value.brief.strip()}
 
     if settings:
@@ -905,11 +905,11 @@ def start_line(value, settings=None):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise HTTPException(409, "Ein Auftrag wird bereits gestartet.") from None
+            raise HTTPException(409, "An order is already being started.") from None
         if isinstance(value, ResearchBrief):
             options = (hall or catalog).get("research", {})
             if not options.get("enabled", True):
-                raise HTTPException(409, "Ideenentwicklung ist deaktiviert.")
+                raise HTTPException(409, "Idea development is disabled.")
             return _run_discovery(request)
         return _start_feature(value, request, hall)
 
@@ -918,7 +918,7 @@ def _start_feature(value, request, hall):
     from windmill_factory.portfolio_review import review
 
     if not value.title.strip() or not request["brief"]:
-        raise HTTPException(400, "Bitte Titel und Auftrag ausfüllen.")
+        raise HTTPException(400, "Please fill in the title and the order.")
     result = review(dict(request, title=value.title.strip(), digest=hall["digest"]), core.DATA)
     if result["outcome"] != "passed":
         raise HTTPException(409, result["error"])
@@ -940,5 +940,5 @@ def _run_discovery(request):
     job = request["job"]
     result = run_discovery(request, core.DATA, review, core.LOCK)
     if result["outcome"] != "passed":
-        raise HTTPException(409, result.get("error", "Discovery fehlgeschlagen."))
+        raise HTTPException(409, result.get("error", "Discovery failed."))
     return {"job": job, "ideas": len(result["ideas"])}

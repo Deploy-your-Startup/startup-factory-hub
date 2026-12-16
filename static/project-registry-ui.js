@@ -10,20 +10,20 @@ export function updateProjectRegistryUi(){
  $('registry-configure').hidden=!!local;
  $('configuration-registry').querySelector('.hint').hidden=!!local;
  if(local&&!connected){
-  $('registry-source').textContent='Lokale projects.yaml';
-  $('registry-status').textContent=local.halls.length+' Projekte im lokalen Portfolio';
+  $('registry-source').textContent='Local projects.yaml';
+  $('registry-status').textContent=local.halls.length+' projects in the local portfolio';
   $('registry-refresh').hidden=true;
   $('home-registry-status').hidden=true;
   return;
  }
- $('registry-configure').textContent=connected?'Repository bearbeiten':'Repository verbinden';
+ $('registry-configure').textContent=connected?'Edit repository':'Connect repository';
  $('registry-source').textContent=connected?registry.source+' · '+registry.ref:'';
  $('registry-refresh').hidden=!connected;$('registry-refresh').disabled=syncing;
- const status=connected?registry.project_count+' Projekte · '+(registry.synced_at?'Zuletzt geladen: '+new Date(registry.synced_at*1000).toLocaleString('de-DE'):'Noch nicht geladen'):'Noch kein Projektverzeichnis verbunden.';
- $('registry-status').textContent=syncing?'Projekte werden aktualisiert …':status;
+ const status=connected?registry.project_count+' projects · '+(registry.synced_at?'Last loaded: '+new Date(registry.synced_at*1000).toLocaleString('en-GB'):'Not loaded yet'):'No project registry connected yet.';
+ $('registry-status').textContent=syncing?'Refreshing projects …':status;
  $('registry-error').textContent=requestError||registry?.error||'';
  $('home-registry-status').hidden=!connected;
- $('home-registry-status').textContent=(requestError||registry?.error)?'Projektverzeichnis nicht erreichbar. Die zuletzt geladene Übersicht bleibt erhalten.':syncing?'Projektverzeichnis wird aktualisiert …':registry?.project_count+' Projekte aus deinem Verzeichnis · Automatische Aktualisierung jede Minute';
+ $('home-registry-status').textContent=(requestError||registry?.error)?'The project registry is unreachable. The last loaded overview is kept.':syncing?'Refreshing project registry …':registry?.project_count+' projects from your registry · Refreshes automatically every minute';
  if(connected&&!syncing&&!document.hidden&&!$('home-page').hidden&&!$('repo-dialog').open&&Date.now()-Math.max(lastAttempt,(registry.last_attempt||0)*1000)>60000)syncRegistry(false);
 }
 

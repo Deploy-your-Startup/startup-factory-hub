@@ -19,12 +19,12 @@ def recorded_digest(run):
 
 
 def stale_decision_message(run):
-    return "Diese Entscheidung ist veraltet. Bitte neu laden."
+    return "This decision is outdated. Please reload."
 
 
 def apply_decision(run, action, feedback):
     return {
-        "approve": "Angenommen.",
-        "revise": "Überarbeitung angefordert: " + feedback,
-        "reject": "Abgelehnt.",
+        "approve": "Accepted.",
+        "revise": "Revision requested: " + feedback,
+        "reject": "Rejected.",
     }[action]
