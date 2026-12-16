@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 ARG WINDMILL_DIST=distribution
-FROM rust:1.97.1-bookworm AS build
+FROM rust:1.100.1-bookworm AS build
 RUN apt-get update && apt-get install -y --no-install-recommends \
     clang mold cmake python3 libclang-dev libssl-dev libxmlsec1-dev protobuf-compiler \
     && rm -rf /var/lib/apt/lists/*
