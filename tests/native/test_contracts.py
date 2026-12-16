@@ -634,6 +634,6 @@ def test_interface_migration_preserves_historical_runs(repo):
     legacy.write_text(INTERFACE)
     both = commit(repo)
     for sha in (old, new):
-        assert contracts.resolve(repo, sha, core.FLOW)[1]["selected"] == ["checks.unit"]
+        assert contracts.resolve(repo, sha, core.FLOW)[1]["selected"] == ["setup.local", "checks.unit"]
     with pytest.raises(ValueError, match="Zwei Projektverträge"):
         contracts.resolve(repo, both, core.FLOW)
