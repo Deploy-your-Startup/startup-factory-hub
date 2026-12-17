@@ -77,6 +77,14 @@ def main():
         duplicate = call("decision", allow_error=True, run_id=run_id, value=reply)
         assert duplicate["error"]["status"] == 409
         assert wait("awaiting_approval")["gate_job_id"] == approval["gate_job_id"]
+        # GIVEN a blocker followed by advice only, WHEN the plan returns from revision,
+        # THEN the real flow waits for approval and preserves advice across both reviews.
+        run_id = call("new_run", value={"factory_id": factory, "task": "Review a greeting"})["id"]
+        offer = wait("needs_input")
+        call("decision", run_id=run_id, value=accept(offer))
+        reviewed = wait("awaiting_approval")
+        assert reviewed["revision"] == 2 and not reviewed.get("approved_sha")
+        assert reviewed["plan_advice"] == ["Check long names.", "Try another viewport."]
         print("PASS scoped reply resumes planning and keeps approval separate")
 
 

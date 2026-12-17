@@ -32,8 +32,16 @@ If a necessary product decision is unresolved,
 return questions and ask one focused question; do not invent a decision. Otherwise return pass.""",
     "plan_review": """Read the plan in context.spec_path and trace it against the repository.
 Check scope, concrete testable acceptance criteria, project rules and executable checks.
-Do not edit files. Return pass if implementable, revise with specific findings if not,
-or questions to return an unresolved product decision to the brief for clarification.""",
+Do not edit files. Return JSON with status, summary, blockers and findings (both arrays of strings).
+Return pass with blockers: [] for an implementable plan. Put optional tests, polish and
+implementation details in findings. These go to the builder and do not require a rewrite.
+Return revise only for a concrete blocker: the plan cannot be built or verified within
+the allowed scope, contradicts an agreed outcome or would violate a mandatory constraint.
+For each blocker identify the requirement, observable failure and smallest correction.
+Group all blockers in the first review. On later visits (context.plan_revision > 1),
+check the corrections. Do not start a new checklist. Only unresolved or newly evident
+material blockers justify another return. Respect the agreed acceptance environment.
+Use questions only for an unresolved product choice that changes the outcome.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
 Use the approved scenario IDs exactly as written. For each automated test that actually asserts
