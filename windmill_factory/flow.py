@@ -87,7 +87,7 @@ def definition(run=None):
         else:
             modules = [stage(key)]
             budgets = run.get("budgets", {})
-            if station["kind"] == "agent" and ("run" in budgets or key in budgets):
+            if station["kind"] == "agent" and ("run" in budgets or key in budgets or key in run.get("recovery", {})):
                 modules = budget_loop(*modules, prefix=prefix, station=key)
             if "questions" in station["outcomes"] and station.get("ask_human", True):
                 modules.append(
@@ -157,13 +157,18 @@ def budget_loop(module, prefix=None, station=None):
     part = prefix + "_part"
     wait = gate(prefix + "_budget", "budget", station)
     wait[0]["suspend"]["resume_form"]["schema"]["properties"]["budgets"] = {"type": "object"}
+    cooldown = outcome(prefix + "_cooldown", "model_retry")
+    cooldown["sleep"] = {"type": "static", "value": 10}
     check = branch(
         prefix + "_limit",
-        [(f"results.{part}.status === 'budget_pause'", "Approve budget", wait)],
+        [
+            (f"results.{part}.status === 'budget_pause'", "Approve budget", wait),
+            (f"results.{part}.status === 'model_retry'", "Wait for model", [cooldown]),
+        ],
         [outcome(prefix + "_done", "budget_done")],
     )
     finish = task(prefix + "_progress", "checkpoint", f"status:results.{part}.status")
-    finish["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.status !== 'budget_pause'"}
+    finish["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.status !== 'budget_pause' && result.status !== 'model_retry'"}
     return [
         {
             "id": prefix + "_metered",

@@ -17,6 +17,7 @@ from windmill_factory import (
     flow,
     line,
     record_execution,
+    recovery,
     sessions,
     store,
     worker,
@@ -396,6 +397,7 @@ def execute_stage(run_id, stage):
 
 
 def _execute_stage(run_id, stage, job_id):
+    started = time.monotonic()
     with core.LOCK:
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
@@ -408,14 +410,18 @@ def _execute_stage(run_id, stage, job_id):
         # A budget grant creates a new native job for the same logical step.
         # Its redelivery must still find that step after budget_step was cleared.
         native_job = job_id
-        resuming = run.get("budget_step")
+        retry = run.get("model_step")
+        resuming = retry or run.get("budget_step")
+        policy_settings = run.get("recovery", {}).get(stage)
+        if retry and not policy_settings:
+            raise ValueError("Recovery policy missing.")
         if run.get("stage_job_id") == native_job:
             if resuming and run["stage"] == stage:
-                return {"run_id": run_id, "status": "budget_pause"}
+                return {"run_id": run_id, "status": "model_retry" if retry else "budget_pause"}
             job_id = run["history"][-1]
         elif resuming:
             if run["stage"] != stage or run["state"] != "running" or run["step"] != resuming:
-                raise ValueError("Invalid budget continuation.")
+                raise ValueError("Invalid station continuation.")
             job_id = resuming
         prior = core.get("steps", job_id)
         if prior and (prior["run_id"] != run_id or prior["stage"] != stage):
@@ -461,8 +467,11 @@ def _execute_stage(run_id, stage, job_id):
         run.update(stage=stage, step=job_id, stage_job_id=native_job, state="running")
         if prior:
             step = prior
+        if retry:
+            step["recovery"]["started"] = time.time()
+            recovery.activity(step, "work", model=step["recovery"]["model"], resumed=True)
         if resuming:
-            run.pop("budget_step")
+            run.pop("model_step" if retry else "budget_step")
         if not recorded:
             run["history"].append(job_id)
         core.put("steps", job_id, step)
@@ -470,6 +479,10 @@ def _execute_stage(run_id, stage, job_id):
     work = core.DATA / "jobs" / job_id / "repo"
     work.parent.mkdir(parents=True, exist_ok=True)
     saved = work.parent / "budget-resume.json"
+    checkpoint_path = work.parent / "model-resume.json"
+    binding = [run_id, job_id, stage, step["input_sha"]]
+    seconds = station.get("step_seconds", graph["limits"]["step_seconds"])
+
     def current():
         latest = require_flow(run_id)
         if latest["state"] != "running" or latest.get("step") != job_id or latest["sha"] != step["input_sha"]:
@@ -477,7 +490,13 @@ def _execute_stage(run_id, stage, job_id):
         return latest
 
     def execute_worker(config, script=None):
-        if resuming:
+        if retry:
+            checkpoint = portfolio_storage.read(checkpoint_path)
+            if (not checkpoint or checkpoint["binding"] != binding or not work.is_dir()
+                    or core.git(work, "rev-parse", "HEAD") != step["input_sha"]):
+                raise ValueError("The model checkpoint is missing or outdated.")
+            config["resume"] = checkpoint["resume"]
+        elif resuming:
             config["resume"] = portfolio_storage.read(saved)
             if not config["resume"]:
                 raise ValueError("The saved working state is missing or outdated.")
@@ -487,9 +506,21 @@ def _execute_stage(run_id, stage, job_id):
             write_workspace = backend.model_write_workspace(run, stage, work)
             if config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None:
                 write_workspace = None
+
+            def request(payload):
+                if not policy_settings:
+                    return sessions.request(step, run, payload, write_workspace=write_workspace)
+                portfolio_storage.save(checkpoint_path, dict(binding=binding, resume=config["resume"]))
+                response = sessions.request(
+                    step, run, payload, write_workspace=write_workspace,
+                    remaining=lambda: seconds - (time.monotonic() - started) - min(20, seconds / 5),
+                )
+                checkpoint_path.unlink(missing_ok=True)
+                return response
+
             result = worker.main(
                 config,
-                lambda payload: sessions.request(step, run, payload, write_workspace=write_workspace),
+                request,
                 script=script,
             )
         except budgets.Pause:
@@ -501,6 +532,15 @@ def _execute_stage(run_id, stage, job_id):
 
     try:
         return backend.execute(run, step, station, work, prior, resuming, evidence, current, execute_worker)
+    except recovery.Continue:
+        with core.LOCK:
+            latest = current()
+            latest["model_step"] = job_id
+            step["recovery"]["queued"] = time.time()
+            recovery.activity(step, "retry", until=time.time() + 10, **step["recovery"])
+            core.put("steps", job_id, step)
+            core.put("runs", run_id, latest)
+        return {"run_id": run_id, "status": "model_retry"}
     except budgets.Pause:
         with core.LOCK:
             latest = current()
@@ -533,6 +573,14 @@ FAILURES = {
         "Planning repeated a question already answered for this revision.",
         "Review the saved answer and use Try again to restart planning with the discussion.",
     ),
+    "response_timeout": (
+        "The model did not respond before the response limit.",
+        "Check model availability and the response limit before trying again.",
+    ),
+    "capacity": (
+        "The model is at capacity. Automatic recovery has ended.",
+        "Check model availability before trying again.",
+    ),
     "timeout": (
         "The available time has run out.",
         "Check the station time limit. Try again starts a new attempt with your previous answers.",
@@ -561,6 +609,10 @@ FAILURES = {
 
 
 def failure_code(error):
+    if isinstance(error, recovery.Capacity):
+        return "capacity"
+    if isinstance(error, recovery.ResponseTimeout):
+        return "response_timeout"
     if isinstance(error, feature_execution.RepeatedQuestion):
         return "repeat"
     text = str(error).lower()

@@ -528,6 +528,92 @@ def test_split_reviews_and_repair_receive_only_current_evidence(tmp_path):
         assert revisions[1] == delivered["candidate_sha"]
 
 
+def test_model_recovery_keeps_one_checkout_and_one_tool_result(tmp_path):
+    from windmill_factory import codex_client, recovery
+
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", dict(
+            name="Fixture", model="primary", protocol="codex", oauth_id="fixture", base_url=url,
+        ))
+        project = project_at(tmp_path / "repo")
+        policy = {"stations": {"specify": {"primary": {"fallback": "backup", "response_seconds": 60}}}}
+        (core.DATA / "model-recovery.json").write_text(json.dumps(policy))
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        calls = []
+
+        def request(payload, provider, **kwargs):
+            calls.append(provider["model"])
+            assert provider["timeout"] <= 60 and provider["oauth_id"] == "fixture"
+            if len(calls) == 1:
+                message = {"role": "assistant", "tool_calls": [{
+                    "id": "probe", "function": {"name": "shell", "arguments": json.dumps({
+                        "command": "echo probe >> .git/probes && cat .git/probes"
+                    })},
+                }]}
+            else:
+                last = payload["messages"][-1]
+                assert last["tool_call_id"] == "probe" and json.loads(last["content"])["output"] == "probe\n"
+                if len(calls) == 2:
+                    raise recovery.Capacity("private provider details")
+                message = {"role": "assistant", "content": json.dumps({"status": "pass", "summary": "Ready"})}
+            return {"choices": [{"message": message}]}
+
+        env.setattr(core, "model_request", request)
+        env.setattr(codex_client, "models", lambda provider, **kwargs: ["backup"])
+        assert execution.execute_stage(rid, "specify")["status"] == "model_retry"
+        assert execution.execute_stage(rid, "specify")["status"] == "model_retry"
+        detail = actions.run(rid)
+        assert detail["run"]["activity"]["reason"] == "capacity"
+        assert "private provider details" not in json.dumps(detail)
+        folder = core.DATA / "jobs" / step
+        assert (folder / "model-resume.json").stat().st_mode & 0o777 == 0o600
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        assert execution.execute_stage(rid, "specify")["draft_offer"]
+        assert calls == ["primary", "primary", "backup"]
+        assert (folder / "repo/.git/probes").read_text() == "probe\n"
+        assert not (folder / "model-resume.json").exists()
+        assert core.get("runs", rid)["history"] == [step]
+        assert not core.get("runs", rid).get("approved_sha")
+
+
+def test_capacity_is_bounded_and_account_scoped(tmp_path, monkeypatch):
+    from windmill_factory import recovery
+
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    assert recovery.capacity({"additionalDetails": "The model is at capacity"})
+    assert not recovery.capacity({"message": "billing quota exceeded"})
+    provider = dict(protocol="codex", model="a", oauth_id="one")
+    policy = dict(primary="a", fallback="a", response_seconds=60)
+    step = {"id": "step"}
+
+    def full(_):
+        raise recovery.Capacity("busy")
+
+    with pytest.raises(recovery.Continue):
+        recovery.request(step, provider, policy, lambda: 10, full)
+    with pytest.raises(recovery.Capacity):
+        recovery.request(step, provider, policy, lambda: 10, full)
+    with pytest.raises(recovery.Continue):
+        recovery.request({"id": "other"}, provider, policy, lambda: 10, lambda _: pytest.fail())
+    other = {**provider, "oauth_id": "two"}
+    assert recovery.request({"id": "second"}, other, policy, lambda: 5, lambda p: p["timeout"]) == 5
+    def denied(_):
+        raise ValueError("auth")
+
+    with pytest.raises(ValueError, match="auth"):
+        recovery.request({"id": "third"}, other, policy, lambda: 10, denied)
+
+    expired = {"id": "fourth"}
+    with pytest.raises(recovery.Continue):
+        recovery.request(expired, other, policy, lambda: 0, lambda _: pytest.fail())
+    assert expired["recovery"]["reason"] == "timeout"
+    assert not recovery.cooldown(other).exists()
+
+
 if __name__ == "__main__":
     import tempfile
 

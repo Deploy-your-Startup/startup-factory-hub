@@ -14,7 +14,7 @@ import subprocess
 import threading
 import time
 
-from windmill_factory import core
+from windmill_factory import core, recovery
 
 RESOURCE = "https://chatgpt.com/backend-api/codex"
 
@@ -107,7 +107,7 @@ class Client:
         try:
             message = self.incoming.get(timeout=max(0, timeout))
         except queue.Empty:
-            raise ValueError("Codex did not respond in time. Please try again.") from None
+            raise recovery.ResponseTimeout("Codex did not respond in time. Please try again.") from None
         if message is None:
             raise ValueError("Codex has stopped. Please reconnect.")
         return message
@@ -122,6 +122,8 @@ class Client:
             if message.get("id") == request_id and "method" not in message:
                 if "error" in message:
                     # Server errors can include credentials or internal URLs. Do not forward them to the UI.
+                    if method in {"turn/start", "thread/start"} and recovery.capacity(message["error"]):
+                        raise recovery.Capacity("Model at capacity.")
                     if method == "account/login/start":
                         raise ValueError(
                             "The device code sign-in could not be started. Enable it in your "
@@ -250,7 +252,10 @@ def completion(provider, payload, *, write_workspace=None):
         usage = None
         deadline, content = time.monotonic() + provider.get("timeout", 180), []
         while True:
-            event = client.event(deadline - time.monotonic())
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise recovery.ResponseTimeout("Codex did not respond in time.")
+            event = client.event(remaining)
             params = event.get("params", {})
             method = event.get("method")
             if (
@@ -293,11 +298,15 @@ def completion(provider, payload, *, write_workspace=None):
                 raise ValueError("Codex requested a tool that has not been approved.")
             if params.get("threadId") != thread:
                 continue
+            if method == "error" and params.get("turnId") == turn and recovery.capacity(params.get("error")):
+                raise recovery.Capacity("Model at capacity.")
             if method == "item/completed" and params.get("turnId") == turn:
                 item = params.get("item", {})
                 if item.get("type") == "agentMessage" and item.get("text"):
                     content.append(item["text"])
             if method == "turn/completed" and params.get("turn", {}).get("id") == turn:
+                if recovery.capacity(params["turn"].get("error")):
+                    raise recovery.Capacity("Model at capacity.")
                 if params["turn"].get("status") != "completed" or not content:
                     raise ValueError(
                         "Codex could not complete the model response. Please try again."

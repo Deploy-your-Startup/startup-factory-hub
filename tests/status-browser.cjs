@@ -65,6 +65,21 @@ const server=http.createServer((req,res)=>{
  });
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ // A retry is automatic and its countdown must advance between API polls.
+ detail.run.state='running';
+ detail.run.activity={phase:'retry',reason:'capacity',until:Date.now()/1000+60,model:'fixture-two'};
+ await page.reload();
+ await page.locator('#run-summary-title').filter({hasText:'Model at capacity'}).waitFor();
+ const timer=page.locator('#run-summary-title [role=timer]');
+ await page.setViewportSize({width:390,height:844});
+ await timer.waitFor();
+ const initial=await timer.textContent();
+ assert.match(initial,/Retry in [0-9]+ s/);
+ await page.waitForFunction(t=>document.querySelector('#run-summary-title [role=timer]')?.textContent!==t,initial);
+ assert.match(await page.locator('#run-notice-copy').textContent(),/fixture-two/);
+ assert.ok(await timer.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+ await page.setViewportSize({width:1440,height:1100});
+ delete detail.run.activity;
  // GIVEN a paused run WHEN raising a ceiling THEN send the current gate and absolute amount.
  detail.run.state='budget_paused';detail.run.gate_job_id='budget-gate';
  detail.usage.limits=[{scope:'run',key:'max_tokens',spent:100,limit:90,reached:true}];

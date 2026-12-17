@@ -440,6 +440,12 @@ def start_run(
             stopped=False,
             published=False,
         )
+        if flow.get("engine"):
+            from windmill_factory import recovery
+
+            policy = recovery.snapshot(selected, factories.order_id(retry_source) if retry_source else run_id)
+            if policy:
+                run["recovery"] = policy
         if experiment_source:
             run["experiment_source"] = experiment_source
         if run_inputs:
