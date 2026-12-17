@@ -67,6 +67,8 @@ class Boundaries(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if "/jobs_u/get/" in url.path and hasattr(self.server, "cancel_reason"):
+            return self.reply({"canceled": True, "canceled_reason": self.server.cancel_reason})
         records = self.server.records
         if url.path.endswith("/resources/list"):
             prefix = parse_qs(url.query)["path_start"][0]
@@ -214,8 +216,7 @@ def approve_order(run, env):
     execution.consume_gate(
         rid,
         {
-            "action": "reply",
-            "feedback": draft["questions"][0]["options"][0],
+            "action": "request_draft",
             "question_id": core.get("runs", rid)["step"],
         },
         gate["gate_job_id"],
@@ -278,6 +279,61 @@ def local_workspace(root, handler=Boundaries):
             server.shutdown()
             thread.join()
             store.invalidate()
+
+
+class RepeatingModel(Boundaries):
+    def model(self, messages):
+        result = {"status": "questions", "questions": ["Which view?"], "summary": "Choose a view."}
+        return {"role": "assistant", "content": json.dumps(result)}
+
+
+def test_repeated_clarification(tmp_path):
+    # GIVEN an answered question WHEN the same model repeats it THEN there is no second pause.
+    with local_workspace(tmp_path, RepeatingModel) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "repo")
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        assert execution.execute_stage(rid, "specify")["status"] == "questions"
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        gate = execution.prepare_gate(rid, "questions", "specify")
+        execution.consume_gate(rid, {"action": "reply", "feedback": "Home", "question_id": step}, gate["gate_job_id"])
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        execution.checkpoint(rid, "advance", "specify")
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        with pytest.raises(ValueError, match="Repeated clarification"):
+            execution.execute_stage(rid, "specify")
+        execution.fail_run(rid)
+        assert actions.run(rid)["run"]["failure"]["code"] == "repeat"
+
+
+def test_timeout_and_maintenance(tmp_path):
+    # GIVEN maintenance settings WHEN scope is clear THEN the first visit drafts directly.
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        example = Path(__file__).parents[2] / "examples/maintenance/factory.yaml"
+        project = connect_project(tmp_path / "repo", "Maintenance", {
+            "factory.yaml": example.read_text(),
+            "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n",
+        }, ["case.txt"])
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        assert execution.execute_stage(rid, "specify")["status"] == "pass"
+        assert not core.get("runs", rid).get("approved_sha")
+        # GIVEN a generic failed flow WHEN its child reports a timeout THEN preserve history and redact details.
+        run = core.get("runs", rid)
+        execution.stop_failed(run, "unknown")
+        assert actions.run(rid)["run"]["failure"]["code"] == "flow"
+        server.cancel_reason = "private-command exceeded the 900s custom timeout set on the script or flow step"
+        detail = actions.run(rid)["run"]
+        assert detail["failure"]["code"] == "timeout" and "900" in detail["error"]
+        assert "private-command" not in json.dumps(detail)
+        assert core.get("runs", rid)["failure"]["code"] == "flow"
 
 
 def scenarios(root):

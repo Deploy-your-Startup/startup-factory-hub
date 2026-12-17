@@ -39,12 +39,15 @@ For each station visit, the factory should show inputs, the actual steps, output
 
 A rough idea is enough. The standard line starts with a joint brief.
 The AI reads the project and asks about open decisions one at a time.
-Add to the summary in the conversation or choose **Create specification**.
+Choose an answer to submit it directly, or type your own. At the scope summary,
+choose **Accept** to request the specification or **Request changes** to refine it.
+The action is tied to the open question. Typing the button label is feedback.
+Reload older tabs after updating.
 You decide on the build only after the draft and the optional plan review.
 
 In `workflows.feature.stations.specify` of the project's `factory.yaml`,
 `crew: pair` defines the collaboration. `refinement` describes how the
-conversation is led, `draft_action` names the step to the draft. An empty text
+conversation is led, `draft_action` names the request in the history. An empty text
 skips this confirmation. With `crew: ai` the specification starts directly. Add
 domain requirements under `instructions` and refer to project resources with `inputs`.
 
@@ -850,6 +853,18 @@ choose a model that supports images. Without this option, the images stay out of
 model requests. The worker checks the evidence against the delivery commit and includes
 the PNGs in scene order in every review call. If hashes differ, the check stops.
 Approvals and publication stay unchanged.
+
+### Maintenance and recovery
+
+For a project dedicated to small fixes, merge the
+[maintenance settings](examples/maintenance/factory.yaml) into its existing feature workflow.
+This skips the extra brief confirmation while retaining clarification, plan approval,
+verification and review. The Hub never guesses permissions from order text.
+The designer shows the draft choices. Visit details show station time, human waiting time
+and decisions across the run. An identical answered clarification on the same input
+revision stops planning safely. **Try again** keeps the discussion in a new attempt.
+On a generic flow failure the Hub checks the child job for a native timeout and
+displays the limit without exposing the command.
 
 ### Approvals with Windmill OSS 1.910
 

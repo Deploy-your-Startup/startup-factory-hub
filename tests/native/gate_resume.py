@@ -30,14 +30,14 @@ def main():
             },
         )
         folder = Path(tempfile.mkdtemp(dir=data))
-        factory = connect(make_repo(folder, "search"), folder.name)
+        factory = connect(make_repo(folder, "search", "brief"), folder.name)
         run_id = call("new_run", value={"factory_id": factory, "task": "structured question"})["id"]
 
-        def wait(state):
+        def wait(state, previous=None):
             for _ in range(60):
                 run = call("run", run_id=run_id)["run"]
                 assert run["state"] != "stopped", run.get("error")
-                if run["state"] == state:
+                if run["state"] == state and run.get("gate_job_id") != previous:
                     return run
                 time.sleep(0.5)
             raise AssertionError(f"Expected {state}, got {run['state']}")
@@ -46,8 +46,28 @@ def main():
         reply = {"action": "reply", "feedback": "Hello", "question_id": question["human_request"]["step_id"]}
         stale = call("decision", allow_error=True, run_id=run_id, value={**reply, "question_id": "old"})
         assert stale["error"]["status"] == 409
+        # GIVEN a clarification, WHEN a draft is requested early, THEN it stays open.
+        def accept(current):
+            return {"action": "request_draft", "question_id": current["human_request"]["step_id"]}
+
+        def rejected(value):
+            assert call("decision", allow_error=True, run_id=run_id, value=value)["error"]["status"] == 409
+
+        rejected(accept(question))
         call("decision", run_id=run_id, value=reply)
+        offer = wait("needs_input", question["gate_job_id"])
+        assert offer["human_request"]["draft_offer"]
+        rejected({"action": "request_draft"})
+        rejected(accept(question))
+        # WHEN the label is typed as feedback THEN it cannot authorize a draft.
+        call("decision", run_id=run_id, value={**accept(offer), "action": "reply", "feedback": "Draft ticket"})
+        current = wait("needs_input", offer["gate_job_id"])
+        assert current["human_request"]["draft_offer"]
+        rejected(accept(offer))
+        call("decision", run_id=run_id, value=accept(current))
         approval = wait("awaiting_approval")
+        rejected(accept(current))
+        assert approval["draft_requested"] and not approval.get("approved_sha")
         assert approval["gate_job_id"] != question["gate_job_id"]
         assert [
             m["text"]

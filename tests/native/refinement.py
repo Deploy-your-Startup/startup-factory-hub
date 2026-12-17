@@ -63,8 +63,8 @@ def main():
         assert len(run["flow"]["stations"]) == 8
         assert len(run["previous"]["questions"]) == 1
 
-        def reply(run, text):
-            call("decision", run_id=run_id, value={"action": "reply", "feedback": text})
+        def reply(run, text="", action="reply"):
+            call("decision", run_id=run_id, value={"action": action, "question_id": run["step"], "feedback": text})
             for _ in range(240):
                 store.invalidate()
                 current = store.get("runs", run_id)
@@ -85,7 +85,7 @@ def main():
         assert "Home page" in edited["previous"]["questions"][0]["context"]
         assert edited["revision"] == 0
         # WHEN review identifies a missing choice THEN it goes back to the brief before approval.
-        question = reply(edited, edited["previous"]["questions"][0]["options"][0])
+        question = reply(edited, action="request_draft")
         assert question["state"] == "needs_input" and question["stage"] == "specify"
         assert not question.get("approved_sha")
         approval = reply(question, "Without exclamation mark")

@@ -40,7 +40,7 @@ const server=http.createServer((req,res)=>{
    return route.fulfill({json:{revision:1}});
   }
   if(url.pathname==='/api/model-providers/p/models')return route.fulfill({json:{provider_id:'p',provider_name:'Test',models:['first','second'],efforts:{second:['low','high']}}});
-  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.draft_offer){
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.kind==='questions'){
    draftReply=route.request().postDataJSON();return route.fulfill({json:{}});
   }
   if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.state==='budget_paused'){
@@ -232,9 +232,9 @@ const server=http.createServer((req,res)=>{
  detail.run={...detail.run,state:'needs_input',stage:'specify',human_request:{kind:'questions',station:'specify',step_id:'1',draft_offer:true,questions:[{question:'Does the order fit?',context:'Change the mobile view only.',options:['Draft ticket']}]}};
  await page.locator('#human-attention').filter({hasText:'Does the order fit?'}).waitFor();
  await page.locator('#attention-open').click();
- await page.getByRole('button',{name:'Draft ticket',exact:true}).click();
+ await page.getByRole('button',{name:'Accept',exact:true}).click();
  await page.locator('#process-chat').waitFor({state:'hidden'});
- assert.deepEqual(draftReply,{action:'reply',feedback:'Draft ticket',question_id:'1'});
+ assert.deepEqual(draftReply,{action:'request_draft',question_id:'1'});
  // Only an actual persisted question enables human interaction, and it remains amber.
  detail.run={...detail.run,state:'needs_input',stage:'plan_review',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Which flow?',context:'Please choose the entry point.',options:['Sign-in','Registration']}]}};
  await page.locator('#human-attention').filter({hasText:'Which flow?'}).waitFor();
@@ -251,8 +251,8 @@ const server=http.createServer((req,res)=>{
  await hall.click();assert.ok(await page.locator('#process-status').isHidden());
  const humanCard=page.locator('#process-human');assert.ok(await humanCard.isVisible());assert.ok((await humanCard.innerText()).includes('Which flow?'));assert.ok((await humanCard.innerText()).includes('Answer question →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
  await humanCard.focus();await page.keyboard.press('Enter');assert.ok(await page.locator('#process-menu').isHidden());assert.ok(await page.locator('#chat-answer-form').isVisible());assert.ok(await page.locator('#chat-events').isVisible());
- assert.ok((await page.locator('#chat-request').innerText()).includes('Please choose the entry point.'));await page.locator('#chat-request').getByRole('button',{name:'Sign-in',exact:true}).click();assert.equal(await page.locator('#chat-answer').inputValue(),'Sign-in');
- await page.getByRole('button',{name:'Close chat'}).click();
+ assert.ok((await page.locator('#chat-request').innerText()).includes('Please choose the entry point.'));await page.locator('#chat-request').getByRole('button',{name:'Sign-in',exact:true}).click();await page.locator('#process-chat').waitFor({state:'hidden'});
+ assert.deepEqual(draftReply,{action:'reply',feedback:'Sign-in',question_id:'2'});
  // Other stations retain their static status while a question is pending elsewhere.
  assert.equal(await page.locator('#factory-hall a[aria-label="Specify feature"] .hands > *').count(),2);
  await page.locator('#factory-hall a[aria-label="Specify feature"]').click();assert.ok(await page.locator('#process-human').isHidden());assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Close process menu'}).click();

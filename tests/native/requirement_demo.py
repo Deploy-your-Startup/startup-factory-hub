@@ -323,13 +323,12 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
     previous = os.environ.get("WM_ROOT_FLOW_JOB_ID")
     os.environ["WM_ROOT_FLOW_JOB_ID"] = run["windmill_job_id"]
     try:
-        draft = station("specify", visit="explore", status="questions")
+        station("specify", visit="explore", status="questions")
         decide(
             "specify",
             "questions",
             {
-                "action": "reply",
-                "feedback": draft["questions"][0]["options"][0],
+                "action": "request_draft",
                 "question_id": "fixture-explore",
             },
         )

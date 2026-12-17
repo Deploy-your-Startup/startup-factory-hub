@@ -55,6 +55,10 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  const bottom=node('div','','station-block-foot');bottom.append(node('span',station.kind==='human'?'Approval by a human':'Persistent Windmill worker'),node('span','Configuration · no run data'));block.append(bottom);
  output.prepend(node('h3','Out'),node('p','Next stations','block-caption'));
  for(const [outcome,target] of Object.entries(station.next||{}))output.append(routeCard(outcomes[outcome]||outcome,c.after.stations[target]?.label||target,old.next?.[outcome]!==target));
+ if(station.crew==='pair'&&station.draft_action){
+  output.append(routeCard('Accept','Create the specification and keep plan approval separate.'),
+   routeCard('Request changes','Refine the brief with your feedback.'));
+ }
  if(!Object.keys(station.next||{}).length)output.append(routeCard('End of the line','No further station configured'));
  layout.append(input,block,output);host.append(layout);
 }
