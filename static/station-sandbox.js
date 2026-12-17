@@ -31,7 +31,7 @@ export function sandboxForm(panel,c,stage,hooks){
   status.textContent=active?'Each shell command, hook and check gets a fresh container. Only checkout files persist. Git metadata and model calls stay outside. HTTPS uses port 443. Deny wins.':'Project commands use the existing Windmill worker. Network rules are inactive.';
  }
  form.oninput=update;update();
- form.append(fields,status,save);panel.append(form);
+ form.append(fields,save,status);panel.append(form);
  form.onsubmit=async event=>{
   event.preventDefault();
   if(save.disabled)return;
@@ -40,7 +40,9 @@ export function sandboxForm(panel,c,stage,hooks){
   if(image.value.trim()!==(defaults.image||''))sandbox.image=image.value.trim()||null;
   const net={mode:mode.value};
   for(const [key,input] of Object.entries(lists))net[key]=input.value.toLowerCase().split(/[\s,]+/).filter(Boolean);
-  if(JSON.stringify(net)!==JSON.stringify({mode:'unrestricted',allow:[],deny:[],...defaults.network}))sandbox.network=net;
+  const baseline={mode:'unrestricted',allow:[],deny:[],...defaults.network};
+  for(const key of Object.keys(net))if(JSON.stringify(net[key])===JSON.stringify(baseline[key]))delete net[key];
+  if(Object.keys(net).length)sandbox.network=net;
   save.disabled=fields.disabled=true;
   const url='/factory/config?factory_id='+encodeURIComponent(c.factory.id);
   try{

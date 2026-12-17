@@ -346,7 +346,7 @@ const server=http.createServer((req,res)=>{
  await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
  await page.getByText('Sandbox settings saved for new orders.').waitFor();
  assert.equal(savedBudget.stage,'implement');
- assert.deepEqual(savedBudget.sandbox,{enabled:true,network:{mode:'restricted',allow:['example.com'],deny:[]}});
+ assert.deepEqual(savedBudget.sandbox,{enabled:true,network:{mode:'restricted',allow:['example.com']}});
  await page.getByRole('tab',{name:'Budget',exact:true}).click();
  await page.getByLabel('Station budget · euros').fill('4.25');
  await page.getByRole('button',{name:'Save budget'}).click();

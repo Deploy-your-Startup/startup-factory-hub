@@ -63,7 +63,7 @@ def gateway(resources, name, image, network):
         "/opt/factory/windmill_factory/sandbox_proxy.py",
         json.dumps(hosts),
     )
-    resources.callback(remove, "rm", "-f", proxy)
+    resources.callback(remove, "rm", "-f", "-v", proxy)
     docker("network", "connect", bridge, proxy)
     docker("start", proxy)
     for _ in range(50):
@@ -115,7 +115,7 @@ def execute(task, request, base):
             image,
             *argv[1:],
         )
-        resources.callback(remove, "rm", "-f", name)
+        resources.callback(remove, "rm", "-f", "-v", name)
         with file_at(task, "input.tar", "rb") as source:
             docker("cp", "-", name + ":/workspace/", stdin=source)
         if time.time() >= deadline:

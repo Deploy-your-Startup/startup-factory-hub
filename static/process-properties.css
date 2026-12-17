@@ -80,3 +80,12 @@
 #process-skills{overflow-wrap:anywhere;margin:0 0 16px}
 
 @media(max-width:680px){.skill-footer{position:static}.skill-footer button{width:100%}}
+
+#property-panel-sandbox fieldset{gap:16px;grid-template-columns:repeat(6,minmax(0,1fr))}
+#property-panel-sandbox label{display:grid;align-content:start;gap:7px;grid-column:span 2;min-width:0}
+#property-panel-sandbox label:has(textarea){grid-column:span 3}
+#property-panel-sandbox .primary{justify-self:start}
+@media(max-width:720px){
+ #property-panel-sandbox fieldset{display:flex;flex-direction:column;gap:12px}
+ #property-panel-sandbox .primary{justify-self:stretch}
+}
