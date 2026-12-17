@@ -249,6 +249,7 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
 
 
 OPTIONS = {
+    "sandbox",
     "provider_id",
     "model",
     "effort",
@@ -287,6 +288,7 @@ def validate_flow(value):
             "name",
             "start",
             "limits",
+            "sandbox",
             "stations",
             "project_access",
             "resources",
@@ -414,6 +416,11 @@ def validate_flow(value):
             )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: A short label is required.")
+        from windmill_factory.sandbox import policy
+
+        if "sandbox" in station and station["kind"] == "human":
+            raise ValueError("Human decisions do not run sandbox commands.")
+        policy(value.get("sandbox", {}), station.get("sandbox", {}))
         if "wait_seconds" in station and (
             station["kind"] != "human"
             or type(station["wait_seconds"]) is not int

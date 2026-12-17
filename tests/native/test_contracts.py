@@ -661,3 +661,34 @@ def test_invalid_station_provider(repo, monkeypatch, setting):
     (repo / "factory.yaml").write_text(WORKFLOW + f"      implement: {{{setting}}}\n")
     with pytest.raises(ValueError, match="(?i)model"):
         contracts.resolve(repo, commit(repo), core.FLOW)
+
+
+def test_sandbox_snapshot_and_missing_runner(repo, monkeypatch):
+    from windmill_factory.sandbox import policy
+
+    # GIVEN inherited sandbox settings and one explicit opt-out
+    (repo / "factory.yaml").write_text(WORKFLOW.replace(
+        "    stations:", "    sandbox: {enabled: true, network: {mode: disabled}}\n    stations:"
+    ).replace("      review:", "      review:\n        sandbox: {enabled: false}"))
+    flow, harness = contracts.resolve(repo, commit(repo), core.FLOW)
+    settings = policy(flow["sandbox"], flow["stations"]["verify"].get("sandbox", {}))
+    assert settings["enabled"] and settings["network"]["mode"] == "disabled"
+    assert not policy(flow["sandbox"], flow["stations"]["review"]["sandbox"])["enabled"]
+    assert not policy(core.FLOW.get("sandbox", {}))["enabled"]
+    # WHEN there is no bridge THEN the command cannot escape to the unsandboxed worker.
+    monkeypatch.setenv("FACTORY_DATA", str(repo))
+    with pytest.raises(RuntimeError, match="Sandbox runner unavailable"):
+        worker.main({"stage": "verify", "workdir": str(repo), "command_timeout": 10,
+                     "harness": harness, "sandbox": settings}, None)
+    assert not (repo / "ready").exists()
+    assert verify(repo, harness)["status"] == "pass"
+
+
+@pytest.mark.parametrize("value", [
+    "{enabled: 1}", "{image: '--privileged'}", "{network: {mode: online}}",
+    "{network: {allow: ['https://example.com/path']}}", "{mounts: ['/']}",
+])
+def test_bad_sandbox_policy_stops_before_execution(repo, value):
+    (repo / "factory.yaml").write_text(WORKFLOW.replace("      verify:", f"      verify:\n        sandbox: {value}"))
+    with pytest.raises(ValueError, match="(?i)(sandbox|domain)"):
+        contracts.resolve(repo, commit(repo), core.FLOW)

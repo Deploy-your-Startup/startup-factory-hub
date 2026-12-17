@@ -383,3 +383,56 @@ model responds through a local test double. The screenshots are stored under
 `.local/demo/`, and the IDs of the factory and run to demonstrate are in
 `.local/demo/designer-runtime/designer.json`. The workspace stays available for
 the preview. Another call creates fresh synthetic projects.
+
+### Optional project command isolation
+
+In the designer, select a machine and open **Sandbox**. Review the Git diff before
+saving. The default is off. Existing orders keep their saved line. In a startup
+playbook, set defaults on the feature line and override individual fields at
+a station. A station list replaces the corresponding line list.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    sandbox:
+      enabled: false
+      image: null
+      network: {mode: unrestricted, allow: [], deny: []}
+    stations:
+      implement:
+        sandbox:
+          enabled: true
+          network: {mode: restricted, allow: [registry.npmjs.org]}
+      verify:
+        sandbox:
+          enabled: true
+          network: {mode: disabled}
+```
+
+- **Unrestricted** uses Docker's bridge. **Offline** uses Docker's network
+  `none`. **Restricted** uses an isolated IPv6 bridge and an HTTPS CONNECT proxy.
+  Commands must support `HTTPS_PROXY`. The proxy accepts exact lowercase hostnames
+  on port 443, resolves public IPv4 destinations and gives deny precedence.
+  An empty allow list permits no tunnels. Lists apply only in restricted mode.
+  The proxy checks the CONNECT destination. It cannot inspect encrypted traffic,
+  distinguish tenants sharing an IP or enforce URL paths.
+- Each project shell command, setup action, hook or check gets a fresh container
+  with a copy of the checkout in `/workspace`. Only workspace files carry over.
+  Git metadata, host mounts, worker credentials and the Docker socket stay out.
+  Commands that require Git history, system-wide installs across commands or
+  services in the worker need adaptation. The default image is the local worker
+  image. Use a locally installed, trusted image with the required programs
+  for `image`. A digest pins its content. Images are never pulled by the runner.
+- Windmill still runs the shared Bash entry point. Its script annotations would
+  also isolate the Hub's own Git and provider access and cannot express a domain
+  list per invocation. The Compose launcher therefore starts a local Docker
+  runner for project commands. Model traffic, Hub operations, publishing and
+  independent local CLI invocations remain outside this policy. Only use trusted
+  projects and images. An operator who can change the playbook can disable
+  isolation. This is not a multi-tenant security boundary.
+- A missing runner, unavailable image or unsupported network configuration stops
+  the command. Restart the Hub to reconnect the runner. Restricted mode needs
+  Docker support for isolated IPv6 bridges. Keep the queue under the private
+  Compose data directory. Each sandbox has a 1 GiB memory limit and one CPU.

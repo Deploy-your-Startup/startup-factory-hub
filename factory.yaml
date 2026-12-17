@@ -26,6 +26,10 @@ publish:
     $notes
 
     Factory run `$run_id` · $files changed files · verified commit `$sha`
+sandbox:
+  enabled: false
+  image: null
+  network: {mode: unrestricted, allow: [], deny: []}
 limits:
   plan_revisions: 3
   rework: 10

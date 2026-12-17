@@ -466,8 +466,10 @@ def _execute_stage(run_id, stage, job_id):
             if not config["resume"]:
                 raise ValueError("The saved working state is missing or outdated.")
         try:
+            from .sandbox import policy
+            config["sandbox"] = policy(graph.get("sandbox", {}), station.get("sandbox", {}))
             write_workspace = backend.model_write_workspace(run, stage, work)
-            if config.get("access", {}).get("tools") is not None:
+            if config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None:
                 write_workspace = None
             result = worker.main(
                 config,

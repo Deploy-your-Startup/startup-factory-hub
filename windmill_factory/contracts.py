@@ -168,7 +168,7 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines:
             raise ValueError("factory.yaml needs extends: hub and workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
+        if set(line) - {"sandbox", "acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unknown workflow setting in workflows.feature.")
         workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
@@ -177,6 +177,9 @@ def overlay(raw, base):
             flow = layout.configure(flow, options, template)
         if "publish" in line:
             flow["publish"] = flow.get("publish", {}) | mapping(line["publish"], "publish")
+        if "sandbox" in line:
+            from .sandbox import policy
+            flow["sandbox"] = policy(flow.get("sandbox", {}), line["sandbox"])
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
@@ -280,7 +283,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         flow = layout.configure(flow, base["line"], defaults)
     flow.pop("inactive_stations", None)
     canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
-    for field in ("name", "acceptance", "project_access", "resources"):
+    for field in ("name", "acceptance", "project_access", "resources", "sandbox"):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
