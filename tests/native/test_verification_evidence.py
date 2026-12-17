@@ -310,6 +310,29 @@ def test_repeated_clarification(tmp_path):
         assert actions.run(rid)["run"]["failure"]["code"] == "repeat"
 
 
+def test_draft_retry(tmp_path):
+    # GIVEN an accepted brief WHEN drafting times out THEN only an unchanged order resumes drafting.
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "repo")
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        assert execution.execute_stage(rid, "specify")["draft_offer"]
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        gate = execution.prepare_gate(rid, "questions", "specify")
+        execution.consume_gate(rid, {"action": "request_draft", "question_id": step}, gate["gate_job_id"])
+        execution.fail_run(rid, "timeout")
+        resumed = core.retry_run(rid)
+        assert resumed["draft_requested"] and not resumed.get("approved_sha")
+        env.setenv("WM_ROOT_FLOW_JOB_ID", resumed["windmill_job_id"])
+        execution.fail_run(resumed["id"], "timeout")
+        changed = core.retry_run(resumed["id"], revised_task="Change search")
+        assert not changed.get("draft_requested") and not changed.get("approved_sha")
+
+
 def test_timeout_and_maintenance(tmp_path):
     # GIVEN maintenance settings WHEN scope is clear THEN the first visit drafts directly.
     with local_workspace(tmp_path) as (env, server, url):

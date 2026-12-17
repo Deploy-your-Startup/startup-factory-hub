@@ -82,7 +82,7 @@ def main():
         assert offer["previous"]["draft_offer"]
         # WHEN the owner edits the proposed scope THEN the next offer reflects it and still has no draft.
         edited = reply(offer, "Only on the home page.")
-        assert "Home page" in edited["previous"]["questions"][0]["context"]
+        assert edited["previous"]["questions"][0]["context"] == "Hello on the home page"
         assert edited["revision"] == 0
         # WHEN review identifies a missing choice THEN it goes back to the brief before approval.
         question = reply(edited, action="request_draft")

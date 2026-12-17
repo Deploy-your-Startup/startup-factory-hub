@@ -863,6 +863,7 @@ verification and review. The Hub never guesses permissions from order text.
 The designer shows the draft choices. Visit details show station time, human waiting time
 and decisions across the run. An identical answered clarification on the same input
 revision stops planning safely. **Try again** keeps the discussion in a new attempt.
+After a drafting timeout, an unchanged order with the same base and policy keeps the draft request.
 On a generic flow failure the Hub checks the child job for a native timeout and
 displays the limit without exposing the command.
 
