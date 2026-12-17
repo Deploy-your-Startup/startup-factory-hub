@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+import re
 import os
 import time
 import uuid
+
+import httpx
 
 from windmill_factory import (
     budgets,
@@ -276,12 +279,22 @@ def validate_decision(run, action, digest=None, feedback="", question_id=None, *
         if action == "revise" and not feedback.strip():
             raise ValueError("Please describe the requested change.")
         return backend.validate_human_input(run, action, digest, feedback)
-    elif run["state"] == "needs_input" and action == "reply":
-        if not feedback.strip():
+    elif run["state"] == "needs_input" and action in {"reply", "request_draft"}:
+        if action == "reply" and not feedback.strip():
             raise ValueError("Please answer the open question.")
         request = core.human_request(run)
         if not request or (question_id and question_id != request["step_id"]):
             raise ActionError(409, "The question has changed. Please open it again.")
+        if action == "request_draft":
+            station = run["flow"]["stations"][request["station"]]
+            if (
+                not question_id or feedback or not request["draft_offer"]
+                or not run["previous"].get("draft_offer") or run.get("draft_requested")
+                or backend_for(run["flow"]) is not feature_execution
+                or station.get("crew") != "pair" or not station.get("draft_action")
+            ):
+                raise ActionError(409, "There is no matching draft offer.")
+            return station["draft_action"]
     else:
         raise ActionError(409, "This decision is not possible for the current revision.")
 
@@ -334,9 +347,12 @@ def consume_gate(run_id, decision, gate_job_id):
             run["budgets"] = validated
             run.setdefault("budget_history", []).append({"time": time.time(), "changes": decision["budgets"]})
             feedback = run["feedback"]
-        elif action == "reply":
+        elif action in {"reply", "request_draft"}:
             request = core.human_request(run)
-            backend.accept_reply(run, request["station"], feedback)
+            if action == "request_draft":
+                run["draft_requested"] = True
+                feedback = validated
+
             run["messages"].append(
                 {
                     "station": request["station"],
@@ -364,7 +380,7 @@ def consume_gate(run_id, decision, gate_job_id):
         run["human_wait_seconds"] = run.get("human_wait_seconds", 0) + max(
             0, time.time() - run.pop("human_wait_started", time.time())
         )
-        status = "revise" if action == "reply" else action
+        status = "revise" if action in {"reply", "request_draft"} else action
         if run["flow"].get("engine"):
             run["last_gate"] = {"job_id": job_id, "gate_job_id": gate_job_id, "status": status}
         core.put("runs", run_id, run)
@@ -513,9 +529,13 @@ FAILURES = {
         "The Git revision could not be applied safely.",
         "Compare the last saved commit with the run branch. Do not overwrite any changes.",
     ),
+    "repeat": (
+        "Planning repeated a question already answered for this revision.",
+        "Review the saved answer and use Try again to restart planning with the discussion.",
+    ),
     "timeout": (
         "The available time has run out.",
-        "Check the station duration and time limit before a new attempt.",
+        "Check the station time limit. Try again starts a new attempt with your previous answers.",
     ),
     "worker": (
         "Windmill lost contact with the worker.",
@@ -541,6 +561,8 @@ FAILURES = {
 
 
 def failure_code(error):
+    if isinstance(error, feature_execution.RepeatedQuestion):
+        return "repeat"
     text = str(error).lower()
     if "forbidden file change" in text or "forbidden file" in text:
         return "paths"
@@ -567,6 +589,33 @@ def record_failure(step, code):
     core.put("steps", step["id"], step)
 
 
+def native_timeout(run):
+    """The parent flow can lose a child cancellation reason. Never expose raw job text."""
+    if run.get("execution") != "windmill" or not run.get("stage_job_id"):
+        return None
+    try:
+        job_id = str(uuid.UUID(run["stage_job_id"]))
+        job = store.request("GET", store.api("/jobs_u/get/" + job_id), missing=True)
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError):
+        return None
+    if not job or not job.get("canceled"):
+        return None
+    match = re.search(r"exceeded the (\d+)s (?:custom )?timeout", job.get("canceled_reason") or "")
+    return match[1] if match else None
+
+
+def timeout_view(run):
+    if (run.get("failure") or {}).get("code") not in {"flow", "cancel"}:
+        return run
+    seconds = native_timeout(run)
+    if not seconds:
+        return run
+    return {
+        **run, "error": f"Windmill stopped this station after its {seconds}-second time limit.",
+        "failure": {**run["failure"], "code": "timeout", "next": FAILURES["timeout"][1]},
+    }
+
+
 def stop_failed(run, error):
     if run["state"] in {"completed", "stopped"}:
         return
@@ -584,6 +633,12 @@ def stop_failed(run, error):
         run, reason, finished=time.time(),
         failure={"code": code, "next": action, "redeliveries": (step or {}).get("redeliveries", 0)},
     )
+    resolved = timeout_view(run)
+    if resolved is not run:
+        run.update(resolved)
+        if step and step.get("failure_code") == code:
+            step.update(failure_code="timeout", result={"status": "failed", "summary": run["error"]})
+            core.put("steps", step["id"], step)
     core.put("runs", run["id"], run)
 
 

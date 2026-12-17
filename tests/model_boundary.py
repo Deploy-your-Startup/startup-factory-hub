@@ -371,6 +371,8 @@ class Model(BaseHTTPRequestHandler):
                         if "structured" in task
                         else ["Which label?"],
                     }
+                elif context.get("phase") == "explore" and task == "structured question":
+                    result["summary"] = "Use Hello as the label."
                 elif task == "Add a greeting":
                     assert '"documents"' in messages[0]["content"]
                     result["documents"] = {

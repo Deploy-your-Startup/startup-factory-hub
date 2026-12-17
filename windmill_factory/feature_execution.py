@@ -17,6 +17,10 @@ BUILDERS = {"build", "build_followup"}
 CHECKS = {"check_candidate", "verify_candidate"}
 
 
+class RepeatedQuestion(ValueError):
+    """An identical clarification already has an answer on this input commit."""
+
+
 def operation_for(graph, key):
     station = graph["stations"][key]
     if "operation" in station:
@@ -66,13 +70,6 @@ def apply_decision(run, action, feedback):
         "revise": "Plan returned for revision: " + feedback,
         "reject": "Plan rejected.",
     }[action]
-
-
-def accept_reply(run, station, feedback):
-    if run["previous"].get("draft_offer"):
-        draft_action = run["flow"]["stations"][station].get("draft_action")
-        if feedback.strip() == draft_action:
-            run["draft_requested"] = True
 
 
 def model_write_workspace(run, stage, work):
@@ -418,6 +415,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     line.validate_result(station, result)
     if station.get("crew") == "pair" and result["status"] == "questions":
         result["questions"] = result["questions"][:1]
+        if not result.get("draft_offer"):
+            for message in reversed(run["messages"]):
+                if message.get("station") != stage or not message.get("question_id"):
+                    continue
+                previous = core.get("steps", message["question_id"])
+                if (previous and previous.get("output_sha") == step["input_sha"]
+                        and (previous.get("result") or {}).get("questions") == result["questions"]):
+                    raise RepeatedQuestion("Repeated clarification for the same revision.")
         result.pop("documents", None)
     if operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
         save_plan_documents(work, run["spec_path"], result.pop("documents"))

@@ -520,8 +520,10 @@ def run(run_id: str):
         raise HTTPException(404)
     from windmill_factory import budgets, usage
 
-    result = execution.reconcile(result)
+    result = execution.timeout_view(execution.reconcile(result))
     steps = core.run_steps(run_id)
+    if steps and (result.get("failure") or {}).get("code") == "timeout" and steps[-1].get("failure_code") in {"flow", "cancel"}:
+        steps[-1] = {**steps[-1], "failure_code": "timeout", "result": {"status": "failed", "summary": result["error"]}}
     measured = usage.report(core.DATA, result, steps)
     if measured and result.get("budgets"):
         measured["limits"] = budgets.progress(result, measured["calls"])
