@@ -73,6 +73,8 @@ const server=http.createServer((req,res)=>{
  const timer=page.locator('#run-summary-title [role=timer]');
  await page.setViewportSize({width:390,height:844});
  await timer.waitFor();
+ if(await page.locator("#drawer-close").isVisible())await page.locator("#drawer-close").click();
+ assert.equal(await timer.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+5,r.y+5)===el;}),true);
  const initial=await timer.textContent();
  assert.match(initial,/Retry in [0-9]+ s/);
  await page.waitForFunction(t=>document.querySelector('#run-summary-title [role=timer]')?.textContent!==t,initial);

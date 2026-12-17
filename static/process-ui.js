@@ -64,7 +64,7 @@ function renderStatus(id,status,stage){
   box.replaceChildren(node(textTag,status.message));
  }else box.replaceChildren(node('strong',title),node(textTag,status.message));
  if(status.until){
-  const timer=node(textTag,'');
+  const timer=node(id==='run-notice-copy'?'span':textTag,'');
   timer.dataset.until=status.until;timer.dataset.label=status.countdown;
   timer.setAttribute('role','timer');(id==='run-notice-copy'?$('run-summary-title'):box).append(timer);updateCountdown(timer);
  }
