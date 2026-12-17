@@ -154,7 +154,7 @@ def patch_document(raw, before, after):
             workflows["integration"] = copy.deepcopy(after["integration_workflow"])
         else:
             workflows.pop("integration", None)
-    for field in ("acceptance", "line", "limits", "publish", "routing", "release_check"):
+    for field in ("acceptance", "sandbox", "line", "limits", "publish", "routing", "release_check"):
         if before.get(field) == after.get(field):
             continue
         value = copy.deepcopy(after.get(field))

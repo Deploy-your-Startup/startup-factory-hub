@@ -334,6 +334,19 @@ const server=http.createServer((req,res)=>{
  await page.getByRole('button',{name:'Open factory configuration',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
  await page.locator('#designer-hall a[href="#configure-implement"]').click();
+ // GIVEN default isolation WHEN selecting restricted HTTPS THEN the Git proposal targets this station only.
+ await page.getByRole('tab',{name:'Sandbox',exact:true}).click();
+ const sandbox=page.locator('#property-panel-sandbox');
+ assert.equal(await sandbox.getByLabel('Isolation').inputValue(),'inherit');
+ assert.ok(await sandbox.getByLabel('Network').isDisabled());
+ await sandbox.getByLabel('Isolation').selectOption('on');
+ await sandbox.getByLabel('Network').selectOption('restricted');
+ await sandbox.getByLabel('Allowed domains').fill('example.com');
+ await sandbox.getByRole('button',{name:'Save sandbox'}).click();
+ await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
+ await page.getByText('Sandbox settings saved for new orders.').waitFor();
+ assert.equal(savedBudget.stage,'implement');
+ assert.deepEqual(savedBudget.sandbox,{enabled:true,network:{mode:'restricted',allow:['example.com']}});
  await page.getByRole('tab',{name:'Budget',exact:true}).click();
  await page.getByLabel('Station budget · euros').fill('4.25');
  await page.getByRole('button',{name:'Save budget'}).click();

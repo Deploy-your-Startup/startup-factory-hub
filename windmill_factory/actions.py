@@ -640,6 +640,7 @@ class FactoryEdit(BaseModel):
     stage: str | None = None
     content: str | None = Field(default=None, max_length=60000)
     revision: str
+    sandbox: dict | None = None
     selection: dict[str, list[str]] | None = None
     line: dict[str, StrictBool] | None = None
     additional_checks: list[dict] | None = Field(default=None, max_length=64)
@@ -692,7 +693,18 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
 
 
 def edited_yaml(value, current, project, factory_id):
-    if value.budget is not None:
+    if value.sandbox is not None:
+        if not factory_id or not value.stage or any(x is not None for x in (
+            value.content, value.selection, value.line, value.rework, value.additional_checks, value.budget
+        )):
+            raise ValueError("Edit sandbox settings for one station at a time.")
+        base = factory_config.editable_flow(current, project, value.stage)
+        target = base["stations"][value.stage]
+        if value.sandbox:
+            target["sandbox"] = value.sandbox
+        else:
+            target.pop("sandbox", None)
+    elif value.budget is not None:
         from windmill_factory import budgets
 
         if not factory_id or any(

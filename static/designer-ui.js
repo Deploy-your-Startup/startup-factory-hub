@@ -1,3 +1,4 @@
+import {sandboxForm} from './station-sandbox.js';
 import {lifecycleButtons} from './factory-lifecycle.js';
 import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
@@ -218,6 +219,7 @@ function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'s
 export function initDesignerUi(value){
  closeLinkedLines=initLinkedLines(value);
  hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ $('designer-properties-values').addEventListener('sandbox-open',event=>sandboxForm(event.detail,comparison(),propertiesStage,hooks));
  $('designer-properties-values').addEventListener('skills-open',event=>{
   const stage=propertiesStage,owner=factoryId;
   openSkills(event.detail,comparison(),stage,{...hooks,refresh:async()=>{

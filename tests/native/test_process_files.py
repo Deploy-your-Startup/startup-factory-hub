@@ -543,3 +543,20 @@ def test_package_picker_saves_only_reviewed_station_capabilities(connected):
     actual = actions.read_factory_config('alpha', 'review')['effective']['stations']['review']
     assert all(actual[key] == ids for key, ids in selection.items())
     assert 'skills.audit' not in (root / 'beta/factory.yaml').read_text()
+
+
+def test_sandbox_changes_require_git_approval_and_can_be_removed(connected):
+    _, root = connected
+    project = root / 'alpha/factory.yaml'
+    for settings in (dict(enabled=True, network=dict(mode="disabled")), {}):
+        current = factory_config.read("alpha")
+        before = project.read_bytes() if project.exists() else None
+        request = actions.FactoryEdit(revision=current["revision"], stage="review", sandbox=settings, preview=True)
+        preview = actions.edit_factory_config(request, "alpha")
+        assert "sandbox" in preview["process_change"]["diff"]
+        assert (project.read_bytes() if project.exists() else None) == before
+        request.process_digest = preview["process_change"]["digest"]
+        request.preview = False
+        actions.edit_factory_config(request, "alpha")
+        flow = factory_config.parse(factory_config.read("alpha")["content"])
+        assert flow["stations"]["review"].get("sandbox", {}) == settings

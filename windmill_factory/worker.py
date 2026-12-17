@@ -1,5 +1,6 @@
 """Agent and check execution directly inside a persistent Windmill worker."""
 
+from contextvars import ContextVar
 import json
 import subprocess
 import sys
@@ -9,6 +10,7 @@ import signal
 from windmill_factory import verification
 
 
+SANDBOX = ContextVar("sandbox", default=None)
 WORKDIR = None
 TIMEOUT = 120
 CHILDREN = set()
@@ -24,6 +26,9 @@ def clean_children():
 
 
 def shell(command, timeout=None):
+    if settings := SANDBOX.get():
+        from .sandbox import run
+        return run(WORKDIR, command, settings, timeout or TIMEOUT)
     # Never pass the worker's Windmill job token or injected secrets to project commands.
     env = {
         k: v
@@ -65,6 +70,15 @@ def run_action(key, action, revision=None):
 
 
 def main(config, model_request, *, script=None):
+    settings = config.get("sandbox", {})
+    token = SANDBOX.set(settings if settings.get("enabled") else None)
+    try:
+        return run_station(config, model_request, script)
+    finally:
+        SANDBOX.reset(token)
+
+
+def run_station(config, model_request, script):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]

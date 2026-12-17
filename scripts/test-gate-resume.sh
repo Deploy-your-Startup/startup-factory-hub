@@ -8,6 +8,7 @@ export FACTORY_DATA_DIR
 export POSTGRES_PASSWORD=synthetic FACTORY_WORKERS=1 FACTORY_CONTROLS=1
 compose=(docker compose -p "gate-$$" -f compose.yaml -f tests/native/gate.compose.yaml)
 cleanup() {
+  if [[ -n "${runner:-}" ]]; then kill "$runner" || true; fi
   "${compose[@]}" exec -T worker chown -R "$(id -u):$(id -g)" /factory-data || true
   "${compose[@]}" down -v --rmi local
   rm -rf "$FACTORY_DATA_DIR"
@@ -21,3 +22,10 @@ worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password
 "${worker[@]}" tests/native/gate_resume.py
+
+# Run separately when Docker supports isolated IPv6 bridges and outbound HTTPS.
+if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 ]]; then
+  python3 -I scripts/sandbox-runner.py "$FACTORY_DATA_DIR/sandbox-queue" "$("${compose[@]}" images -q worker | head -1)" &
+  runner=$!
+  "${worker[@]}" tests/native/sandbox_order.py
+fi
