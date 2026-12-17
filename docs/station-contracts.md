@@ -436,3 +436,18 @@ workflows:
   the command. Restart the Hub to reconnect the runner. Restricted mode needs
   Docker support for isolated IPv6 bridges. Keep the queue under the private
   Compose data directory. Each sandbox has a 1 GiB memory limit and one CPU.
+
+### Plan review
+
+A reviewer groups concrete blockers in the first review. A blocker identifies
+an agreed requirement that would fail, an impossible implementation or check,
+or a mandatory constraint violation. The next review checks the corrections.
+An unresolved blocker can still stop the line at the configured revision limit.
+
+The reviewer returns separate arrays of strings in `blockers` and `findings`.
+Only suggestions belong in `findings`. An explicit empty blocker list with
+suggestions proceeds to the configured pass route, normally owner approval.
+A nonempty list requires revision even if the reviewer also returned pass.
+Older responses without a classification retain their original route.
+The Hub carries suggestions across approval in `context.plan_advice` for the
+builder. They cannot change approved scope or replace verification.

@@ -126,6 +126,21 @@ def start_station(run):
 
 
 
+def review_plan_result(result):
+    """Keep ambiguous legacy revisions blocking. Only explicit advice can move to approval."""
+    if result["status"] not in {"pass", "revise"} or "blockers" not in result:
+        return
+    blockers = result["blockers"]
+    advice = result.get("findings", [])
+    for items in (blockers, advice):
+        if not isinstance(items, list) or not all(isinstance(item, str) and item.strip() for item in items):
+            raise ValueError("Plan review needs lists of concrete blockers and suggestions.")
+    if blockers:
+        result["status"] = "revise"
+    elif advice and result["status"] == "revise":
+        result.update(status="pass", summary="Plan ready for approval. Suggestions passed to implementation.")
+
+
 def relay_feedback(config):
     previous = config["context"]["previous"]
     return {
@@ -285,7 +300,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if operation == "review_plan":
+        config["context"]["plan_revision"] = run["revision"]
+    if operation == "draft_plan" and run["previous"].get("blockers"):
+        config["prompt"] += "\nCorrect context.previous.blockers. Keep optional findings out of required scope."
     if operation in BUILDERS:
+        if run.get("plan_advice"):
+            config["context"]["plan_advice"] = run["plan_advice"]
+            config["prompt"] += "\nConsider context.plan_advice as optional suggestions within the approved scope."
         from windmill_factory import visual_scenes
 
         visual_scenes.configure(config)
@@ -386,6 +408,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         ))
     else:
         result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
+    if operation == "review_plan":
+        review_plan_result(result)
     if operation in CHECKS:
         result["verification_sha"] = config["verification_sha"]
         if candidate and operation == "verify_candidate" and result["status"] == "pass":
@@ -511,6 +535,8 @@ def finish(latest, step, evidence):
         step = {**step, "state": "completed", "result": result, "output_sha": sha, "finished": time.time()}
         del step["pending"]
         core.put("steps", job_id, step)
+    if operation == "review_plan" and result["status"] in {"pass", "revise"} and "blockers" in result:
+        latest["plan_advice"] = list(dict.fromkeys(latest.get("plan_advice", []) + result.get("findings", [])))
     latest.update(sha=sha, previous=result)
     latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
     if operation == "draft_plan" and result["status"] != "questions":

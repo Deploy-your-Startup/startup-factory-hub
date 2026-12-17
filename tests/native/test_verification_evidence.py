@@ -175,7 +175,7 @@ def connect_project(path, name, files, allowed_paths):
     return core.save_project({"name": name, "source": str(path), "allowed_paths": allowed_paths})
 
 
-def project_at(path, *, rework=False):
+def project_at(path, *, rework=False, plan_review=False):
     failed_route = "" if rework else "    stations: {verify: {on: {failed: {to: stop}}}}\n"
     return connect_project(
         path,
@@ -185,7 +185,7 @@ def project_at(path, *, rework=False):
             "check.py": CHECK,
             "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
             "factory.yaml": (
-                "version: 1\nextends: hub\nworkflows:\n  feature:\n    line: {plan_review: false}\n"
+                "version: 1\nextends: hub\nworkflows:\n  feature:\n    line: {plan_review: false}\n".replace("false", str(plan_review).lower())
                 + failed_route
                 + "    publish: {mode: local}\n"
             ),
@@ -194,7 +194,7 @@ def project_at(path, *, rework=False):
     )
 
 
-def approve_order(run, env):
+def approve_order(run, env, *, review=False):
     rid = run["id"]
     env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
 
@@ -224,6 +224,11 @@ def approve_order(run, env):
     advance("specify")
     assert station("specify")["status"] == "pass"
     env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+    if review:
+        assert station("plan_review")["status"] == "revise"
+        assert station("specify")["status"] == "pass"
+        assert station("plan_review")["status"] == "pass"
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
     gate = execution.prepare_gate(rid, "station", "approval")
     execution.consume_gate(rid, {"action": "approve", "digest": gate["digest"]}, gate["gate_job_id"])
     advance("approval")
@@ -623,3 +628,33 @@ if __name__ == "__main__":
     data = scenarios(workspace)
     (output / "verification.json").write_text(json.dumps(data, ensure_ascii=False, indent=2))
     print(output / "verification.json")
+
+
+class PlanReviewer(Boundaries):
+    def model(self, messages):
+        context = json.loads(messages[1]["content"])
+        if context["station"] == "plan_review":
+            first = context["plan_revision"] == 1
+            result = {
+                "status": "revise",
+                "blockers": ["Missing empty state"] if first else [],
+                "findings": ["Try narrow screens"] if first else ["Check long labels"],
+                "summary": "Review of search",
+            }
+            return {"role": "assistant", "content": json.dumps(result)}
+        if context["station"] == "implement":
+            self.server.advice = context["plan_advice"]
+        return super().model(messages)
+
+
+def test_plan_advice_reaches_builder_after_approval(tmp_path):
+    # GIVEN a blocker and suggestions, WHEN only advice remains after revision,
+    # THEN the owner approves the corrected plan and both notes reach implementation.
+    with local_workspace(tmp_path, PlanReviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "project", plan_review=True)
+        run = core.start_run(project["id"], "Explain empty results", project["factory_id"])
+        station = approve_order(run, env, review=True)
+        server.mode = "pass"
+        assert station("implement")["status"] == "pass"
+        assert server.advice == ["Try narrow screens", "Check long labels"]
