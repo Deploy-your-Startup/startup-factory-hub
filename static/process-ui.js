@@ -50,6 +50,10 @@ function showRevisionComment(){
  $('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');
  $('chat-revision-comment').hidden=false;$('chat-feedback').focus();
 }
+function updateCountdown(target){
+ const seconds=Math.max(0,Math.ceil(Number(target.dataset.until)-Date.now()/1000));
+ target.textContent=(target.closest('summary')?' · ':'')+(seconds?target.dataset.label+' '+seconds+' s':'Checking for progress…');
+}
 function renderStatus(id,status,stage){
  const box=$(id);box.hidden=!status;if(!status){box.replaceChildren();delete box.dataset.signature;return;}
  const textTag=box.tagName==='BUTTON'?'span':'p';
@@ -59,6 +63,11 @@ function renderStatus(id,status,stage){
   $('run-summary-title').textContent=title;
   box.replaceChildren(node(textTag,status.message));
  }else box.replaceChildren(node('strong',title),node(textTag,status.message));
+ if(status.until){
+  const timer=node(id==='run-notice-copy'?'span':textTag,'');
+  timer.dataset.until=status.until;timer.dataset.label=status.countdown;
+  timer.setAttribute('role','timer');(id==='run-notice-copy'?$('run-summary-title'):box).append(timer);updateCountdown(timer);
+ }
  if(status.reason)box.append(node(textTag,'Reason for stopping: '+status.reason));
  if(status.finding)box.append(node(textTag,'Latest finding: '+status.finding));
  if(status.next)box.append(node(textTag,status.next,'status-next'));
@@ -192,7 +201,13 @@ function renderVisit(){
   const worked=detail.steps.filter(s=>s.started&&run.configuration.flow.stations[s.stage]?.kind!=='human')
    .reduce((sum,s)=>sum+Math.max(0,(s.finished||now)-s.started),0);
   const elapsed=seconds=>Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+Math.floor(seconds%60)+'s';
-  facts.push(['Run · station time',elapsed(worked)],['Run · human wait',elapsed(waiting)],['Run · decisions',String(run.human_events?.length||0)]);
+  const calls=detail.usage?.calls||[];
+  const modelTime=calls.reduce((sum,c)=>sum+(c.seconds??(c.state==='pending'&&c.started?Math.max(0,now-c.started):0)),0);
+  const retryTime=detail.steps.reduce((sum,s)=>sum+(s.recovery?.queued?Math.max(0,(s.recovery.started||now)-s.recovery.queued):0),0);
+  const first=detail.steps.find(s=>s.started);
+  const queue=Math.max(0,(first?.started||now)-run.created);
+  if(visit.recovery)facts.push(['Recovery model',visit.recovery.model],['Reason',visit.recovery.reason==='capacity'?'Model at capacity':'Response timeout']);
+  facts.push(['Run · initial queue',elapsed(queue)],['Run · model calls',elapsed(modelTime)],['Run · retry wait',elapsed(retryTime)],['Run · station time (including waits)',elapsed(worked)],['Run · human wait',elapsed(waiting)],['Run · decisions',String(run.human_events?.length||0)]);
  }
  const resources=visit.resources||detail.run.configuration.station_resources?.[chat.stage];if(resources&&detail.run.execution!=='windmill')facts.push(['Historical RAM limit',resources.memory_mb+' MiB'],['Temporary storage (part of RAM)',resources.tmp_mb+' MiB']);
  for(const event of visit.result?.harness_events||[]){
@@ -329,5 +344,6 @@ export function initProcessUi(value){
  $('chat-answer-form').onsubmit=e=>{e.preventDefault();return sendAnswer({action:'reply',feedback:$('chat-answer').value});};
  $('factory-edit-form').onsubmit=async e=>{e.preventDefault();const id=editorFactoryId,generation=editorGeneration;$('factory-save').disabled=true;$('factory-edit-error').textContent='';try{if(!draft)throw new Error('Load the saved configuration first.');const content=$('factory-edit-content').value;const saved=await hooks.api(configUrl(id),{content,revision:draft.revision});configDrafts.set(id,{saved,content:generation===editorGeneration?$('factory-edit-content').value:content});if(generation===editorGeneration){draft=saved;$('factory-edit-result').textContent='Saved for new attempts in this factory. Existing orders stay unchanged.';}await hooks.refresh();}catch(error){if(generation===editorGeneration)$('factory-edit-error').textContent=error.message;}finally{if(generation===editorGeneration)$('factory-save').disabled=false;}};
  $('factory-reload').onclick=async()=>{if(draft&&$('factory-edit-content').value!==draft.content){$('factory-edit-error').textContent='Your draft contains changes. Copy it first if you want to keep it. Click once more to load the saved version.';if($('factory-reload').dataset.confirm!=='true'){$('factory-reload').dataset.confirm='true';return;}}try{await loadConfig();$('factory-edit-error').textContent='';$('factory-reload').dataset.confirm='';}catch(e){$('factory-edit-error').textContent=e.message;}};
+ setInterval(()=>document.querySelectorAll('[role="timer"][data-until]').forEach(updateCountdown),1000);
  setInterval(loadSession,2500);
 }

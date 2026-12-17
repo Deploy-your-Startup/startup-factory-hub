@@ -105,13 +105,17 @@ for line in sys.stdin:
     elif method == "thread/start":
         assert params["ephemeral"] and params["environments"] == []
         assert params["approvalPolicy"] == "never"
+        model = params["model"]
         expected = mode().get("write_workspace")
+        if mode().get("recovery"):
+            expected = params.get("cwd")
+            assert expected and Path(expected).parent.parent == control.parent / "jobs"
         assert params["sandbox"] == ("workspace-write" if expected else "read-only")
         assert params.get("cwd") == expected
         assert params["modelProvider"] == "openai"
         assert params["model"] in ("fixture-one", "fixture-two")
         tools = params["dynamicTools"]
-        if mode().get("station_probe"):
+        if mode().get("station_probe") or mode().get("recovery"):
             assert [tool["name"] for tool in tools] == ["shell"]
         elif tools:
             assert tools == [
@@ -155,7 +159,12 @@ for line in sys.stdin:
             }
         )
         state = mode()
-        if state.get("turn") == "failed":
+        if state.get("recovery") and model == "fixture-one":
+            send({"method": "error", "params": {
+                "threadId": "fixture-thread", "turnId": "fixture-turn", "willRetry": True,
+                "error": {"codexErrorInfo": "serverOverloaded", "message": "fixture-access-secret"},
+            }})
+        elif state.get("turn") == "failed":
             send(
                 {
                     "method": "turn/completed",
@@ -179,7 +188,7 @@ for line in sys.stdin:
                     "params": {"threadId": "fixture-thread", "turnId": "fixture-turn"},
                 }
             )
-        elif tools and history[-1]["role"] != "tool":
+        elif tools and not state.get("recovery") and history[-1]["role"] != "tool":
             send(
                 {
                     "id": "server-1",
@@ -202,6 +211,9 @@ for line in sys.stdin:
             )
         else:
             text = "OK"
+            if state.get("recovery"):
+                assert model == "fixture-two"
+                text = json.dumps({"status": "questions", "questions": ["Continue?"], "summary": "Recovered"})
             if history[-1]["role"] == "tool":
                 assert history[-1]["tool_call_id"] == "fixture-call"
                 if state.get("station_probe"):

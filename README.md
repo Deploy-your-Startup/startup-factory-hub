@@ -143,7 +143,48 @@ Windmill resource of the visit. After an interruption it compares this state
 with the Git mirror. If the branch differs, the takeover stops. Without a saved
 result, the Hub sets the interrupted checkout aside and starts from the saved
 input commit. Model calls and project commands can run again in that case. The
-usage so far is kept. The Hub adds no further automatic retry.
+usage so far is kept.
+
+### Recover a slow or overloaded Codex station
+
+Recovery is opt-in. In the Hub's private data directory, create
+`model-recovery.json` with station keys and exact primary model names. For example:
+
+```json
+{
+  "orders": ["example-order"],
+  "stations": {
+    "specify": {
+      "primary-model": {"fallback": "alternate-model", "response_seconds": 120}
+    }
+  }
+}
+```
+
+Use the original order ID to include its later attempts. Omit `orders` for all
+orders. The Hub snapshots these settings when it creates a feature attempt.
+Omit `fallback` to retry the same model. The response limit defaults to 120
+seconds and accepts 30–600 seconds. A manual station model change disables
+this policy for subsequent visits in that attempt.
+
+On a capacity signal or response timeout, the native Windmill loop waits ten
+seconds and schedules one continuation per visit. A capacity signal also puts
+that account and primary model on cooldown for two minutes for opted-in work.
+A slow response alone does not affect other orders. The worker checks the
+alternate model and thinking level against the same account. Login, quota
+and billing errors do not trigger a switch. Each native job has its normal
+station limit. Usage and budget checks stay with the original visit.
+
+Windmill owns scheduling and human gates. A job retry alone cannot restore
+an agent's conversation. The worker therefore saves the messages and completed
+tool results privately before each model request, then checks the visit and
+input commit before continuing in the same checkout. This only covers controlled
+model interruptions. Worker loss and new attempts follow the Git recovery rules
+above. Keep the data directory private. Checkpoints may contain project files.
+
+The run summary shows the model response limit or retry countdown. Open the
+visit for the initial queue, model calls, retry wait, station time and human
+wait. Station time includes model calls and retry waits.
 
 ### From the Factory Hub to a run
 

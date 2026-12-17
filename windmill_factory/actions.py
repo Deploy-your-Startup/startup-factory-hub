@@ -383,6 +383,7 @@ def run_station_model(factory_id: str, stage: str, value: RunStationModel):
             current if value.provider_id == current.get("id") else model_registry.require(value.provider_id)
         )
         run["station_providers"][stage] = {**provider, "model": model, "effort": value.effort}
+        run.get("recovery", {}).pop(stage, None)
         run["model_revision"] += 1
         core.put("runs", run_id, run)
         return {"revision": run["model_revision"]}
@@ -524,6 +525,11 @@ def run(run_id: str):
     steps = core.run_steps(run_id)
     if steps and (result.get("failure") or {}).get("code") == "timeout" and steps[-1].get("failure_code") in {"flow", "cancel"}:
         steps[-1] = {**steps[-1], "failure_code": "timeout", "result": {"status": "failed", "summary": result["error"]}}
+    from windmill_factory import recovery
+
+    activity = recovery.view(result)
+    if activity and steps and steps[-1]["state"] == "running" and steps[-1]["id"] == result["step"]:
+        result = {**result, "activity": activity}
     measured = usage.report(core.DATA, result, steps)
     if measured and result.get("budgets"):
         measured["limits"] = budgets.progress(result, measured["calls"])
