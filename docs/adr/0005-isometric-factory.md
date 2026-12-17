@@ -47,8 +47,9 @@ with the reference, including when idle.
    When idle, the factory stays recognizable and calm. Show status through shape and
    text as well. Do not invent activity, handoffs or numbers.
 5. **Explore and act.** Scrolling, dragging, zooming and the keyboard help people
-   find their way. Selecting a machine opens the station, possible outputs and
-   matching orders. Lists and direct links remain as quick access. Updates must
+   find their way. Selecting a machine or line opens its single active order directly.
+   For multiple orders, show waiting orders first. Keep routing secondary and
+   make editing an explicit action. Lists and direct links remain as quick access. Updates must
    neither move users while they explore nor lose their selection. Respect reduced
    motion and check narrow touchscreens.
 

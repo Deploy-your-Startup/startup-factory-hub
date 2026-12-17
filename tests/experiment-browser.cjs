@@ -33,7 +33,9 @@ async function main() {
   async function start(hypothesis, minimum=scenario.minimum, target=scenario.target, windowStart=windowEnd) {
     await page.goto(demo.href);
     await wait(page.getByRole("heading", {name}));
-    await page.getByRole("link", {name:/^Product experiment/}).click();
+    await page.locator('#runs-experiment').click();
+    const open=page.locator('#floor-detail').getByRole('button',{name:'Open experiment'});
+    if (await open.isVisible()) await open.click();
     await wait(hall.getByRole("link", {name:"Evaluate measurement"}));
     assert.equal(await hall.getByRole("link").count(), 3);
     await plan.getByLabel("Hypothesis").fill(hypothesis);
@@ -68,7 +70,7 @@ async function main() {
     await page.goto(base);
     await wait(page.getByRole("heading", {name:"Factory Hub"}));
     await page.locator("#home-campus").getByRole("link", {name:new RegExp(name)}).click();
-    await wait(page.getByRole("link", {name:/^Standard line/}));
+    await wait(page.getByRole("button", {name:/^Standard line/}));
     await shot("experiment-line-selection");
 
     // A reversed measurement window is rejected by the real start job.

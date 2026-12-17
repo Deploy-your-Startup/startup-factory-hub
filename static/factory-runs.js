@@ -1,3 +1,4 @@
+import {isOpen,runAction} from './run-actions.js';
 import {floorModel,showFloor} from './floor-overview.js';
 import {releaseStatus} from './run-status.js';
 import {isExperimentRun} from './product-experiment.js';
@@ -34,7 +35,9 @@ export function nativeEntries(factory, runs) {
     const experiment = isExperimentRun(run);
     const linked = Boolean(run.run_inputs?.length);
     const lineLabel = experiment || linked ? run.configuration?.flow?.line_label : 'Standard line';
-    return {runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
+    const first = run.human_request?.questions?.[0];
+    const question = typeof first==='string' ? first : first?.question || run.human_request?.summary;
+    return {question,runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
       status, statusLabel:experiment&&run.human_request?'Decision needed':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
@@ -90,7 +93,8 @@ function runLink(entry, multipleLines) {
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
-  link.append(copy,node('span','run-status',entry.statusLabel),node('span','run-arrow','→'));
+  if (entry.question && group(entry)===0) copy.append(node('span','run-question',entry.question));
+  link.append(copy,node('span','run-status',entry.statusLabel+' · '+runAction(entry)),node('span','run-arrow','→'));
   link.onclick = event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button) return;
     event.preventDefault();
@@ -100,7 +104,11 @@ function runLink(entry, multipleLines) {
   return link;
 }
 
-function lineCard(line, target, explore) {
+function lineCard(line, settings, explore) {
+  const active=line.items.filter(isOpen);
+  const single=active.length===1 && active[0];
+  const target=single ? {href:plotHref(single),open:()=>navigatePlot(single)} :
+    !line.items.length && ['experiment','ideas'].includes(line.id) ? settings : null;
   const link = node(target?'a':'button','production-line');
   link.dataset.line = line.id;
   const count = line.stations.length;
@@ -110,12 +118,12 @@ function lineCard(line, target, explore) {
   const scene = sceneOf(line);
   if (scene.entry) link.append(linePreview(scene));
   link.append(info,node('span','run-arrow','→'));
+  if (settings) link.id=line.link;
   if (!target) {
     link.type='button';
     link.onclick=()=>explore(line.id);
     return link;
   }
-  link.id=line.link;
   link.href=target.href;
   link.onclick = event => {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.button) return;
@@ -151,13 +159,14 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-home').onclick = hooks.openHome;
     $('runs-ideas').hidden = !plot.portfolio || hooks.getContext().state.portfolio?.halls.find(h=>h.name===plot.label)?.research?.enabled===false;
     $('runs-ideas').onclick = () => startResearch(plot.label);
+    $('runs-edit').hidden = !id;
+    $('runs-edit').onclick = () => hooks.openDesigner(id);
     $('runs-order').hidden = !id;
     $('runs-order').onclick = () => hooks.openOrder(id);
     const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
     const targets = {
       feature:{href:factoryHref(id,'design'),open:()=>hooks.openDesigner(id)},
-      integration:{href:active?plotHref(active):factoryHref(id,'design'),open:async()=>{
-        if (active) return navigatePlot(active);
+      integration:{href:factoryHref(id,'design'),open:async()=>{
         await hooks.openDesigner(id);
         if (hooks.getContext().activeFactoryId===id && hooks.getContext().viewMode==='design') $('designer-links').click();
       }},
@@ -168,7 +177,8 @@ export function renderRunOverview(plot, hooks, entering = false) {
     const plan=floorModel({flow:id?flow:null,integration,
       experiment:id?plot.experimentLine:null,extra:research?portfolio.discovery:plot.portfolioLine,
       entries:plot.entries,runs,ideas:ideaRuns,research,manual:factory?.integration_trigger});
-    const explore = showFloor(plan,id || plot.label);
+    const explore = showFloor(plan,id || plot.label,targets);
+    $('runs-attention').replaceChildren();
     $('production-lines').replaceChildren(...plan.lines.map(line=>lineCard(line,targets[line.id],explore)));
     const lineCount = plan.lines.length;
     const multipleLines = lineCount > 1;
@@ -183,8 +193,10 @@ export function renderRunOverview(plot, hooks, entering = false) {
       const heading = node('h2','',title);
       heading.append(node('span','',String(entries.length)));
       section.append(heading,...entries.map(entry=>runLink(entry,multipleLines)));
-      sections.push(section);
+      if (!index) $('runs-attention').append(section);
+      else sections.push(section);
     });
+    if (!sections.length && total) sections.push(node('p','hint','All open requests are above the map.'));
     if (!total) sections.push(node('p','hint',multipleLines ?
       'Open a line to create an order there.' :
       'There are no runs for this factory yet.'));

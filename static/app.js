@@ -20,7 +20,7 @@ import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
 import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
 import {initCoachUi,openFactoryCoach,initializeFactoryProcess,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
-import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
+import {focusRun,initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
 import {initExperimentUi,updateExperimentUi,focusExperimentGate,experimentStatus,isExperimentRun} from './product-experiment.js';
 import {renderFactoryView,stationStatus} from './factory-view.js';
 'use strict';
@@ -383,7 +383,7 @@ initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",v
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
  openExperiment:async id=>{if(canNavigate()){await selectFactory(id,true,'experiment');$('order-title').focus();}},
- startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
+ startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});focusRun(id);},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;
 $('designer-new-order').onclick=()=>openOrder(activeFactoryId);
 document.querySelector('.wordmark').onclick=event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openHome();};

@@ -1,3 +1,4 @@
+import {isOpen} from './run-actions.js';
 import {nativeEntries, portfolioEntries, prepareEntries, renderRunOverview} from './factory-runs.js';
 import {createBoard} from './factory-board.js';
 import {factoryHref, plotHref, portfolioHref, navigatePlot, saveBoard} from './board-navigation.js';
@@ -100,6 +101,11 @@ export function updateHomeUi(){
  }
 
  const selected = factories.get(activeFactoryId);
+ const shortcut=$('designer-runs');
+ const open=selected?.entries.filter(isOpen) || [];
+ shortcut.hidden=!open.length;
+ shortcut.textContent=open.length===1?'Open run →':'View open runs ('+open.length+')';
+ shortcut.onclick=()=>navigatePlot(open.length===1?open[0]:{...selected,overview:true});
  for (const id of ['order-factory-link','designer-factory-link']) {
   const link=$(id);
   link.hidden=!selected;
@@ -137,7 +143,7 @@ export async function enterFactory(plot){
    updatePortfolioShortcut();
   } else await hooks.openDesigner(plot.id);
   const title=$(plot.runId?'order-title':plot.portfolio?'portfolio-line-title':'designer-title');
-  if (request===opening && !title.closest('[hidden]')) title.focus({preventScroll:true});
+  if (!$('process-chat').open && request===opening && !title.closest('[hidden]')) title.focus({preventScroll:true});
  } catch (error) {
   hooks.toast(error.message||'The factory could not be opened.');
  } finally {

@@ -109,6 +109,14 @@ export function renderFloor(container,model,onSelect) {
   floor.world.replaceChildren(map);
   if (changed) {
     floor.reset();
+    // Reveal the actionable station on narrow screens without moving the page.
+    const waiting=map.querySelector('.ff-station[data-status=waiting]');
+    if (waiting && floor.view.clientWidth<680) {
+      const viewport=floor.view.getBoundingClientRect();
+      const bounds=waiting.getBoundingClientRect();
+      floor.view.scrollBy(bounds.left+bounds.width/2-viewport.left-viewport.width/2,
+        bounds.top-viewport.top-95);
+    }
     return;
   }
   floor.adjust();

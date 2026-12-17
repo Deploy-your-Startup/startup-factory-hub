@@ -193,6 +193,8 @@ export function initBoardNavigation(options) {
     const next = history.state?.hubPosition ?? 0;
     if (position === next) return;
     if (!hooks.canNavigate()) return history.go(position - next);
+    const chat=document.getElementById('process-chat');
+    if (chat.open) chat.close();
     position = next;
     initialDestination();
     restoreLocation();

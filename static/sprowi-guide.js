@@ -1,3 +1,4 @@
+import {priorityRun,runAction} from './run-actions.js';
 import {sprowiFigure} from './sprowi-figure.js';
 import {createDesk,byPriority} from './sprowi-desk.js';
 import {createAlerts} from './sprowi-alerts.js';
@@ -66,7 +67,12 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
   let board = new Map(), route, timer, recap;
   const ask = guide.querySelector('.sprowi-ask');
   const desk = createDesk({
-    guide, visit, inspect, hasIdeas:()=>hasIdeas,
+    guide, visit(id,direct) {
+      const plot=board.get(id)?.plot;
+      if (!direct || !plot?.entries?.length) return visit(id);
+      alerts.acknowledge(id);
+      open(priorityRun(plot) || plot);
+    }, inspect, hasIdeas:()=>hasIdeas,
     ideas:()=>document.getElementById('portfolio-ideas').click()
   });
   const alerts = createAlerts(guide, visit, describe);
@@ -237,7 +243,8 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
       const multiple = plot.entries.length > 1;
       message.textContent = multiple ? plot.label+' has '+plot.entries.length+' runs. '+
         (plot.openCount === 1 ? 'One is still open.' : plot.openCount ? plot.openCount+' are still open.' : 'All have ended.') : report(plot);
-      action.textContent = multiple ? 'View runs' : plot.overview ? 'View production lines' : plot.runId || plot.job ? 'Open run' : 'Open factory';
+      const entry=priorityRun(plot);
+      action.textContent = entry ? runAction(entry) : multiple ? 'View runs' : plot.overview ? 'View production lines' : plot.runId || plot.job ? 'Open run' : 'Open factory';
     } else {
       if (recap && halls.length) {
         const urgent = halls.filter(({plot})=>['waiting','interrupted'].includes(plot.status));
@@ -286,7 +293,7 @@ export function createFloorGuide({host, reveal, open, showAll, campus}) {
     cancelInspection();
     if (target) {
       alerts.acknowledge(target.plot.id);
-      open(target.plot);
+      open(priorityRun(target.plot) || target.plot);
     }
     else document.getElementById(hasIdeas ? 'portfolio-ideas' : 'home-new-factory').click();
   };

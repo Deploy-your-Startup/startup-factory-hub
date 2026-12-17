@@ -55,7 +55,8 @@ async function visit(browser,mobile,flow) {
   const errors=[],writes=[];
   page.on('pageerror',err=>errors.push(err.message));
   const factory={id:'factory',name:'Druckerei',project_id:'repo',effective:flow,configuration:flow,integration_line:integration};
-  const runs=[{id:'one',factory_id:factory.id,task:'Check layout',stage:'approval',state:'awaiting_approval',created:1},
+  const runs=[{id:'one',factory_id:factory.id,task:'Check layout',stage:'approval',state:'awaiting_approval',created:1,
+      human_request:{kind:'approval',station:'approval',summary:'Check plan'}},
     {id:'two',factory_id:factory.id,task:'Choose colors',stage:'result',state:'completed',created:2,
       release_decision:{outcome:'clean',target:'complete',steps:[{line:'release',station:'compare',outcome:'clean'}]}}];
   const state={factories:[factory],runs,projects:[{id:'repo',name:'Druckerei'}],chats:[],factory:flow,stations:flow.stations,
@@ -73,6 +74,10 @@ async function visit(browser,mobile,flow) {
     const request=route.request(),url=new URL(request.url());
     if(request.method()!=='GET')writes.push(url.pathname);
     const data={'/api/state':state,'/api/health':{windmill:'connected'}};
+    if (url.pathname==='/api/runs/one') {
+      const run={...runs[0],configuration:{flow,provider:{model:'fixture'}},messages:[],previous:{},sha:'a'.repeat(40)};
+      return route.fulfill({json:{run,steps:[{id:'step',stage:run.stage,state:'completed'}]}});
+    }
     return route.fulfill({json:data[url.pathname]??null});
   });
   await page.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','fixture'));
@@ -121,18 +126,25 @@ async function visit(browser,mobile,flow) {
   assert.match(await map.innerText().catch(()=>map.textContent()),/Conflict detected/i);
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   // WHEN zooming and exploring with touch or keyboard THEN details and navigation are usable.
+  if (process.env.FLOOR_SHOTS) await page.screenshot({path:process.env.FLOOR_SHOTS+(mobile?'mobile':'desktop')+'.png'});
   const initialZoom=parseInt(await page.locator('.ff-zoom').locator('button').nth(1).innerText());
   await page.getByRole('button',{name:'Zoom in',exact:true}).and(page.locator('.ff-zoom button')).click();
   assert.equal(parseInt(await page.locator('.ff-zoom').locator('button').nth(1).innerText()),initialZoom+15);
   if(mobile)await gate.tap();else await gate.press('Enter');
-  await detail.getByText(/Check layout/).waitFor();
-  await page.keyboard.press('Escape');
-  await detail.waitFor({state:'hidden'});
+  // A single waiting run opens the live approval, never the line editor.
+  await page.locator('#chat-approval').waitFor();
+  assert.equal(new URL(page.url()).search,'?run=one');
+  await page.goBack();
+  await map.waitFor();
+  assert.ok(await page.locator('#process-chat').isHidden());
+  assert.equal(parseInt(await page.locator('.ff-zoom button').nth(1).innerText()),initialZoom+15);
   const probe=map.locator('.ff-station[data-line="workflow:release"][data-station="route:compare"]');
   if(mobile)await probe.tap();else await probe.click();
+  await detail.locator('summary').click();
   await detail.getByText('No conflicts',{exact:true}).waitFor();
   await detail.getByText('Conflict detected',{exact:true}).waitFor();
   await detail.getByRole('button',{name:'Integration',exact:true}).click();
+  await detail.locator('summary').click();
   await detail.getByRole('button',{name:/→ Integration line/}).click();
   await detail.getByRole('heading',{name:'Integration line'}).waitFor();
   assert.deepEqual(await map.locator('.ff-station[data-line="integration"]').evaluateAll(
@@ -149,10 +161,24 @@ async function visit(browser,mobile,flow) {
   await release.click();
   await map.waitFor();
   await detail.getByRole('heading',{name:label}).waitFor();
+  await detail.locator('summary').click();
   await detail.getByRole('button',{name:'Git check'}).click();
+  await detail.locator('summary').click();
   await detail.getByText('No conflicts',{exact:true}).waitFor();
   // The designer shows just the standard line, even in a multi-line factory.
-  await nav.getByRole('link',{name:/Standard line/}).click();
+  // GIVEN a question, WHEN entering via line or attention row THEN focus is in the reply.
+  Object.assign(runs[0],{stage:'specify',state:'needs_input',human_request:{
+    kind:'questions',station:'specify',step_id:'step',questions:[{question:'Which layout?',options:[]}]}
+  });
+  await page.reload();
+  for (const link of [nav.getByRole('link',{name:/Standard line/}),page.locator('#runs-attention .run-link')]) {
+    await link.click();
+    await page.locator('#chat-answer:focus').waitFor();
+    assert.match(await page.locator('#chat-request').innerText(),/Which layout/);
+    await page.goBack();
+    await map.waitFor();
+  }
+  await page.locator('#runs-edit').click();
   await page.locator('#designer-hall .hall-svg').waitFor();
   assert.equal(await page.locator('#designer-selection').innerText(),'Entire standard line');
   assert.equal(await page.locator('#designer-preview-status').innerText(),'Current standard line · no open proposal');
