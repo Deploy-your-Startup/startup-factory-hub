@@ -30,7 +30,7 @@ def shell(command, timeout=None):
         for k, v in os.environ.items()
         if k
         not in {"DATABASE_URL", "E2E_DATABASE_URL", "PRODUCTION", "PGPASSWORD", "GITHUB_TOKEN", "GH_TOKEN"}
-        and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_"))
+        and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_", "CLAUDE_"))
     }
     env.update(MISE_TRUSTED_CONFIG_PATHS=str(WORKDIR), GIT_TERMINAL_PROMPT="0")
     process = subprocess.Popen(

@@ -112,7 +112,7 @@ flowchart LR
     WM --> Work[Persistent workers for project work]
     Control <--> Data[(Git mirrors, checkouts, sessions and Codex accounts)]
     Work <--> Data
-    Work --> Model[Model provider or Codex CLI]
+    Work --> Model[Model provider, Codex or Claude Code CLI]
     Work --> Git[Git repository]
 ```
 
@@ -292,6 +292,17 @@ also stay visible on the board.
 Connect a repository, set up model access, describe the order and approve the reviewed plan. Comment windows, Enter to save, Shift+Enter for line breaks, file markers and compact approvals are kept. The approval is checked against the exact plan digest. An outdated plan is not approved.
 
 ChatGPT device code sign-ins run through the Codex CLI in their own Windmill job: prepare the code, copy it to the clipboard, then “Continue to OpenAI”. Waiting, status queries and completion work through separate script calls. Cancelling ends only the corresponding sign-in process. The actual account approval still takes place at OpenAI.
+
+A Claude subscription works through the unmodified Claude Code CLI in the worker image. Under
+**Configuration → Connect provider → In your environment**, copy the command for Claude Code and
+run it once in a terminal on the computer that runs the Hub. Claude Code opens the sign-in and keeps
+the credentials in `claude/` inside the data directory, shared by all workers. Choose **Search again**,
+pick a model and choose **Use**. The Hub never uses the tokens for requests and reads
+them only to redact them from conversations. Claude Code answers
+one step at a time without its own tools, settings or skills, and the Factory executes the requested
+tools with the same permissions and approvals as for other providers. Each Hub owner signs in with
+their own account; see [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
+The plan's limits apply. For API billing, connect **Claude / Anthropic** with an API key instead.
 
 Checks run with the tools of the persistent worker. A missing command or a detected execution problem is treated as an environment problem and is not masked by repeated code rework. By default, the Hub opens a draft PR against `main` for GitHub projects after successful completion.
 The GitHub access needs write permission for Contents and Pull requests. The result station
@@ -745,7 +756,8 @@ Claude. Sources are the [OpenAI model pages](https://developers.openai.com/api/d
 Prices and exchange rate are versioned manually in the catalog. The standard line
 saves the revision at the start. The API equivalent is an estimate without
 special rates, long-context surcharges, tools or taxes. Reported USD amounts and
-credits appear separately.
+credits appear separately. Calls through Claude Code count against the Claude plan
+and show only the API equivalent.
 
 Tests for these processes are in `tests/native/smoke.py`, `tests/native/login.py`,
 `tests/native/test_station_effort.py`, `tests/native/test_portfolio_review.py`

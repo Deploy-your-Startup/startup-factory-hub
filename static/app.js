@@ -91,9 +91,9 @@ const setupProvider=$('setup-provider');
 for(const option of $('provider-form').elements.preset.options) setupProvider.add(new Option(option.textContent,option.value));
 function setupProviderSections(){
  const value=setupProvider.value;
- const manual=Boolean(value && value!=='detected' && value!=='chatgpt');
+ const manual=Boolean(value && !['detected','chatgpt','claude'].includes(value));
  $('browser-login').hidden=value!=='chatgpt';
- $('detected-providers').closest('section').hidden=value!=='detected';
+ $('detected-providers').closest('section').hidden=!['detected','claude'].includes(value);
  $('provider-manual').hidden=!manual;
  $('provider-manual').open=manual;
  if(manual){
@@ -110,11 +110,12 @@ async function openProvider(id=null,setup=false){
  const value=state?.model_providers?.find(p=>p.id===id);
  if(value){for(const k of ['name','base_url','model','protocol'])form.elements[k].value=value[k]||'';form.elements.preset.value=Object.keys(presets).find(k=>presets[k].base_url===value.base_url&&presets[k].protocol===value.protocol)||'custom';$('provider-advanced').open=true;}
  providerInitialized=true;}
- $('provider-manual').open=!!id&&!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
- $('provider-manual').hidden=$('provider-form').hidden=!!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
+ const saved=state?.model_providers?.find(p=>p.id===id),claude=saved?.protocol==='claude',managed=!!saved?.oauth_id||claude;
+ $('provider-manual').open=!!id&&!managed;
+ $('provider-manual').hidden=$('provider-form').hidden=managed;
  $('setup-provider-label').hidden=!setup;
  $('provider-form').elements.preset.closest('label').hidden=setup;
- $('browser-login').hidden=false;
+ $('browser-login').hidden=claude;
  $('detected-providers').closest('section').hidden=false;
  if(setup){setupProvider.options[0].textContent=state?.provider?'Keep current access or choose another':'Choose access';setupProvider.value='';setupProviderSections();}
  $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
@@ -123,7 +124,15 @@ async function openProvider(id=null,setup=false){
 async function renderDetectedProvider(item,list){
  const card=document.createElement('div');card.className='detected-card';
  const copy=document.createElement('div');copy.append(text('strong',item.name),text('p',item.detail));card.append(copy);list.append(card);
- if(!item.available)return;
+ if(!item.available){
+  if(item.command){
+   const copyButton=text('button','Copy command','quiet');copyButton.type='button';
+   const status=text('p','','hint');status.setAttribute('role','status');
+   copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(item.command);status.textContent='Copied to clipboard';}catch{status.textContent='Automatic copying is not possible. Select and copy the command.';}};
+   copy.append(text('code',item.command,'detected-command'),status);card.append(copyButton);
+  }
+  return;
+ }
  let selectedModel=item.model||'';
  const label=text('label','Model for '+item.name,'detected-model-label');
  const select=document.createElement('select');select.setAttribute('aria-label','Model for '+item.name);select.disabled=true;select.append(new Option('Loading models …',''));label.append(select);copy.append(label);

@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 
-from windmill_factory import core, codex_client
+from windmill_factory import claude_client, codex_client, core
 
 RESOURCE = codex_client.RESOURCE
 LOCK = core.LOCK
@@ -137,7 +137,7 @@ def connect(attempt_id, model):
 
 def secret_values():
     # Redaction only. Authentication, refresh and token use are owned by Codex.
-    values = []
+    values = claude_client.secret_values()
     paths = list(folder().glob("*.json")) + list((core.DATA / "codex").glob("*/auth.json"))
     for path in paths:
         try:

@@ -30,6 +30,10 @@ def chat_completion(provider, payload, *, write_workspace=None):
         from windmill_factory.codex_client import completion
 
         return completion(provider, payload, write_workspace=write_workspace)
+    if provider.get("protocol") == "claude":
+        from windmill_factory.claude_client import completion as claude_completion
+
+        return claude_completion(provider, payload)
     if payload.get("review_images"):
         payload = payload.copy()
         protocol = provider.get("protocol")
