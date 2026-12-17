@@ -212,6 +212,15 @@ async function loadSession(){
   events.scrollTop=atBottom?events.scrollHeight:oldScroll;
  }catch(e){if(chat===target)$('chat-error').textContent=e.message;}finally{polling=false;}
 }
+export function focusRun(id) {
+ const {detail,viewMode}=context();
+ if (viewMode!=='order' || detail?.run.id!==id) return;
+ const request=pending();
+ if (request && detail.experiment) return hooks.focusExperimentGate();
+ if (request) return openProcessChat(request.station,true);
+ $('run-details').open=['completed','stopped'].includes(detail.run.state);
+}
+
 export async function openProcessChat(stage,human=false){
  if($('process-menu').open)$('process-menu').close();
  const {detail}=context(),request=detail?.run.human_request;
@@ -227,7 +236,9 @@ export async function openProcessChat(stage,human=false){
  if(detail?.run.feedback&&!detail.run.messages.some(m=>m.role==='user'&&m.text===detail.run.feedback)){const e=node('article','','chat-message user');e.append(node('b','Latest saved feedback'),node('p',detail.run.feedback));history.append(e);}
  $('chat-earlier').hidden=!history.children.length;
  const links=$('chat-plan-links');links.replaceChildren();if(detail?.run.spec_path&&!request?.draft_offer)for(const [file,title] of [['proposal.md','Open plan'],['tasks.md','Open tasks'],['specs/feature/spec.md','Open scenarios']]){const b=node('button',title,'quiet');b.type='button';b.dataset.path=detail.run.spec_path+'/'+file;b.onclick=async()=>{try{await openReviewFile(chat,b.dataset.path,title);}catch(e){$('chat-error').textContent=e.message;}};links.append(b);}
- $('chat-events').replaceChildren(node('p','Loading history …','hint'));$('process-chat').showModal();updateProcessUi();await loadSession();
+ $('chat-events').replaceChildren(node('p','Loading history …','hint'));$('process-chat').showModal();updateProcessUi();
+ if (human && request?.kind==='questions' && !$('chat-answer-form').hidden) $('chat-answer').focus();
+ await loadSession();
 }
 async function loadConfig(){
  const id=editorFactoryId,generation=++editorGeneration;

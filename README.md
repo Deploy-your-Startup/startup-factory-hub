@@ -673,8 +673,9 @@ npm run test:browser
 `node tests/factory-floor-browser.cjs` also checks the factory overview in CI.
 The test reads the expected lines from a resolved YAML configuration and compares
 names and IDs with the factory floor and cards, and their number with the
-counter. It opens a separate line with the floor hidden and checks the label of
-the standard line in the designer.
+counter. It checks direct question and approval access from the floor, line cards
+and attention list, Back navigation, and explicit editing on desktop and mobile.
+For multiple open orders, the line shows a choice with pending decisions first.
 
 `test:evidence` opens the [check evidence](docs/verification-evidence.md), the
 evaluation and the review comparison in Chromium. The local model and Windmill

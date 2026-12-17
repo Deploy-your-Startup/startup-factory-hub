@@ -203,6 +203,7 @@ async function main() {
     await card.waitFor();
     assert.match(await card.innerText(),/No open runs/);
     await card.click();
+    await page.locator('#floor-detail').getByRole('button',{name:'Edit line'}).click();
     await dialog.waitFor();
     await page.keyboard.press('Escape');
     await openDesigner('studio');

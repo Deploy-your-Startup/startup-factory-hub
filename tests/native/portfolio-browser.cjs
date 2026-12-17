@@ -52,12 +52,12 @@ const root = path.resolve(__dirname, '../..');
         const overview = page.locator('#factory-runs');
         await overview.waitFor();
         assert.equal(await overview.locator('#runs-title').innerText(), name);
-        const standard = overview.getByRole('link', {name: /^Standard line/});
+        const standard = overview.locator('#runs-edit');
         const experiment = overview.getByRole('link', {name: /^Product experiment/});
         const portfolio = overview.getByRole('link', {name: /^Portfolio line/});
         const research = overview.getByRole('link', {name: /^Idea development/});
         const offersResearch = await research.isVisible();
-        const lines = await overview.locator('#production-lines a:visible strong').allTextContents();
+        const lines = await overview.locator('#production-lines .production-line:visible strong').allTextContents();
         assert.deepEqual(lines.sort(), [
           offersResearch ? 'Idea development' : 'Portfolio line', 'Product experiment', 'Standard line',
         ].sort());

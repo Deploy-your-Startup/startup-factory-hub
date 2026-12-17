@@ -1,3 +1,4 @@
+import {priorityRun,runAction} from './run-actions.js';
 import {openPersonalIdea} from './idea-handoff.js';
 
 const normalize = text => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
@@ -5,6 +6,9 @@ const ranking = {waiting:0, interrupted:1, running:2, passed:3, pending:4};
 export const byPriority = (a,b) => ranking[a.plot.status] - ranking[b.plot.status];
 
 function reason(plot) {
+  const run=priorityRun(plot);
+  if (run) return runAction(run);
+  if (plot.entries?.length>1) return 'View runs';
   switch (plot.status) {
     case 'waiting': return plot.statusLabel === 'Answer needed' ? 'Answer question' : 'Review plan';
     case 'interrupted': return 'Check stopped run';
@@ -91,9 +95,9 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
   const input = el('input'), list = el('.sd-rows');
   let all = [], selected = 'summary', query = '';
 
-  function go(id) {
+  function go(id, direct=true) {
     dialog.close();
-    visit(id);
+    visit(id,direct);
   }
 
   function showIdea(text = '',factory = null) {
@@ -175,7 +179,7 @@ export function createDesk({guide,visit,inspect,ideas,hasIdeas}) {
     else {
       query = value;
       const matches = named(all,query);
-      if (matches.length === 1) return go(matches[0].id);
+      if (matches.length === 1) return go(matches[0].id,false);
       selected = matches.length > 1 ? 'named' : 'unknown';
     }
     render();
