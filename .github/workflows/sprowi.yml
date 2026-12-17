@@ -37,3 +37,11 @@ jobs:
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-floor-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/product-review-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/claude-code-browser.cjs
+  gate-resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash scripts/test-gate-resume.sh

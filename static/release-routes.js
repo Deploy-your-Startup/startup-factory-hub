@@ -7,7 +7,7 @@ const outcomes = new Map(Object.entries({
   called:'Line called', started:'Integration run started', completed:'Integration run completed',
 }));
 const operations = new Map(Object.entries({
-  git_merge:'Git check', changed_files:'Changed files', workflow:'Integration line',
+  action:'Release action', git_merge:'Git check', changed_files:'Changed files', workflow:'Integration line',
 }));
 
 export function outcomeLabel(outcome, uses) {

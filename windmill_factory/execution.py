@@ -144,6 +144,15 @@ def checkpoint(run_id, status, stage=None):
 
 
 def advance(run_id, stage):
+    transition = _advance(run_id, stage)
+    if transition["target"] == "complete":
+        from . import release_actions
+
+        release_actions.finish(run_id)
+    return transition
+
+
+def _advance(run_id, stage):
     """Persist exactly one transition for the completed visit, including exhausted routes."""
     with core.LOCK:
         run = require_flow(run_id)
@@ -303,8 +312,6 @@ def decide(run_id, action, **decision):
                 (core.DATA / "jobs" / run["budget_step"] / "budget-resume.json").unlink(missing_ok=True)
             return core.public_run(run)
         validate_decision(run, action, **decision)
-        # Only the authenticated decision script requests a one-use Windmill
-        # signature. The flow independently rechecks the gate and plan digest.
         store.resume_gate(run["gate_job_id"], {"action": action, **decision})
         return core.public_run(run)
 

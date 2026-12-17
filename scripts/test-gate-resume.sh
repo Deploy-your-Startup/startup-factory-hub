@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Keep the real worker tags and use one work container for the loopback model.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p .local
+FACTORY_DATA_DIR=$(mktemp -d "$PWD/.local/gate.XXXXXXXX")
+export FACTORY_DATA_DIR
+export POSTGRES_PASSWORD=synthetic FACTORY_WORKERS=1 FACTORY_CONTROLS=1
+compose=(docker compose -p "gate-$$" -f compose.yaml -f tests/native/gate.compose.yaml)
+cleanup() {
+  "${compose[@]}" exec -T worker chown -R "$(id -u):$(id -g)" /factory-data || true
+  "${compose[@]}" down -v --rmi local
+  rm -rf "$FACTORY_DATA_DIR"
+}
+trap cleanup EXIT
+"${compose[@]}" up -d --build windmill worker control
+PYTHONPATH=scripts python3 -c \
+  'from compose_admin import bootstrap; from pathlib import Path; import sys; bootstrap(sys.argv[2:], Path(sys.argv[1]))' \
+  "$FACTORY_DATA_DIR/admin-password" "${compose[@]}"
+worker=("${compose[@]}" exec -T worker .venv/bin/python)
+"${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
+  --base-url http://windmill:8000 --password-file /factory-data/admin-password
+"${worker[@]}" tests/native/gate_resume.py

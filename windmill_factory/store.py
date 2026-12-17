@@ -210,15 +210,17 @@ def delete_project(key):
 
 
 def resume_gate(job_id, decision):
-    """Use Windmill OSS signed resume without exposing the capability in errors."""
+    """Resume only the nested flow currently waiting for this exact step."""
     import uuid
 
     gate = str(uuid.UUID(job_id))
-    # Exactly one event per gate. Stable resume IDs make duplicate submissions idempotent.
-    signature = request("GET", api(f"/jobs/job_signature/{gate}/1"))
-    if not isinstance(signature, str) or not re.fullmatch("[a-f0-9]{64}", signature):
-        raise RuntimeError("Windmill did not return a valid signature.")
-    try:
-        request("POST", api(f"/jobs_u/resume/{gate}/1/{signature}"), decision)
-    except (RuntimeError, httpx.HTTPError):
-        raise RuntimeError("Windmill could not accept the decision.") from None
+    step = request("GET", api(f"/jobs_u/get/{gate}"))
+    parent = str(uuid.UUID(step["parent_job"]))
+    flow = request("GET", api(f"/jobs_u/get/{parent}"))
+    status = flow.get("flow_status") or {}
+    modules = status.get("modules", [])
+    index = status.get("step", -1)
+    waiting = modules[index] if 0 <= index < len(modules) else {}
+    if waiting.get("type") != "WaitingForEvents" or waiting.get("job") != gate:
+        raise ValueError("This question is no longer waiting for a decision.")
+    request("POST", api(f"/jobs/flow/resume/{parent}"), decision)
