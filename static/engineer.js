@@ -13,7 +13,7 @@ function node(tag, text) {
   return el;
 }
 
-function render(run, {current, previous, findings, trial}) {
+function render(run, {current, previous, findings, trial, history}) {
   const metrics = node('table', '');
   const header = metrics.insertRow();
   header.append(node('th', 'Run evidence'));
@@ -28,6 +28,7 @@ function render(run, {current, previous, findings, trial}) {
   }
   const seconds = value => value == null ? null : Math.round(value) + ' s';
   const dollars = value => value == null ? null : '$' + value.toFixed(4);
+  row('Scenarios in passing JUnit tests', r => r.total && r.marked != null ? r.marked + ' / ' + r.total : null);
   row('Assigned tests', r => r.total ? r.assigned + ' / ' + r.total : null);
   row('Rework rounds', r => r.rework);
   row('Policy denials', r => r.policy_denials);
@@ -59,6 +60,12 @@ function render(run, {current, previous, findings, trial}) {
     openEngineer(run, findings);
   };
   diagnosis.append(node('p', 'Review the request before sending. Model usage may incur costs. Git changes require approval.'), draft);
+  if (history) {
+    const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
+    body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),
+      node('p', history.attempts + ' attempts · ' + stopped + ' stopped · ' +
+        (history.decisions ?? 'Unknown') + ' human decisions'));
+  }
   body.append(diagnosis, metrics, node('p', 'Test assignment alone does not prove correct behavior.'),
     node('p', previous && trial ? 'Same task and base. Plans and scenario sets may differ. This is a separate trial.' :
       previous ? 'Same task, plan and base. Historical attempts may differ in several settings.' :

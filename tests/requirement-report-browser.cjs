@@ -39,6 +39,8 @@ async function exercise(browser, url, evidence, width) {
     await page.getByRole('button', {name:'Factory Engineer'}).click();
     await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
     assert.match(await engineer.innerText(), /1 \/ 2/);
+    assert.match(await engineer.innerText(), /Order history/);
+    assert.match(await engineer.innerText(), /Scenarios in passing JUnit tests/);
     assert.ok(await engineer.evaluate(el => el.scrollWidth <= el.clientWidth));
     await engineer.getByRole('button', {name:'Prepare agent request'}).click();
     await page.locator('#coach-input').waitFor();

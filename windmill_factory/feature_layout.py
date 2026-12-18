@@ -218,6 +218,9 @@ def resolve_feature(source, standard):
             display["short"] = station["label"]
         success = advance(station)
         routes = station["next"]
+        # Restart all mandatory checks after a review clarification, including custom checks.
+        if spec["operation"] == "review_candidate":
+            routes["questions"] = required[0]
         routes.setdefault(success, "complete")
         station.update(
             role=role, display=display, advance=success, operation=spec["operation"],

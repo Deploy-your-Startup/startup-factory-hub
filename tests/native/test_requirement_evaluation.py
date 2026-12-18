@@ -338,3 +338,28 @@ def test_historical_failure_before_assertion_is_unknown(factory, tmp_path, monke
     assert match["rule"]["evidence"][0]["path"] == "test_search.py"
     assert match["model"]["verdict"] == "unknown" and match["model"]["evidence"] == []
     assert before == json.dumps(boundary.records, sort_keys=True)
+
+
+def test_review_question_rechecks_before_handoff(factory, tmp_path):
+    boundary, endpoint = factory
+    boundary.review_question = {"status": "questions", "questions": ["Which images?"]}
+    run = seed(tmp_path, endpoint, clarify=True)
+    assert run["state"] == "completed"
+    assert run["history"][-4:] == ["fixture-ask", "fixture-verify-after-answer", "fixture-review", "fixture-result"]
+    assert entry.call("run_engineer", {"run_id": RUN})["data"]["current"]["assigned"] == 1
+
+
+def test_engineer_counts_only_same_order_ancestors(factory, tmp_path):
+    boundary, endpoint = factory
+    run = seed(tmp_path, endpoint)
+    records = boundary.records
+    records[store.record_path("runs", RUN)].update(order_id="root", parent_run_id="retry", human_events=[])
+    for key, parent in [("retry", "root"), ("root", "other")]:
+        records[store.record_path("runs", key)] = dict(
+            run, id=key, parent_run_id=parent, order_id="root", stage="review", state="stopped", human_events=[{}]
+        )
+    records[store.record_path("runs", "other")] = dict(run, id="other", order_id="other")
+    report = entry.call("run_engineer", {"run_id": RUN})["data"]
+    assert report["history"] == {"attempts": 3, "stops": {"review": 2}, "decisions": 2, "partial": True}
+    assert report["current"]["marked"] == 1
+    assert "review" in report["findings"][0]

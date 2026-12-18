@@ -364,6 +364,16 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             )
         # Give both reviewers fresh checks rather than the previous reviewer's verdict.
         config["context"]["previous"] = evidence
+        questions = set()
+        for transition in reversed(run.get("transitions", [])):
+            if transition["source"] == stage and transition["outcome"] == "questions":
+                questions.add(transition["visit_id"])
+            if transition["outcome"] not in {"pass", "questions"}:
+                break
+        config["context"]["discussion"] = [
+            {"questions": m["questions"], "answer": m["text"]}
+            for m in run["messages"] if m.get("question_id") in questions and m["station"] == stage
+        ]
         if evidence.get("delivery"):
             config["context"]["candidate_sha"] = evidence["delivery"]["sha"]
             config["prompt"] += (

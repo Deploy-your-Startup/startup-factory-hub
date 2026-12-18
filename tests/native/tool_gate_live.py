@@ -14,7 +14,14 @@ from engine_check import SearchModel, call, connect, make_repo
 
 class GateModel(SearchModel):
     def answer(self, messages):
-        if messages[0]["role"] == "system" and json.loads(messages[1]["content"])["station"] == "implement":
+        context = json.loads(messages[1]["content"]) if messages[0]["role"] == "system" else {}
+        if context.get("station") == "review":
+            if not context["discussion"]:
+                result = {"status": "questions", "summary": "Check the scene.", "questions": ["Which view?"]}
+                self.respond({"role": "assistant", "content": json.dumps(result)}, False, False)
+                return
+            assert context["discussion"][-1]["answer"] == "Empty search"
+        if context.get("station") == "implement":
             if messages[-1]["role"] != "tool":
                 self.server.calls.append("dispatch")
                 def tool(name, command, index):
@@ -74,12 +81,15 @@ def main():
                 assert call("decision", allow_error=True, run_id=rid, value=wrong)["error"]["status"] == 409
             if not os.getenv("MANUAL_GATE"):
                 call("decision", run_id=rid, value=decision)
+        question = wait("needs_input", prior)
+        assert question["stage"] == "review"
+        call("decision", run_id=rid, value=dict(action="reply", feedback="Empty search"))
         final = wait("completed")
         assert model.calls.count("dispatch") == 1
         assert [e["decision"] for e in final["tool_events"]] == ["tool_deny", "tool_once", "tool_deny"]
         report = call("run_engineer", run_id=rid)["current"]
         assert report["owner_denials"] == 2 and report["policy_denials"] == 0
-        assert report["interventions"] == 4
+        assert report["interventions"] == 5
         print("Completed", rid, flush=True)
 
 
