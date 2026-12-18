@@ -98,6 +98,7 @@ export function updateProcessUi(){
   const {detail,viewMode}=context(),run=detail?.run,request=pending(),visit=renderOverview(detail,menuStage,label);
   const historical=!!pinnedVisit() && visit!==detail.steps.filter(s=>s.stage===menuStage).at(-1);
   const needs=!historical&&request?.station===menuStage,status=processStatus(menuStage,detail,historical?visit.id:null);
+  if (historical && !retry?.newer) $('process-retry').textContent='Start a new order attempt';
   renderStatus('process-status',needs?null:status);
   renderStatus('process-human',needs?{...status,next:request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
   renderRunModel(hooks,menuStage);

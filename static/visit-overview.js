@@ -75,7 +75,11 @@ export function renderOverview(detail, stage, label) {
   if (run?.task) input.append(routeCard('Order',excerpt(run.task)));
   if (!input.children.length) input.append(routeCard('No recorded input','No visit data available'));
   if (visit?.output_sha) output.append(routeCard('Output revision',visit.output_sha.slice(0,12)));
-  if (actual) output.append(routeCard('Taken · ' + (outcomes[actual.outcome] || actual.outcome),name(actual.target),true));
+  if (actual) {
+    const taken = routeCard('Taken · ' + (outcomes[actual.outcome] || actual.outcome),name(actual.target));
+    taken.classList.add('taken-route');
+    output.append(taken);
+  }
   const routes = Object.entries(station.next || {}).filter(([key,target]) =>
     key !== actual?.outcome || target !== actual?.target);
   if (routes.length) {
@@ -90,7 +94,7 @@ export function renderOverview(detail, stage, label) {
   if (Array.isArray(checks) && checks.length) {
     const failed = checks.filter(c => c.outcome ? c.outcome !== 'passed' : c.exit_code !== 0);
     output.prepend(routeCard('Checks · ' + checks.length, failed.length ?
-      failed.length + ' need attention · ' + failed[0].action : 'All passed'));
+      failed.length + (failed.length === 1 ? ' needs attention · ' : ' need attention · ') + (failed[0].action || failed[0].outcome || 'Check') : 'All passed'));
   }
   const findings = el('visit-findings');
   const items = Array.isArray(result?.findings) ? result.findings : [];

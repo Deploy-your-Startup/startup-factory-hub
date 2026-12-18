@@ -104,3 +104,4 @@
 #visit-options { display: grid; gap: 12px; margin-top: 16px; }
 #visit-findings:empty,#visit-info:empty { display: none; }
 #visit-findings p { margin: 0; }
+#visit-out .taken-route { border-left: 4px solid var(--accent); background: var(--accent); }

@@ -312,6 +312,8 @@ def main():
             error = call("new_run", allow_error=True, value={"factory_id": invalid, "task": problem})
             assert error["error"]["status"] == 400 and message in error["error"]["detail"], error
             assert model.calls == before
+            # Keep invalid playbooks out of the subsequent browser workspace.
+            call("change_factory", value={"id": invalid, "op": "archive", "name": problem})
         success, definition = complete(factory, "Search function with notice", ["pass"], preview)
         repair, _ = complete(factory, "Search function with rework", ["failed", "pass"], preview)
         assert {"empty_state", "verify", "rework"}.isdisjoint(model.calls)

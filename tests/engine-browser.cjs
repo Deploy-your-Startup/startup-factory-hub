@@ -20,7 +20,7 @@ async function main() {
     await machine.waitFor({timeout: 30000});
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
     assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
-    assert.equal(await machine.getAttribute('data-short'), 'Check empty …');
+    assert.equal(await machine.getAttribute('data-short'), 'Check empty');
     await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
     await page.locator('#designer-line:enabled').waitFor();
     await machine.press('Enter');

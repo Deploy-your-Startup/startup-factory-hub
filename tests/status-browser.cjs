@@ -193,7 +193,7 @@ async function checkProcessLayout(page,state){
  await checkProcessLayout(page,'stopped');
  assert.match(await page.locator('#visit-in').innerText(),/Input revision/);
  assert.match(await page.locator('#visit-out').innerText(),/Configured routes/);
- assert.equal(await page.locator('#visit-out [data-changed=true]').count(),0);
+ assert.equal(await page.locator('#visit-out .taken-route').count(),0);
  // WHEN a pointer leaves the dialog during a drag, THEN it stays open.
  await page.locator('#process-title').hover();
  await page.mouse.down();await page.mouse.move(1,1);await page.mouse.up();
