@@ -35,6 +35,10 @@ def measure(run):
         "revision": report["revision"],
         "base": report["facts"]["base_revision"],
         "rule": report["rule"],
+        "marked": sum(
+            any(ref["kind"] in {"junit-marker", "junit-source"} for ref in scenario["rule"]["evidence"])
+            for scenario in report["scenarios"]
+        ),
         "assigned": report["counts"]["rule"]["linked"],
         "total": len(report["scenarios"]),
         "unresolved": unresolved,
@@ -49,6 +53,29 @@ def measure(run):
         **{key: consumption.get(key) if not consumption.get(key + "_missing") else None
            for key in ("api_usd", "reported_usd")},
     }
+
+
+def attempt_history(run):
+    """Follow only recorded predecessors within this project, factory and order."""
+    seen, stops = set(), Counter()
+    decisions = 0
+    current = run
+    while True:
+        seen.add(current["id"])
+        if current["state"] == "stopped":
+            stops[current["stage"]] += 1
+        events = current.get("human_events")
+        decisions = decisions + len(events) if decisions is not None and isinstance(events, list) else None
+        key = current.get("parent_run_id")
+        if not isinstance(key, str) or not evidence.KEY.fullmatch(key) or key in seen:
+            break
+        parent = evidence.record("runs", key)
+        if (not parent or parent.get("id") != key or parent.get("project_id") != run["project_id"]
+                or factories.for_run(parent) != factories.for_run(run)
+                or parent.get("order_id", key) != run.get("order_id", run["id"])):
+            break
+        current = parent
+    return {"attempts": len(seen), "stops": dict(stops), "decisions": decisions, "partial": bool(key)}
 
 
 def diagnose(run_id):
@@ -69,7 +96,11 @@ def diagnose(run_id):
         if trial or (not candidate["issue"] and not current["issue"] and candidate["total"]
                 and candidate["total"] == current["total"] and candidate["entry"] == current["entry"]):
             previous = candidate
+    history = attempt_history(run)
     findings = []
+    for stage, count in history["stops"].items():
+        if count > 1:
+            findings.append(f"Inspect {stage} before retrying. {count} attempts stopped there.")
     if current["issue"] or not current["total"]:
         findings.append("Recover missing plan or check evidence before judging coverage.")
     if current["unresolved"]:
@@ -80,7 +111,7 @@ def diagnose(run_id):
         findings.append("Trace rework to the first missed requirement and propose an earlier check.")
     if not findings:
         findings.append("Check whether assigned assertions cover negative cases before proposing any change.")
-    return {"current": current, "previous": previous, "findings": findings, "trial": bool(trial)}
+    return {"history": history, "current": current, "previous": previous, "findings": findings, "trial": bool(trial)}
 
 
 def validate(answer, before, existing_checks):

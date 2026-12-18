@@ -240,6 +240,8 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
         result["inherit_checks"] = True
     if result.get("role") != "check" and key in (None, result.get("role")):
         result.pop("role", None)
+    if station.get("operation") == "review_candidate":
+        result["next"].pop("questions", None)
     if result["next"].get("pass") == "complete":
         if station.get("role") == "result":
             del result["next"]["pass"]
