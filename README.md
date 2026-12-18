@@ -688,11 +688,11 @@ RAM is set on the worker, for example in `.local/compose.env`:
 ```dotenv
 FACTORY_WORKERS=4
 FACTORY_CONTROLS=2
-FACTORY_WORKER_MEMORY=1g
+FACTORY_WORKER_MEMORY=2g
 FACTORY_CONTROL_MEMORY=512m
 ```
 
-Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults distribute 4 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
+Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults allow up to 8 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
 
 `Worker.Dockerfile` contains Python, Node/npm, Git, Codex, mise, uv and basic build tools. Project-specific services or additional system packages must be added there. Local Git sources must be mounted at the same path for the Compose workers; alternatively, use HTTPS remotes. `HOME` is on the executable persistent volume, not on a `noexec` tmpfs.
 

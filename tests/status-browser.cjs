@@ -476,10 +476,14 @@ async function checkProcessLayout(page,state){
  await plot.waitFor();
  assert.equal(page.url(),boardUrl);
  await page.goForward();
- await report.waitFor();
+ // Wait for the restored report to finish loading before dismissing it.
+ // Its asynchronous response may still be updating the board on a slower runner.
+ await report.locator('#report-title').filter({hasText:'One order'}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('lauf'),'test-job');
  await page.keyboard.press('Escape');
  await page.waitForURL(boardUrl);
+ await report.waitFor({state:'hidden'});
+ await plot.waitFor();
  const runningReceipt=portfolioHall.receipt;
  portfolioHall.receipt=null;
  await page.locator('#home-campus [data-project="Beispielbetrieb"][data-state="pending"]').waitFor();
