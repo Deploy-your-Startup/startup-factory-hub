@@ -89,3 +89,51 @@ application changes. Local results are not approvals.
 Rename the project contract with `git mv startup-interface.yaml factory-interface.yaml` and commit
 the change. Content and version stay the same. Update the Hub and CLI first. Old commits stay
 readable. If both names exist, merge the contents and keep only `factory-interface.yaml`.
+
+## Review agent tool calls in a feature run
+
+In the station editor, open **Tool permissions**. Review the process diff before
+saving. An order keeps the configuration resolved from its original Git revision.
+For example, the following project `factory.yaml` asks for a decision before each
+shell command during implementation. At review the agent can only request
+`checks.test`, provided that action exists in `factory-interface.yaml`.
+
+```yaml
+version: 1
+extends: hub
+workflows:
+  feature:
+    stations:
+      implement:
+        tool_policy:
+          shell: ask
+          unknown: pause
+      review:
+        tools: [checks.test]
+        tool_policy:
+          '*': deny
+          checks.test: ask
+```
+
+- Agent stations accept `allow`, `ask` or `deny` for `shell` and individual
+  `scripts.*` or `checks.*` IDs in `tools`. A named rule overrides the quoted
+  wildcard within the same file. Across files the stricter rule applies.
+  A Hub rule that denies shell execution remains binding after a project
+  renames the station. With no rule, available calls keep their existing behavior.
+- With a policy enabled, `unknown` defaults to `deny`. Choose `pause` to give the agent
+  guidance about an unavailable tool. Neither decision executes it. Provide an
+  alternative in the response, such as a permitted check. A wildcard never grants
+  access to an undeclared tool. With no policy configured, providers keep
+  their previous handling, including failures for unsupported calls.
+- Fixed steps, required verification and skill activation remain independent of
+  these decisions. A shell can run arbitrary commands with the worker's permissions.
+  To limit an agent to fixed commands, select project actions and review their
+  implementation. A policy alone provides no operating system isolation.
+- Windmill suspends the workflow for a decision. The Hub binds the answer to
+  the pending request and resumes the saved agent work. A denial can include
+  guidance. Use a single approval when repeated execution could have side effects.
+  Inspect **Tool decisions** before changing rules for future orders.
+
+This is the Hub's version 1 station configuration. It follows the
+[hook design in ADR 0004](adr/0004-factory-engine.md#what-we-adopt-from-hooks).
+It does not load third-party hook directories or grant a model's built-in tools.

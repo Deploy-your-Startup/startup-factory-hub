@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import yaml
 
-from windmill_factory import core, feature_layout as layout, result_routes, write_policy
+from windmill_factory import core, feature_layout as layout, result_routes, tool_policy, write_policy
 
 
 class Conflict(ValueError):
@@ -257,6 +257,7 @@ OPTIONS = {
     "skills",
     "available_skills",
     "tools",
+    "tool_policy",
     "before",
     "after",
     "crew",
@@ -427,6 +428,10 @@ def validate_flow(value):
             or not 60 <= station["wait_seconds"] <= 2592000
         ):
             raise ValueError(f"{key}: wait_seconds is allowed for the approval only, from 60 to 2592000.")
+        if "tool_policy" in station:
+            if station["kind"] != "agent":
+                raise ValueError("tool_policy applies to agent stations only.")
+            tool_policy.validate(station["tool_policy"])
         if "budget" in station:
             if station["kind"] != "agent":
                 raise ValueError("Station budgets apply to AI stations only.")

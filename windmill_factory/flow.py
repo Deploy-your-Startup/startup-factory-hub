@@ -87,8 +87,10 @@ def definition(run=None):
         else:
             modules = [stage(key)]
             budgets = run.get("budgets", {})
-            if station["kind"] == "agent" and ("run" in budgets or key in budgets or key in run.get("recovery", {})):
-                modules = budget_loop(*modules, prefix=prefix, station=key)
+            if station["kind"] == "agent" and (
+                "run" in budgets or key in budgets or key in run.get("recovery", {}) or station.get("tool_policy")
+            ):
+                modules = budget_loop(*modules, prefix=prefix, station=key, tools=bool(station.get("tool_policy")))
             if "questions" in station["outcomes"] and station.get("ask_human", True):
                 modules.append(
                     branch(
@@ -150,7 +152,7 @@ def flow_schema(limits=None):
     }
 
 
-def budget_loop(module, prefix=None, station=None):
+def budget_loop(module, prefix=None, station=None, *, tools=False):
     """Suspend between calls, then expose the normal stage result to the original graph."""
     key = module["id"]
     prefix = prefix or key
@@ -169,6 +171,13 @@ def budget_loop(module, prefix=None, station=None):
     )
     finish = task(prefix + "_progress", "checkpoint", f"status:results.{part}.status")
     finish["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.status !== 'budget_pause' && result.status !== 'model_retry'"}
+    if tools:
+        check["value"]["branches"].append({
+            "expr": f"results.{part}.status === 'tool_pause'",
+            "summary": "Decide on tool request",
+            "modules": gate(prefix + "_tool", "tool", station),
+        })
+        finish["stop_after_if"]["expr"] += " && result.status !== 'tool_pause'"
     return [
         {
             "id": prefix + "_metered",
@@ -196,15 +205,16 @@ def for_run(run):
             if (
                 not run["flow"].get("engine")
                 and v.get("path") == "f/factory/execute_stage"
-                and (run.get("budgets") or {})
+                and not module["id"].endswith("_part")
             ):
                 from windmill_factory.legacy_flow import source_station
 
                 stage_key = source_station(module["id"])
-                if run["flow"]["stations"].get(stage_key, {}).get("kind") == "agent" and (
-                    "run" in run["budgets"] or stage_key in run["budgets"]
+                candidate = run["flow"]["stations"].get(stage_key, {})
+                if candidate.get("kind") == "agent" and (
+                    "run" in run.get("budgets", {}) or stage_key in run.get("budgets", {}) or candidate.get("tool_policy")
                 ):
-                    expanded.extend(budget_loop(module))
+                    expanded.extend(budget_loop(module, tools=bool(candidate.get("tool_policy"))))
                     continue
             expanded.append(module)
         modules[:] = expanded
@@ -218,7 +228,7 @@ def for_run(run):
                 else:
                     from windmill_factory.legacy_flow import source_station
 
-                    key = source_station(module["id"])
+                    key = source_station(module["id"].removesuffix("_tool"))
                 station = run["flow"]["stations"][key]
                 if "step_seconds" in station:
                     module["timeout"] = js(str(station["step_seconds"]))

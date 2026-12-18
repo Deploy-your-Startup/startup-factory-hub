@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes
+from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes, tool_policy
 
 INTERFACE = "factory-interface.yaml"
 LEGACY_INTERFACE = "startup-interface.yaml"
@@ -151,6 +151,11 @@ against the answers and request revision if necessary. Preserve the station outp
 def merge_options(target, settings):
     # A token override must not silently remove an inherited cost ceiling.
     for key, value in settings.items():
+        if key == "tool_policy":
+            rules = tool_policy.combine(target.get(key, {}), value)
+            if rules:
+                target[key] = rules
+            continue
         if key == "budget":
             value = target.get("budget", {}) | mapping(value, "budget")
         target[key] = value
@@ -349,6 +354,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: missing script {key}.")
+        for key in station.get("tool_policy", {}):
+            if key.startswith(("scripts.", "checks.")) and key not in station.get("tools", []):
+                raise ValueError(f"{stage}: tool_policy refers to an unavailable action {key}.")
         for key in station.get("tools", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: missing tool {key}.")

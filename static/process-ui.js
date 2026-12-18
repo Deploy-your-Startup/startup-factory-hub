@@ -1,3 +1,4 @@
+import {toolDecision,toolHistory} from './tool-access.js';
 import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
@@ -95,7 +96,7 @@ export function updateProcessUi(){
  if($('process-menu').open){
   const {detail,viewMode}=context(),run=detail?.run,request=pending(),needs=request?.station===menuStage,status=processStatus(menuStage,context().detail);
   renderStatus('process-status',needs?null:status);
-  renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
+  renderStatus('process-human',needs?{...status,next:request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
   renderRunModel(hooks,menuStage);
   const station=run?.configuration?.flow?.stations?.[menuStage];
   $('process-skills').hidden=station?.kind!=='agent';
@@ -116,8 +117,8 @@ export function updateProcessUi(){
  }
  if(chat&&$('process-chat').open)renderVisit();
  const request=pending();$('human-attention').hidden=!request||!!context().detail?.experiment;
- if(request){$('attention-title').textContent='HUMAN needed · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='approval'?'Review plan →':'Answer question →';}
- if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!currentApproval(chat);
+ if(request){$('attention-title').textContent='HUMAN needed · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':'Answer question →';}
+ if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;chat.checkTool?.(same?run.tool_request:null);const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!currentApproval(chat);
  if(same&&chat.human&&request?.kind==='approval'&&chat.stage===request.station&&!currentApproval(chat)){
   $('chat-error').textContent='The plan has changed. Close this dialog and open the current approval.';
  }
@@ -146,6 +147,17 @@ function renderQuestions(request,editable){
  $('chat-answer').placeholder=request?.draft_offer?'Describe a change to the proposed scope.':'Describe your decision, or what is still unclear.';
 
  const box=$('chat-request');box.replaceChildren();box.hidden=!request;if(!request)return;
+ if(request.kind==='tool'){
+  const target=chat,tool=context().detail.run.tool_request;
+  if(!tool){box.append(node('p','Waiting for tool details. Reopen this decision.'));return;}
+  target.checkTool=toolDecision(box,tool,editable,async decision=>{
+   await hooks.api('/runs/'+target.runId+'/decision',decision);
+   if(chat===target)$('process-chat').close();
+   await hooks.refresh();
+   hooks.toast('Tool decision saved.');
+  });
+  return;
+ }
  if(request.kind!=='approval')box.append(node('strong','HUMAN needed · Your decision'));
  for(const q of request.questions||[]){
   box.append(node('h3',q.question));
@@ -286,6 +298,10 @@ export async function openProcessChat(stage,human=false){
  chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:true};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-evidence').open=verificationVisit(detail?.run,step);chatSignature='';
  $('chat-title').textContent=label(stage);$('chat-mode').textContent=human?'HUMAN NEEDED · CLARIFY TOGETHER':'VIEW PROCESS · READ ONLY';$('chat-error').textContent='';$('chat-answer').value=answerDrafts.get(answerKey(chat))||'';
  renderQuestions(request?.station===stage?request:null,human);
+ $('process-chat').querySelector('.tool-history')?.remove();
+ toolHistory($('chat-request').parentElement,detail?.run.tool_events,stage);
+ const historyBox=$('process-chat').querySelector('.tool-history');
+ if(historyBox)$('chat-request').after(historyBox);
  $('process-chat').toggleAttribute('data-records',detail?.run.configuration?.flow?.storage==='records');
  $('chat-context').textContent=detail?'Your order: '+detail.run.task:'Connect your project and start a run.';
  const history=$('chat-history');history.replaceChildren();

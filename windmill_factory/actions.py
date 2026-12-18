@@ -649,7 +649,7 @@ class FactoryEdit(BaseModel):
     content: str | None = Field(default=None, max_length=60000)
     revision: str
     sandbox: dict | None = None
-    selection: dict[str, list[str]] | None = None
+    selection: dict[str, list[str] | dict[str, str]] | None = None
     line: dict[str, StrictBool] | None = None
     additional_checks: list[dict] | None = Field(default=None, max_length=64)
     rework: StrictInt | None = Field(default=None, ge=0, le=10)
@@ -727,11 +727,15 @@ def edited_yaml(value, current, project, factory_id):
             target.pop("budget", None)
     elif value.selection is not None:
         if (not factory_id or not value.stage or not value.selection
-                or set(value.selection) - {"skills", "available_skills", "tools", "inputs", "before", "after"}
+                or any(isinstance(v, dict) != (k == "tool_policy") for k, v in value.selection.items())
+                or set(value.selection) - {"tool_policy", "skills", "available_skills", "tools", "inputs", "before", "after"}
                 or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
             raise ValueError("Invalid station selection.")
         base = factory_config.editable_flow(current, project, value.stage)
-        base["stations"][value.stage].update(value.selection)
+        target = base["stations"][value.stage]
+        target.update(value.selection)
+        if target.get("tool_policy") == {}:
+            target.pop("tool_policy")
     elif value.line is not None or value.additional_checks is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Line options apply to exactly one factory without a simultaneous YAML change.")
