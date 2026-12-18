@@ -21,6 +21,24 @@ const server=http.createServer((req,res)=>{
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
  try{res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[path.extname(target)]||'application/octet-stream');res.end(fs.readFileSync(target));}catch{res.writeHead(404);res.end();}
 });
+async function checkProcessLayout(page,state){
+ const menu=page.locator('#process-menu');
+ const original=page.viewportSize();
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:width===1440?1100:740});
+  await menu.screenshot({path:path.join(root,'.local',state+'-'+width+'.png')});
+  const buttons=await menu.locator('button:visible').evaluateAll(nodes=>nodes.map(node=>{
+   const {left,right,top,bottom}=node.getBoundingClientRect();
+   return {id:node.id||node.ariaLabel,left,right,top,bottom};
+  }));
+  for(const [i,a] of buttons.entries())for(const b of buttons.slice(i+1)){
+   assert.ok(Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)>=8,
+    state+' '+width+'px: '+a.id+' too close to '+b.id);
+  }
+  assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth),'Horizontal overflow at '+width);
+ }
+ await page.setViewportSize(original);
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
@@ -160,6 +178,7 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Limit for plan revisions'));
  assert.ok(await page.locator('#process-human').isHidden());
  // GIVEN a legacy run WHEN editing the factory default THEN the historical visit stays unchanged.
+ await checkProcessLayout(page,'stopped');
  const legacyMenu=page.locator('#process-menu');
  await legacyMenu.getByRole('button',{name:'Change default'}).click();
  const legacyThinking=legacyMenu.getByLabel('Thinking');
@@ -191,8 +210,41 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Completed'));
  assert.ok((await page.locator('#process-status').innerText()).includes('Plan created.'));
  await page.getByRole('button',{name:'Close process menu'}).click();
- // GIVEN a line without delivery WHEN it finishes THEN no output or push is offered.
  const savedRun=detail.run;
+ const savedSteps=detail.steps;
+ // GIVEN a retry from an unchanged candidate WHEN verification resumes
+ // THEN the hull exists without claiming another visit to Build.
+ detail.run={...savedRun,state:'running',stage:'verify',resume_verify:true,approved_sha:'a'.repeat(40)};
+ detail.steps=[];
+ const pallet=page.locator('#factory-hall [data-pallet]');
+ await page.locator('#stations [data-station="verify"][data-state="running"]').waitFor();
+ const paintedParts=()=>pallet.locator('.rocket .part').evaluateAll(parts=>parts
+  .filter(part=>getComputedStyle(part).opacity==='1' && [...part.children].every(shape=>getComputedStyle(shape).fill!=='none'))
+  .map(part=>part.classList[1]).sort());
+ const hull=['part-base','part-core','part-top'];
+ assert.deepEqual(await paintedParts(),hull);
+ assert.equal(await page.locator('#stations [data-station="implement"]').getAttribute('data-state'),'pending');
+
+ // WHEN the handoff completes THEN every piece is painted and actions have space.
+ detail.steps=['verify','review','result'].map((stage,i)=>step(String(i+3),stage,'pass','Ready.'));
+ detail.run={...detail.run,state:'completed',stage:'result',branch:'feat/'+ 'candidate'.repeat(18),
+  delivery:{sha:'b'.repeat(40)},pr_url:'https://example.org/pull/1'};
+ await page.locator('#stations [data-station="result"][data-state="passed"]').waitFor();
+ assert.deepEqual(await paintedParts(),[...hull,'part-fins','part-nose'].sort());
+ await page.locator('#factory-hall').screenshot({path:path.join(root,'.local/handoff-hall.png')});
+
+ await page.locator('#factory-hall a[aria-label="Handoff"]').click();
+ const handoffMenu=page.locator('#process-menu');
+ await handoffMenu.getByRole('button',{name:'View result'}).waitFor();
+ await checkProcessLayout(page,'handoff');
+ await page.getByRole('button',{name:'Close process menu'}).click();
+ // WHEN rework invalidates the candidate THEN old parts cannot survive.
+ detail.steps=[step('7','rework','pass','Rebuild.')];
+ detail.run={...detail.run,state:'running',stage:'implement',delivery:null,pr_url:null};
+ await page.locator('#stations [data-station="implement"][data-state="running"]').waitFor();
+ assert.deepEqual(await paintedParts(),[]);
+ detail.steps=savedSteps;
+ // GIVEN a line without delivery WHEN it finishes THEN no output or push is offered.
  const noDelivery=structuredClone(flow);
  noDelivery.publish.mode='none';
  delete noDelivery.stations.result;
@@ -278,7 +330,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('#attention-open').filter({hasText:'Review plan'}).waitFor();
  await page.locator('#factory-hall a[aria-label="Approval"]').click();
  assert.ok(await page.locator('#process-status').isHidden());assert.ok((await humanCard.innerText()).includes('Approval needed'));assert.ok((await humanCard.innerText()).includes('Review plan →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
- for(const width of [1440,390,320]){await page.setViewportSize({width,height:1100});assert.ok(await page.locator('#process-menu').evaluate(e=>e.scrollWidth<=e.clientWidth),'Status card fits '+width);await page.locator('#process-menu').screenshot({path:path.join(root,'.local/process-status-action-'+width+'.png')});}await page.setViewportSize({width:1440,height:1100});
+ await checkProcessLayout(page,'process-status-action');
  assert.ok(await page.locator('#process-stop').isVisible());
  await page.locator('#process-view').click();assert.ok(await page.locator('#chat-approval').isHidden());
  await page.getByRole('button',{name:'Close chat'}).click();

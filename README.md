@@ -725,6 +725,12 @@ npm run test:evidence
 npm run test:browser
 ```
 
+`npm run test:status` checks the rendered rocket during verification retries,
+handoff and rework. It checks button spacing and horizontal overflow in stopped,
+approval and handoff dialogs at 320, 390 and 1440 pixels. Inspect the screenshots
+in `.local/` alongside the [factory design rules](docs/adr/0005-isometric-factory.md).
+CI runs these scenarios with synthetic API responses in Chrome.
+
 `node tests/factory-floor-browser.cjs` also checks the factory overview in CI.
 The test reads the expected lines from a resolved YAML configuration and compares
 names and IDs with the factory floor and cards, and their number with the

@@ -35,6 +35,7 @@ jobs:
         run: |
           npm ci --ignore-scripts
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-floor-browser.cjs
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/status-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/product-review-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/claude-code-browser.cjs
   gate-resume:
