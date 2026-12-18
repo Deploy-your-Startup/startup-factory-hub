@@ -87,7 +87,7 @@ def connection():
     signed_in = account()
     if not signed_in:
         return value | {
-            "detail": "Use your Claude subscription. Sign in once in a terminal, then choose “Search again”.",
+            "detail": "Sign in with your Claude subscription through Claude Code.",
             "command": login_command(),
             "available": False,
         }

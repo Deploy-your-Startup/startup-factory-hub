@@ -57,6 +57,10 @@ def public(attempt):
             "provider_id",
         )
     }
+    if attempt.get("provider") == "claude":
+        if attempt["status"] == "waiting":
+            value.update(authorization_url=attempt["authorization_url"], public_key=attempt["public_key"])
+        return value
     if attempt["status"] == "waiting":
         value.update(authorization_url=attempt["authorization_url"], user_code=attempt["user_code"])
     if attempt["status"] in ("authorized", "connected"):
@@ -158,20 +162,25 @@ def require(attempt_id):
     return attempt
 
 
-def start(account_id=None):
+def start(account_id=None, provider="codex"):
     from windmill_factory import store
 
+    if provider == "claude" and account_id:
+        raise ValueError("Invalid Claude Code login.")
     if account_id:
         read(account_id)
     with LOCK:
         active = [
             a
             for a in core.all_items("logins")
-            if a["status"] in {"starting", "waiting"} and a["expires_at"] > time.time()
+            if a["status"] in {"starting", "waiting", "verifying"} and a["expires_at"] > time.time()
         ]
+        if provider == "claude" and any(a.get("provider") == "claude" for a in active):
+            raise ValueError("A Claude sign-in is already open. Finish or cancel it first.")
         if len(active) >= 3:
             raise ValueError("Please complete or cancel an open sign-in first.")
         attempt = {
+            "provider": provider,
             "id": uuid.uuid4().hex,
             "account_id": uuid.uuid4().hex,
             "previous_account_id": account_id,
@@ -199,6 +208,7 @@ def cancel(attempt_id):
                 store.api("/jobs_u/queue/cancel/" + attempt["job_id"]),
                 {"reason": "Sign-in cancelled"},
             )
+            attempt.pop("authorization_url", None)
             attempt["status"] = "cancelled"
             core.put("logins", attempt_id, attempt)
         return public(attempt)
