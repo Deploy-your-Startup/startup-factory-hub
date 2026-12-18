@@ -6,6 +6,8 @@ const {execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const state={factories:[],projects:[],runs:[],chats:[],factory:flow,stations:flow.stations,provider:null,model_providers:[],windmill:{configured:true},project_registry:{connected:false}};
+const {generateKeyPairSync,privateDecrypt}=require('node:crypto');
+const {privateKey,publicKey}=generateKeyPairSync('rsa',{modulusLength:2048});
 const command='docker exec -it -e CLAUDE_CONFIG_DIR=/factory-data/claude 0123456789ab claude auth login';
 const types={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml'};
 const server=http.createServer((req,res)=>{
@@ -24,9 +26,24 @@ const server=http.createServer((req,res)=>{
     const request=route.request(),url=new URL(request.url()).pathname;
     if(url==='/api/state')return route.fulfill({json:state});
     if(url==='/api/health')return route.fulfill({json:{windmill:'connected'}});
+    if(url==='/api/provider/browser-login' && request.postDataJSON().terminal_input){
+     const body=request.postDataJSON().terminal_input;
+     assert.deepEqual(Object.keys(body),['attempt_id','ciphertext']);
+     assert.equal(privateDecrypt({key:privateKey,oaepHash:'sha256'},Buffer.from(body.ciphertext,'base64')).toString(),'sample#state');
+     signedIn=true;
+     return route.fulfill({json:{status:'verifying'}});
+    }
+    if(url==='/api/provider/browser-login'){
+     assert.equal(request.postDataJSON().provider,'claude');
+     return route.fulfill({json:{id:'attempt',status:'starting'}});
+    }
+    if(url==='/api/provider/browser-login/attempt')return route.fulfill({json:signedIn?{status:'authorized'}:{
+     status:'waiting',authorization_url:'https://claude.com/cai/oauth/authorize?state=fixture',
+     public_key:publicKey.export({format:'der',type:'spki'}).toString('base64')}});
+    if(url==='/api/provider/browser-login/attempt/cancel')return route.fulfill({json:{status:'cancelled'}});
     if(url==='/api/provider/discover')return route.fulfill({json:{connections:[signedIn
      ?{id:'claude-code',name:'Claude Code',detail:'Signed in · Claude Max',available:true,model:''}
-     :{id:'claude-code',name:'Claude Code',detail:'Use your Claude subscription. Sign in once in a terminal, then choose “Search again”.',command,available:false,model:''}]}});
+     :{id:'claude-code',name:'Claude Code',detail:'Use your Claude subscription. Sign in through Claude Code.',command,available:false,model:''}]}});
     if(url==='/api/provider/existing-models')return route.fulfill({json:{models:['claude-opus-5-5','claude-sonnet-5-5'],model:''}});
     if(url==='/api/provider/use-existing'){
      const body=request.postDataJSON();writes.push(body);
@@ -45,6 +62,10 @@ const server=http.createServer((req,res)=>{
    await page.locator('#configuration-add-provider').click();
    // GIVEN Claude Code without a sign-in, THEN the dialog offers the exact terminal command and no model.
    const card=page.locator('.detected-card').filter({hasText:'Claude Code'});
+   await card.getByRole('button',{name:'Continue with Claude'}).click();
+   await card.getByRole('link',{name:/Open Anthropic/}).waitFor();
+   await card.getByRole('button',{name:/Cancel Claude/}).click();
+   await card.locator('summary').click();
    await card.getByText(command,{exact:true}).waitFor();
    assert.equal(await card.locator('select').count(),0);
    await card.getByRole('button',{name:'Copy command'}).click();
@@ -52,10 +73,16 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>window.copied),command);
    const box=await card.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=viewport.width);
    assert.ok(await card.locator('.detected-command').evaluate(e=>e.scrollWidth<=e.clientWidth));
+
+   // WHEN the owner completes the browser sign-in, THEN a model can be connected.
+   await card.locator('summary').click();
+   await card.getByRole('button',{name:'Continue with Claude'}).click();
+   await card.getByLabel('One-time code from Anthropic').waitFor();
    if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'claude-'+viewport.width+'.png')});
-   // WHEN the owner signed in and searches again, THEN a model can be connected.
-   signedIn=true;await page.locator('#scan-providers').click();
+   await card.getByLabel('One-time code from Anthropic').fill('sample#state');
+   await card.getByRole('button',{name:'Finish sign-in'}).click();
    await card.getByText('Signed in · Claude Max').waitFor();
+   await card.getByRole('button',{name:'Sign in again with Claude'}).waitFor();
    await card.getByLabel('Model for Claude Code').selectOption('claude-sonnet-5-5');
    await card.getByRole('button',{name:'Use model →'}).click();
    await card.getByText('Connected model: claude-sonnet-5-5').waitFor();

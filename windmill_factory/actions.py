@@ -855,7 +855,14 @@ def factory(factory_id: str | None = None):
     return PlainTextResponse(factory_config.read(factory_id)["content"], media_type="text/yaml")
 
 
+class ClaudeLoginInput(BaseModel):
+    attempt_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    ciphertext: str = Field(pattern=r"^[A-Za-z0-9+/]{342}==$")
+
+
 class BrowserLoginStart(BaseModel):
+    terminal_input: ClaudeLoginInput | None = None
+    provider: Literal["codex", "claude"] = "codex"
     account_id: str | None = None
 
 
@@ -864,7 +871,13 @@ class BrowserLoginConnect(BaseModel):
 
 
 def start_browser_login(value: BrowserLoginStart):
-    return browser_login.start(value.account_id)
+    if value.terminal_input:
+        from windmill_factory.claude_login import submit
+
+        if value.provider != "claude" or value.account_id:
+            raise ValueError("Invalid Claude Code input.")
+        return submit(value.terminal_input.attempt_id, value.terminal_input.ciphertext)
+    return browser_login.start(value.account_id, value.provider)
 
 
 def browser_login_status(attempt_id: str):

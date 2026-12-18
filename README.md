@@ -338,10 +338,13 @@ Connect a repository, set up model access, describe the order and approve the re
 ChatGPT device code sign-ins run through the Codex CLI in their own Windmill job: prepare the code, copy it to the clipboard, then “Continue to OpenAI”. Waiting, status queries and completion work through separate script calls. Cancelling ends only the corresponding sign-in process. The actual account approval still takes place at OpenAI.
 
 A Claude subscription works through the unmodified Claude Code CLI in the worker image. Under
-**Configuration → Connect provider → In your environment**, copy the command for Claude Code and
-run it once in a terminal on the computer that runs the Hub. Claude Code opens the sign-in and keeps
-the credentials in `claude/` inside the data directory, shared by all workers. Choose **Search again**,
-pick a model and choose **Use**. The Hub never uses the tokens for requests and reads
+**Configuration → Connect provider → Claude subscription**, choose **Continue with Claude**, open
+Anthropic and paste its one-time code into the dialog. Use localhost or HTTPS. The browser encrypts
+the code for the waiting Windmill job before submitting it because Windmill retains job inputs.
+Only that job holds the temporary private key. It sends the code to the CLI through standard input.
+Claude Code keeps the credentials in the shared data directory under `claude/`. If already signed in,
+choose a model directly and select **Use**. The terminal command remains under **Advanced**.
+The Hub never uses the tokens for requests and reads
 them only to redact them from conversations. Claude Code answers
 one step at a time without its own tools, settings or skills, and the Factory executes the requested
 tools with the same permissions and approvals as for other providers. Each Hub owner signs in with

@@ -1,3 +1,5 @@
+import {claudeLogin} from './claude-login.js';
+let stopClaude;
 import {updateProcessSetup} from './process-setup.js';
 import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
@@ -93,7 +95,8 @@ function setupProviderSections(){
  const value=setupProvider.value;
  const manual=Boolean(value && !['detected','chatgpt','claude'].includes(value));
  $('browser-login').hidden=value!=='chatgpt';
- $('detected-providers').closest('section').hidden=!['detected','claude'].includes(value);
+ $('claude-access').hidden=!['detected','claude'].includes(value);
+ $('detected-providers').closest('section').hidden=value!=='detected';
  $('provider-manual').hidden=!manual;
  $('provider-manual').open=manual;
  if(manual){
@@ -129,10 +132,14 @@ async function renderDetectedProvider(item,list){
    const copyButton=text('button','Copy command','quiet');copyButton.type='button';
    const status=text('p','','hint');status.setAttribute('role','status');
    copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(item.command);status.textContent='Copied to clipboard';}catch{status.textContent='Automatic copying is not possible. Select and copy the command.';}};
-   copy.append(text('code',item.command,'detected-command'),status);card.append(copyButton);
+   if(item.id==='claude-code')stopClaude=claudeLogin(copy,api,scanProviders);
+   const fallback=document.createElement('details');
+   fallback.append(text('summary','Advanced · Sign in from a terminal'),text('code',item.command,'detected-command'),copyButton,status);
+   copy.append(fallback);
   }
   return;
  }
+ if(item.id==='claude-code')stopClaude=claudeLogin(copy,api,scanProviders,true);
  let selectedModel=item.model||'';
  const label=text('label','Model for '+item.name,'detected-model-label');
  const select=document.createElement('select');select.setAttribute('aria-label','Model for '+item.name);select.disabled=true;select.append(new Option('Loading models …',''));label.append(select);copy.append(label);
@@ -165,11 +172,16 @@ async function renderDetectedProvider(item,list){
  }
 }
 async function scanProviders(){
+ if(stopClaude){await stopClaude();stopClaude=null;}
+ const claude=$('claude-provider');claude.replaceChildren();
  const list=$('detected-providers');list.replaceChildren(text('p','Looking for existing access …','hint'));
  try{
   const data=await api('/provider/discover');list.replaceChildren();
   if(!data.connections.length)list.append(text('p','No model access is set up here yet. Connect your provider below.','hint'));
-  await Promise.all(data.connections.map(item=>renderDetectedProvider(item,list)));
+  const found=data.connections.some(item=>item.id==='claude-code');
+  $('claude-access').hidden=!found||(!$('setup-provider-label').hidden&&!['claude','detected'].includes(setupProvider.value));
+  if(!found)claude.append(text('p','Claude Code is unavailable on this worker.','hint'));
+  await Promise.all(data.connections.map(item=>renderDetectedProvider(item,item.id==='claude-code'?claude:list)));
  }catch(e){list.replaceChildren(text('p','The search failed. You can connect a provider manually below.','hint'));$('provider-error').textContent=e.message;}
 }
 function canNavigate(){if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching views.');return false;}return true;}

@@ -21,6 +21,7 @@ PYTHONPATH=scripts python3 -c \
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password
+"${worker[@]}" tests/native/claude_signin.py
 "${worker[@]}" tests/native/gate_resume.py
 
 # Run separately when Docker supports isolated IPv6 bridges and outbound HTTPS.

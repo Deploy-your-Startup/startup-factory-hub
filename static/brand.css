@@ -45,3 +45,9 @@
     transform: rotate(180deg);
   }
 }
+
+#claude-provider form:not([hidden]){display:grid;gap:12px;justify-items:start;margin:12px 0}
+#claude-provider form label,#claude-provider form input{width:100%;min-width:0}
+#claude-provider form input{display:block;margin-top:6px}
+#claude-provider details{margin-top:12px}
+#claude-provider .detected-card>div{width:100%}
