@@ -6,10 +6,16 @@ import subprocess
 import sys
 import os
 import signal
+import shutil
+from contextlib import contextmanager
+from pathlib import Path
+import tempfile
+import uuid
 
 from windmill_factory import verification
 
 
+ENGINE = ContextVar("engine", default=None)
 SANDBOX = ContextVar("sandbox", default=None)
 WORKDIR = None
 TIMEOUT = 120
@@ -38,6 +44,8 @@ def shell(command, timeout=None):
         and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_", "CLAUDE_"))
     }
     env.update(MISE_TRUSTED_CONFIG_PATHS=str(WORKDIR), GIT_TERMINAL_PROMPT="0")
+    if engine := ENGINE.get():
+        env.update(DOCKER_HOST=engine[0], JOB_ENGINE_REQUEST=engine[1])
     process = subprocess.Popen(
         command,
         shell=isinstance(command, str),
@@ -69,11 +77,34 @@ def run_action(key, action, revision=None):
     return verification.run_action(WORKDIR, key, action, shell, revision)
 
 
+@contextmanager
+def job_engine():
+    """Only materialize the private daemon on the first Docker CLI invocation."""
+    root = Path("/run/factory-engines")
+    if SANDBOX.get() or not root.is_dir():
+        yield
+        return
+    queue = Path(os.environ["FACTORY_DATA"]) / "sandbox-queue"
+    queue.mkdir(exist_ok=True, mode=0o700)
+    with tempfile.TemporaryDirectory(dir=queue, prefix="engine-") as task:
+        directory = root / uuid.uuid4().hex
+        directory.mkdir(mode=0o700)
+        os.chown(directory, 1000, 1000)
+        token = ENGINE.set(("unix://" + str(directory / "docker.sock"), task))
+        try:
+            yield
+        finally:
+            ENGINE.reset(token)
+            # Removing the request releases the host lease, also after command timeouts.
+            shutil.rmtree(directory, ignore_errors=True)
+
+
 def main(config, model_request, *, script=None):
     settings = config.get("sandbox", {})
     token = SANDBOX.set(settings if settings.get("enabled") else None)
     try:
-        return run_station(config, model_request, script)
+        with job_engine():
+            return run_station(config, model_request, script)
     finally:
         SANDBOX.reset(token)
 
@@ -191,6 +222,11 @@ def execute_agent(config, model_request):
     ]
     from .harness import Runtime
 
+    if ENGINE.get() and config.get("access", {}).get("tools") is None:
+        tools[0]["function"]["description"] += (
+            " Docker Compose is available on demand for this station. Use docker build and named volumes."
+            " Run the application and exercise relevant browser flows when checking UI changes."
+        )
     runtime = Runtime(config, shell)
     if runtime.packages:
         if not config.get("resume"):

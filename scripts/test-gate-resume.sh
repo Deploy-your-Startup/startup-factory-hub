@@ -25,8 +25,9 @@ worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" tests/native/gate_resume.py
 
 # Run separately when Docker supports isolated IPv6 bridges and outbound HTTPS.
-if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 ]]; then
-  python3 -I scripts/sandbox-runner.py "$FACTORY_DATA_DIR/sandbox-queue" "$("${compose[@]}" images -q worker | head -1)" &
+if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 || "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then
+  python3 -I scripts/sandbox-runner.py "$FACTORY_DATA_DIR/sandbox-queue" "$("${compose[@]}" images -q worker | head -1)" --workers "$("${compose[@]}" ps -q worker)" &
   runner=$!
-  "${worker[@]}" tests/native/sandbox_order.py
+  if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 ]]; then "${worker[@]}" tests/native/sandbox_order.py; fi
+  if [[ "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then "${worker[@]}" tests/native/engine_order.py; fi
 fi

@@ -1,9 +1,13 @@
+FROM docker:29.3.0-dind-rootless@sha256:7b90623a6a8d610e766d0dda84f20c7fbafeefe68a83ba01ecb4d6921b777b49 AS engine_tools
 FROM node:26.15.0-bookworm-slim AS node_tools
 ARG CODEX_VERSION=0.167.0
 ARG CLAUDE_CODE_VERSION=2.1.311
 RUN npm install --global @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
 FROM ghcr.io/astral-sh/uv:0.13.16 AS uv_tools
 FROM windmill-base
+COPY --from=engine_tools /usr/local/bin/docker /usr/local/libexec/docker-cli
+COPY --from=engine_tools /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
+COPY --chmod=755 scripts/job-docker.py /usr/local/bin/docker
 COPY --from=uv_tools /uv /usr/local/bin/uv
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl ca-certificates build-essential python3 python3-venv \
