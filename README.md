@@ -926,3 +926,29 @@ Run `bash scripts/test-gate-resume.sh` with Docker Compose to exercise a synthet
 Git project, a local model fixture and both worker pools in a disposable stack.
 The test submits a stale answer, a valid reply and a duplicate through the same
 scoped Windmill actions as the Hub and verifies the independent approval pause.
+
+### Docker Compose for local project stations
+
+Start the local Factory through the CLI. A regular build, check or review can run
+`docker build`, `docker compose up -d`, `docker compose exec` and
+`docker compose down -v` in its checkout. Published ports are reachable from
+that worker. Use build contexts, named volumes and `docker cp`. Host bind mounts
+resolve inside the private engine and cannot see the worker checkout. Run all
+commands that need the same services in one station. A retry or another station
+starts with a fresh engine. No Docker service starts until the first CLI call.
+
+Windmill OSS 1.910.0 routes the existing Bash script to `factory-work`.
+A single container image annotation cannot orchestrate a Compose project.
+The local runner starts a pinned rootless Docker daemon in a privileged outer
+container with the worker's network namespace and a private socket directory.
+The worker stays unprivileged. The runner never mounts the host Docker socket,
+portfolio, checkout or Factory data into the engine. Only use this local
+installation for trusted projects. The outer container requires Docker Desktop
+to permit privileged containers. Each active engine has a 5 GiB ceiling and a
+one-hour lifetime. Budget for concurrent builds. The runner removes the engine
+when the station releases its request. Restricted sandbox commands retain their
+existing policy and do not receive the engine. Model permissions, review write
+rules and publication approvals remain in effect.
+
+Run `FACTORY_TEST_ENGINES=1 bash scripts/test-gate-resume.sh` to test a real
+Windmill order with a local model fixture and Docker Compose.

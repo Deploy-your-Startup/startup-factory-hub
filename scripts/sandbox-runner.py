@@ -1,4 +1,4 @@
-"""Local Docker bridge. The worker never receives a Docker socket or chooses a host path."""
+"""Local Docker bridge. Project commands never receive the host Docker socket or choose a host path."""
 
 import argparse
 import concurrent.futures
@@ -14,6 +14,8 @@ import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import job_engines  # noqa: E402
 from windmill_factory.sandbox import policy  # noqa: E402
 
 
@@ -167,7 +169,9 @@ def main():
     parser.add_argument("queue", type=Path)
     parser.add_argument("image")
     parser.add_argument("--generation", nargs=2)
+    parser.add_argument("--workers", nargs="+", default=[])
     args = parser.parse_args()
+    workers = {key[:12]: key for key in args.workers}
     args.queue.mkdir(exist_ok=True, mode=0o700)
     root = os.open(args.queue, os.O_DIRECTORY | os.O_NOFOLLOW)
     for _ in range(50):
@@ -179,7 +183,10 @@ def main():
     else:
         return
     next_check = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with (
+        concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool,
+        concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(workers))) as engines,
+    ):
         while True:
             if args.generation:
                 marker, container = args.generation
@@ -192,7 +199,7 @@ def main():
             with file_at(root, "heartbeat", "a") as heartbeat:
                 os.utime(heartbeat.fileno())
             for key in os.listdir(root):
-                if not re.fullmatch("task-[a-z0-9_]{8}", key):
+                if not re.fullmatch("(task|engine)-[a-z0-9_]{8}", key):
                     continue
                 try:
                     task = os.open(key, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
@@ -204,7 +211,10 @@ def main():
                 except OSError:
                     os.close(task)
                     continue
-                pool.submit(process, task, args.image)
+                if key.startswith("engine-"):
+                    engines.submit(job_engines.serve, task, workers, docker, remove, file_at)
+                else:
+                    pool.submit(process, task, args.image)
             time.sleep(0.2)
 
 

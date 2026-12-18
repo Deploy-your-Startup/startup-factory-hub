@@ -60,8 +60,9 @@ subprocess.run(
     check=True,
 )
 subprocess.run(command + ["up", "--build", "-d", "ui"], check=True)
-# A host process owns Docker. Never expose its socket to Windmill or to project commands.
-container = subprocess.check_output(command + ["ps", "-q", "worker"], text=True).splitlines()[0]
+# A host process owns Docker. Never expose the host socket to Windmill or to project commands.
+workers = subprocess.check_output(command + ["ps", "-q", "worker"], text=True).splitlines()
+container = workers[0]
 image = subprocess.check_output(["docker", "inspect", "-f", "{{.Image}}", container], text=True).strip()
 queue = data / "sandbox-queue"
 queue.mkdir(mode=0o700, exist_ok=True)
@@ -70,7 +71,7 @@ marker.write_text(container)
 with (root / ".local/sandbox-runner.log").open("a") as log:
     runner = subprocess.Popen(
         [sys.executable, "-I", str(root / "scripts/sandbox-runner.py"), str(queue), image,
-         "--generation", str(marker), container],
+         "--generation", str(marker), container, "--workers", *workers],
         stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True,
     )
 if review_config.exists():
