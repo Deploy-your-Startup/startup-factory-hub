@@ -1,3 +1,4 @@
+import './dialogs.js';
 import {claudeLogin} from './claude-login.js';
 let stopClaude;
 import {updateProcessSetup} from './process-setup.js';

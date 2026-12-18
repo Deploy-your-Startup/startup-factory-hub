@@ -1,3 +1,4 @@
+import {renderOverview,resetOverview,pinnedVisit} from './visit-overview.js';
 import {toolDecision,toolHistory} from './tool-access.js';
 import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
@@ -94,7 +95,10 @@ export function updateProcessUi(){
 
  const status=runStatus(context().detail);if(status&&context().detail?.experiment&&status.tone==='stopped')status.next='';$('run-notice').hidden=!status||!!pending();$('run-notice').dataset.tone=status?.tone||'';renderStatus('run-notice-copy',status);
  if($('process-menu').open){
-  const {detail,viewMode}=context(),run=detail?.run,request=pending(),needs=request?.station===menuStage,status=processStatus(menuStage,context().detail);
+  const {detail,viewMode}=context(),run=detail?.run,request=pending(),visit=renderOverview(detail,menuStage,label);
+  const historical=!!pinnedVisit() && visit!==detail.steps.filter(s=>s.stage===menuStage).at(-1);
+  const needs=!historical&&request?.station===menuStage,status=processStatus(menuStage,detail,historical?visit.id:null);
+  if (historical && !retry?.newer) $('process-retry').textContent='Start a new order attempt';
   renderStatus('process-status',needs?null:status);
   renderStatus('process-human',needs?{...status,next:request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
   renderRunModel(hooks,menuStage);
@@ -125,7 +129,7 @@ export function updateProcessUi(){
  for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
 }
 export async function openProcessMenu(stage){
- resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
+ resetOverview(updateProcessUi);resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
 }
 async function sendAnswer(decision){
  const target=chat;
@@ -205,7 +209,7 @@ function renderVisit(){
  const duration=visit.started?Math.max(0,(visit.finished||Date.now()/1000)-visit.started):null;
  const model=visit.model_settings||runModel(detail.run,chat.stage);
  const record=detail.run.configuration?.flow?.storage==='records';
- const facts=[['Visit',(visits.indexOf(visit)+1)+' of '+visits.length],[record?'Input revision':'Input commit',visit.input_sha?.slice(0,12)||'—'],[record?'Output revision':'Output commit',visit.output_sha?.slice(0,12)||'Not created yet'],['Duration',duration===null?'Not recorded':Math.round(duration)+' s'],['Model',model?.model||'No model call'],...(model?[['Thinking',model.effort||'Model default']]:[]),['Tokens / cost','Not recorded']];
+ const facts=[['Visit',(visits.indexOf(visit)+1)+' of '+visits.length],[record?'Input revision':'Input commit',visit.input_sha?.slice(0,12)||'—'],[record?'Output revision':'Output commit',visit.output_sha?.slice(0,12)||'Not created yet'],['Duration',duration===null?'Not recorded':Math.round(duration)+' s'],['Model',model?.model||'No model call'],...(model?[['Thinking',model.effort||'Model default']]:[])];
  const run=detail.run;
  if(run.metrics_version===1){
   const now=run.finished||Date.now()/1000;
@@ -290,12 +294,12 @@ export function focusRun(id) {
  $('run-details').open=['completed','stopped'].includes(detail.run.state);
 }
 
-export async function openProcessChat(stage,human=false){
+export async function openProcessChat(stage,human=false,visitId=null){
  if($('process-menu').open)$('process-menu').close();
  const {detail}=context(),request=detail?.run.human_request;
  const steps=detail?.steps.filter(s=>s.stage===stage)||[];
- const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.at(-1);
- chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:true};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-evidence').open=verificationVisit(detail?.run,step);chatSignature='';
+ const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.find(s=>s.id===visitId)||steps.at(-1);
+ chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:!visitId};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('visit-technical').open=false;$('chat-evidence').open=!!step&&!human;chatSignature='';
  $('chat-title').textContent=label(stage);$('chat-mode').textContent=human?'HUMAN NEEDED · CLARIFY TOGETHER':'VIEW PROCESS · READ ONLY';$('chat-error').textContent='';$('chat-answer').value=answerDrafts.get(answerKey(chat))||'';
  renderQuestions(request?.station===stage?request:null,human);
  $('process-chat').querySelector('.tool-history')?.remove();
@@ -340,7 +344,7 @@ export function initProcessUi(value){
   $('process-menu').close();
   hooks.focusExperimentGate();
  };
- $('process-view').onclick=()=>openProcessChat(menuStage,false);$('process-coach').onclick=()=>openCoach(menuStage);
+ $('process-view').onclick=()=>openProcessChat(menuStage,false,pinnedVisit());$('process-coach').onclick=()=>openCoach(menuStage);
  $('chat-approve').onclick=()=>approvePlan('approve');$('chat-revise').onclick=()=>approvePlan('revise');
  window.addEventListener('review-draft-change',renderReviewDrafts);
  $('chat-revise-options').onclick=()=>{const menu=$('chat-revise-menu');menu.hidden=!menu.hidden;$('chat-revise-options').setAttribute('aria-expanded',String(!menu.hidden));};

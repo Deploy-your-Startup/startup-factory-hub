@@ -14,15 +14,16 @@ const states = {
   running:['running','Working'], queued:['queued','Queued'],
   completed:['passed','Result ready'], stopped:['interrupted','Stopped']
 };
-const groups = ['Your turn', 'In progress', 'History'];
+const groups = ['Your turn', 'Stopped orders and deliveries', 'In progress', 'History'];
 const date = new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const newest = (a,b) => b.created-a.created || (b.runId || b.job).localeCompare(a.runId || a.job);
 
 function group(item) {
-  if (item.previous) return 2;
+  if (item.previous) return 3;
+  if (item.status === 'interrupted') return 1;
   if (item.status === 'waiting') return 0;
-  if (item.status === 'running' || item.status === 'queued') return 1;
-  return 2;
+  if (item.status === 'running' || item.status === 'queued') return 2;
+  return 3;
 }
 
 // Attempts belong to their original order. Only its newest attempt counts
@@ -34,7 +35,7 @@ export function nativeEntries(factory, runs) {
     const stage = run.configuration?.flow?.stations?.[run.stage] || factory.effective?.stations?.[run.stage] || factory.configuration?.stations?.[run.stage];
     const experiment = isExperimentRun(run);
     const linked = Boolean(run.run_inputs?.length);
-    const lineLabel = experiment || linked ? run.configuration?.flow?.line_label : 'Standard line';
+    const lineLabel = run.configuration?.flow?.line_label || (!experiment && !linked ? 'Standard line' : null);
     const first = run.human_request?.questions?.[0];
     const question = typeof first==='string' ? first : first?.question || run.human_request?.summary;
     return {question,runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
@@ -73,7 +74,7 @@ export function prepareEntries(plot) {
   plot.entries.sort((a,b) => group(a)-group(b) || newest(a,b));
   // Keep the line selection reachable even when one run is open.
   plot.overview = plot.entries.length>1 || Boolean(plot.experimentLine || plot.integrationLine) || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
-  plot.openCount = plot.entries.filter(entry => group(entry)<2).length;
+  plot.openCount = plot.entries.filter(isOpen).length;
 }
 
 function node(tag, className, value) {
@@ -145,7 +146,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const research = plot.portfolio && portfolio?.discovery && portfolio.halls.find(h=>h.name===plot.label)?.research?.enabled!==false;
   const ideaRuns = research ? (portfolio.discovery_runs || []).filter(r=>r.project===plot.label) : [];
   const integrations = plot.entries.filter(entry => entry.linked);
-  const active = integrations.find(entry => group(entry)<2);
+  const active = integrations.find(isOpen);
   const snapshot = active && hooks.getContext().state.runs.find(run => run.id===active.runId)?.configuration?.flow;
   const integration = plot.integrationLine || snapshot;
   const runs=hooks.getContext().state.runs.filter(run=>run.factory_id===id);
@@ -193,7 +194,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
       const heading = node('h2','',title);
       heading.append(node('span','',String(entries.length)));
       section.append(heading,...entries.map(entry=>runLink(entry,multipleLines)));
-      if (!index) $('runs-attention').append(section);
+      if (index < 2) $('runs-attention').append(section);
       else sections.push(section);
     });
     if (!sections.length && total) sections.push(node('p','hint','All open requests are above the map.'));

@@ -375,8 +375,9 @@ async function main() {
     const history = page.locator('#runs-content');
     await history.getByRole('link',{name:/Check form.*Handed over to the integration line/}).waitFor();
     await history.getByRole('link',{name:/Improve list.*Result ready/}).waitFor();
-    await history.getByRole('link',{name:/Check labels.*Manual selection required/}).waitFor();
-    await history.getByRole('link',{name:/Integrate form and list.*Delivery stopped/}).waitFor();
+    const attention = page.locator('#runs-attention');
+    await attention.getByRole('link',{name:/Check labels.*Manual selection required/}).waitFor();
+    await attention.getByRole('link',{name:/Integrate form and list.*Delivery stopped/}).waitFor();
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     assert.deepEqual(errors,[]);
     console.log('PASS linked lines: settings, source selection, provenance, mobile, project routing, publication state and async receipt updates');

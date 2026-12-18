@@ -277,7 +277,7 @@ def records_example():
         ("observe", "pass"),
         ("choose", "approve"),
     ]
-    assert steps[2]["result"]["checks"][0]["output"].strip() == "Goal reached"
+    assert steps[2]["result"]["checks"][0]["output"].strip() == "goal reached"
     assert final["project_id"] is None and final["branch"] is None and not final["published"]
     return run_id
 
@@ -312,6 +312,8 @@ def main():
             error = call("new_run", allow_error=True, value={"factory_id": invalid, "task": problem})
             assert error["error"]["status"] == 400 and message in error["error"]["detail"], error
             assert model.calls == before
+            # Keep invalid playbooks out of the subsequent browser workspace.
+            call("change_factory", value={"id": invalid, "op": "archive", "name": problem})
         success, definition = complete(factory, "Search function with notice", ["pass"], preview)
         repair, _ = complete(factory, "Search function with rework", ["failed", "pass"], preview)
         assert {"empty_state", "verify", "rework"}.isdisjoint(model.calls)

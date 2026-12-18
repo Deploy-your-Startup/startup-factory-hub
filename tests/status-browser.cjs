@@ -191,7 +191,15 @@ async function checkProcessLayout(page,state){
  assert.ok(await page.locator('#process-human').isHidden());
  // GIVEN a legacy run WHEN editing the factory default THEN the historical visit stays unchanged.
  await checkProcessLayout(page,'stopped');
+ assert.match(await page.locator('#visit-in').innerText(),/Input revision/);
+ assert.match(await page.locator('#visit-out').innerText(),/Configured routes/);
+ assert.equal(await page.locator('#visit-out .taken-route').count(),0);
+ // WHEN a pointer leaves the dialog during a drag, THEN it stays open.
+ await page.locator('#process-title').hover();
+ await page.mouse.down();await page.mouse.move(1,1);await page.mouse.up();
+ assert.ok(await page.locator('#process-menu').isVisible());
  const legacyMenu=page.locator('#process-menu');
+ await legacyMenu.getByRole('tab',{name:'Settings'}).click();
  await legacyMenu.getByRole('button',{name:'Change default'}).click();
  const legacyThinking=legacyMenu.getByLabel('Thinking');
  await legacyThinking.waitFor();
@@ -284,7 +292,7 @@ async function checkProcessLayout(page,state){
  assert.equal(await page.locator('#factory-hall a[aria-label="Specify feature"] .lamp').evaluate(e=>getComputedStyle(e).fill),await activeList.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
  await activeList.click();
  const menu=page.locator('#process-menu'), status=menu.getByRole('status');
- assert.equal(await menu.getByRole('heading').innerText(),'Specify feature');
+ assert.equal(await menu.getByRole('heading',{level:2}).innerText(),'Specify feature');
  assert.match(await menu.locator('#process-skills').innerText(),/Grilling, guide · Codex/);
  assert.equal(await status.locator('strong').innerText(),'Visit 1 · Working');
  assert.match(await status.innerText(),/New output appears in the history\./);
@@ -295,6 +303,7 @@ async function checkProcessLayout(page,state){
  for(const name of [/View process/,/Adjust with agent/])assert.ok(await menu.getByRole('button',{name}).isVisible());
  // GIVEN a running visit WHEN editing its next visit THEN the active settings remain visible.
  assert.match(await activeList.innerText(),/first · Thinking low/);
+ await menu.getByRole('tab',{name:'Settings'}).click();
  await menu.getByRole('button',{name:'Change',exact:true}).click();
  await menu.getByLabel('Model',{exact:true}).selectOption({label:'second'});
  assert.equal(await menu.getByLabel('Thinking').locator('option').count(),3);
@@ -333,6 +342,13 @@ async function checkProcessLayout(page,state){
  await hall.click();assert.ok(await page.locator('#process-status').isHidden());
  const humanCard=page.locator('#process-human');assert.ok(await humanCard.isVisible());assert.ok((await humanCard.innerText()).includes('Which flow?'));assert.ok((await humanCard.innerText()).includes('Answer question →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
  await humanCard.focus();await page.keyboard.press('Enter');assert.ok(await page.locator('#process-menu').isHidden());assert.ok(await page.locator('#chat-answer-form').isVisible());assert.ok(await page.locator('#chat-events').isVisible());
+ // WHEN dismissing outside with a draft, THEN cancelling keeps the exact answer.
+ await page.locator('#chat-answer').fill('Draft reply');
+ const prompt=page.waitForEvent('dialog').then(dialog=>dialog.dismiss());
+ await page.mouse.click(1,1);
+ await prompt;
+ assert.equal(await page.locator('#chat-answer').inputValue(),'Draft reply');
+ await page.locator('#chat-answer').fill('');
  assert.ok((await page.locator('#chat-request').innerText()).includes('Please choose the entry point.'));await page.locator('#chat-request').getByRole('button',{name:'Sign-in',exact:true}).click();await page.locator('#process-chat').waitFor({state:'hidden'});
  assert.deepEqual(draftReply,{action:'reply',feedback:'Sign-in',question_id:'2'});
  // Other stations retain their static status while a question is pending elsewhere.

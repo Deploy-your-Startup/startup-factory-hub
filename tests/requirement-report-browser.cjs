@@ -38,6 +38,13 @@ async function exercise(browser, url, evidence, width) {
     const engineer = page.getByRole('dialog', {name:'Factory Engineer'});
     await page.getByRole('button', {name:'Factory Engineer'}).click();
     await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    // WHEN the engineer clicks outside the modal, THEN focus returns to its opener.
+    await page.mouse.click(2, 2);
+    await engineer.waitFor({state:'hidden',timeout:2000});
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    assert.ok(await engineer.locator('table').isHidden());
+    await engineer.getByText('Compare run evidence and usage').click();
     assert.match(await engineer.innerText(), /1 \/ 2/);
     assert.match(await engineer.innerText(), /Order history/);
     assert.match(await engineer.innerText(), /Scenarios in passing JUnit tests/);
@@ -57,6 +64,8 @@ async function exercise(browser, url, evidence, width) {
     await dialog.getByText('Run data', {exact:true}).click();
     assert.equal(await dialog.getByText('Evaluation rule · 1 test assigned · 1 open · 0 contradictions · 0 unknown',
       {exact:true}).count(), 1);
+    assert.equal(await dialog.getByRole('article').count(), 1);
+    await dialog.getByText(/Other scenarios/).click();
     const match = dialog.getByRole('article').filter({hasText:'SEARCH-MATCH'});
     const empty = dialog.getByRole('article').filter({hasText:'SEARCH-EMPTY'});
     assert.equal(await match.getByText('Evaluation rule · Test assigned', {exact:true}).count(), 1);
