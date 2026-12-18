@@ -74,7 +74,7 @@ export function prepareEntries(plot) {
   plot.entries.sort((a,b) => group(a)-group(b) || newest(a,b));
   // Keep the line selection reachable even when one run is open.
   plot.overview = plot.entries.length>1 || Boolean(plot.experimentLine || plot.integrationLine) || Boolean(!plot.entries.length && plot.portfolio && plot.factoryId);
-  plot.openCount = plot.entries.filter(entry => isOpen(entry)).length;
+  plot.openCount = plot.entries.filter(isOpen).length;
 }
 
 function node(tag, className, value) {
@@ -146,7 +146,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const research = plot.portfolio && portfolio?.discovery && portfolio.halls.find(h=>h.name===plot.label)?.research?.enabled!==false;
   const ideaRuns = research ? (portfolio.discovery_runs || []).filter(r=>r.project===plot.label) : [];
   const integrations = plot.entries.filter(entry => entry.linked);
-  const active = integrations.find(entry => group(entry)<2);
+  const active = integrations.find(isOpen);
   const snapshot = active && hooks.getContext().state.runs.find(run => run.id===active.runId)?.configuration?.flow;
   const integration = plot.integrationLine || snapshot;
   const runs=hooks.getContext().state.runs.filter(run=>run.factory_id===id);
