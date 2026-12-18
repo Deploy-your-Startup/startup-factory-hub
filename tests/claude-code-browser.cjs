@@ -73,13 +73,16 @@ const server=http.createServer((req,res)=>{
    assert.equal(await page.evaluate(()=>window.copied),command);
    const box=await card.boundingBox();assert.ok(box.x>=0&&box.x+box.width<=viewport.width);
    assert.ok(await card.locator('.detected-command').evaluate(e=>e.scrollWidth<=e.clientWidth));
-   if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'claude-'+viewport.width+'.png')});
+
    // WHEN the owner completes the browser sign-in, THEN a model can be connected.
    await card.locator('summary').click();
    await card.getByRole('button',{name:'Continue with Claude'}).click();
+   await card.getByLabel('One-time code from Anthropic').waitFor();
+   if(process.env.SHOT_DIR)await page.screenshot({path:path.join(process.env.SHOT_DIR,'claude-'+viewport.width+'.png')});
    await card.getByLabel('One-time code from Anthropic').fill('sample#state');
    await card.getByRole('button',{name:'Finish sign-in'}).click();
    await card.getByText('Signed in · Claude Max').waitFor();
+   await card.getByRole('button',{name:'Sign in again with Claude'}).waitFor();
    await card.getByLabel('Model for Claude Code').selectOption('claude-sonnet-5-5');
    await card.getByRole('button',{name:'Use model →'}).click();
    await card.getByText('Connected model: claude-sonnet-5-5').waitFor();

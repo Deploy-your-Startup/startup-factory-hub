@@ -6,12 +6,12 @@ async function seal(publicKey, code) {
   return btoa(String.fromCharCode(...new Uint8Array(encrypted)));
 }
 
-export function claudeLogin(container, api, refresh) {
+export function claudeLogin(container, api, refresh, connected = false) {
   const panel = document.createElement('div');
   panel.innerHTML = `<button class="primary" type="button">Continue with Claude</button>
     <p role="status" class="hint"></p>
     <form hidden>
-      <a target="_blank" rel="noopener noreferrer" class="primary">Open Anthropic ↗</a>
+      <a target="_blank" rel="noopener noreferrer" class="primary device-continue">Open Anthropic ↗</a>
       <label>One-time code from Anthropic
         <input type="password" autocomplete="off" required maxlength="190" spellcheck="false">
       </label>
@@ -23,6 +23,10 @@ export function claudeLogin(container, api, refresh) {
   const status = panel.querySelector('p'), form = panel.querySelector('form');
   const input = form.querySelector('input'), link = form.querySelector('a');
   const dialog = document.getElementById('provider-dialog');
+  if (connected) {
+    start.textContent = 'Sign in again with Claude';
+    start.className = 'quiet';
+  }
   const path = '/provider/browser-login';
   let active = null;
   function reset(message) {
@@ -35,13 +39,14 @@ export function claudeLogin(container, api, refresh) {
   }
   async function stop() {
     const run = active;
+    dialog.removeEventListener('close', stop);
     reset('');
     if (run?.id && !run.submitted) await api(path+'/'+run.id+'/cancel', {}).catch(() => {});
   }
-  dialog.addEventListener('close', stop, {once:true});
   cancel.onclick = stop;
   start.onclick = async () => {
     if (!window.crypto?.subtle) return reset('Use HTTPS or localhost to sign in securely.');
+    dialog.addEventListener('close', stop, {once:true});
     const run = active = {};
     start.hidden = true;
     cancel.hidden = false;
@@ -63,7 +68,9 @@ export function claudeLogin(container, api, refresh) {
               || url.username || url.password || url.hash || !value.public_key) throw new Error('Invalid Claude sign-in link.');
           run.key = value.public_key;
           link.href = url.href;
-          status.textContent = 'Sign in at Anthropic, then paste the code here.';
+          status.textContent = connected
+            ? 'Completing sign-in replaces the Claude account for all workers in this Hub. Open Anthropic and paste the new code here.'
+            : 'Sign in at Anthropic, then paste the code here.';
           form.hidden = false;
           link.focus();
         } else if (!['starting','waiting','verifying'].includes(value.status)) {

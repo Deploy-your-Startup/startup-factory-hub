@@ -139,6 +139,7 @@ async function renderDetectedProvider(item,list){
   }
   return;
  }
+ if(item.id==='claude-code')stopClaude=claudeLogin(copy,api,scanProviders,true);
  let selectedModel=item.model||'';
  const label=text('label','Model for '+item.name,'detected-model-label');
  const select=document.createElement('select');select.setAttribute('aria-label','Model for '+item.name);select.disabled=true;select.append(new Option('Loading models …',''));label.append(select);copy.append(label);
