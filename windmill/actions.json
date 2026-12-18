@@ -337,12 +337,6 @@
   },
   {
     "method": "POST",
-    "path": "/provider/browser-login/{attempt_id}/claude",
-    "action": "submit_claude_login",
-    "body": "ClaudeLoginInput"
-  },
-  {
-    "method": "POST",
     "path": "/provider/browser-login/{attempt_id}/cancel",
     "action": "cancel_browser_login",
     "body": null

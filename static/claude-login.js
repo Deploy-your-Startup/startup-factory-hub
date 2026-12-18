@@ -97,7 +97,7 @@ export function claudeLogin(container, api, refresh, connected = false) {
       run.submitted = true;
       form.hidden = cancel.hidden = true;
       status.textContent = 'Checking sign-in with Claude Code…';
-      await api(path+'/'+run.id+'/claude', {ciphertext});
+      await api(path, {provider:'claude', terminal_input:{attempt_id:run.id, ciphertext}});
     } catch {
       if (active === run) {
         run.submitted = false;

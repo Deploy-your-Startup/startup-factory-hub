@@ -38,11 +38,14 @@ def main():
         padding.OAEP(mgf=padding.MGF1(hashes.SHA256()), algorithm=hashes.SHA256(), label=None),
     )
     # WHEN terminal input contains a newline, THEN it is rejected and cannot be replayed.
-    payload = {"ciphertext": base64.b64encode(encrypted).decode()}
-    call("submit_claude_login", attempt_id=attempt, value=payload)
+    payload = {
+        "provider": "claude",
+        "terminal_input": {"attempt_id": attempt, "ciphertext": base64.b64encode(encrypted).decode()},
+    }
+    call("start_browser_login", value=payload)
     failed = status(attempt, "failed")
     assert "ciphertext" not in failed and "authorization_url" not in failed
-    replay = call("submit_claude_login", attempt_id=attempt, value=payload, allow_error=True)
+    replay = call("start_browser_login", value=payload, allow_error=True)
     assert replay["error"]["status"] == 400
     other = call("start_browser_login", value={"provider": "claude"})["id"]
     status(other, "waiting")

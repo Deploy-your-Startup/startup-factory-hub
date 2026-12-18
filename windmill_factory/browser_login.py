@@ -189,11 +189,23 @@ def start(account_id=None, provider="codex"):
             "job_id": str(uuid.uuid4()),
         }
         core.put("logins", attempt["id"], attempt)
-        store.request(
-            "POST",
-            store.api("/jobs/run/p/f/factory/device_login_wait?job_id=" + attempt["job_id"]),
-            {"payload": json.dumps({"attempt_id": attempt["id"]})},
-        )
+        # A newly installed worker tag may be rejected while Windmill reloads its settings.
+        # Only retry explicit rejections, always using the same job ID.
+        for retry in range(4):
+            try:
+                store.request(
+                    "POST",
+                    store.api("/jobs/run/p/f/factory/device_login_wait?job_id=" + attempt["job_id"]),
+                    {"payload": json.dumps({"attempt_id": attempt["id"]})},
+                )
+                break
+            except Exception as error:
+                if retry < 3 and str(error).startswith("Windmill HTTP 400:"):
+                    time.sleep(1)
+                    continue
+                attempt.update(status="failed", error="Could not start sign-in. Please try again.")
+                core.put("logins", attempt["id"], attempt)
+                raise ValueError(attempt["error"]) from None
     return public(attempt)
 
 

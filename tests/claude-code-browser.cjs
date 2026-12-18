@@ -26,6 +26,13 @@ const server=http.createServer((req,res)=>{
     const request=route.request(),url=new URL(request.url()).pathname;
     if(url==='/api/state')return route.fulfill({json:state});
     if(url==='/api/health')return route.fulfill({json:{windmill:'connected'}});
+    if(url==='/api/provider/browser-login' && request.postDataJSON().terminal_input){
+     const body=request.postDataJSON().terminal_input;
+     assert.deepEqual(Object.keys(body),['attempt_id','ciphertext']);
+     assert.equal(privateDecrypt({key:privateKey,oaepHash:'sha256'},Buffer.from(body.ciphertext,'base64')).toString(),'sample#state');
+     signedIn=true;
+     return route.fulfill({json:{status:'verifying'}});
+    }
     if(url==='/api/provider/browser-login'){
      assert.equal(request.postDataJSON().provider,'claude');
      return route.fulfill({json:{id:'attempt',status:'starting'}});
@@ -34,13 +41,6 @@ const server=http.createServer((req,res)=>{
      status:'waiting',authorization_url:'https://claude.com/cai/oauth/authorize?state=fixture',
      public_key:publicKey.export({format:'der',type:'spki'}).toString('base64')}});
     if(url==='/api/provider/browser-login/attempt/cancel')return route.fulfill({json:{status:'cancelled'}});
-    if(url==='/api/provider/browser-login/attempt/claude'){
-     const body=request.postDataJSON();
-     assert.deepEqual(Object.keys(body),['ciphertext']);
-     assert.equal(privateDecrypt({key:privateKey,oaepHash:'sha256'},Buffer.from(body.ciphertext,'base64')).toString(),'sample#state');
-     signedIn=true;
-     return route.fulfill({json:{status:'verifying'}});
-    }
     if(url==='/api/provider/discover')return route.fulfill({json:{connections:[signedIn
      ?{id:'claude-code',name:'Claude Code',detail:'Signed in · Claude Max',available:true,model:''}
      :{id:'claude-code',name:'Claude Code',detail:'Use your Claude subscription. Sign in through Claude Code.',command,available:false,model:''}]}});
