@@ -43,6 +43,14 @@ def main():
             raise AssertionError(f"Expected {state}, got {run['state']}")
 
         question = wait("needs_input")
+        # A scoped read must include this order's steps and keep messages out of the board.
+        detail = call("run", run_id=run_id)
+        assert detail["steps"] and all(step["run_id"] == run_id for step in detail["steps"])
+        board = call("state", compact=True, initial=True)
+        summary = next(item for item in board["runs"] if item["id"] == run_id)
+        assert "messages" not in summary and summary["human_request"] == question["human_request"]
+        repeat = call("state", compact=True, initial=True, revision=board["revision"])
+        assert repeat == {"unchanged": True, "revision": board["revision"]}
         reply = {"action": "reply", "feedback": "Hello", "question_id": question["human_request"]["step_id"]}
         stale = call("decision", allow_error=True, run_id=run_id, value={**reply, "question_id": "old"})
         assert stale["error"]["status"] == 409

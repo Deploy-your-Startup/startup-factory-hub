@@ -125,8 +125,14 @@ async function exercise(browser, linked) {
 
   // GIVEN a slow run request, WHEN its loading screen appears, THEN the
   // footer stays at the bottom instead of jumping up below the spinner.
+  const navigation=[];
+  const track=request=>navigation.push(new URL(request.url()).pathname);
+  page.on('request',track);
   await entry('parallel').click();
   await page.getByText('Loading order …', {exact:true}).waitFor();
+  await page.waitForFunction(()=>!document.getElementById('factory-entry').hidden);
+  page.off('request',track);
+  assert.ok(!navigation.some(path=>path.endsWith('/f/factory/state')), 'Known orders reuse the loaded board');
   const loadingFooter = await footer.boundingBox();
   assert.ok(Math.abs(loadingFooter.y + loadingFooter.height - page.viewportSize().height) <= 1,
     'Footer must reach the bottom of the loading screen');

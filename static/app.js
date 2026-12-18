@@ -201,7 +201,8 @@ function loadSelection(){
  $('start').disabled=true;
  showFactoryView('loading');
  entryStatus(viewMode==='design'?'Loading factory …':'Loading order …');
- return refresh(true);
+ const known=state?.factories.some(f=>f.id===activeFactoryId)&&(!activeId||state.runs.some(r=>r.id===activeId));
+ return refresh(true,known&&!busy);
 }
 async function selectFactory(id,newOrder=false,mode='order'){
  if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching factories.');return;}
@@ -246,12 +247,25 @@ function closeEntry() {
  entry.hidden=true;
 }
 $('entry-retry').onclick=()=>location.reload();
-let refreshing=false;
-async function refresh(force=false){
+let refreshing=false,lastWorkspaceCheck=0;
+const inProgress=run=>['running','queued'].includes(run?.state);
+async function refresh(force=false,reuse=false){
  if(refreshing&&!force)return;refreshing=true;
  const sequence=++refreshSequence;
  try{
- const nextState=await api(state?'/state':'/state?initial=true');if(sequence!==refreshSequence)return;state=nextState;$('auth-wall').hidden=true;
+ const previousRun=JSON.stringify(state?.runs.find(r=>r.id===activeId));
+ const query=new URLSearchParams({compact:'true'});
+ if(!state)query.set('initial','true');
+ if(!force&&state?.revision)query.set('revision',state.revision);
+ if(!reuse){
+  const next=await api('/state?'+query);
+  if(sequence!==refreshSequence)return;
+  lastWorkspaceCheck=Date.now();
+  if(next.unchanged){
+   if(!activeId||!inProgress(detail?.run))return;
+  }else state=next;
+ }
+ $('auth-wall').hidden=true;
  if(!ensureDestination()){activeId='';activeFactoryId='';detail=null;selectedStation='';}
  if(!initialRunChosen){initialRunChosen=true;const stored=state.runs.find(r=>r.id===activeId);if(stored)activeFactoryId=stored.factory_id;else if(!activeFactoryId){activeId=state.runs.find(r=>r.human_request)?.id||'';activeFactoryId=state.runs.find(r=>r.id===activeId)?.factory_id||'';}}
  if(activeId&&!state.runs.some(r=>r.id===activeId))activeId='';
@@ -271,8 +285,16 @@ async function refresh(force=false){
  $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
  updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('The agent is still working. Please wait a moment.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
  const requestedId=activeId;
- if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
- else detail=null;
+ if(requestedId){
+  const unchanged=!force&&detail?.run.id===requestedId&&!inProgress(selected)&&
+   selected?.state===detail.run.state&&['completed','stopped'].includes(selected.state)&&
+   previousRun===JSON.stringify(selected);
+  if(!unchanged){
+   const next=await api('/runs/'+requestedId);
+   if(sequence!==refreshSequence||activeId!==requestedId)return;
+   detail=next;
+  }
+ }else detail=null;
  if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
  const experiment=experimentContext();
@@ -427,7 +449,6 @@ config().then(settings => {
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Loading Factory Hub …':'Loading data …');
   refresh(true).then(async () => {
-    refreshVisible();
     if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });
@@ -435,8 +456,13 @@ config().then(settings => {
 }).catch(() => {entryStatus('The connection to the Factory Hub could not be established.',true);});
 // Background tabs otherwise enqueue full workspace snapshots on every tick.
 function refreshVisible(){
- if(!document.hidden&&!main.hidden&&(token||localAccess)&&!busy)refresh();
+ if(document.hidden||main.hidden||!(token||localAccess)||busy)return;
+ const active=state?.runs.some(inProgress)||inProgress(detail?.run)||
+  state?.portfolio?.halls?.some(hall=>['running','queued'].includes(hall.receipt?.outcome));
+ // Keep live board updates responsive. Back off on idle detail and settings screens.
+ if(state?.revision&&!active&&viewMode!=='home'&&Date.now()-lastWorkspaceCheck<15000)return;
+ refresh();
 }
-document.addEventListener('visibilitychange',refreshVisible);
+document.addEventListener('visibilitychange',()=>{lastWorkspaceCheck=0;refreshVisible();});
 setInterval(refreshVisible,5000);
 setInterval(()=>{if(!document.hidden)checkHealth();},30000);
