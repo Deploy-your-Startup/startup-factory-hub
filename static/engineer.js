@@ -60,16 +60,19 @@ function render(run, {current, previous, findings, trial, history}) {
     openEngineer(run, findings);
   };
   diagnosis.append(node('p', 'Review the request before sending. Model usage may incur costs. Git changes require approval.'), draft);
+  body.append(diagnosis);
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
     body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),
       node('p', history.attempts + ' attempts · ' + stopped + ' stopped · ' +
         (history.decisions ?? 'Unknown') + ' human decisions'));
   }
-  body.append(diagnosis, metrics, node('p', 'Test assignment alone does not prove correct behavior.'),
+  const evidence = node('details', '');
+  evidence.append(node('summary', 'Compare run evidence and usage'), metrics, node('p', 'Test assignment alone does not prove correct behavior.'),
     node('p', previous && trial ? 'Same task and base. Plans and scenario sets may differ. This is a separate trial.' :
       previous ? 'Same task, plan and base. Historical attempts may differ in several settings.' :
-      'No comparable completed predecessor for this task, plan and base.'), setup);
+      'No comparable completed predecessor for this task, plan and base.'));
+  body.append(evidence, setup);
 }
 
 export function updateEngineer(run, api) {

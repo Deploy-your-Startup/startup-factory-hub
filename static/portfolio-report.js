@@ -10,7 +10,11 @@ function node(tag, value) {
   return item;
 }
 
-const stepNames = {prepare:'Review order', plan_review:'Plan review', route_ready:'Handoff', route_failed:'Handoff'};
+const stepName = (run, step) => run.step_labels?.[step.id] || step.label || step.id.replaceAll('_', ' ');
+const stopped = step => step.success === false || ['failed','error'].includes(step.output?.outcome);
+const needsReview = step => step.output?.assessment?.findings?.length || step.output?.findings?.length;
+const stateOf = step => stopped(step) ? 'Stopped' : needsReview(step) ? 'Open items' :
+  step.success == null ? 'In progress' : 'Completed';
 const inputNames = {brief:'Order', interface:'Factory-Interface', resources:'Resources', receipt:'Intake check', request:'Review order', edges:'Outputs'};
 let selectedStep;
 function traceView(run, step) {
@@ -35,8 +39,8 @@ function traceView(run, step) {
   for (const [key,label] of Object.entries(inputNames)) {
     if (step.inputs[key] != null) file(inputs, label, step.inputs[key]);
   }
-  if (step.id === 'plan_review') {
-    const brief = run.steps.find(s => s.id === 'prepare')?.inputs.brief;
+  if (step.inputs.request) {
+    const brief = run.steps.find(s => s.inputs.brief)?.inputs.brief;
     if (brief) file(inputs, 'Related order', brief);
   }
   file(inputs, 'Input data', step.inputs);
@@ -44,12 +48,11 @@ function traceView(run, step) {
   center.className = 'station-block';
   const head = node('div','');
   head.className = 'station-block-head';
-  head.append(node('h3',stepNames[step.id]), node('span', step.success == null ? 'In progress' :
-    step.success && !['failed','error'].includes(step.output?.outcome) ? 'Completed' : 'Stopped'));
+  head.append(node('h3',stepName(run, step)), node('span',stateOf(step)));
   center.append(head);
   const meta = node('div','');
   meta.className = 'station-block-body';
-  if (step.id === 'plan_review') meta.append(node('strong', run.assessment?.model || 'Sprowi'));
+  if (step.output?.assessment?.model) meta.append(node('strong', step.output.assessment.model));
   else meta.append(node('strong','Windmill'));
   if (step.duration_ms != null) meta.append(node('small', number.format(Math.round(step.duration_ms / 1000)) + ' s in Windmill'));
   center.append(meta);
@@ -97,21 +100,14 @@ function render(run) {
   }
   el('report-stations-title').hidden = false;
   const visits = el('report-stations');
-  visits.replaceChildren(node('li', 'Intake check · ' + (review || run.active_review || run.outcome === 'ready' ? 'passed' :
-    run.outcome === 'running' ? 'Run active' : 'stopped')));
-  if (run.active_review) visits.append(node('li', 'Plan review running'));
-  if (review) {
-    visits.append(node('li', ['Plan review', review.model, review.outcome === 'failed' ? 'stopped' :
-      review.outcome === 'findings' ? 'open items' : 'passed'].filter(Boolean).join(' · ')));
-    visits.append(node('li', 'Handoff to ' + next));
-  }
+  visits.replaceChildren();
   const steps = run.steps || [];
+  el('report-stations-title').hidden = !steps.length;
   if (steps.length) {
-    visits.replaceChildren();
-    const current = steps.find(s => s.id === selectedStep) || steps.at(-1);
+    const current = steps.find(s => s.id === selectedStep) || steps.find(stopped) || steps.find(needsReview) || steps.find(s => s.success == null) || steps.at(-1);
     for (const step of steps) {
-      const row = node('li',''), button = node('button', stepNames[step.id]);
-      if (step.id === 'plan_review' && review?.model) button.append(node('small', review.model));
+      const row = node('li',''), button = node('button', stepName(run, step));
+      button.append(node('small', [stateOf(step), step.output?.assessment?.model].filter(Boolean).join(' · ')));
       button.setAttribute('aria-pressed',String(step === current));
       button.onclick = () => {
         selectedStep = step.id;
@@ -134,12 +130,15 @@ function render(run) {
   if (review?.error) findings.append(node('p', review.error));
   if (review?.findings?.length) {
     findings.append(node('h3', 'Open items from the review'));
-    for (const finding of review.findings) {
+    const more = node('details', '');
+    more.append(node('summary', 'More findings · ' + (review.findings.length - 1)));
+    for (const [index, finding] of review.findings.entries()) {
       const row = node('article', '');
       row.append(node('strong', finding.problem), node('p', finding.fix));
       if (finding.file) row.append(node('small', finding.file));
-      findings.append(row);
+      (index ? more : findings).append(row);
     }
+    if (review.findings.length > 1) findings.append(more);
   } else if (!review) {
     for (const finding of run.findings || []) findings.append(node('p', finding));
   }
@@ -157,6 +156,7 @@ export function initPortfolioReport(api) {
       if (dialog.open) dialog.close();
       return;
     }
+    el('report-details').open = false;
     selectedStep = url.searchParams.get('schritt');
     for (const id of ['report-stations','report-trace','report-findings','report-metrics','report-identity','report-project']) el(id).replaceChildren();
     el('report-title').textContent = 'Run evaluation';

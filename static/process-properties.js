@@ -2,9 +2,9 @@ import {skillName} from './station-skills.js';
 // A configuration block: real configured routes, no invented visit metrics.
 const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
 const kinds={agent:'KI-Agent',script:'Script',human:'Human'};
-const outcomes={pass:'Successful',failed:'Failed',questions:'Question',revise:'Revise',approve:'Approved',reject:'Rejected'};
+export const outcomes={pass:'Successful',failed:'Failed',questions:'Question',revise:'Revise',approve:'Approved',reject:'Rejected'};
 let owner='',active='overview';
-function routeCard(title,description,changed=false){
+export function routeCard(title,description,changed=false){
  const card=node('article','','block-route');card.dataset.changed=String(changed);
  card.append(node('strong',title),node('span',description));return card;
 }

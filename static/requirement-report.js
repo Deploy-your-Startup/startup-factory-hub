@@ -96,6 +96,10 @@ function render(report) {
   if (report.scenarios.length) {
     content.append(element('p', 'The assignment leads to the test. Whether it covers the expected behavior can be judged from its assertions or with an independent behavioral test.'));
   }
+  const resolved = element('details', '');
+  const summary = element('summary', '');
+  resolved.append(summary);
+  const attention = new Set(['open', 'unknown', 'contradiction']);
   for (const scenario of report.scenarios) {
     const card = element('article', '');
     const plan = element('p', 'Approved plan · ');
@@ -103,7 +107,12 @@ function render(report) {
     card.append(element('h3', scenario.id + ' · ' + scenario.title), plan,
       assessment('Evaluation rule', scenario.rule));
     if (scenario.model) card.append(assessment('Model verdict', scenario.model));
-    content.append(card);
+    const review = [scenario.rule, scenario.model].some(item => item && attention.has(item.verdict));
+    (review ? content : resolved).append(card);
+  }
+  if (resolved.childElementCount > 1) {
+    summary.textContent = 'Other scenarios · ' + (resolved.childElementCount - 1);
+    content.append(resolved);
   }
 }
 

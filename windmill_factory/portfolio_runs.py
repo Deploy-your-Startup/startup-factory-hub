@@ -181,6 +181,19 @@ def snapshot():
     return catalog
 
 
+def module_labels(modules):
+    """Keep the original display names without persisting script contents or args."""
+    labels = {}
+    for module in modules:
+        if module.get("summary"):
+            labels[module["id"]] = module["summary"]
+        value = module["value"]
+        for branch in value.get("branches", []):
+            labels.update(module_labels(branch["modules"]))
+        labels.update(module_labels(value.get("default", [])))
+    return labels
+
+
 def start(project, key, *, prepared=None):
     with core.LOCK:
         catalog = read(core.DATA / "portfolio.json") or {}
@@ -211,6 +224,7 @@ def start(project, key, *, prepared=None):
             if not store.request("GET", store.api("/jobs_u/get/" + job), missing=True):
                 raise
         receipt = {
+            "step_labels": module_labels(definition["value"]["modules"]),
             "job": job,
             "project": project,
             "title": order["title"],
