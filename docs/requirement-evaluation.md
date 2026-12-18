@@ -129,8 +129,10 @@ existing project commands in factory-interface.yaml, append checks in factory.ya
 or enable a second review. It cannot implement missing scripts in this mode.
 The Hub validates process files in a temporary Git checkout without executing
 the proposed commands. Review the exact commands and their effects before
-authorizing a trial or applying the diff. A one-order trial is an ordinary order
-with the selected line's checks, permissions, costs and delivery settings.
+authorizing a trial or applying the diff. An Engineer trial starts a fresh order for the same task and Git base.
+It needs fresh plan approval, may use paid models and uses the project's worker
+permissions. Remote delivery and automatic follow-up are off. Its report compares
+the original run separately, even if plans or scenario sets differ.
 Applying a proposal writes the reviewed files to the configured project branch.
 A changed base requires a new proposal. Existing attempts remain unchanged.
 

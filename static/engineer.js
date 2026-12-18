@@ -13,7 +13,7 @@ function node(tag, text) {
   return el;
 }
 
-function render(run, {current, previous, findings}) {
+function render(run, {current, previous, findings, trial}) {
   const metrics = node('table', '');
   const header = metrics.insertRow();
   header.append(node('th', 'Run evidence'));
@@ -60,7 +60,8 @@ function render(run, {current, previous, findings}) {
   };
   diagnosis.append(node('p', 'Review the request before sending. Model usage may incur costs. Git changes require approval.'), draft);
   body.append(diagnosis, metrics, node('p', 'Test assignment alone does not prove correct behavior.'),
-    node('p', previous ? 'Same task, plan and base. Historical attempts may differ in several settings.' :
+    node('p', previous && trial ? 'Same task and base. Plans and scenario sets may differ. This is a separate trial.' :
+      previous ? 'Same task, plan and base. Historical attempts may differ in several settings.' :
       'No comparable completed predecessor for this task, plan and base.'), setup);
 }
 

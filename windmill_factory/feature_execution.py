@@ -562,7 +562,7 @@ def finish(latest, step, evidence):
 
 
 def on_complete(run, step):
-    if run["state"] != "completed":
+    if run["state"] != "completed" or run.get("engineer_source"):
         return
     if run.get("delivery") and (
         "workflow_route" in run or result_routes.configured(run["flow"])

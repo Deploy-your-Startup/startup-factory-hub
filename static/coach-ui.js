@@ -58,7 +58,7 @@ function render(){
  }
  const flow=session?.preview?.effective_after||hooks.getContext().factory?.effective;
  if(proposal&&flow?.stations)showOrderLimits(proposal.id,flow,$('coach-budget'));
- if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value=session?.improve&&session.run_id===hooks.getContext().detail?.run.id?hooks.getContext().detail.run.task:'';once.dataset.proposal=proposal?.id||'';}
+ if(once.dataset.proposal!==(proposal?.id||'')){once.open=false;$('coach-task').value=session?.trial_task||'';once.dataset.proposal=proposal?.id||'';}
  syncProposalControls(!!session?.preview?.stale);
  $('coach-retry').hidden=!session?.applied_revision||target?.scope==='factory';$('coach-retry').disabled=busy;$('coach-retry').textContent=session?.retry_run_id?'Open new attempt →':'Plan again with this factory →';
  $('coach-saved').hidden=!session?.applied_revision;
@@ -91,6 +91,8 @@ function syncProposalControls(stale){
  const proposal=session?.proposal,once=$('coach-once');
  once.hidden=!!proposal?.initialization||target?.scope!=='factory'||!proposal?.diff||!!proposal.error||!!session?.applied_revision||stale||!!(session?.preview&&!session.preview.factory_before?.project_id)||!!(session?.preview&&JSON.stringify(session.preview.factory_before)!==JSON.stringify(session.preview.factory_after));
  $('coach-start').disabled=busy;
+ $('coach-task').readOnly=!!session?.improve;
+ $('coach-start').textContent=session?.improve?'Start local trial · New approval required':'Start with proposal';
  $('coach-apply').hidden=!proposal||!!session?.applied_revision;$('coach-apply').disabled=busy||stale||!(proposal?.diff||proposal?.changes?.length)||!!proposal?.error;
  $('coach-change-state').textContent=busy?'Agent is working …':proposal?.error?'Proposal rejected · Nothing saved':session?.applied_revision?'Saved':stale?'Proposal outdated · Please update it in the chat':proposal?'Preview · not applied yet':'Current state';
 }

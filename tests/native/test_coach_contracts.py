@@ -391,3 +391,48 @@ def test_engineer_proposes_both_git_files_without_changing_permissions(workspace
     with pytest.raises(ValueError):
         coach.apply(session["id"], proposal["id"])
     assert core.git(repo, "rev-parse", "HEAD") == sha
+
+
+def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path):
+    from test_verification_evidence import Boundaries, local_workspace, project_at
+    from windmill_factory import engineer
+
+    class Agent(Boundaries):
+        def model(self, messages):
+            assert "engineer" in json.loads(messages[1]["content"])
+            return {"role": "assistant", "content": json.dumps({
+                "reply": "Review each scenario.",
+                "patch": {"stations": {"review": {"instructions": "Check every scenario."}}},
+            })}
+
+    with local_workspace(tmp_path, Agent) as (_, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        repo = tmp_path / "source"
+        project = project_at(repo, rework=True)
+        policy = repo / "factory.yaml"
+        policy.write_text(policy.read_text().replace("mode: local", "mode: branch"))
+        sha = commit(repo)
+        # GIVEN a completed order configured for remote delivery
+        factory = project["factory_id"]
+        source = core.start_run(project["id"], "Group isolation", factory)
+        run = core.get("runs", source["id"])
+        assert run["flow"]["publish"]["mode"] == "branch"
+        run.update(state="completed", tool_grants=["old"])
+        core.put("runs", run["id"], run)
+        proposal = coach.discuss("Check each scenario", run_id=run["id"], factory_id=factory, improve=True)
+        assert not proposal["proposal"]["error"]
+        args = dict(factory_id=factory, coach_session=proposal["id"], proposal_id=proposal["proposal"]["id"])
+        # WHEN the owner tries the reviewed change once
+        with pytest.raises(ValueError, match="original task"):
+            core.start_run(project["id"], "Different task", **args)
+        trial = core.start_run(project["id"], run["task"], **args)
+        saved = core.get("runs", trial["id"])
+        # THEN the trial has fresh gates and no remote handoff
+        assert saved["engineer_source"] == run["id"] and saved["base_sha"] == sha
+        assert saved["approved_sha"] is None and not saved.get("tool_grants")
+        assert saved["flow"]["publish"]["mode"] == "local"
+        assert saved["flow"]["stations"]["review"]["instructions"] == "Check every scenario."
+        saved.update(state="completed", approval_digest="new-plan")
+        core.put("runs", trial["id"], saved)
+        assert engineer.diagnose(trial["id"])["previous"]["id"] == run["id"]
+        assert core.git(repo, "rev-parse", "HEAD") == sha

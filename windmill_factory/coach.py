@@ -451,6 +451,8 @@ def public(session):
             "connection_id",
         )
     }
+    if session.get("improve"):
+        result["trial_task"] = (core.get("runs", session["run_id"]) or {}).get("task", "")
     result["preview"] = None
     proposal = session.get("proposal")
     if proposal and not proposal.get("error") and not session.get("applied_revision"):

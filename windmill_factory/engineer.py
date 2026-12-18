@@ -55,16 +55,18 @@ def diagnose(run_id):
     run = evidence.require_run(run_id)
     current = measure(run)
     previous = None
-    parent = evidence.record("runs", run["parent_run_id"]) if run.get("parent_run_id") else None
+    trial = run.get("engineer_source")
+    baseline = trial or run.get("parent_run_id")
+    parent = evidence.record("runs", baseline) if baseline and evidence.KEY.fullmatch(baseline) else None
     if (parent and parent["state"] == "completed" and parent["id"] != run_id
             and factories.for_run(parent) == factories.for_run(run)
             and parent["project_id"] == run["project_id"]
-            and factories.order_id(parent) == factories.order_id(run)
+            and (trial or factories.order_id(parent) == factories.order_id(run))
             and current["base"] and parent.get("base_sha") == current["base"]
-            and run.get("approval_digest") and parent.get("approval_digest") == run["approval_digest"]
+            and run.get("approval_digest") and (trial or parent.get("approval_digest") == run["approval_digest"])
             and parent.get("task") == run.get("task") and parent.get("flow", {}).get("storage") != "records"):
         candidate = measure(parent)
-        if (not candidate["issue"] and not current["issue"] and candidate["total"]
+        if trial or (not candidate["issue"] and not current["issue"] and candidate["total"]
                 and candidate["total"] == current["total"] and candidate["entry"] == current["entry"]):
             previous = candidate
     findings = []
@@ -78,7 +80,7 @@ def diagnose(run_id):
         findings.append("Trace rework to the first missed requirement and propose an earlier check.")
     if not findings:
         findings.append("Check whether assigned assertions cover negative cases before proposing any change.")
-    return {"current": current, "previous": previous, "findings": findings}
+    return {"current": current, "previous": previous, "findings": findings, "trial": bool(trial)}
 
 
 def validate(answer, before, existing_checks):
@@ -107,3 +109,16 @@ def validate(answer, before, existing_checks):
             old = before["stations"].get(key, {}).get("checks", [])
             if not isinstance(checks, list) or checks[:len(old)] != old:
                 raise ValueError("Keep every existing check in order.")
+
+
+def bind_trial(run, source_id):
+    """Keep the original input, with fresh plan approval and no remote delivery."""
+    source = evidence.require_run(source_id)
+    if (factories.for_run(source) != factories.for_run(run)
+            or any(source.get(k) != run[k] for k in ("project_id", "task", "base_sha"))
+            or source.get("run_inputs") or source.get("workflow_route")):
+        raise ValueError("An Engineer trial needs the original task and Git base of a standalone run.")
+    run["engineer_source"] = source_id
+    policy = run["flow"]["publish"]
+    if policy["mode"] != "none":
+        policy.update(mode="local", automatic=False, on_accept="record", on_reject="record", preview_resource="")
