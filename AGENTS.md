@@ -9,6 +9,9 @@ Write everything the Hub ships in English: interface, messages, prompts, generat
 documents, docs, code comments and tests. This applies regardless of the conversation
 language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
 
+[ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
+feature orders inform proposals, trials and changes to a production line.
+
 For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,
 worker routing and permissions. Explain gaps requiring custom code.
