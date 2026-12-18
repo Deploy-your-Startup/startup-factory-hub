@@ -117,7 +117,7 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
  put('line-rounds',flow.limits.rework===0?'Off':flow.limits.rework===1?'1 round':flow.limits.rework+' rounds');
  const scene=standardScene(flow,detail);
  const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
- const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
+ const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.resume_verify,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
   const requirements=new Map();
@@ -125,7 +125,15 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
    if(!requirements.has(part))requirements.set(part,[]);
    requirements.get(part).push(s.id);
   }
-  const parts=[...requirements].filter(([,ids])=>ids.every(id=>stationStatus(id,detail)==='passed')).map(([part])=>part);
+  // Verification retries inherit the candidate, not another visit to Build.
+  const inherited=run?.resume_verify&&!detail.steps.some(step=>
+   (flow.stations[step.stage]?.role||step.stage)==='rework');
+  const assembled=id=>{
+   const station=flow.stations[id];
+   return stationStatus(id,detail)==='passed'||
+    (inherited&&['implement','frontend'].includes(station.role||id));
+  };
+  const parts=[...requirements].filter(([,ids])=>ids.every(assembled)).map(([part])=>part);
   const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>s.display?.work||'none',selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name,sign:'Startup Factory'});
   $('factory-hall').style.setProperty('--scene-ratio',rendered.ratio);
   $('factory-hall').innerHTML=rendered.markup;
