@@ -277,7 +277,7 @@ def records_example():
         ("observe", "pass"),
         ("choose", "approve"),
     ]
-    assert steps[2]["result"]["checks"][0]["output"].strip() == "Goal reached"
+    assert steps[2]["result"]["checks"][0]["output"].strip() == "goal reached"
     assert final["project_id"] is None and final["branch"] is None and not final["published"]
     return run_id
 

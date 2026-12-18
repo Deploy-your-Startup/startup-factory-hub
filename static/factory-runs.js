@@ -14,7 +14,7 @@ const states = {
   running:['running','Working'], queued:['queued','Queued'],
   completed:['passed','Result ready'], stopped:['interrupted','Stopped']
 };
-const groups = ['Your turn', 'Stopped orders', 'In progress', 'History'];
+const groups = ['Your turn', 'Stopped orders and deliveries', 'In progress', 'History'];
 const date = new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'});
 const newest = (a,b) => b.created-a.created || (b.runId || b.job).localeCompare(a.runId || a.job);
 
