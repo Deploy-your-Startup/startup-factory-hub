@@ -26,6 +26,7 @@ main:has(.existing-run:not([hidden])) {padding-top:0}
 .existing-run #toggle-task {background:none; color:var(--accent); border:0; padding:4px 0}
 #run-details {grid-area:1/1; overflow-wrap:anywhere}
 #run-summary-title {cursor:pointer; color:var(--accent); font-weight:650; font-size:14px}
+#run-summary-title [role=timer] {display:inline-block; max-width:100%; font-variant-numeric:tabular-nums}
 [data-tone=passed] #run-summary-title {color:var(--g)}
 [data-tone=stopped] #run-summary-title {color:var(--r)}
 #run-details p {margin:4px 0; line-height:1.5}

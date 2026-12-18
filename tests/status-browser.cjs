@@ -92,7 +92,16 @@ async function checkProcessLayout(page,state){
  await page.setViewportSize({width:390,height:844});
  await timer.waitFor();
  if(await page.locator("#drawer-close").isVisible())await page.locator("#drawer-close").click();
- assert.equal(await timer.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+5,r.y+5)===el;}),true);
+ for(const width of [390,360,340,320]){
+  await page.setViewportSize({width,height:844});
+  const layout=await timer.evaluate(el=>{
+   const rect=el.getBoundingClientRect();
+   return {fragments:el.getClientRects().length,visible:document.elementFromPoint(rect.x+5,rect.y+5)===el,
+    fits:rect.right<=innerWidth};
+  });
+  assert.deepEqual(layout,{fragments:1,visible:true,fits:true},'Retry countdown at '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
  const initial=await timer.textContent();
  assert.match(initial,/Retry in [0-9]+ s/);
  await page.waitForFunction(t=>document.querySelector('#run-summary-title [role=timer]')?.textContent!==t,initial);
