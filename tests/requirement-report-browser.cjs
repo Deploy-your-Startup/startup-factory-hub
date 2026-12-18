@@ -35,6 +35,15 @@ async function exercise(browser, url, evidence, width) {
   try {
     // GIVEN a real local run with a successful verification and two stored evaluations
     await page.goto(url);
+    const engineer = page.getByRole('dialog', {name:'Factory Engineer'});
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    assert.match(await engineer.innerText(), /1 \/ 2/);
+    assert.ok(await engineer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await engineer.getByRole('button', {name:'Prepare agent request'}).click();
+    await page.locator('#coach-input').waitFor();
+    assert.match(await page.locator('#coach-input').inputValue(), /factory-interface.yaml/);
+    await page.keyboard.press('Escape');
     const open = page.getByRole('button', {name:'Requirement evidence'});
     // WHEN the owner opens the report from the completed run
     await open.click();

@@ -304,6 +304,7 @@
       <button type="button" id="toggle-task" aria-expanded="false" aria-controls="order-title" hidden>Show more</button>
     </div>
     <div class="order-actions">
+      <button id="engineer-open" class="quiet" type="button" aria-haspopup="dialog" aria-controls="engineer" hidden>Factory Engineer</button>
       <button id="review-comparison-open" class="quiet" type="button" aria-haspopup="dialog" aria-controls="review-comparison" hidden>Compare review variants</button>
       <button id="requirement-report-open" class="quiet" type="button" aria-haspopup="dialog" aria-controls="requirement-report" hidden>Requirement evidence</button>
       <button id="retry-order" class="primary" type="button" hidden>↻ Try again</button>
@@ -331,6 +332,18 @@
   <h2 id="run-inputs-title">Linked results</h2>
   <ul id="run-inputs-list"></ul>
 </section>
+<dialog id="engineer" class="requirement-report" aria-labelledby="engineer-title">
+  <form method="dialog" class="requirement-report-header">
+    <h2 id="engineer-title">Factory Engineer</h2>
+    <button type="submit" class="quiet">Close</button>
+  </form>
+  <p id="engineer-status" role="status" class="hint"></p>
+  <div id="engineer-body"></div>
+  <footer>
+    <button class="quiet" id="engineer-requirement-report">View test evidence</button>
+    <button class="quiet" id="engineer-review-comparison">View saved comparisons</button>
+  </footer>
+</dialog>
 <dialog id="requirement-report" class="requirement-report" aria-labelledby="requirement-report-title">
   <form method="dialog" class="requirement-report-header">
     <h2 id="requirement-report-title">Requirement evidence</h2>

@@ -44,3 +44,9 @@
 .requirement-report [data-verdict="linked"] { color: var(--accent); }
 .requirement-report [data-verdict="open"] { color: var(--orange); }
 .requirement-report [data-verdict="contradiction"] { color: var(--red); }
+
+#engineer table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#engineer :is(td, th) { padding: .35rem; border-bottom: 1px solid var(--border); text-align: right; }
+#engineer th:first-child { text-align: left; }
+#engineer article button, #engineer details { margin-top: .8rem; }
+#engineer footer { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: .5rem; }

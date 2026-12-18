@@ -169,6 +169,12 @@
   },
   {
     "method": "GET",
+    "path": "/runs/{run_id}/engineer",
+    "action": "run_engineer",
+    "body": null
+  },
+  {
+    "method": "GET",
     "path": "/runs/{run_id}/review-comparisons",
     "action": "run_review_comparisons",
     "body": null

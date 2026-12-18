@@ -1,0 +1,109 @@
+"""Read-only run diagnosis and restricted process proposals for the Factory agent."""
+
+from collections import Counter
+import hashlib
+import json
+
+from . import core, factories, monitoring, requirement_evaluation as evidence, usage
+
+
+def fingerprint(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
+
+
+def measure(run):
+    report = evidence.evaluate(run)
+    visits = []
+    for key in dict.fromkeys(run.get("history", [])):
+        if not isinstance(key, str) or not evidence.KEY.fullmatch(key):
+            continue
+        visit = evidence.record("steps", key)
+        if visit and visit.get("id") == key and visit.get("run_id") == run["id"]:
+            visits.append(visit)
+    metrics = monitoring.attempt_metrics(run, visits)
+    consumption = (usage.report(core.DATA, run, visits) or {}).get("summary", {})
+    events = run.get("tool_events", [])
+    counts = run.get("tool_counts")
+    if counts is None and 0 < len(events) < 200:
+        counts = Counter(event["decision"] for event in events)
+    gated = any(s.get("tool_policy") for s in run["flow"]["stations"].values())
+    unresolved = [s["id"] for s in report["scenarios"] if s["rule"]["verdict"] != "linked"]
+    models = {k: v.get("model") for k, v in run.get("station_providers", {}).items()}
+    models["default"] = run.get("provider", {}).get("model")
+    return {
+        **metrics,
+        "revision": report["revision"],
+        "base": report["facts"]["base_revision"],
+        "rule": report["rule"],
+        "assigned": report["counts"]["rule"]["linked"],
+        "total": len(report["scenarios"]),
+        "unresolved": unresolved,
+        "issue": report["issue"] or report["facts"]["evidence_issue"],
+        "wait": run.get("human_wait_seconds"),
+        "policy_denials": counts.get("deny", 0) if gated and counts is not None else None,
+        "owner_denials": counts.get("tool_deny", 0) if gated and counts is not None else None,
+        "models": models,
+        "harness": fingerprint(run["harness"]) if run.get("harness") else None,
+        "configuration": fingerprint(run["flow"]),
+        "total_tokens": consumption.get("total") if not consumption.get("total_missing") else None,
+        **{key: consumption.get(key) if not consumption.get(key + "_missing") else None
+           for key in ("api_usd", "reported_usd")},
+    }
+
+
+def diagnose(run_id):
+    run = evidence.require_run(run_id)
+    current = measure(run)
+    previous = None
+    parent = evidence.record("runs", run["parent_run_id"]) if run.get("parent_run_id") else None
+    if (parent and parent["state"] == "completed" and parent["id"] != run_id
+            and factories.for_run(parent) == factories.for_run(run)
+            and parent["project_id"] == run["project_id"]
+            and factories.order_id(parent) == factories.order_id(run)
+            and current["base"] and parent.get("base_sha") == current["base"]
+            and run.get("approval_digest") and parent.get("approval_digest") == run["approval_digest"]
+            and parent.get("task") == run.get("task") and parent.get("flow", {}).get("storage") != "records"):
+        candidate = measure(parent)
+        if (not candidate["issue"] and not current["issue"] and candidate["total"]
+                and candidate["total"] == current["total"] and candidate["entry"] == current["entry"]):
+            previous = candidate
+    findings = []
+    if current["issue"] or not current["total"]:
+        findings.append("Recover missing plan or check evidence before judging coverage.")
+    if current["unresolved"]:
+        findings.append("Check missing test references and assertions for the unresolved scenarios.")
+    if current["policy_denials"] or current["owner_denials"]:
+        findings.append("Inspect denied requests and document available actions without broadening access.")
+    if current["rework"]:
+        findings.append("Trace rework to the first missed requirement and propose an earlier check.")
+    if not findings:
+        findings.append("Check whether assigned assertions cover negative cases before proposing any change.")
+    return {"current": current, "previous": previous, "findings": findings}
+
+
+def validate(answer, before, existing_checks):
+    """Allow additive verification and instruction patches, never general YAML replacement."""
+    if any(answer.get(k) is not None for k in ("factory", "configuration")):
+        raise ValueError("Factory Engineer requires a narrow patch. Keep the existing line and approvals.")
+    if answer.get("line_changes") not in (None, {"second_review": True}):
+        raise ValueError("Only enabling a second review is supported.")
+    edits = answer.get("additional_checks")
+    if edits is not None and (not isinstance(edits, list) or edits[:len(existing_checks)] != existing_checks):
+        raise ValueError("Keep the existing check stations and their order.")
+    patch = answer.get("patch") if answer.get("patch") is not None else {}
+    if not isinstance(patch, dict) or set(patch) - {"stations", "interface_additions"}:
+        raise ValueError("Only station instructions, additional checks and interface actions are supported.")
+    extra = patch.get("interface_additions", {})
+    if not isinstance(extra, dict) or set(extra) - {"actions"}:
+        raise ValueError("Only named actions can be added to the interface.")
+    stations = patch.get("stations", {})
+    if not isinstance(stations, dict):
+        raise ValueError("Expected station patches.")
+    for key, edits in stations.items():
+        if not isinstance(edits, dict) or set(edits) - {"instructions", "checks"}:
+            raise ValueError("Keep the existing tools, budgets, models and permissions.")
+        if "checks" in edits:
+            checks = edits["checks"]
+            old = before["stations"].get(key, {}).get("checks", [])
+            if not isinstance(checks, list) or checks[:len(old)] != old:
+                raise ValueError("Keep every existing check in order.")

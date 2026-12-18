@@ -21,6 +21,10 @@ def record(run_id, job_id, event):
         run = core.get("runs", run_id)
         if run.get("step") != job_id or run["state"] != "running":
             raise ValueError("This tool visit has ended.")
+        if "tool_counts" in run:
+            counts = run["tool_counts"]
+            decision = event["decision"]
+            counts[decision] = counts.get(decision, 0) + 1
         run["tool_events"] = (run.get("tool_events", []) + [event])[-200:]
         core.put("runs", run_id, run)
 

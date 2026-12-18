@@ -353,3 +353,41 @@ def test_rename_keeps_comments_and_only_changes_one_line():
     renamed = deepcopy(after)
     renamed["stations"]["specify"]["label"] = "yes: #2"
     assert patch_document(result, after, renamed) == result.replace('"Example"', '"yes: #2"')
+
+
+def test_engineer_proposes_both_git_files_without_changing_permissions(workspace):
+    # GIVEN a completed order and a real startup checkout
+    project = core.get("projects", "original")
+    repo = core.mirror(project)
+    sha = project["sha"]
+    run = dict(id="sample", state="completed", project_id="original", factory_id="hall",
+               task="Check groups", created=1, finished=5, flow=core.FLOW, sha=sha,
+               base_sha=sha, spec_path="spec", history=[], messages=[], provider={}, rework=1)
+    workspace.records[store.record_path("runs", "sample")] = run
+    request = dict(run_id="sample", factory_id="hall", improve=True)
+    workspace.proposal.update(patch={
+        "interface_additions": {"actions": {"checks.groups": {"argv": ["make", "groups"]}}},
+        "stations": {"verify": {"checks": ["checks.test", "checks.groups"]}},
+    })
+    # WHEN the agent proposes an interface action and a line edit
+    session = coach.discuss("Check group isolation", **request)
+    proposal = session["proposal"]
+    assert not proposal["error"]
+    assert workspace.context["engineer"]["current"]["duration"] == 4
+    assert "b/factory-interface.yaml" in proposal["diff"] and "b/factory.yaml" in proposal["diff"]
+    assert core.git(repo, "rev-parse", "HEAD") == sha
+    assert coach.for_order(core.get("factories", "hall"), session["id"], proposal["id"])
+    workspace.proposal = {"reply": "Proposed second review.", "line_changes": {"second_review": True}}
+    second = coach.discuss("Add a second review", **request)
+    assert not second["proposal"]["error"]
+    assert "second_review" in second["preview"]["effective_after"]["stations"]
+    workspace.proposal = {"reply": "Removed checks.", "patch": {"stations": {"verify": {"checks": []}}}}
+    blocked = coach.discuss("Remove tests", **request)
+    assert "Keep every existing check" in blocked["proposal"]["error"]
+    # THEN a follow-up cannot bypass restrictions or save an earlier proposal
+    workspace.proposal.update(patch={"stations": {"implement": {"tool_policy": {"shell": "allow"}}}})
+    refused = coach.discuss("Open shell", session_id=session["id"], run_id="sample", factory_id="hall")
+    assert "permissions" in refused["proposal"]["error"]
+    with pytest.raises(ValueError):
+        coach.apply(session["id"], proposal["id"])
+    assert core.git(repo, "rev-parse", "HEAD") == sha

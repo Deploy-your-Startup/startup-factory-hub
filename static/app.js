@@ -6,6 +6,7 @@ import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
+import {updateEngineer} from './engineer.js';
 import {updateRequirementReport} from './requirement-report.js';
 import {updateReviewComparison} from './review-comparison.js';
 import {runModel,modelLabel} from './run-model.js';
@@ -281,6 +282,7 @@ async function refresh(force=false){
  $('order-title').textContent=detail?.run.task||(experiment.preview?'Plan product experiment':'What would you like to build?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateRunView(detail?.run,selectRun,state.runs);
+ updateEngineer(detail?.run, api);
  updateRequirementReport(detail?.run, api);
  updateReviewComparison(detail?.run, api);
  showUsage(detail);

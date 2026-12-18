@@ -77,6 +77,9 @@ def main():
         final = wait("completed")
         assert model.calls.count("dispatch") == 1
         assert [e["decision"] for e in final["tool_events"]] == ["tool_deny", "tool_once", "tool_deny"]
+        report = call("run_engineer", run_id=rid)["current"]
+        assert report["owner_denials"] == 2 and report["policy_denials"] == 0
+        assert report["interventions"] == 4
         print("Completed", rid, flush=True)
 
 

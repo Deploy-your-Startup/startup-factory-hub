@@ -431,6 +431,7 @@ def start_run(
             factory_id=factory["id"],
             order_id=run_id,
             metrics_version=1,
+            tool_counts={},
             pricing=usage.CATALOG,
             human_events=[],
             human_wait_seconds=0,
