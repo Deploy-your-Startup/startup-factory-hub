@@ -89,3 +89,7 @@
  #property-panel-sandbox fieldset{display:flex;flex-direction:column;gap:12px}
  #property-panel-sandbox .primary{justify-self:stretch}
 }
+
+.skill-form .tool-policy{grid-template-columns:minmax(0,1fr)}
+.policy-rows label{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;border-bottom:1px solid #42464b;margin:0;padding:10px 0}
+.policy-rows span{overflow-wrap:anywhere}.policy-rows select{max-width:100%;width:180px}

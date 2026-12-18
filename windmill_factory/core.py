@@ -546,7 +546,9 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
 def public_run(run):
     from windmill_factory import model_registry
 
-    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing")} | {
+    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing",
+                                                        "tool_answer", "tool_grants", "tool_submitted")
+            and (k != "tool_request" or run["state"] == "needs_input")} | {
         "factory_id": factories.for_run(run),
         "order_id": factories.order_id(run),
         "human_request": human_request(run),
@@ -591,6 +593,9 @@ def human_request(run):
         }
     if run["state"] != "needs_input":
         return None
+    if run.get("tool_request"):
+        return dict(station=run["stage"], kind="tool", step_id=run["step"], questions=[],
+                    summary="Review tool request")
     # Feedback notifications keep only a summary; the actual question belongs to its source visit.
     source = next(
         (s for s in reversed(run_steps(run["id"])) if (s.get("result") or {}).get("status") == "questions"),

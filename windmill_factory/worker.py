@@ -250,7 +250,9 @@ def execute_agent(config, model_request):
     ]
     resume = config.get("resume", {})
     messages = resume.get("messages", messages)
+    from . import tool_gate
     pending = resume.get("pending")
+    offset = resume.get("tool_offset", 0)
     for turn in range(resume.get("turn", 0), config["max_turns"]):
         if pending is None:
             config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
@@ -268,7 +270,8 @@ def execute_agent(config, model_request):
                 raise Pause()
         else:
             message, pending = pending, None
-        messages.append(message)
+        if not offset:
+            messages.append(message)
         calls = message.get("tool_calls") or []
         if not calls:
             content = message.get("content") or ""
@@ -303,15 +306,31 @@ def execute_agent(config, model_request):
             if runtime.access:
                 result["harness_events"] = runtime.events
             return result
-        for call in calls:
+        if offset and not 0 < offset <= len(calls):
+            raise ValueError("Invalid pending tool position.")
+        for index, call in enumerate(calls):
+            if offset and index < offset - 1:
+                continue
             name = call["function"]["name"]
             args = json.loads(call["function"]["arguments"])
-            if name == "shell" and runtime.access.get("tools") is None and not runtime.missing():
+            try:
+                refused = tool_gate.check(config, runtime, name, args)
+            except tool_gate.Pause:
+                config["resume"].update(messages=messages, turn=turn, pending=message,
+                                        tool_offset=index + 1, harness_events=runtime.events.copy())
+                raise
+            if refused is not None:
+                result = refused
+            elif (name == "shell" and runtime.access.get("tools") is None and not runtime.missing()
+                  and "tools" not in config.get("tool_station", {})):
                 result = shell(args["command"])
                 print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
             else:
                 result = runtime.invoke(name, args)
+            if note := config.pop("tool_feedback", ""):
+                result = {**result, "feedback": note}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+        offset = 0
     return {
         "status": "failed",
         "error_kind": "turn_limit",

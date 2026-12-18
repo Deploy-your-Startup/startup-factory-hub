@@ -23,6 +23,7 @@ worker=("${compose[@]}" exec -T worker .venv/bin/python)
   --base-url http://windmill:8000 --password-file /factory-data/admin-password
 "${worker[@]}" tests/native/claude_signin.py
 "${worker[@]}" tests/native/gate_resume.py
+"${worker[@]}" tests/native/tool_gate_live.py
 
 # Run separately when Docker supports isolated IPv6 bridges and outbound HTTPS.
 if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 || "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then

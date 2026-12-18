@@ -63,3 +63,8 @@
 .process-setup:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:20px;margin:16px 0;padding:18px;border:1px solid var(--accent);border-radius:12px;overflow-wrap:anywhere}
 .process-setup p{margin:8px 0 0}.process-setup .dialog-error:empty{display:none}.process-setup button{flex-shrink:0}
 @media(max-width:600px){.process-setup:not([hidden]){flex-direction:column;align-items:stretch}}
+
+.tool-preview,.tool-history code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate;padding:12px;background:#1a1b1d;border-radius:8px;line-height:1.55;font-size:13px}
+.tool-history{margin:12px 0;overflow-wrap:anywhere}.tool-history summary{cursor:pointer;font-weight:600}.tool-history article{margin-top:12px}
+.tool-options{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin-top:12px}.tool-options button{white-space:normal;max-width:100%}
+.chat-request:has(.tool-preview){overflow-wrap:anywhere;min-width:0}.chat-request textarea{width:100%;margin-top:6px}

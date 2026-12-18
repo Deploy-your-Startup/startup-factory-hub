@@ -1,3 +1,4 @@
+import {policyFields} from './tool-access.js';
 const local='skills.codex.';
 const labels={skills:'Skills',available_skills:'Packages on demand',tools:'Project actions',inputs:'Project files',before:'Scripts before',after:'Scripts after'};
 const el=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
@@ -31,6 +32,10 @@ export async function openSkills(panel,c,stage,hooks,equal){
   const form=el('form','','skill-form'),save=el('button','Save selection','primary');
   save.type='submit';save.disabled=true;
   const groups=choices(config,stage),draft={},changes={};
+  const policy=policyFields(station,()=>changes.tools??station.tools,value=>{
+   if(equal(value,station.tool_policy||{}))delete changes.tool_policy;else changes.tool_policy=value;
+   save.disabled=c.pending||!Object.keys(changes).length;
+  },c.pending);
   const update=key=>{
    if(equal(draft[key],station[key]||[]))delete changes[key];else changes[key]=draft[key];
    save.disabled=c.pending||!Object.keys(changes).length;
@@ -54,11 +59,11 @@ export async function openSkills(panel,c,stage,hooks,equal){
     input.type='checkbox';input.value=id;input.checked=selected.includes(id);
     input.onchange=()=>{
      if(input.checked)selected.push(id);else selected.splice(selected.indexOf(id),1);
-     number();update(key);
+     number();update(key);if(key==='tools')policy.refresh();
     };
     body.append(el('strong',name),el('small',detail));rows.push([id,badge]);row.append(input,body,badge);group.append(row);
    }
-   number();form.append(group);
+   number();form.append(group);if(key==='tools')form.append(policy.box);
   }
   status.textContent=c.pending?'Preview · Apply the proposal first or start a new conversation.':
    'The order follows your selection. Applies to new orders and attempts in this factory.';

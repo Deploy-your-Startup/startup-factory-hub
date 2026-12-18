@@ -58,6 +58,9 @@ async function checkProcessLayout(page,state){
    return route.fulfill({json:{revision:1}});
   }
   if(url.pathname==='/api/model-providers/p/models')return route.fulfill({json:{provider_id:'p',provider_name:'Test',models:['first','second'],efforts:{second:['low','high']}}});
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.kind==='tool'){
+   detail.answer=route.request().postDataJSON();return route.fulfill({json:{}});
+  }
   if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.kind==='questions'){
    draftReply=route.request().postDataJSON();return route.fulfill({json:{}});
   }
@@ -306,6 +309,7 @@ async function checkProcessLayout(page,state){
  assert.ok(await page.locator('#factory-hall .tool-inspect').isVisible());
  assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ await require('./tool-access.cjs').decisions(page,detail);
  // GIVEN a rough idea WHEN the owner requests a draft THEN only the pinned question is answered.
  detail.run={...detail.run,state:'needs_input',stage:'specify',human_request:{kind:'questions',station:'specify',step_id:'1',draft_offer:true,questions:[{question:'Does the order fit?',context:'Change the mobile view only.',options:['Draft ticket']}]}};
  await page.locator('#human-attention').filter({hasText:'Does the order fit?'}).waitFor();
@@ -412,6 +416,7 @@ async function checkProcessLayout(page,state){
  await page.getByRole('button',{name:'Open factory configuration',exact:true}).focus();await page.keyboard.press('Enter');try{await page.locator('#factory-designer').waitFor({state:'visible',timeout:10000});}catch(error){console.error(await page.evaluate(()=>({view:sessionStorage.getItem('factory-view'),toast:document.getElementById('toast').textContent,focus:document.activeElement?.getAttribute('aria-label')})));throw error;}await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
  await page.locator('#designer-hall a[href="#configure-implement"]').click();
+ await require('./tool-access.cjs').editor(page,()=>savedBudget);
  // GIVEN default isolation WHEN selecting restricted HTTPS THEN the Git proposal targets this station only.
  await page.getByRole('tab',{name:'Sandbox',exact:true}).click();
  const sandbox=page.locator('#property-panel-sandbox');

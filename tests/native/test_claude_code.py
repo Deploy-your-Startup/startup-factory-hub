@@ -209,3 +209,18 @@ def test_undeclared_tools_and_unfinished_turns_are_rejected():
         claude_client.response(stream(text, subtype="error_during_execution"), tools)
     with pytest.raises(ValueError, match="could not complete"):
         claude_client.response(stream(text).splitlines()[0], tools)
+
+
+@needs_cli
+def test_gated_undeclared_call_returns_only_a_non_executable_name(tmp_path, monkeypatch):
+    # GIVEN an actual Claude CLI attached to the local synthetic endpoint
+    with boundary(tmp_path, monkeypatch) as server:
+        server.blocks = [call(1, "private-argument", "Bash")]
+        # WHEN the model asks for a built-in that the station never declared
+        result = providers.chat_completion({**PROVIDER, "_tool_gate": True},
+                                           {"messages": MESSAGES, "tools": TOOLS})
+        # THEN the worker can display a denial and ask for guidance without exposing the payload
+        tool = result["choices"][0]["message"]["tool_calls"][0]["function"]
+        assert tool["name"] == "unavailable"
+        assert json.loads(tool["arguments"]) == {"tool": "Bash"}
+        assert "private-argument" not in json.dumps(result)

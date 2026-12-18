@@ -173,10 +173,10 @@ def completion(provider, payload):
             raise ValueError("Claude Code is missing on the Factory Hub server. Please install it.") from None
         except subprocess.TimeoutExpired:
             raise ValueError("Claude Code did not respond in time. Please try again.") from None
-    return response(process.stdout, tools)
+    return response(process.stdout, tools, gated=provider.get("_tool_gate", False))
 
 
-def response(output, tools):
+def response(output, tools, *, gated=False):
     text, calls, model, result = [], [], None, None
     for line in output.splitlines():
         try:
@@ -199,7 +199,11 @@ def response(output, tools):
             elif block["type"] == "tool_use":
                 name = block["name"].removeprefix(PREFIX)
                 if not block["name"].startswith(PREFIX) or name not in tools:
-                    raise ValueError("Claude Code requested a tool that has not been approved.")
+                    if not gated:
+                        raise ValueError("Claude Code requested a tool that has not been approved.")
+                    from .tool_gate import unavailable
+                    calls.append(unavailable(block["id"], block["name"]))
+                    continue
                 function = {"name": name, "arguments": json.dumps(block["input"])}
                 calls.append({"id": block["id"], "type": "function", "function": function})
     finished = {"success"} | ({"error_max_turns"} if calls else set())

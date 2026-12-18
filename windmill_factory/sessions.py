@@ -7,7 +7,7 @@ import time
 from windmill_factory import budgets, core, recovery, usage
 
 
-def record(step, run, messages):
+def credentials(step, run):
     project = core.get("projects", run["project_id"]) or {}
     secrets = [
         core.UI_TOKEN,
@@ -19,6 +19,12 @@ def record(step, run, messages):
 
     secrets += [p.get("api_key") for p in run.get("station_providers", {}).values()]
 
+    return [s for s in secrets if s]
+
+
+def record(step, run, messages):
+    secrets = credentials(step, run)
+
     def clean(value):
         value = str(value)
         for secret in secrets:
@@ -26,6 +32,7 @@ def record(step, run, messages):
                 value = value.replace(secret, "[Credentials hidden]")
         return value[:40000]
 
+    protected = run.get("flow", {}).get("stations", {}).get(step["stage"], {}).get("tool_policy")
     events = []
     for message in messages:
         role = message.get("role")
@@ -52,8 +59,8 @@ def record(step, run, messages):
                 events.append(
                     {
                         "role": "tool_call",
-                        "title": "Tool · " + clean(function.get("name", "")),
-                        "text": clean(function.get("arguments", "")),
+                        "title": "Tool · " + clean(function.get("name", "")) if not protected else "Tool request",
+                        "text": clean(function.get("arguments", "")) if not protected else "See tool activity.",
                     }
                 )
         elif role == "tool":
@@ -82,7 +89,10 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
             core.DATA / "jobs" / step["id"] / "usage",
             selected,
             run.get("pricing", usage.CATALOG),
-            lambda: core.model_request(payload, selected, write_workspace=write_workspace),
+            lambda: core.model_request(
+                payload, {**selected, "_tool_gate": True}
+                if station.get("tool_policy") else selected, write_workspace=write_workspace,
+            ),
         )
 
     if remaining:

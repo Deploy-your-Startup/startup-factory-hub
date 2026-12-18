@@ -295,6 +295,12 @@ def completion(provider, payload, *, write_workspace=None):
                         ],
                     }
                 client.reject(event)
+                if (provider.get("_tool_gate") and method == "item/tool/call"
+                        and params.get("threadId") == thread and params.get("turnId") == turn):
+                    from .tool_gate import unavailable
+                    denied = unavailable(params["callId"], params.get("tool", "unknown"))
+                    message = {"role": "assistant", "content": None, "tool_calls": [denied]}
+                    return {"usage": usage, "choices": [{"message": message}]}
                 raise ValueError("Codex requested a tool that has not been approved.")
             if params.get("threadId") != thread:
                 continue
