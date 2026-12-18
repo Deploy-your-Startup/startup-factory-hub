@@ -180,6 +180,10 @@ class Boundary(BaseHTTPRequestHandler):
         elif path.startswith("/resources/update_value/"):
             self.server.records[path.removeprefix("/resources/update_value/")] = payload["value"]
             self.send_json({})
+        elif path.startswith("/jobs/run_wait_result/p/f/factory/"):
+            action = path.removeprefix("/jobs/run_wait_result/p/f/factory/")
+            assert action in {"state", "run"}
+            self.send_json(entry.call(action, json.loads(payload["payload"])))
         elif path.startswith("/jobs/run/p/f/factory/"):
             action = path.removeprefix("/jobs/run/p/f/factory/")
             job = str(uuid.uuid4())

@@ -5,6 +5,7 @@ from contextvars import ContextVar
 import copy
 import fcntl
 import hashlib
+import json
 import os
 import re
 import threading
@@ -136,24 +137,36 @@ def put(table, key, value):
     _cache[(table, key)] = copy.deepcopy(value)
 
 
+def resource_keys(table, match=None):
+    prefix = record_path(table, "placeholder").removesuffix("placeholder")
+    # Windmill OSS 1.910 applies JSON containment to the stored value. The
+    # list response contains metadata only. Read values of matching rows.
+    query = "/resources/list?per_page=100&path_start=" + quote(prefix, safe="")
+    if match:
+        query += "&value=" + quote(json.dumps(match), safe="")
+    page = 1
+    while True:
+        rows = request("GET", api(query + "&page=" + str(page)))
+        for row in rows:
+            if row["path"].startswith(prefix):
+                yield row["path"][len(prefix):]
+        if len(rows) < 100:
+            break
+        page += 1
+
+
+def steps_for_run(run_id):
+    if "steps" in _listed:
+        return all_items("steps")
+    # A partial lookup must never mark the whole table as loaded.
+    return [step for key in resource_keys("steps", {"run_id": run_id})
+            if (step := get("steps", key)) is not None]
+
+
 def items_by_key(table):
     if table not in _listed:
-        prefix = record_path(table, "placeholder").removesuffix("placeholder")
-        page = 1
-        while True:
-            rows = request(
-                "GET",
-                api(
-                    "/resources/list?per_page=100&page=" + str(page) + "&path_start=" + quote(prefix, safe="")
-                ),
-            )
-            for row in rows:
-                if row["path"].startswith(prefix):
-                    key = row["path"][len(prefix) :]
-                    get(table, key)
-            if len(rows) < 100:
-                break
-            page += 1
+        for key in resource_keys(table):
+            get(table, key)
         _listed.add(table)
     return {
         key: copy.deepcopy(value) for (kind, key), value in _cache.items() if kind == table and value is not None

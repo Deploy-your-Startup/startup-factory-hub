@@ -647,7 +647,7 @@ def human_request(run):
 
 
 def run_steps(run_id):
-    return sorted([s for s in all_items("steps") if s["run_id"] == run_id], key=lambda s: s["created"])
+    return sorted([s for s in store.steps_for_run(run_id) if s["run_id"] == run_id], key=lambda s: s["created"])
 
 
 def public_step(step):

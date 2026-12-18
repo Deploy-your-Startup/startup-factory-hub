@@ -30,6 +30,12 @@ export async function nativeApi(path, body, token, method) {
     const text = await response.text();
     try { return JSON.parse(text); } catch { return text; }
   }
+  if (settings.localAccess && ['state','run'].includes(operation)) {
+    const output = await request('/jobs/run_wait_result/p/f/factory/' + operation, {payload:JSON.stringify(payload)});
+    if (output?.error) throw Object.assign(new Error(output.error.detail), {status:output.error.status});
+    if (!output?.data) throw new Error('Windmill could not load the requested data.');
+    return output.data;
+  }
   const job = await request('/jobs/run/p/f/factory/' + operation, {payload:JSON.stringify(payload)});
   // Check frequently during the first paint, then resume normal job backoff.
   const opening = operation === 'state' && payload.initial === 'true';

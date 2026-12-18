@@ -3,6 +3,8 @@
 from windmill_factory.errors import ActionError as HTTPException
 
 import os
+import json
+import hashlib
 
 
 import yaml
@@ -139,9 +141,37 @@ def factory_view(factory, link=None, *, mirrored=False):
     }
 
 
-def state(initial: bool = False):
+def state(initial: bool = False, compact: bool = False, revision: str = ""):
     with store.connection_pool():
-        return workspace_state(initial)
+        data = workspace_state(initial)
+    if not compact:
+        return data
+    data["runs"] = [run_summary(run) for run in data["runs"]]
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    if revision == digest:
+        return {"unchanged": True, "revision": digest}
+    return {**data, "revision": digest}
+
+
+def run_summary(run):
+    """Keep the board, order picker, release receipts and review fields."""
+    summary = {k: run[k] for k in (
+        "id", "factory_id", "order_id", "project_id", "task", "created", "state",
+        "stage", "human_request", "release_decision", "delivery", "product_review",
+        "run_inputs", "sha", "attempt", "retry_of", "updated",
+    ) if k in run}
+    # Details can change even after completion, for example on publication.
+    summary["revision"] = hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
+    flow = run["configuration"]["flow"]
+    summary["configuration"] = {"flow": {
+        "purpose": flow.get("purpose"), "line_label": flow.get("line_label"),
+        "routing": bool(flow.get("routing") or flow.get("release_check") or run.get("workflow_route")),
+        "stations": {key: {"label": stage.get("label"), "number": stage.get("number")}
+                     for key, stage in flow.get("stations", {}).items()},
+    }}
+    if run.get("run_inputs"):
+        summary["configuration"]["flow"] = flow
+    return summary
 
 
 def workspace_state(initial):
@@ -514,6 +544,11 @@ def retry_run(run_id: str):
 
 
 def run(run_id: str):
+    with store.connection_pool():
+        return run_detail(run_id)
+
+
+def run_detail(run_id):
     if run_id.startswith("portfolio-"):
         return portfolio_runs.report(run_id.removeprefix("portfolio-"))
     result = core.get("runs", run_id)
