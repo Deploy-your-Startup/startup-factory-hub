@@ -98,6 +98,10 @@ For factory-wide conversations, use the factory and recent_orders context even w
 The readable change summary is derived from your actual configuration, not from claims in your reply.
 Feature planning documents in a frozen run are read-only context; never claim to have edited them.
 After an applied proposal, the operator can keep discussing changes against the updated configuration.
+When engineer is supplied, use a patch, append additional_checks or enable second_review only.
+Preserve all checks in order. Append named checks or
+edit station instructions. Only propose new interface actions backed by existing project commands.
+Do not change permissions, tools, approvals, delivery or budgets. Test assignment is not behavior proof.
 Return ONLY JSON: {"reply": "explanation and next step", "configuration": "full YAML" or null,
 "patch": object or null, "line_changes": object or null (only requested switches), "additional_checks": array or null, "factory": {"name": "optional new name", "project_id": "optional existing repository ID"} or null}.
 """
@@ -440,12 +444,15 @@ def public(session):
             "applied_revision",
             "process_commit",
             "initialization",
+            "improve",
             "retry_run_id",
             "model",
             "provider_id",
             "connection_id",
         )
     }
+    if session.get("improve"):
+        result["trial_task"] = (core.get("runs", session["run_id"]) or {}).get("task", "")
     result["preview"] = None
     proposal = session.get("proposal")
     if proposal and not proposal.get("error") and not session.get("applied_revision"):
@@ -558,6 +565,7 @@ def discuss(
     connection_id=None,
     process_scope=None,
     initialize=False,
+    improve=False,
 ):
     with core.LOCK:
         from . import process_files
@@ -588,6 +596,11 @@ def discuss(
                 "This conversation belongs to another factory or another process."
             )
         initialize = initialize or (session.get("initialization", False) and not session.get("applied_revision"))
+        improve = improve or session.get("improve", False)
+        if improve and (initialize or not factory_id or not run or run["state"] != "completed"
+                        or session.get("run_id") != run_id or factory["project_id"] != run["project_id"]
+                        or (session_id and not session.get("improve"))):
+            raise ValueError("Start a separate improvement for the completed run and its original project.")
         if initialize:
             if not factory_id or run_id or stage or not config.get("missing_files"):
                 raise ValueError("Initialization needs a connected startup with missing process files.")
@@ -598,6 +611,10 @@ def discuss(
         ]
         if run:
             supplied_context = context(run, stage, config)
+            if improve:
+                from . import engineer
+
+                supplied_context["engineer"] = engineer.diagnose(run_id)
         else:
             project = core.get("projects", factory["project_id"]) if factory["project_id"] else None
             documents = {}
@@ -784,6 +801,8 @@ def discuss(
         change_list = []
         revision = None
         try:
+            if improve:
+                engineer.validate(answer, details.get("effective", editable), supplied_context["additional_checks"])
             next_meta = metadata(answer.get("factory"), factory)
             if initialize and next_meta != metadata(None, factory):
                 raise ValueError("Initialization changes only the missing process files, not the factory assignment.")
@@ -903,6 +922,7 @@ def discuss(
         proposal["id"] = hashlib.sha256(json.dumps(proposal, sort_keys=True).encode()).hexdigest()
     session.update(
         initialization=initialize,
+        improve=improve,
         messages=session["messages"]
         + [
             {"role": "user", "content": scrub(message)},

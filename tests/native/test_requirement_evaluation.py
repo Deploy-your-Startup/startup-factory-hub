@@ -42,6 +42,16 @@ def test_green_search_and_open_empty_state(factory, tmp_path):
     repo = core.mirror({"id": PROJECT})
     refs = core.git(repo, "show-ref")
 
+    # WHEN the engineer reads the same run through the native action
+    analysis = entry.call("run_engineer", {"run_id": RUN})["data"]
+    assert analysis["current"]["assigned"] == 1
+    assert analysis["current"]["unresolved"] == ["SEARCH-EMPTY"]
+    assert analysis["current"]["total"] == 2
+    assert analysis["current"]["policy_denials"] is None
+    assert analysis["current"]["reported_usd"] is None
+    assert analysis["previous"] is None and "secret_" not in json.dumps(analysis)
+    assert entry.call("run_engineer", {"run_id": "../fixture"})["error"]["status"] == 404
+
     # WHEN the CLI evaluates the same run twice, once against the local model boundary
     first = read(run_cli())
     second = read(run_cli(endpoint, "fixture-evaluator"))

@@ -431,6 +431,7 @@ def start_run(
             factory_id=factory["id"],
             order_id=run_id,
             metrics_version=1,
+            tool_counts={},
             pricing=usage.CATALOG,
             human_events=[],
             human_wait_seconds=0,
@@ -440,6 +441,12 @@ def start_run(
             stopped=False,
             published=False,
         )
+        if coach_session:
+            session = coach.read(coach_session)
+            if session.get("improve"):
+                from . import engineer
+
+                engineer.bind_trial(run, session["run_id"])
         if flow.get("engine"):
             from windmill_factory import recovery
 
@@ -519,6 +526,8 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
         source = get("runs", run_id)
         if not source:
             raise ValueError("Order not found.")
+        if source.get("engineer_source"):
+            raise ValueError("Repeat a Factory Engineer trial from its reviewed proposal.")
         if source["flow"].get("storage") == "records":
             raise ValueError("Start a new attempt from the original order.")
         factory_id = factories.for_run(source)

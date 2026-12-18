@@ -127,4 +127,5 @@ def test_remember_applies_to_identical_call_only(tmp_path):
         assert execution.execute_stage(rid, "implement")["status"] == "pass"
         assert server.turns == 2 and target.read_text() == "aa"
         final = core.get("runs", rid)
+        assert final["tool_counts"] == {"tool_run": 1, "remembered": 1, "tool_deny": 1}
         assert [event["decision"] for event in final["tool_events"]] == ["tool_run", "remembered", "tool_deny"]

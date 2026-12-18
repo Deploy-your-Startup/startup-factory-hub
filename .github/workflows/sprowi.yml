@@ -34,6 +34,7 @@ jobs:
       - name: Compare configured lines with the floor, cards and designer in Chrome
         run: |
           npm ci --ignore-scripts
+          CHROMIUM_PATH="$(command -v google-chrome)" npm run test:requirements
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-floor-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/status-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/product-review-browser.cjs

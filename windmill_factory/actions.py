@@ -548,6 +548,12 @@ def create_run_evaluation(run_id: str):
     return create_report_for_run(run_id)
 
 
+def run_engineer(run_id: str):
+    from .engineer import diagnose
+
+    return diagnose(run_id)
+
+
 def run_evaluations(run_id: str):
     from windmill_factory.requirement_evaluation import reports_for_run
 
@@ -782,6 +788,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
 
 
 class CoachRequest(BaseModel):
+    improve: StrictBool = False
     initialize: StrictBool = False
     process_scope: str | None = None
     run_id: str | None = None
