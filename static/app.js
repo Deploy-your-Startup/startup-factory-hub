@@ -18,6 +18,7 @@ import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,showRuns,ent
 import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome} from './board-navigation.js';
 import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
 import {initRepositoryUi} from './repository-ui.js';
+import {updateProjectRegistryUi} from './project-registry-ui.js';
 import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
 import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
 import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
@@ -262,7 +263,9 @@ async function refresh(force=false,reuse=false){
   if(sequence!==refreshSequence)return;
   lastWorkspaceCheck=Date.now();
   if(next.unchanged){
-   if(!activeId||!inProgress(detail?.run))return;
+   // Registry sync and monitoring have independent timers.
+   updateProjectRegistryUi();
+   if(!activeId||!inProgress(detail?.run)){updateWorkspace();return;}
   }else state=next;
  }
  $('auth-wall').hidden=true;
@@ -460,7 +463,7 @@ function refreshVisible(){
  const active=state?.runs.some(inProgress)||inProgress(detail?.run)||
   state?.portfolio?.halls?.some(hall=>['running','queued'].includes(hall.receipt?.outcome));
  // Keep live board updates responsive. Back off on idle detail and settings screens.
- if(state?.revision&&!active&&viewMode!=='home'&&Date.now()-lastWorkspaceCheck<15000)return;
+ if(state?.revision&&!active&&viewMode!=='home'&&viewMode!=='monitoring'&&Date.now()-lastWorkspaceCheck<15000)return;
  refresh();
 }
 document.addEventListener('visibilitychange',()=>{lastWorkspaceCheck=0;refreshVisible();});

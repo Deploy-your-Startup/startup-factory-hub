@@ -160,6 +160,8 @@ def run_summary(run):
         "stage", "human_request", "release_decision", "delivery", "product_review",
         "run_inputs", "sha", "attempt", "retry_of", "updated",
     ) if k in run}
+    # Details can change even after completion, for example on publication.
+    summary["revision"] = hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
     flow = run["configuration"]["flow"]
     summary["configuration"] = {"flow": {
         "purpose": flow.get("purpose"), "line_label": flow.get("line_label"),

@@ -20,12 +20,12 @@ const server=http.createServer((req,res)=>{
  try{
   const page=await browser.newPage({viewport:{width:1440,height:1000},reducedMotion:'reduce'});
   const errors=[];page.on('pageerror',error=>errors.push(String(error)));
-  let preview,selection;
+  let preview;
   await require('./native/fixture.cjs').install(page,async route=>{
    const request=route.request(),url=new URL(request.url());
    if(request.method()==='GET'){
     let data={};
-    if(url.pathname==='/api/state'){await selection;data=state;}
+    if(url.pathname==='/api/state')data=state;
     else if(url.pathname==='/api/health')data={windmill:'connected'};
     else if(url.pathname==='/api/factory/coach'){await preview;data=null;}
     return route.fulfill({json:data});
@@ -106,12 +106,17 @@ const server=http.createServer((req,res)=>{
   // THEN an order can only be composed for the newly selected factory.
   state.factories[1].project_id='geld-project';
   state.projects.push({id:'geld-project',name:'GeldSpur',source:'https://example.invalid/geldspur.git',ref:'main'});
+  // Receive the other tab's project connection before reusing the board.
+  await page.reload();
+  await panda.waitFor();
   await page.setViewportSize({width:390,height:844});
   for(const factory of state.factories){
    await page.locator('#drawer-toggle').click();
-   selection=new Promise(resolve=>{release=resolve;});
+   preview=new Promise(resolve=>{release=resolve;});
    await page.getByRole('button',{name:factory.name+' · Edit factory',exact:true}).click();
-   await page.locator('#factory-entry').waitFor();
+   await page.locator('#designer-title').filter({hasText:factory.name}).waitFor();
+   assert.ok(await page.locator('#factory-entry').isHidden());
+   assert.ok(await page.locator('#designer-new-order').isDisabled());
    const task=page.locator('#task');
    assert.ok(await task.isHidden());
    release();
