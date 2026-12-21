@@ -29,7 +29,7 @@ function stations(graph, entries, portfolio) {
 
 // The plan comes exclusively from the effective contract. Historical orders
 // supply activity and receipts, never additional configured connections.
-export function floorModel({flow, integration, experiment, extra, entries, runs, ideas, research, manual}) {
+export function floorModel({flow, lines:own = [], integration, experiment, extra, entries, runs, ideas, research, manual}) {
   const lines = [], edges = [];
   function add(id,label,items,stationList,link) {
     const line = {id,label,start:stationList[0]?.id,active:items.filter(isOpen).length,stations:stationList,items,link};
@@ -39,13 +39,14 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
   function edge(from,to,label) {
     if (!edges.some(e=>e.from===from && e.to===to && e.label===label)) edges.push({from,to,label});
   }
-  const main = entries.filter(e=>e.runId && !e.experiment && !e.linked);
-  if (flow?.stations) {
-    const feature = add('feature','Standard line',main,stations(flow,main),'runs-designer');
+  const orders = entries.filter(e=>e.runId && !e.experiment && !e.linked);
+  // Lines may share a delivery workflow. Draw it once and connect every caller.
+  const seen = new Set();
+  function production(flow, id, label, main) {
+    const feature = add(id,label,main,stations(flow,main),'runs-designer');
     const graph = flow.routing;
     if (graph?.stations) {
       const byId = new Map(runs.map(run=>[run.id,run]));
-      const seen = new Set();
       function connect(line, block, at) {
         const queue = new Set([block.start]);
         const key = name => 'route:'+name;
@@ -80,17 +81,21 @@ export function floorModel({flow, integration, experiment, extra, entries, runs,
           edge(line.id,target,incoming.join(' / '));
           if (!child || seen.has(target)) continue;
           seen.add(target);
-          const visits = main.filter(entry=>byId.get(entry.runId)?.release_decision?.steps?.some(
+          const visits = orders.filter(entry=>byId.get(entry.runId)?.release_decision?.steps?.some(
             step=>step.line===s.workflow || step.workflow===s.workflow));
           connect(add(target,child.label || s.workflow,visits,[],'runs-designer'),child);
         }
       }
       connect(feature,graph,feature.stations.find(s=>s.role==='handoff'));
     } else if (flow.release_check?.next?.conflict==='integration') {
-      edge('feature','integration','Conflict detected');
+      edge(id,'integration','Conflict detected');
     } else if (integration && !flow.release_check && manual) {
-      edge('feature','integration',manual==='production_line.completed'?'Two results':'Manual selection');
+      edge(id,'integration',manual==='production_line.completed'?'Two results':'Manual selection');
     }
+  }
+  if (flow?.stations) production(flow,'feature','Standard line',orders.filter(e=>!e.workflow || e.workflow==='feature'));
+  for (const line of own) {
+    if (Object.keys(line.flow?.stations || {}).length) production(line.flow,line.id,line.label,orders.filter(e=>e.workflow===line.workflow));
   }
   if (integration) {
     const items = entries.filter(e=>e.linked);

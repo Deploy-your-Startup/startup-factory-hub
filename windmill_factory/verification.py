@@ -9,6 +9,8 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path, PurePosixPath
 
+from . import scenario_tests
+
 MAX_REPORT_BYTES = 8 * 1024 * 1024
 SCENARIO_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 ENVIRONMENT_ERROR = re.compile(r"Permission denied \(os error 13\)|mounted.*noexec|mise.*not found", re.I)
@@ -70,36 +72,36 @@ def consistent_counts(root, suites, cases, skipped):
     return totals[root] == (len(cases), skipped)
 
 
-def junit(path, started):
+def junit(path, started, tests=None):
     """Keep only status, counts, scenario IDs and bounded optional source coordinates."""
     info = file_info(path)
     if info is None:
-        return "missing", None, [], []
+        return "missing", None, [], [], {}
     if not stat.S_ISREG(info.st_mode) or info.st_size > MAX_REPORT_BYTES:
-        return "invalid", None, [], []
+        return "invalid", None, [], [], {}
     if info.st_mtime_ns < started or info.st_nlink != 1:
-        return "stale", None, [], []
+        return "stale", None, [], [], {}
     # Bound the read independently of the size check and reject DTDs/entities.
     with path.open("rb") as stream:
         data = stream.read(MAX_REPORT_BYTES + 1)
     if len(data) > MAX_REPORT_BYTES or b"<!DOCTYPE" in data.replace(b"\0", b""):
-        return "invalid", None, [], []
+        return "invalid", None, [], [], {}
     root = ET.fromstring(data)
     if root.tag not in ("testsuite", "testsuites"):
-        return "invalid", None, [], []
+        return "invalid", None, [], [], {}
     suites = list(root.iter("testsuite"))
     cases = [case for suite in suites for case in suite.findall("testcase")]
     skipped = sum(case.find("skipped") is not None for case in cases)
     if len(cases) != sum(1 for _ in root.iter("testcase")) or not consistent_counts(root, suites, cases, skipped):
-        return "invalid", None, [], []
+        return "invalid", None, [], [], {}
     counts = {"tests": len(cases), "skipped": skipped}
     if any(
         elem.tag in ("failure", "error") or int(elem.get("failures", 0)) or int(elem.get("errors", 0))
         for elem in root.iter()
     ):
-        return "failed", counts, [], []
+        return "failed", counts, [], [], {}
     if len(cases) == skipped:
-        return "no_tests", counts, [], []
+        return "no_tests", counts, [], [], {}
     scenarios, locators = set(), set()
     for case in cases:
         if case.find("skipped") is not None:
@@ -109,7 +111,7 @@ def junit(path, started):
             if prop.get("name") == "factory.scenario" and SCENARIO_ID.fullmatch(value := prop.get("value", ""))
         }
         scenarios.update(ids)
-        if not ids or locators is None:
+        if tests or not ids or locators is None:
             continue
         if position := source_location(case):
             locators.update((identifier, *position) for identifier in ids)
@@ -119,7 +121,8 @@ def junit(path, started):
         {"scenario_id": identifier, "path": path, "line": line, "name_digest": digest}
         for identifier, path, line, digest in sorted(locators or ())
     ]
-    return "passed", counts, sorted(scenarios), sources
+    linked = scenario_tests.executed(tests, cases) if tests else {}
+    return "passed", counts, sorted(scenarios | linked.keys()), sources, linked
 
 
 def matches_revision(workdir, revision):
@@ -184,9 +187,11 @@ def run_action(workdir, key, action, shell, revision):
         }
     if report:
         try:
-            status, counts, scenarios, sources = junit(report_file(workdir, report), started)
+            status, counts, scenarios, sources, linked = junit(
+                report_file(workdir, report), started, action.get("tests")
+            )
         except (OSError, RuntimeError, ValueError, ET.ParseError):
-            status, counts, scenarios, sources = "invalid", None, [], []
+            status, counts, scenarios, sources, linked = "invalid", None, [], [], {}
         record["report_status"] = status
         if status != "passed":
             record["outcome"] = "report_" + status
@@ -196,6 +201,8 @@ def run_action(workdir, key, action, shell, revision):
             record["scenario_ids"] = scenarios
         if sources:
             record["scenario_sources"] = sources
+        if linked:
+            record["scenario_tests"] = linked
     if "evidence" in action and record["outcome"] == "passed":
         try:
             if "ai" in spec:

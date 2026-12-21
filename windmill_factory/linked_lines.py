@@ -279,6 +279,9 @@ def on_completed(run):
     """Consume an eligible completion without affecting the completed run."""
     if run.get("state") != "completed" or not run.get("project_id") or run.get("run_inputs"):
         return
+    # Automatic pairing belongs to the feature line. Other lines declare their own delivery.
+    if core.workflow_of(run) != "feature":
+        return
     try:
         with core.LOCK:
             factory_id = factories.for_run(run)

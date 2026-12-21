@@ -1,3 +1,4 @@
+import {configHref} from './factory-lines.js';
 import {renderOverview,resetOverview,pinnedVisit} from './visit-overview.js';
 import {toolDecision,toolHistory} from './tool-access.js';
 import {renderVerification} from './verification-details.js';
@@ -11,8 +12,7 @@ const node=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=v
 export const humanIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 21v-4a7 7 0 0 1 14 0v4M9 15v6m6-6v6"/></svg>';
 let hooks,menuStage='',chat=null,draft=null,chatSignature='',polling=false,processBusy=false,chatSequence=0;
 const answerDrafts=new Map(),configDrafts=new Map();
-let editorFactoryId='',editorGeneration=0;
-const configUrl=id=>'/factory/config?factory_id='+encodeURIComponent(id);
+let editorConfig='',editorGeneration=0;
 const answerKey=target=>target?.runId+':'+target?.stepId;
 const context=()=>hooks.getContext();
 const label=stage=>context().detail?.run.configuration.flow.stations[stage]?.label||(context().viewMode==='experiment'?context().state?.experiment_line?.stations:context().state?.stations)?.[stage]?.label||stage;
@@ -318,14 +318,14 @@ export async function openProcessChat(stage,human=false,visitId=null){
  await loadSession();
 }
 async function loadConfig(){
- const id=editorFactoryId,generation=++editorGeneration;
+ const id=editorConfig,generation=++editorGeneration;
  $('factory-edit-content').disabled=true;$('factory-save').disabled=true;
- try{const data=await hooks.api(configUrl(id));if(generation!==editorGeneration)return;draft=data;configDrafts.set(id,{saved:data,content:data.content});$('factory-edit-content').value=data.content;$('factory-edit-result').textContent=data.legacy_content?'Git process loaded. Earlier Hub settings are available as a draft and no longer apply automatically.':'Process file loaded from Git.';$('factory-legacy').hidden=!data.legacy_content;}
+ try{const data=await hooks.api(id);if(generation!==editorGeneration)return;draft=data;configDrafts.set(id,{saved:data,content:data.content});$('factory-edit-content').value=data.content;$('factory-edit-result').textContent=data.legacy_content?'Git process loaded. Earlier Hub settings are available as a draft and no longer apply automatically.':'Process file loaded from Git.';$('factory-legacy').hidden=!data.legacy_content;}
  finally{if(generation===editorGeneration){$('factory-edit-content').disabled=!draft;$('factory-save').disabled=!draft;}}
 }
 export async function openFactoryEditor(stage){
  const factory=context().factory;if(!factory)return;
- editorGeneration++;editorFactoryId=factory.id;const cached=configDrafts.get(factory.id);draft=cached?.saved||null;$('factory-legacy').hidden=!draft?.legacy_content;
+ editorGeneration++;editorConfig=configHref(factory);const cached=configDrafts.get(editorConfig);draft=cached?.saved||null;$('factory-legacy').hidden=!draft?.legacy_content;
  $('factory-edit-content').value=cached?.content||'';$('factory-edit-result').textContent='';$('factory-reload').dataset.confirm='';
  $('factory-edit-content').disabled=!draft;$('factory-save').disabled=!draft;
  if($('process-menu').open)$('process-menu').close();$('factory-edit-title').textContent=factory.name+' · '+label(stage);$('factory-edit-error').textContent='';$('factory-editor').showModal();
@@ -360,9 +360,9 @@ export function initProcessUi(value){
  $('chat-diff').onclick=()=>readArtifact('Changes of the entire run','/runs/'+chat.runId+'/diff');
  $('chat-files').onclick=loadFiles;
  $('process-chat').addEventListener('close',()=>{if(chat?.human)answerDrafts.set(answerKey(chat),$('chat-answer').value);chat=null;});
- $('factory-edit-content').addEventListener('input',()=>{$('factory-reload').dataset.confirm='';if(draft)configDrafts.set(editorFactoryId,{saved:draft,content:$('factory-edit-content').value});});
+ $('factory-edit-content').addEventListener('input',()=>{$('factory-reload').dataset.confirm='';if(draft)configDrafts.set(editorConfig,{saved:draft,content:$('factory-edit-content').value});});
  $('chat-answer-form').onsubmit=e=>{e.preventDefault();return sendAnswer({action:'reply',feedback:$('chat-answer').value});};
- $('factory-edit-form').onsubmit=async e=>{e.preventDefault();const id=editorFactoryId,generation=editorGeneration;$('factory-save').disabled=true;$('factory-edit-error').textContent='';try{if(!draft)throw new Error('Load the saved configuration first.');const content=$('factory-edit-content').value;const saved=await hooks.api(configUrl(id),{content,revision:draft.revision});configDrafts.set(id,{saved,content:generation===editorGeneration?$('factory-edit-content').value:content});if(generation===editorGeneration){draft=saved;$('factory-edit-result').textContent='Saved for new attempts in this factory. Existing orders stay unchanged.';}await hooks.refresh();}catch(error){if(generation===editorGeneration)$('factory-edit-error').textContent=error.message;}finally{if(generation===editorGeneration)$('factory-save').disabled=false;}};
+ $('factory-edit-form').onsubmit=async e=>{e.preventDefault();const id=editorConfig,generation=editorGeneration;$('factory-save').disabled=true;$('factory-edit-error').textContent='';try{if(!draft)throw new Error('Load the saved configuration first.');const content=$('factory-edit-content').value;const saved=await hooks.api(id,{content,revision:draft.revision});configDrafts.set(id,{saved,content:generation===editorGeneration?$('factory-edit-content').value:content});if(generation===editorGeneration){draft=saved;$('factory-edit-result').textContent='Saved for new attempts in this factory. Existing orders stay unchanged.';}await hooks.refresh();}catch(error){if(generation===editorGeneration)$('factory-edit-error').textContent=error.message;}finally{if(generation===editorGeneration)$('factory-save').disabled=false;}};
  $('factory-reload').onclick=async()=>{if(draft&&$('factory-edit-content').value!==draft.content){$('factory-edit-error').textContent='Your draft contains changes. Copy it first if you want to keep it. Click once more to load the saved version.';if($('factory-reload').dataset.confirm!=='true'){$('factory-reload').dataset.confirm='true';return;}}try{await loadConfig();$('factory-edit-error').textContent='';$('factory-reload').dataset.confirm='';}catch(e){$('factory-edit-error').textContent=e.message;}};
  setInterval(()=>document.querySelectorAll('[role="timer"][data-until]').forEach(updateCountdown),1000);
  setInterval(loadSession,2500);

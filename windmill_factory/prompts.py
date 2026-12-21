@@ -14,6 +14,8 @@ Explain alternatives without requiring knowledge of technical names. The human m
 Do not treat a request to clarify your question as a product decision. Do not invent an answer.
 Do not return markdown fences. Your final status routes the workflow.
 """
+# Applies unless the project describes how its tests name a scenario.
+INTERNAL_MAPPING = "Map approved scenario IDs to tests only in your internal summary.\n"
 STAGES = {
     "specify": """Specify the feature, not implement it. Read the actual source first.
 Create/update proposal.md, tasks.md and specs/feature/spec.md under context.spec_path.
@@ -44,8 +46,7 @@ material blockers justify another return. Respect the agreed acceptance environm
 Use questions only for an unresolved product choice that changes the outcome.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
-Write ordinary project tests. Map approved scenario IDs to tests only in your internal summary.
-Keep automation metadata, preview workarounds and orchestration details out of shipped files.
+Write ordinary project tests. """ + INTERNAL_MAPPING + """Keep automation metadata, preview workarounds and orchestration details out of shipped files.
 In a repair, read the findings and check evidence in context.previous or context.rework.
 Use the action, checked revision, outcome and report status to locate the failure. A zero exit code can accompany a failed report.
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.
@@ -56,6 +57,19 @@ visual confirmation is outstanding, return questions with the exact missing evid
 sending the same code back to implementation. Never claim to see images based on hashes alone. Do not edit code or planning files.
 Return pass only when requirements and tests are satisfied, otherwise revise with actionable findings.""",
 }
+
+
+LANGUAGE = """
+Write everything the owner reads in {language}: summary, findings, blockers, questions, their context and options,
+replies and planning documents. This overrides an earlier instruction to use English for these texts.
+Keep JSON keys, status values, IDs, file paths, commands and required heading forms such as
+"#### Scenario: ID" unchanged. Code, commits and product text follow the repository rules."""
+
+
+def owner_language(flow):
+    """Empty by default, so lines without a language keep their exact prompt."""
+    language = flow.get("language")
+    return LANGUAGE.format(language=language) if language else ""
 
 
 def station_prompt(stage, stations):

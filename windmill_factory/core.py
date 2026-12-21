@@ -376,6 +376,7 @@ def start_run(
     scheduled_model="",
     scheduled_provider="",
     conversation=None,
+    workflow=None,
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
@@ -401,14 +402,29 @@ def start_run(
         put("projects", project_id, project)
         run_id = uuid.uuid4().hex[:12]
         provider = get("settings", "provider")
-        from windmill_factory import budgets, contracts, factory_config, model_registry, usage
+        from windmill_factory import blueprint, budgets, contracts, factory_config, model_registry, usage
 
-        process_document = factory_config.read(factory["id"])
+        # A later attempt and a reviewed proposal stay on the line they were created for.
+        if retry_source:
+            workflow = workflow_of(retry_source)
+        elif coach_session is not None:
+            from windmill_factory import coach
+
+            proposed = coach.read(coach_session).get("workflow") or blueprint.DEFAULT
+            if workflow not in (None, proposed):
+                raise ValueError("This proposal belongs to another line.")
+            workflow = proposed
+        elif experiment_source or run_inputs is not None:
+            workflow = blueprint.DEFAULT
+        process_document = factory_config.read(factory["id"], workflow)
+        names = process_document.get("workflows", [blueprint.DEFAULT])
+        if not workflow and len(names) > 1 and blueprint.DEFAULT not in names:
+            raise ValueError("Choose a line for this order: " + ", ".join(names) + ".")
         if process_document.get("publication_migration"):
             fields = ", ".join(process_document["publication_migration"])
             raise ValueError(
                 "Before the first run, review the previous publication and set it explicitly in factory.yaml "
-                f"under workflows.feature.publish: {fields}."
+                f"under workflows.{workflow or blueprint.DEFAULT}.publish: {fields}."
             )
         if process_document.get("initialized") is False:
             raise ValueError("Initialize and approve the missing process files first: "
@@ -578,6 +594,11 @@ def start_run(
             put("conversations", conversation, {"run": run_id})
         execution.start_flow(run)
         return public_run(run)
+
+
+def workflow_of(run):
+    """The project line pinned on an attempt. Older attempts always used the feature line."""
+    return (run.get("flow") or {}).get("workflow_id", "feature")
 
 
 def retry_run(run_id, *, allow_waiting=False, revised_task=None):

@@ -39,7 +39,7 @@ def unique_mapping(loader, node, deep=False):
 UniqueLoader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, unique_mapping)
 
 
-def read(factory_id=None, *, mirrored=False):
+def read(factory_id=None, workflow=None, *, mirrored=False):
     factory = core.get("factories", factory_id) if factory_id else None
     if factory_id and not factory:
         raise ValueError("Factory not found.")
@@ -52,7 +52,7 @@ def read(factory_id=None, *, mirrored=False):
     )
     from . import process_files
 
-    versioned = process_files.read(factory_id, mirrored=mirrored)
+    versioned = process_files.read(factory_id, workflow, mirrored=mirrored)
     if versioned:
         content = versioned["content"]
     content = upgrade_document(content)
@@ -291,6 +291,10 @@ def validate(content):
     return validate_flow(parse(content))
 
 
+LANGUAGE = re.compile(r"[A-Za-z][A-Za-z ()-]{1,38}[A-Za-z)]")
+LANGUAGE_ERROR = "language needs a language name in English, for example German or Swiss German."
+
+
 def validate_flow(value):
     if (
         not isinstance(value, dict)
@@ -298,6 +302,8 @@ def validate_flow(value):
         - {
             "version",
             "explicit",
+            "workflow_id",
+            "language",
             "name",
             "start",
             "limits",
@@ -341,6 +347,10 @@ def validate_flow(value):
     for project_id in value.get("project_access", {}):
         if not core.get("projects", project_id):
             raise ValueError("Unknown project in project_access: " + project_id)
+    if "language" in value and not value.get("explicit"):
+        raise ValueError("Replace the inherited workflow before setting a language in factory.yaml.")
+    if "language" in value and (not isinstance(value["language"], str) or not LANGUAGE.fullmatch(value["language"])):
+        raise ValueError(LANGUAGE_ERROR)
     if value.get("acceptance", "plan") not in ("plan", "local"):
         raise ValueError("acceptance must be plan or local.")
     if "publish" in value:
@@ -369,6 +379,12 @@ def validate_flow(value):
     if "explicit" in value and value["explicit"] is not True:
         raise ValueError("Invalid explicit graph marker.")
     explicit = value.get("explicit")
+    if "workflow_id" in value:
+        from . import blueprint
+
+        name = value["workflow_id"]
+        if not explicit or not isinstance(name, str) or not blueprint.IDENTIFIER.fullmatch(name) or name == blueprint.DEFAULT:
+            raise ValueError("Invalid line name in workflow_id.")
     if not explicit:
         baseline = parse(core.CONFIG_PATH.read_text())
         expected = layout.topology(baseline, layout.choices(value.get("line", {})))
@@ -581,11 +597,12 @@ def save(content, revision, factory_id=None, process_scope="startup", process_di
     from . import process_files
 
     with core.LOCK:
-        current = read(factory_id)
+        workflow = parse(content).get("workflow_id")
+        current = read(factory_id, workflow)
         if current["revision"] != revision:
             raise Conflict("The factory has changed in the meantime. Please review the proposal again.")
         proposal = process_files.prepare(factory_id, content, process_scope)
         if proposal["digest"] != process_digest:
             raise Conflict("The file change has changed. Please review and approve it again.")
         sha = process_files.apply(factory_id, proposal)
-        return {**read(factory_id), "commit": sha, "process_change": proposal}
+        return {**read(factory_id, workflow), "commit": sha, "process_change": proposal}

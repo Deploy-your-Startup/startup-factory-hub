@@ -59,6 +59,9 @@ reference and the verdict is unknown.
    test source. Whether the assertion checks the domain requirement completely remains to
    be assessed. If a reported source position cannot be verified in the checked revision,
    the verdict is **unknown**. The report keeps the proven check visit.
+   For any other language or runner, the project describes its tests in
+   [`tests`](verification-evidence.md#describe-the-projects-own-tests). The rule then
+   finds the ID and the declared assertion text in the checked commit.
 3. Historical check visits can contain a complete, verbose log of a directly configured
    `pytest` action. The rule assigns simple test functions defined at module level through
    `test_scenario_search_match` and checks the file path and line in the Git object. Dots

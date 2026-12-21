@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from . import core, contracts, factory_config, feature_layout, local_skills, project_registry, store
+from . import blueprint, core, contracts, factory_config, feature_layout, local_skills, project_registry, store
 
 
 def connection(factory_id, scope):
@@ -61,11 +61,11 @@ def snapshot(value, *, fresh=False):
     return copy.deepcopy(result)
 
 
-def publication_migration(raw, legacy, defaults):
+def publication_migration(raw, legacy, defaults, workflow):
     """Require a Git decision before losing an inherited publication restriction."""
     if not raw:
         return []
-    explicit = factory_config.parse(raw)["workflows"]["feature"].get("publish", {})
+    explicit = factory_config.parse(raw)["workflows"][workflow].get("publish", {})
     portfolio = (core.get("settings", "portfolio_workflow") or {}).get("content")
     prior = dict(defaults["publish"])
     if portfolio:
@@ -79,11 +79,27 @@ def publication_migration(raw, legacy, defaults):
             if key not in explicit and prior[key] != defaults["publish"][key]]
 
 
+def line_names(raw):
+    document = factory_config.parse(raw)
+    return [blueprint.DEFAULT] if "extends" in document else blueprint.lines(document["workflows"])
+
+
 class MissingBlueprint(ValueError):
     """The startup has no feature workflow."""
 
 
-def read(factory_id, *, mirrored=False):
+def workflow_names(factory_id, *, mirrored=False):
+    """List the lines without resolving them, so one invalid line stays visible beside the others."""
+    factory = core.get("factories", factory_id) or {}
+    project = core.get("projects", factory.get("project_id"))
+    if not project or not project.get("source"):
+        return [blueprint.DEFAULT]
+    raw = (contracts.read_blob(core.mirror(project), project["sha"], contracts.PLAYBOOK, optional=True)
+           if mirrored else snapshot(project)["files"][contracts.PLAYBOOK])
+    return line_names(raw) if raw is not None else []
+
+
+def read(factory_id, workflow=None, *, mirrored=False):
     """Use only the startup's Git files; a missing file is an explicit setup draft."""
     factory = core.get("factories", factory_id) if factory_id else None
     project = core.get("projects", factory.get("project_id")) if factory else None
@@ -101,28 +117,29 @@ def read(factory_id, *, mirrored=False):
     raw = snap["files"][contracts.PLAYBOOK]
     if raw is None:
         raise MissingBlueprint("Add factory.yaml from the startup template to enable this factory.")
-    flow = contracts.overlay(raw, defaults)
+    flow = contracts.overlay(raw, defaults, workflow)
     if project["sha"] != snap["sha"]:
         project["sha"] = snap["sha"]
         core.put("projects", project["id"], project)
     legacy = factory.get("config") or (core.get("settings", "factory_configuration") or {}).get("content")
-    pending = publication_migration(raw, legacy, defaults)
+    pending = publication_migration(raw, legacy, defaults, flow.get("workflow_id", blueprint.DEFAULT))
     if legacy and factory_config.parse(factory_config.upgrade_document(legacy)) in (defaults, flow):
         legacy = None
     missing = [name for name, content in snap["files"].items() if content is None]
     return {"content": dump(flow), "sources": {"startup": snap["sha"]},
             "publication_migration": pending,
-            "initialized": not missing and not pending, "missing_files": missing, "legacy_content": legacy}
+            "initialized": not missing and not pending, "missing_files": missing, "legacy_content": legacy,
+            "workflows": line_names(raw)}
 
 
 def dump(value):
     return yaml.safe_dump(value, allow_unicode=True, sort_keys=False)
 
 
-def label_edit(raw, document, key, label):
+def label_edit(raw, document, key, label, workflow="feature"):
     """Preserve comments and formatting for one station rename when the source permits it."""
     node = yaml.compose(raw, Loader=factory_config.UniqueLoader)
-    for part in ("workflows", "feature", "stations", key):
+    for part in ("workflows", workflow, "stations", key):
         if not isinstance(node, yaml.MappingNode):
             return None
         node = next((v for k, v in node.value if k.value == part), None)
@@ -151,20 +168,26 @@ def patch_document(raw, before, after):
     if raw is None:
         raise MissingBlueprint("Add factory.yaml from the startup template first.")
     document = factory_config.parse(raw)
-    contracts.overlay(dump(document), factory_config.parse(core.CONFIG_PATH.read_text()))
-    feature = document["workflows"]["feature"]
+    workflow = after.get("workflow_id", blueprint.DEFAULT)
+    if before.get("workflow_id", blueprint.DEFAULT) != workflow:
+        raise ValueError("Edit one line at a time. Rename a line in factory.yaml.")
+    contracts.overlay(dump(document), factory_config.parse(core.CONFIG_PATH.read_text()), workflow)
+    feature = document["workflows"][workflow]
     for field in ("name", "storage", "project_access", "resources"):
         if before.get(field) != after.get(field):
             raise ValueError("Manage the name, storage, access rights and worker resources separately from process files.")
     workflows = document["workflows"]
     if after.get("explicit") or (raw and "extends" not in document):
-        from . import blueprint
-
-        # Preserve unrelated workflows. Replace declared delivery routes as a unit.
+        # Preserve other lines and the delivery workflows they share. Replace the rest as a unit.
+        shared = set().union(*(blueprint.closure(workflows, name)
+                               for name in blueprint.lines(workflows) if name != workflow))
         for key in (before.get("routing") or {}).get("workflows", {}):
-            workflows.pop(key, None)
-        workflows.pop("integration", None)
-        return dump(blueprint.write(after, workflows))
+            if key not in shared:
+                workflows.pop(key, None)
+        if workflow == blueprint.DEFAULT:
+            workflows.pop("integration", None)
+        updated = blueprint.write(after, workflows)
+        return dump(updated)
     if before.get("integration_workflow") != after.get("integration_workflow"):
         if after.get("integration_workflow"):
             workflows["integration"] = copy.deepcopy(after["integration_workflow"])
@@ -251,10 +274,30 @@ def patch_document(raw, before, after):
                if key in before["stations"] and station["label"] != before["stations"][key]["label"]]
     if raw and len(renamed) == 1:
         key = renamed[0]
-        edited = label_edit(raw, document, key, after["stations"][key]["label"])
+        edited = label_edit(raw, document, key, after["stations"][key]["label"], workflow)
         if edited is not None:
             return edited
     return dump(document)
+
+
+def require_intact_lines(raw, updated, workflow, defaults):
+    """Editing one line, including a shared delivery workflow, must not break another line."""
+    if not raw or not updated:
+        return
+    names = line_names(raw)
+    for name in names:
+        if name == (workflow or blueprint.DEFAULT):
+            continue
+        try:
+            contracts.overlay(raw, defaults, name)
+        except ValueError:
+            continue  # It was already invalid before this edit.
+        try:
+            contracts.overlay(updated, defaults, name)
+        except ValueError as error:
+            raise ValueError(f"This change would break the line {name}: {error}") from None
+    if set(line_names(updated)) != set(names):
+        raise ValueError("This change would add or remove another line. Edit factory.yaml directly.")
 
 
 def skill_ids(flow):
@@ -265,9 +308,10 @@ def skill_ids(flow):
 def prepare(factory_id, content, scope="startup", *, baseline=None):
     value = connection(factory_id, scope)
     snap = snapshot(value)
-    current = factory_config.read(factory_id)
-    before = factory_config.parse(baseline or current["content"])
     after = factory_config.validate(content)
+    workflow = after.get("workflow_id")
+    current = factory_config.read(factory_id, workflow)
+    before = factory_config.parse(baseline or current["content"])
     files = {}
     raw = snap["files"][contracts.PLAYBOOK]
     updated = patch_document(raw, before, after)
@@ -287,7 +331,8 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
     factory = core.get("factories", factory_id) or {}
     project = core.get("projects", factory.get("project_id"))
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
-    effective = contracts.overlay(files.get(contracts.PLAYBOOK, raw), defaults)
+    effective = contracts.overlay(files.get(contracts.PLAYBOOK, raw), defaults, workflow)
+    require_intact_lines(raw, files.get(contracts.PLAYBOOK), workflow, defaults)
     grants = set(skill_ids(after)) - set(skill_ids(before))
     if raw is None:
         grants.update(skill_ids(after))
@@ -312,7 +357,7 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
             tree = core.git(directory, "write-tree")
             sha = core.git(directory, "-c", "user.name=Factory Hub", "-c", "user.email=hub@factory.invalid", "commit-tree", tree, "-p", ps["sha"], "-m", "Validate process proposal")
             candidate, _ = contracts.resolve(directory, sha, defaults, portfolio=None,
-                                             local_skill_grants=set(item.get("local_skill_grants", [])) | grants)
+                                             workflow=workflow, local_skill_grants=set(item.get("local_skill_grants", [])) | grants)
             if project and item["id"] == project["id"]:
                 effective = candidate
     proposal = {"scope": scope, "source": snap["source"], "branch": snap["branch"], "base": snap["sha"],

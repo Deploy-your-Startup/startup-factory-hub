@@ -8,6 +8,7 @@ designer, verification, retry or publication.
 Write everything the Hub ships in English: interface, messages, prompts, generated
 documents, docs, code comments and tests. This applies regardless of the conversation
 language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
+Agents answer the owner in the startup's `language`. See [ADR 0012](docs/adr/0012-owner-language.md).
 
 [ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
 feature orders inform proposals, trials and changes to a production line.
@@ -17,6 +18,9 @@ Before changing station data flow, validators, retries or workflow examples, rea
 Use `inputs` for both project resources and incoming station values. Declare
 typed `outputs` and every forwarding step explicitly. Keep this contract covered
 by the [station tests](tests/native/test_station_outputs.py).
+
+A startup can declare several lines. Never assume the name `feature`. Read
+[ADR 0011 · Several lines per startup](docs/adr/0011-project-lines.md) before selecting a workflow.
 
 For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,

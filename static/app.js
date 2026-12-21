@@ -4,6 +4,7 @@ let stopClaude;
 import {updateProcessSetup} from './process-setup.js';
 import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
+import {FEATURE,chooseLine,lineOf,lineName,runLine,renderLinePicker} from './factory-lines.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
@@ -197,7 +198,16 @@ let designerPreview;
 function afterDesignerLoad(next){return designerPreview?designerPreview.then(next,next):next();}
 function openHome(){afterDesignerLoad(()=>{if(canNavigate())navigateHome();});}
 function showHome(){closeEntry();viewMode='home';showFactoryView('home');updateDesignerUi(false);updateHomeUi();updateWorkspace();window.scrollTo({top:0,behavior:'instant'});$('home-title').focus({preventScroll:true});}
-function currentFactory(){return state?.factories.find(f=>f.id===activeFactoryId);}
+function currentFactory(){
+ const run=activeId&&(detail?.run.id===activeId?detail.run:state?.runs.find(r=>r.id===activeId));
+ return lineOf(state?.factories.find(f=>f.id===activeFactoryId),run?runLine(run):undefined);
+}
+async function selectLine(workflow){
+ const select=$(viewMode==='design'?'designer-line-choice':'composer-line-choice');
+ if(busy||isCoachBusy()){select.value=currentFactory().workflow;toast('The agent is still working. Wait a moment before switching lines.');return;}
+ chooseLine(activeFactoryId,workflow);selectedStation='';
+ await refresh(true,true);
+}
 function loadSelection(){
  // Keep the previous factory's draft, labels and actions out of the new view.
  main.dataset.runId='';main.dataset.factoryId='';
@@ -285,7 +295,10 @@ async function refresh(force=false,reuse=false){
  $('factory-repo-detail').textContent=project?project.name+' · '+project.source+' · '+project.ref:'Connect the repository for this factory.';
  $('repo-chip').querySelector('.dot').classList.toggle('mint',!!project);
  $('composer-project').textContent=project?'Order for '+factory.name+' · '+project.name:'Connect a repository for this factory.';
+ if(project&&factory.lines)$('composer-project').textContent+=' · '+lineName(factory);
  $('composer-provider').hidden=!project||!!state.provider;
+ renderLinePicker($('composer-line'),factory,selectLine);
+ renderLinePicker($('designer-line-picker'),factory,selectLine);
  if(project&&!state.provider) $('composer-project').textContent+=' · A model provider is needed before you can start.';
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
@@ -316,7 +329,7 @@ async function refresh(force=false,reuse=false){
  updateReviewComparison(detail?.run, api);
  showUsage(detail);
  showPause(detail,api,refresh);
- if(!activeId&&factory)showOrderLimits(factory.id,state.factory);
+ if(!activeId&&factory)showOrderLimits(factory.workflow&&factory.workflow!==FEATURE?factory.id+':'+factory.workflow:factory.id,state.factory);
  if(main.hidden){
   closeEntry();
   $('designer-new-order').disabled=true;
@@ -380,9 +393,9 @@ document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.c
 $('composer-provider').onclick=()=>openProvider();
 $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{
  if(viewMode!=='order'||activeId||$('composer').hidden||renderedFactoryId!==activeFactoryId||$('start').disabled)return;
- const factoryId=activeFactoryId,task=$('task').value;
+ const factoryId=activeFactoryId,task=$('task').value,workflow=currentFactory()?.lines&&currentFactory().workflow;
  const budgets=orderLimits();
- const run=await api('/runs',{factory_id:factoryId,task,...(Object.keys(budgets).length?{budgets}:{})});
+ const run=await api('/runs',{factory_id:factoryId,task,...(workflow?{workflow}:{}),...(Object.keys(budgets).length?{budgets}:{})});
  $('order-budget').dataset.owner='';
  if(orderDrafts.get(factoryId)===task)orderDrafts.delete(factoryId);
  // The owner can change halls or edit a new draft while Windmill accepts this one.
@@ -441,7 +454,7 @@ initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",v
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
  openExperiment:async id=>{if(canNavigate()){await selectFactory(id,true,'experiment');$('order-title').focus();}},
- startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});focusRun(id);},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
+ startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});focusRun(id);},openDesigner:async(id,workflow)=>{if(workflow&&canNavigate())chooseLine(id,workflow);await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;
 $('designer-new-order').onclick=()=>openOrder(activeFactoryId);
 document.querySelector('.wordmark').onclick=event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openHome();};

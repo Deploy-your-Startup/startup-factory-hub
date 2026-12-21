@@ -564,6 +564,62 @@ be listed in the same order with `uses: feature.<ID>`. Without this section, or
 with `integration: false`, full planning applies again. The delivery rule
 determines separately which results reach the integration.
 
+### Give a startup several lines
+
+A startup can declare any number of complete lines in its `factory.yaml`. Each
+order runs on one of them. This shortened example adds a line for small repairs.
+
+```yaml
+version: 1
+# Fragment of the project workflow
+workflows:
+  feature:
+    label: New feature
+    # … the complete feature line
+  bugfix:
+    label: Quick repair
+    start: fix
+    limits: {rework: 1}
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      fix:
+        kind: agent
+        role: implement
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        checks: [checks.test]
+        on: {pass: complete, failed: fix}
+```
+
+The complete file is in [examples/lines](examples/lines/factory.yaml). With more
+than one line, the order form and the designer show **Production line**. The
+order keeps its line for every retry. `feature` is preselected if it exists.
+Line names use lowercase letters, digits, `_` and `-`.
+
+A workflow called by another one with `uses: workflow` handles its result and
+accepts no orders. Schedules and external channels use `feature`, or the only
+line. See [ADR 0011](docs/adr/0011-project-lines.md) for all rules.
+
+### Choose the language agents use with you
+
+Set `language` at the top of the startup's `factory.yaml`. Use the English name.
+
+```yaml
+version: 1
+language: German
+# Fragment of the project workflow
+workflows:
+  feature:
+    # … the complete feature line
+```
+
+Every line of the startup then asks questions and writes summaries, findings and
+planning documents in this language. The factory chat uses it too. Without the
+setting, agents use English. Interface, station IDs and status values stay as
+they are. Code, commits, pull requests and product text follow the repository's
+own rules. See [ADR 0012](docs/adr/0012-owner-language.md).
+
 ### Control the handoff by check result
 
 In its `factory.yaml`, a startup can define which route a checked delivery

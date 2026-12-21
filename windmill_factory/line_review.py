@@ -3,7 +3,7 @@
 from collections import Counter, defaultdict
 from hashlib import sha256
 
-from . import factories, requirement_evaluation as evidence, run_insights, store
+from . import core, factories, requirement_evaluation as evidence, run_insights, store
 
 INTERVAL = 10
 RULES = {
@@ -37,7 +37,10 @@ def eligible(run):
 
 
 def key(run):
-    return sha256(f'{factories.for_run(run)}:{run["project_id"]}'.encode()).hexdigest()
+    # Findings of one line must not shape instructions in another. The feature key stays stable.
+    line = core.workflow_of(run)
+    suffix = "" if line == "feature" else ":" + line
+    return sha256(f'{factories.for_run(run)}:{run["project_id"]}{suffix}'.encode()).hexdigest()
 
 
 def summarize(rows):

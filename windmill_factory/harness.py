@@ -149,6 +149,7 @@ def main():
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo", type=Path, default=Path.cwd())
+    parser.add_argument("--workflow", help="Line in factory.yaml. Default: feature, or the first line")
     parser.add_argument("--station", required=True)
     parser.add_argument("command", choices=["list", "activate", "read", "run"])
     parser.add_argument("id", nargs="?")
@@ -156,7 +157,7 @@ def main():
     args = parser.parse_args()
     repo = args.repo.resolve()
     sha = core.git(repo, "rev-parse", "HEAD")
-    flow, harness = contracts.resolve(repo, sha, core.FLOW)
+    flow, harness = contracts.resolve(repo, sha, core.FLOW, workflow=args.workflow)
     if not flow.get("explicit"):
         parser.error("Provide the complete project workflow in factory.yaml.")
     stage = flow["stations"].get(args.station)

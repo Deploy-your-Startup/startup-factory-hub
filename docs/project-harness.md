@@ -55,6 +55,9 @@ startup-harness --station specify read skills.export references/roles.md
 startup-harness --station specify run scripts.policy
 ```
 
+The command reads the `feature` line, or the first line without one. Select another line of the
+startup with `--workflow bugfix`.
+
 For local agents, state in the project instructions that they first read `list`, load selected
 packages with `activate` and follow their instructions within the order. The commands return
 JSON for Codex, Claude Code or a human. Every CLI call is independent. `read` activates the

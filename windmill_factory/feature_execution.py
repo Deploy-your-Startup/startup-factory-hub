@@ -10,7 +10,7 @@ import uuid
 from windmill_factory import (
     core, delivery, feature_layout, human_decisions, line, local_skills, result_routes, verification, write_policy,
 )
-from windmill_factory.prompts import BASE, station_prompt
+from windmill_factory.prompts import BASE, INTERNAL_MAPPING, owner_language, station_prompt
 from . import plan_artifacts
 
 
@@ -484,6 +484,12 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for filename in PLAN_FILES:
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
+    if operation in BUILDERS or operation == "review_candidate":
+        from . import scenario_tests
+
+        if rule := scenario_tests.prompt(harness, graph["stations"]):
+            config["prompt"] = config["prompt"].replace(
+                INTERNAL_MAPPING, "") + rule
     from . import station_outputs
     publishing = operation == "handoff" and station["kind"] == "agent"
     if publishing:
@@ -504,6 +510,9 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     elif operation == "verify_candidate":
         config["verification_sha"] = step["input_sha"]
     station_outputs.configure(config, station, check_input(run, stage, work, candidate))
+    if not publishing:
+        # Last, so station instructions, refinement and skills cannot reset it.
+        config["prompt"] += owner_language(run["flow"])
     if operation == "merge_candidates":
         from windmill_factory import candidate_merge
 

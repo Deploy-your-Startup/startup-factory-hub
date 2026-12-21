@@ -1,3 +1,4 @@
+import {configHref} from './factory-lines.js';
 const el=(tag,text='')=>Object.assign(document.createElement(tag),{textContent:text});
 
 export function sandboxForm(panel,c,stage,hooks){
@@ -44,7 +45,7 @@ export function sandboxForm(panel,c,stage,hooks){
   for(const key of Object.keys(net))if(JSON.stringify(net[key])===JSON.stringify(baseline[key]))delete net[key];
   if(Object.keys(net).length)sandbox.network=net;
   save.disabled=fields.disabled=true;
-  const url='/factory/config?factory_id='+encodeURIComponent(c.factory.id);
+  const url=configHref(c.factory);
   try{
    const config=await hooks.api(url+'&stage='+encodeURIComponent(stage));
    if(!panel.isConnected)return;
