@@ -37,3 +37,5 @@ fi
 "${worker[@]}" tests/native/plan_gate.py prepare
 "${compose[@]}" up -d --force-recreate --no-deps --no-build worker
 "${worker[@]}" tests/native/plan_gate.py resume
+
+"${worker[@]}" tests/native/plan_gate.py direct

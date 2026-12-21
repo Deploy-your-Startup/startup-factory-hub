@@ -7,13 +7,14 @@ from pathlib import Path
 import yaml
 
 from windmill_factory.line import TERMINALS, validate_graph
+from windmill_factory.project_graph import CAPABILITIES
 
 
 BUILTIN = yaml.safe_load((Path(__file__).with_name("legacy-v1.yaml")).read_text())["workflow"]
 SPECS = {item["role"]: item for item in BUILTIN["sequence"] + BUILTIN["side_stations"]}
 DEFAULTS = {item["option"]: item["enabled"] for item in SPECS.values() if "option" in item}
 OPTIONAL = {key for key, spec in SPECS.items() if "option" in spec}
-RESERVED = set(SPECS) | TERMINALS | {"feedback", "failure", "specification_question"}
+RESERVED = set(CAPABILITIES) | TERMINALS | {"feedback", "failure", "specification_question"}
 
 
 def choices(changes):
@@ -58,7 +59,7 @@ def aliases(stations):
             continue
         if (
             not isinstance(role, str)
-            or role not in SPECS or role in result or (key in RESERVED and key != role)
+            or role not in CAPABILITIES or role in result or (key in RESERVED and key != role)
         ):
             raise ValueError(f"{key}: Invalid or duplicate station role.")
         result[role] = key
@@ -156,6 +157,10 @@ def install_checks(stations, checks):
 
 def configure(base, changes, template):
     """Change the feature options while retaining reviewed IDs, settings and stop choices."""
+    if base.get("explicit"):
+        if changes != base.get("line"):
+            raise ValueError("Edit the stations and routes in the project's factory.yaml.")
+        return deepcopy(base)
     options = choices(changes)
     graph = topology(template, options)
     old = topology(template, choices(base.get("line", {})))
@@ -191,6 +196,9 @@ def configure(base, changes, template):
 
 def resolve_feature(source, standard):
     """Attach capabilities and graph-wide requirements from the trusted feature template."""
+    if source.get("explicit"):
+        from .project_graph import compile_graph
+        return compile_graph(source)
     graph = deepcopy(source)
     graph.pop("workflow", None)
     graph.update(engine=1, policy=BUILTIN["policy"], line_label=BUILTIN["line_label"])

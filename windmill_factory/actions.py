@@ -729,7 +729,7 @@ def config_view(document, project):
     effective = details.get("effective")
     if effective is None:
         effective = feature_layout.resolve_feature(base, factory_config.parse(core.CONFIG_PATH.read_text()))
-    return {**document, **details, "effective": effective, "line": feature_layout.choices(effective.get("line", {}))}
+    return {**document, **details, "effective": effective, "line": effective["line"] if effective.get("explicit") else feature_layout.choices(effective.get("line", {}))}
 
 
 def read_factory_config(factory_id: str | None = None, stage: str | None = None):

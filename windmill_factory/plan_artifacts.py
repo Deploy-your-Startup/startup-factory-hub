@@ -98,13 +98,15 @@ def files(run):
     if not run.get("plan_snapshot"):
         return {}
     documents = artifact_store.read(run["plan_snapshot"])
-    validate_files(declarations(run["flow"]["stations"]), documents)
+    validate_files(declarations(run["flow"]["stations"]) or {}, documents)
     return documents
 
 
 def digest(run):
     if not run.get("plan_snapshot"):
-        raise ValueError("Missing planning snapshot.")
+        if any(node.get("operation") == "draft_plan" for node in run["flow"]["stations"].values()):
+            raise ValueError("Missing planning snapshot.")
+        return hashlib.sha256(json.dumps([run["base_sha"], run["task"], run["flow"]], sort_keys=True).encode()).hexdigest()
     files(run)
     identity = [run["base_sha"], run["task"], declarations(run["flow"]["stations"]),
                 run["plan_snapshot"], run.get("brief"), run.get("run_inputs"), run.get("workflow_route")]
@@ -115,6 +117,8 @@ def digest(run):
 def inputs(config, run, station):
     """Materialize only selected files for this visit. Never add them to the run index."""
     outputs = declarations(run["flow"]["stations"])
+    if outputs is None and "artifact_store" in run:
+        outputs = {}
     if outputs is None:
         yield
         return

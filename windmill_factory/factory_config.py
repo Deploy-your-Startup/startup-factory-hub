@@ -76,6 +76,8 @@ def upgrade_document(content):
     """Upgrade older editor documents for future attempts only."""
     document = parse(content)
     stations = document.get("stations", {})
+    if document.get("explicit"):
+        return content
     if stations.pop("stop", None) is not None:
         content = yaml.safe_dump(document, allow_unicode=True, sort_keys=False)
     if "feedback" in stations:
@@ -124,6 +126,8 @@ def editable_flow(document, project, stage=None):
     effective = details.get("effective", base)
     if stage is not None and stage not in effective["stations"]:
         raise ValueError("The station is not active in this line.")
+    if base.get("explicit"):
+        return base
     if effective.get("line") != base.get("line"):
         base = layout.configure(base, effective["line"], parse(core.CONFIG_PATH.read_text()))
         base["limits"]["rework"] = effective["limits"]["rework"]
@@ -169,6 +173,8 @@ def edit_checks(base, project, edits):
     """Update the check chain from ordered station IDs and project-declared actions."""
     from windmill_factory import contracts
 
+    if base.get("explicit"):
+        raise ValueError("Edit check stations and their routes in factory.yaml.")
     if not isinstance(edits, list) or len(edits) > 64:
         raise ValueError("The additional checks must be an ordered list.")
     try:
@@ -240,6 +246,8 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
         result["inherit_checks"] = True
     if result.get("role") != "check" and key in (None, result.get("role")):
         result.pop("role", None)
+    if graph and graph.get("explicit"):
+        return result
     if station.get("operation") == "review_candidate":
         result["next"].pop("questions", None)
     if result["next"].get("pass") == "complete":
@@ -284,7 +292,6 @@ def validate(content):
 
 
 def validate_flow(value):
-    baseline = parse(core.CONFIG_PATH.read_text())
     if (
         not isinstance(value, dict)
         or set(value)
@@ -357,8 +364,10 @@ def validate_flow(value):
             raise ValueError(f"{key} must be a whole number between {low} and {high} sein.")
     if "explicit" in value and value["explicit"] is not True:
         raise ValueError("Invalid explicit graph marker.")
-    options = layout.choices(value.get("line", {}))
-    expected = layout.topology(baseline, options)
+    explicit = value.get("explicit")
+    if not explicit:
+        baseline = parse(core.CONFIG_PATH.read_text())
+        expected = layout.topology(baseline, layout.choices(value.get("line", {})))
     inactive = value.get("inactive_stations", {})
     if not isinstance(inactive, dict):
         raise ValueError("Only disabled stations can be kept for later.")
@@ -374,26 +383,32 @@ def validate_flow(value):
     names = layout.aliases(stations)
     if value.get("routing") and value["routing"]["stations"].keys() & (layout.RESERVED | stations.keys()):
         raise ValueError("routing: Station IDs must be unique across the entire line.")
-    if value["start"] != names.get(baseline["start"]):
+    if not explicit and value["start"] != names.get(baseline["start"]):
         raise ValueError("The line starts with the specification.")
     if any(not isinstance(item, dict) for item in inactive.values()) or (
-        layout.aliases(inactive).keys() - (layout.OPTIONAL - expected.keys())
+        layout.aliases(inactive).keys() - (layout.OPTIONAL - names.keys())
     ) or inactive.keys() & stations.keys():
         raise ValueError("Only disabled stations can be kept for later.")
+    if explicit:
+        from .project_graph import compile_graph, options
+        if not isinstance(value.get("publish"), dict) or not {"mode", "automatic", "draft", "target"} <= value["publish"].keys():
+            raise ValueError("Explicit lines require publication settings.")
+        value["line"] = options(names)
+        compile_graph(value)
     stations = layout.canonical(stations)
-    extra = layout.feature_checks(stations, expected)
+    extra = ({k: n for k, n in stations.items() if n.get("role") == "check"} if explicit
+             else layout.feature_checks(stations, expected))
     for key in value["stations"] | inactive:
         if not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key) or key.startswith("engine_"):
             raise ValueError(f"Invalid ID for an additional station: {key}")
-    layout.install_checks(expected, extra)
+    if not explicit:
+        layout.install_checks(expected, extra)
     for key, station in stations.items():
-        old = expected[key]
         if key == "result" and station.get("kind") == "agent" and value.get("explicit"):
             if value.get("publish", {}).get("mode") != "pull_request":
                 raise ValueError("The publication agent needs pull_request mode.")
             if any(station.get(field) for field in ("tools", "skills", "available_skills", "before", "after")):
                 raise ValueError("Publication is read-only. Only declared project inputs are allowed.")
-            old = {**old, "kind": "agent"}
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "inherit_checks",
@@ -417,20 +432,22 @@ def validate_flow(value):
             raise ValueError(f"{key}: An inherited check takes its actions from the project contract.")
         if "inherit_position" in station and (station["inherit_position"] is not True or not station.get("inherit_checks")):
             raise ValueError(f"{key}: Only an inherited check can take its position from the project contract.")
-        allowed_routes = [old["next"]]
-        allowed_routes.extend(
-            {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
-            if layout.retryable(outcome, target, old)
-        )
         if station.get("role") != ("check" if key in extra else None):
             raise ValueError(f"{key}: Invalid station role.")
-        if station.get("next") not in allowed_routes or any(
-            type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
-            for field in ("number", "kind")
-        ):
-            raise ValueError(
-                f"{key}: Number, job type or transition does not fit the line. Approval and reviews must not be bypassed."
+        if not explicit:
+            old = expected[key]
+            allowed_routes = [old["next"]]
+            allowed_routes.extend(
+                {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
+                if layout.retryable(outcome, target, old)
             )
+            if station.get("next") not in allowed_routes or any(
+                type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
+                for field in ("number", "kind")
+            ):
+                raise ValueError(
+                    f"{key}: Number, job type or transition does not fit the line. Approval and reviews must not be bypassed."
+                )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: A short label is required.")
         from windmill_factory.sandbox import policy
@@ -547,6 +564,8 @@ def validate_flow(value):
         for key, prior in inactive.items():
             if not isinstance(prior, dict) or not isinstance(prior.get("next"), dict):
                 raise ValueError(f"{key}: Invalid saved station.")
+        if explicit:
+            raise ValueError("Keep only active stations in an explicit line.")
         check = layout.configure(value, dict.fromkeys(layout.DEFAULTS, True), baseline)
         validate_flow(check)
     return value

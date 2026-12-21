@@ -254,6 +254,8 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
                 raise ValueError(f"{name}: The checked revision is missing for the check.")
             verification.require_passing(visit["result"], harness | {"selected": selected}, revision)
     if evidence is None:
+        if graph.get("explicit") and graph["publish"]["mode"] == "none" and not station_for(graph, "verify_candidate"):
+            return {"summary": "No verification was declared.", "checks": []}
         raise ValueError("The final check is missing for the current revision.")
     delivered = (evidence.get("delivery") or {}).get("sha")
     if graph.get("engine") and delivered and any(
@@ -297,9 +299,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
     exploring = bool(draft_action and not run.get("draft_requested"))
     outputs = plan_artifacts.declarations(graph["stations"])
+    if outputs is None and "artifact_store" in run:
+        outputs = {}
     prompt = station_prompt(role, {line.role(graph, key) for key in graph["stations"]})
     if outputs is not None:
-        prompt = prompt.replace("context.spec_path", "the approved brief and declared inputs")
+        if not station_for(graph, "draft_plan"):
+            prompt = prompt.replace("the approved plan in context.spec_path", "the order in context.task").replace(
+                "the approved plan", "the order in context.task")
+        prompt = prompt.replace("context.spec_path", "the brief and declared inputs")
         if operation == "draft_plan":
             prompt = ("Read the repository. Ask only necessary questions. Summarize the agreed task and checks. "
                       "Do not edit the checkout. ")
@@ -308,7 +315,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                            "text. Include each file and at least one file in each directory. Return the entire "
                            "replacement on revision. Use exactly these declarations: " + json.dumps(outputs))
             else:
-                prompt += "Return a short summary for approval. Create no documents."
+                prompt += "Return a short summary. Create no documents."
     config = {
         "stage": stage,
         "kind": station["kind"],
@@ -340,6 +347,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if graph.get("explicit"):
+        config["prompt"] += "\nUse only these outcomes for this station: " + ", ".join(station["next"])
     if operation == "review_plan":
         config["context"]["plan_revision"] = run["revision"]
     if operation == "draft_plan" and run["previous"].get("blockers"):
@@ -392,7 +401,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for m in run["messages"]
             if m.get("role") == "user"
         ]
-    if operation in BUILDERS and run["rework"]:
+    if operation in BUILDERS and run["rework"] and station_for(graph, "relay_feedback"):
         for name in graph["stations"][station_for(graph, "relay_feedback")].get("inputs", []):
             if name in harness["resources"]:
                 config["context"]["inputs"][name] = harness["resources"][name]["path"]
@@ -523,7 +532,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         result.pop("plan_snapshot", None)
         documents = result.pop("documents", {})
         if operation == "draft_plan" and result["status"] == "pass":
-            step["plan_snapshot"] = plan_artifacts.save(run, job_id, outputs, documents)
+            step["plan_snapshot"] = plan_artifacts.save(run, job_id, outputs, documents if outputs else {})
     elif operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
         save_plan_documents(work, run["spec_path"], result.pop("documents"))
     if run.get("run_inputs") and operation in BUILDERS and result["status"] == "pass":
@@ -637,10 +646,18 @@ def finish(latest, step, evidence):
         latest["rework"] += 1
         if station_for(latest["flow"], "build_followup"):
             latest["rework_step"] = job_id
-    if operation == "handoff" and result["status"] == "pass":
+    local = (latest["flow"].get("explicit") and latest["flow"]["publish"]["mode"] == "local"
+             and latest["flow"]["stations"][stage]["next"].get("pass") == "complete"
+             and operation in {"verify_candidate", "review_candidate"})
+    if local and result["status"] == "pass":
+        if operation == "verify_candidate":
+            evidence = delivery.verified_visit(latest, step)
+        result = {**result, "branch": latest["flow"]["publish"]["branch_prefix"] + run_id,
+                  "candidate_sha": evidence["delivery"]["sha"]}
+    if (local or operation == "handoff") and result["status"] == "pass":
         latest["branch"] = result["branch"]
         latest["delivery"] = dict(evidence["delivery"])
-        if latest["flow"]["stations"][stage]["kind"] == "agent":
+        if operation == "handoff" and latest["flow"]["stations"][stage]["kind"] == "agent":
             latest["delivery"].update(title=result["title"], summary=result["summary"])
         branch_ref = "refs/heads/" + latest["branch"]
         existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
