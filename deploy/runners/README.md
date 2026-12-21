@@ -98,3 +98,43 @@ egress controls, revocation and write access need separate validation.
 Use fresh deployments for any future change of trust domain. Strategic merge
 preserves omitted fields, including fixture containers and environment entries.
 Local Compose does not enable these options.
+
+## Restrict the dedicated pilot
+
+Use only with the synthetic credential profile, one trusted operator, encrypted
+k3s secrets, a working policy engine and the existing controller-api rule.
+Never apply the namespace-wide policy to a shared namespace. Keep the queue
+idle during rollout. Record the previous manifests securely for rollback.
+
+1. Provision distinct LOGIN roles pilot_control and pilot_worker in the test
+   database. Require NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION
+   NOBYPASSRLS. Grant each the existing windmill_admin and windmill_user roles
+   as described in the [Windmill setup](https://www.windmill.dev/docs/advanced/self_host).
+   These memberships still allow extensive database access including SET ROLE
+   windmill_admin. The server retains its migration account. Never grant either
+   worker login to project commands.
+2. Generate independent random test passwords locally or inside the trusted
+   provisioning process. Use psql's password prompt and no-log tasks. Provision
+   factory-db-control and factory-db-worker Secrets with key url via stdin.
+   Use the short Service name db, port 5432 and database windmill. Do not copy
+   server credentials or place passwords in arguments, manifests in Git or logs.
+3. In the private Ansible deployment pass the JSON Service list from factory-hub
+   to deploy/runners/access.py on stdin using Python. Validate the returned
+   patches with server dry-run and apply as strategic Deployment patches.
+   Wait for each rollout and verify live login names before proceeding. Re-render
+   when a Service is recreated. The static aliases replace cluster DNS.
+4. Apply the returned policies in order. The last replaces the old internal
+   policy with default deny. Check for additional policies, since allow rules
+   are additive. Keep controller-api for the dedicated controller only.
+   The UI calls Windmill on TCP 8000, the server calls UI on 8787 for the
+   authenticated CLI check, and the server connects to PostgreSQL on 5432.
+   Both workers reach only Windmill and PostgreSQL through these rules.
+   The fixture and broker share pod loopback. No external provider is enabled.
+5. Exercise the managed order and remote status browser check. Verify worker
+   TCP access to UI, cluster DNS and the Kubernetes API Service is denied.
+   Inspect both actual worker processes for zero effective capabilities,
+   NoNewPrivs and absent service account tokens. The image and release mount
+   are read-only. The pilot retains UID 0 for existing owner-only files in the
+   shared data volume. This is not tenant isolation. Mounts and temporary
+   storage still allow writes. NetworkPolicy does not fully isolate the local
+   node or distinguish containers in one pod. See the [Kubernetes limits](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
