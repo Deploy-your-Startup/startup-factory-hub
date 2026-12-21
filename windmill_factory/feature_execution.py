@@ -656,9 +656,10 @@ def finish(latest, step, evidence):
                   "candidate_sha": evidence["delivery"]["sha"]}
     if (local or operation == "handoff") and result["status"] == "pass":
         latest["branch"] = result["branch"]
-        latest["delivery"] = dict(evidence["delivery"])
-        if operation == "handoff" and latest["flow"]["stations"][stage]["kind"] == "agent":
-            latest["delivery"].update(title=result["title"], summary=result["summary"])
+        latest["delivery"] = (
+            handoff_delivery(evidence["delivery"], latest["flow"]["stations"][stage], result)
+            if operation == "handoff" else dict(evidence["delivery"])
+        )
         branch_ref = "refs/heads/" + latest["branch"]
         existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
         if existing != result["candidate_sha"]:
@@ -670,6 +671,17 @@ def finish(latest, step, evidence):
     core.put("runs", run_id, latest)
     on_complete(latest, step)
     return line.stage_response(latest, step)
+
+
+def handoff_delivery(verified, station, result):
+    """Only the recorded PR author can replace copy on a verified delivery."""
+    delivery = dict(verified)
+    if station.get("kind") == "agent":
+        from .publication import validate_copy
+
+        validate_copy(result)
+        delivery.update(title=result["title"], summary=result["summary"])
+    return delivery
 
 
 def on_complete(run, step):

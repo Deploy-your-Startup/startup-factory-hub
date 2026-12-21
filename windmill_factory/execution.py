@@ -121,19 +121,63 @@ def require_run(run_id):
     return run
 
 
-def require_flow(run_id):
+def require_flow(run_id, *, publication=False):
     run = require_run(run_id)
     root = os.environ.get("WM_ROOT_FLOW_JOB_ID") or os.environ.get("WM_FLOW_JOB_ID")
-    if root != run.get("windmill_job_id"):
+    expected = run.get("publication_job_id") if publication else None
+    if root != (expected or run.get("windmill_job_id")):
         raise ValueError("This step does not belong to the Windmill flow of the order.")
     return run
+
+
+def retry_publication(run_id):
+    """Retry a failed evidence check with the same delivery, gates and native CI loop."""
+    from . import release_routing
+
+    with core.LOCK:
+        run = require_run(run_id)
+        if not release_routing.retryable(run):
+            return None
+        job = str(uuid.uuid4())
+        path = "f/factory/publication_" + job.replace("-", "")
+        store.request("POST", store.api("/flows/create"), {
+            "path": path, "summary": "Recheck delivery and publish",
+            "schema": flow.flow_schema(), "value": {"modules": flow.publication_steps()},
+        })
+        run.update(publication_job_id=job, publication_started=time.time())
+        core.put("runs", run_id, run)
+        try:
+            store.request("POST", store.api("/jobs/run/f/" + path + "?job_id=" + job), {"run_id": run_id})
+        except Exception:
+            if not store.request("GET", store.api("/jobs_u/get/" + job), missing=True):
+                run.pop("publication_job_id")
+                run.pop("publication_started")
+                core.put("runs", run_id, run)
+                raise
+        return core.public_run(run)
+
+
+def recheck_delivery(run_id):
+    from . import release_actions, release_routing
+
+    with core.LOCK:
+        run = require_flow(run_id, publication=True)
+        if not release_routing.retryable(run, scheduled=True):
+            return run
+        run.pop("release_decision")
+        run.pop("publish_error", None)
+        feature_execution.on_complete(run, core.get("steps", run["history"][-1]))
+    release_actions.finish(run_id)
+    return require_flow(run_id, publication=True)
 
 
 def checkpoint(run_id, status, stage=None):
     if status in ("publish_pr", "github_ci"):
         from . import github_ci, publication
 
-        run = require_flow(run_id)
+        run = require_flow(run_id, publication=True)
+        if status == "publish_pr" and run.get("publication_job_id"):
+            run = recheck_delivery(run_id)
         if (run["state"] != "completed" or not run["flow"]["publish"].get("ci")
                 or run.get("engineer_source") or run.get("release_decision", {}).get("target", "complete") != "complete"):
             return {"finished": True, "status": "withheld"}

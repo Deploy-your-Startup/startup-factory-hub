@@ -71,6 +71,16 @@ def gate(id, kind, station=None):
     return [prepare, consume]
 
 
+def publication_steps():
+    push = task("engine_push", "checkpoint", "status:'publish_pr'", "Push and open PR")
+    poll = task("engine_ci_check", "checkpoint", "status:'github_ci'", "Check GitHub workflows")
+    poll["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.finished"}
+    poll["sleep"] = {"type": "static", "value": 15}
+    return [push, {"id": "engine_ci", "value": {
+        "type": "whileloopflow", "skip_failures": False, "modules": [poll],
+    }}]
+
+
 def definition(run=None):
     if not run or not run["flow"].get("engine"):
         from windmill_factory.legacy_flow import definition as legacy_definition
@@ -107,13 +117,7 @@ def definition(run=None):
                 )
         modules.append(task(prefix + "_advance", "checkpoint", "status:'advance',stage:" + json.dumps(key)))
         if station.get("operation") == "handoff" and graph.get("publish", {}).get("ci"):
-            modules.append(task("engine_push", "checkpoint", "status:'publish_pr'", "Push and open PR"))
-            poll = task("engine_ci_check", "checkpoint", "status:'github_ci'", "Check GitHub workflows")
-            poll["stop_after_if"] = {"skip_if_stopped": False, "expr": "result.finished"}
-            poll["sleep"] = {"type": "static", "value": 15}
-            modules.append({"id": "engine_ci", "value": {
-                "type": "whileloopflow", "skip_failures": False, "modules": [poll],
-            }})
+            modules.extend(publication_steps())
         cases.append(
             (
                 "results.engine_cursor.stage === " + json.dumps(key),

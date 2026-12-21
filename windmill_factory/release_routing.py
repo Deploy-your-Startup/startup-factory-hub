@@ -5,7 +5,23 @@ import subprocess
 from windmill_factory import core, factories, linked_lines, release_check, result_routes
 
 
+MISSING_PROOF = "Valid check evidence is missing for this result."
 FAILED = "The Git check could not be run for the saved delivery commits."
+
+
+def retryable(run, *, scheduled=False):
+    decision = run.get("release_decision") or {}
+    policy = run.get("flow", {}).get("publish", {})
+    return (
+        decision.get("outcome") == "failed" and decision.get("target") == "stop"
+        and decision.get("summary") == MISSING_PROOF
+        and bool(run.get("publication_job_id")) == scheduled
+        and run.get("state") == "completed" and not run.get("published") and not run.get("pr_url")
+        and not run.get("engineer_source") and not run.get("workflow_route") and not run.get("run_inputs")
+        and not run.get("product_review") and bool(run["flow"].get("routing"))
+        and policy.get("mode") == "pull_request" and policy.get("draft") is True
+        and policy.get("automatic") is True and bool(policy.get("ci"))
+    )
 
 
 def receipt(outcome, target, summary, **evidence):
@@ -99,7 +115,7 @@ class Delivery:
         factory, project = linked_lines.target(factories.for_run(run))
         source = linked_lines.source_input(run, factory, project) if project else None
         if not source:
-            raise ValueError("Valid check evidence is missing for this result.")
+            raise ValueError(MISSING_PROOF)
         runs = [
             item
             for item in core.all_items("runs")
