@@ -81,12 +81,11 @@ def exchange(value):
             if not value.start or not value.text.strip() or not value.event or value.action:
                 raise ActionError(404)
             factory = factories.require(value.factory)
-            run = core.start_run(factory["project_id"], value.text, value.factory, conversation=key)
+            core.start_run(factory["project_id"], value.text, value.factory, conversation=key)
             record = core.get("conversations", key)
             record["opened_by"] = value.actor
             core.put("conversations", key, record)
-        else:
-            run = core.get("runs", record["run"])
+        run = core.get("runs", record["run"])
         if not run or run.get("factory_id") != value.factory:
             raise ActionError(409)
         view, actions = present(run, record.get("submitted"))
@@ -101,7 +100,7 @@ def exchange(value):
         if not action or bool(value.text.strip()) != (action["input"] == "text"):
             raise ActionError(409)
         request = core.human_request(run)
-        core.decide(run["id"], action["operation"], digest=run.get("gate_digest"),
+        core.decide(run["id"], action=action["operation"], digest=run.get("gate_digest"),
                     question_id=request.get("step_id"), feedback=value.text)
         record["submitted"] = run["gate_job_id"]
         record.setdefault("events", {})[event] = [value.actor, action["operation"]]
