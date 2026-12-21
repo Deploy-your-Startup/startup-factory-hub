@@ -260,8 +260,8 @@ def change_factory(value: FactoryChange):
     return lifecycle.transition(value.id, value.op, value.name)
 
 
-def factory_monitoring(factory_id: str | None = None):
-    return monitoring.report(factory_id)
+def factory_monitoring(factory_id: str | None = None, days: Annotated[int, Field(ge=1, le=366)] | None = None):
+    return monitoring.report(factory_id, days)
 
 
 def health():
