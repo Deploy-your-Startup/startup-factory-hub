@@ -74,7 +74,7 @@ const state = {
     const board = page.getByRole('region',{name:'Factory Hub'});
     const stop = board.locator('a.campus-plot[data-sprowi]');
     const zoom = () => page.locator('#home-zoom-level').innerText();
-    const arrived = () => page.locator('.sprowi-character[data-pose=wave]').waitFor();
+    const arrived = () => button('Talk to Sprowi').locator('.sprowi-character[data-pose=wave]').waitFor();
     const home = () => page.locator('.wordmark').click();
     const ideas = page.getByRole('dialog',{name:'Idea workshop'});
     const pick = async title => {
@@ -193,7 +193,7 @@ const state = {
     const avatar = button('Talk to Sprowi');
     const start = await avatar.boundingBox();
     await button('Tour').click();
-    await page.locator('.sprowi-character[data-pose=walking]').waitFor();
+    await avatar.locator('.sprowi-character[data-pose=walking]').waitFor();
     await arrived();
     const end = await avatar.boundingBox();
     assert.ok(Math.hypot(end.x-start.x,end.y-start.y)>50);
@@ -232,7 +232,7 @@ const state = {
     await button('Next →').click();
     assert.match(await bubble.innerText(),/Kursplan is working/);
     assert.equal(await stop.getAttribute('data-id'),'kursplan');
-    assert.equal(await page.locator('.sprowi-character').evaluate(e=>e.getAnimations({subtree:true}).length),0);
+    assert.equal(await avatar.locator('.sprowi-character').evaluate(e=>e.getAnimations({subtree:true}).length),0);
     await button('Next →').press('Escape');
     await bubble.waitFor({state:'hidden'});
     await button('Talk to Sprowi').press('Enter');

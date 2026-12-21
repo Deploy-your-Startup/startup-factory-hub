@@ -40,6 +40,12 @@ def main():
             git("add", "projects.yaml")
             git("commit", "-m", "Update catalog")
 
+        from project_workflow import materialize
+
+        playbook = source / "factory.yaml"
+        playbook.write_text("version: 1\nextends: hub\nworkflows: {feature: {}}\n")
+        materialize(playbook)
+        git("add", "factory.yaml")
         commit([first, second])
         subprocess.run(["git", "clone", "-q", str(source), str(startup)], check=True)
         manual = call("create_factory", value={"name": "Existing GeldSpur"})
