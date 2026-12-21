@@ -1,5 +1,6 @@
 import {exchange} from "./channel-api.mjs";
 // Static files + transparent Windmill reverse proxy. No application state or job routing.
+import {createHash,timingSafeEqual} from 'node:crypto';
 import http from 'node:http';
 import https from 'node:https';
 import {readFile} from 'node:fs/promises';
@@ -20,6 +21,31 @@ for (const name of ['state','run']) {
     jobStarts.add(jobsBase + '/jobs/run_wait_result/p/f/factory/' + name);
 }
 const managed = process.env.FACTORY_PRIVATE_CREDENTIALS === '1';
+const deviceFile = managed && process.env.FACTORY_DEVICE_FILE;
+async function device(req,res) {
+  const end = (status, data={}) => {
+    res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});
+    res.end(JSON.stringify(data));
+  };
+  if (!deviceFile || !/^\/private\/device\/(start|status|disconnect)$/.test(req.url)) return end(404);
+  if (req.method !== 'POST' || req.headers['sec-fetch-site'] !== 'same-origin' ||
+      !['http://','https://'].some(prefix=>req.headers.origin===prefix+req.headers.host) ||
+      !req.headers.authorization?.startsWith('Bearer ')) return end(403);
+  try {
+    const {owner, key, endpoint} = JSON.parse(await readFile(deviceFile,'utf8'));
+    const digest = createHash('sha256').update(req.headers.authorization.slice(7)).digest();
+    if (!/^[a-f0-9]{64}$/.test(owner) || !timingSafeEqual(digest,Buffer.from(owner,'hex'))) return end(403);
+    if (!/^[a-f0-9]{64}$/.test(key)) return end(503);
+    const result = await fetch(endpoint+req.url.slice('/private/device'.length), {
+      method:'POST',headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(35000)
+    });
+    if (!result.ok) return end(503);
+    const {status,code} = await result.json();
+    if (status==='waiting' && typeof code==='string' && /^[A-Z0-9-]{6,24}$/.test(code)) return end(200,{status,code});
+    if (['verified','idle','failed'].includes(status)) return end(200,{status});
+  } catch { /* No upstream error or credentials in the response. */ }
+  return end(503);
+}
 const disabled = new Set(['provider','discover_provider','existing_provider_models','use_existing',
   'provider_models','connect_provider','preview_registered_models','register_provider','registered_models',
   'default_provider','connect_slack','start_browser_login','browser_login_status','cancel_browser_login',
@@ -62,6 +88,7 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('Referrer-Policy','same-origin');
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  if (pathname.startsWith('/private/device/')) return device(req,res);
   if (!managed && pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
   if (pathname.startsWith('/api/')) {
     let body;
@@ -117,7 +144,7 @@ const server = http.createServer(async (req,res) => {
   try {
     if (pathname === '/factory-config.json') {
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-      res.end(JSON.stringify({workspace,actions,localAccess}));return;
+      res.end(JSON.stringify({workspace,actions,localAccess,...(managed?{managed:true,deviceLogin:Boolean(deviceFile)}:{})}));return;
     }
     const relative = pathname === '/' ? 'index.html' : pathname.startsWith('/static/') ? decodeURIComponent(pathname.slice(8)) : '';
     const file = path.resolve(root,'static',relative);

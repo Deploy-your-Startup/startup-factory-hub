@@ -93,6 +93,42 @@ const server=http.createServer((req,res)=>{
    await page.getByRole('button',{name:'Edit access'}).click();await card.waitFor();
    assert.ok(await page.locator('#provider-form').isHidden());assert.ok(await page.locator('#browser-login').isHidden());
    assert.deepEqual(errors,[]);await page.close();
+   // GIVEN a managed server WHEN opening the model dialog THEN discovery stays disabled.
+   const pilot=await browser.newPage({viewport,reducedMotion:'reduce'});
+   const calls=[];
+   state.provider=null;state.model_providers=[];
+   await require('./native/fixture.cjs').install(pilot,async route=>{
+    const url=new URL(route.request().url()).pathname;
+    calls.push(url);
+    return route.fulfill({json:url==='/api/state'?state:{windmill:'connected'}});
+   });
+   await pilot.route('**/factory-config.json',route=>route.fulfill({json:{
+    workspace:'fixture',actions:require('../windmill/actions.json'),managed:true,deviceLogin:true
+   }}));
+   let phase='idle';
+   await pilot.route('**/private/device/*',route=>{
+    const action=new URL(route.request().url()).pathname.split('/').pop();
+    if(action==='start')phase='waiting';
+    if(action==='disconnect')phase='idle';
+    return route.fulfill({json:phase==='waiting'?{status:phase,code:'FAKE-1234'}:{status:phase}});
+   });
+   await pilot.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','pilot-ui-fixture'));
+   await pilot.goto('http://127.0.0.1:'+server.address().port+'/');
+   await pilot.locator('#home-registry-settings').click();
+   await pilot.locator('#configuration-add-provider').click();
+   const check=pilot.locator('#private-login');
+   await check.getByRole('button',{name:'Continue with ChatGPT'}).click();
+   await check.getByText('FAKE-1234').waitFor();
+   assert.equal(await check.locator('a').getAttribute('href'),'https://auth.openai.com/codex/device');
+   assert.ok(await check.evaluate(el=>el.scrollWidth<=el.clientWidth));
+   phase='verified';
+   await check.getByRole('button',{name:'Disconnect'}).click();
+   await check.getByText('Disconnected.').waitFor();
+   assert.equal(await check.locator('strong').textContent(),'');
+   assert.ok(!calls.includes('/api/provider/discover'));
+   assert.ok(await pilot.locator('#provider-dialog').isHidden());
+   await pilot.close();
+
   }
   console.log('PASS Claude Code sign-in command, model choice and saved access on desktop and mobile');
  }finally{await browser.close();server.close();}
