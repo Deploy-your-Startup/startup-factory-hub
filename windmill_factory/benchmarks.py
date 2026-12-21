@@ -32,18 +32,40 @@ def score(metrics, rules):
     return result
 
 
-def report(run, current, previous, parent, rows):
+def matched(current, previous, run, parent):
+    return bool(previous and run.get("approval_digest") and
+                run["approval_digest"] == parent.get("approval_digest") and
+                current["entry"] == previous["entry"] and current["total"] and
+                current["total"] == previous["total"] and not current["issue"] and not previous["issue"])
+
+
+def report(run, current, previous, parent, rows, measure):
     policy = run["flow"].get("benchmark", {"scorers": {"max_rework": 0, "min_linked_percent": 100}})
     rules = policy["scorers"]
     tasks = {}
+    by_id = {row["run"]["id"]: row for row in rows}
+    evaluated = {m["id"]: m for m in (current, previous) if m}
+
+    def evaluate(item):
+        key = item["id"]
+        if key not in evaluated:
+            evaluated[key] = measure(item, by_id[key])
+        return evaluated[key]
+
     for name, task in policy.get("tasks", {}).items():
         matches = [r["run"] for r in rows if r["run"].get("task") == task]
-        tasks[name] = {"selected": run.get("task") == task, "attempts": len(matches),
-                       "trials": sum(bool(r.get("engineer_source")) for r in matches)}
-    comparable = bool(previous and run.get("approval_digest") and
-                      run["approval_digest"] == parent.get("approval_digest") and
-                      current["entry"] == previous["entry"] and current["total"] and
-                      current["total"] == previous["total"] and not current["issue"] and not previous["issue"])
+        trials = [r for r in matches if r.get("engineer_source")]
+        case = tasks[name] = {"selected": run.get("task") == task, "attempts": len(matches), "trials": len(trials)}
+        if not matches:
+            continue
+        latest = max(trials or matches, key=lambda r: (r.get("created", 0), r["id"]))
+        case.update(run=latest["id"], scores=score(evaluate(latest), rules))
+        baseline = by_id.get(latest.get("engineer_source"), {}).get("run")
+        if (baseline and baseline["id"] != latest["id"] and baseline.get("task") == task
+                and latest.get("base_sha") and latest["base_sha"] == baseline.get("base_sha")):
+            case.update(source=baseline["id"], baseline=score(evaluate(baseline), rules),
+                        comparable=matched(evaluate(latest), evaluate(baseline), latest, baseline))
+    comparable = matched(current, previous, run, parent)
     result = {"tasks": tasks, "current": score(current, rules), "comparable": comparable}
     if previous:
         result["previous"] = score(previous, rules)

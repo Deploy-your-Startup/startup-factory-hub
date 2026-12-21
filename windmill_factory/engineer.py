@@ -123,7 +123,7 @@ def diagnose(run_id):
         findings.append("Inspect denied requests and document available actions without broadening access.")
     if current["rework"]:
         findings.append("Trace rework to the first missed requirement and propose an earlier check.")
-    benchmark = benchmarks.report(run, current, previous, parent, rows)
+    benchmark = benchmarks.report(run, current, previous, parent, rows, measure)
     version = versions.get(current["configuration"], {})
     for stage, count in version.get("stops", {}).items():
         if count > 1 and history["stops"].get(stage, 0) < 2:

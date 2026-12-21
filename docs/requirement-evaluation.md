@@ -182,7 +182,8 @@ workflows:
 
 Task names identify exact order text. Use a matching original order, review a
 proposal and start a separate trial from that order to reuse the task and Git base.
-Repeat for each named case. The task list shows available attempts and trials.
+Repeat for each named case. The task list scores the latest trial and its original source per named task,
+or the latest recorded attempt when there is no trial.
 The current thresholds apply to both sides. By default the report checks completion,
 zero rework and 100 percent assignment. A link does not establish test quality.
 Retries count model continuations and worker redeliveries. Thresholds are inclusive.

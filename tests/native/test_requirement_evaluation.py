@@ -412,7 +412,10 @@ def test_engineer_measures_resumed_work_without_crossing_project_or_trial_bounda
     assert result["order"]["attempts"] == 2
     assert result["versions"][result["current"]["configuration"]]["attempts"] == 2
     benchmark = result["benchmark"]
-    assert benchmark["tasks"]["search"] == {"selected": True, "attempts": 3, "trials": 1}
+    case = benchmark["tasks"]["search"]
+    assert case["selected"] and case["attempts"] == 3 and case["trials"] == 1
+    assert case["run"] == "trial" and case["source"] == RUN
+    assert case["baseline"]["max_retries"]["value"] == 3
     assert benchmark["current"]["max_tokens"]["pass"] is None
     assert benchmark["current"]["max_retries"]["pass"] is False
     assert "changes" not in benchmark

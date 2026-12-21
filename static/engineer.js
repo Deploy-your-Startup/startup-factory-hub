@@ -22,6 +22,7 @@ function details(title) {
 const counts = items => Object.entries(items).map(([key, n]) => key + ' × ' + n).join(', ');
 const value = number => number == null ? 'Unknown' : Number(number.toFixed(4)).toLocaleString('en-GB');
 function usageText(data) {
+  if (!data.measured) return data.calls ? '0 / ' + data.calls + ' calls measured · Tokens unknown' : 'No recorded model calls';
   const tokens = data.total == null ? 'Partial · ' + value(data.known_tokens) + ' known' : value(data.total);
   return data.measured + ' / ' + data.calls + ' calls measured · ' + tokens + ' tokens';
 }
@@ -61,13 +62,24 @@ function breakdown(title, data) {
 
 function scores(report) {
   const section = details('Benchmark results');
+  const status = item => item.pass == null ? 'Unknown' : (item.pass ? 'Pass' : 'Miss') +
+    ' (' + (typeof item.value === 'number' ? value(item.value) : item.value) + ')';
+  const label = key => key.replaceAll('_', ' ');
   for (const [name, task] of Object.entries(report.tasks)) {
     section.append(node('p', name + (task.selected ? ' · Selected task' : '') +
       ' · ' + task.attempts + ' attempts · ' + task.trials + ' trials'));
+    if (task.run) {
+      const pair = details((task.trials ? 'Latest trial ' : 'Latest attempt ') + task.run);
+      if (task.source) pair.append(node('p', 'Source ' + task.source +
+        (task.comparable ? ' · Matched' : ' · Separate evidence only')));
+      for (const [key, row] of Object.entries(task.scores)) {
+        pair.append(node('p', label(key) + ' · ' + (task.baseline ? status(task.baseline[key]) + ' → ' : '') + status(row)));
+      }
+      section.append(pair);
+    }
   }
   for (const [key, row] of Object.entries(report.current)) {
-    const status = item => item.pass == null ? 'Unknown' : (item.pass ? 'Pass' : 'Miss') + ' (' + item.value + ')';
-    section.append(node('p', key.replaceAll('_', ' ') + (row.threshold == null ? '' : ' · ' + row.threshold) +
+    section.append(node('p', label(key) + (row.threshold == null ? '' : ' · ' + row.threshold) +
       ' · ' + (report.previous ? status(report.previous[key]) + ' → ' : '') + status(row)));
   }
   if (report.comparable) {
@@ -130,7 +142,7 @@ function render(run, {current, previous, findings, trial, history, order, versio
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
     body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),
-      node('p', history.attempts + ' attempts · ' + stopped + ' stopped · ' +
+      node('p', history.attempts + (history.attempts === 1 ? ' attempt · ' : ' attempts · ') + stopped + ' stopped · ' +
         (history.decisions ?? 'Unknown') + ' human decisions'));
   }
   const evidence = node('details', '');
