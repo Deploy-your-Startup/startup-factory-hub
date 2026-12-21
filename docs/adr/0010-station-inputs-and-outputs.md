@@ -117,7 +117,8 @@ between adjacent stations retain their existing contract.
 
 The operator selects storage outside the startup. The default local backend
 uses the shared Factory data volume. Onboarding can bind a private GitHub
-repository to its numeric ID. Only a human approval archives files, under
+repository to its numeric ID. Projects under other GitHub owners remain local.
+Only a human approval archives files, under
 `runs/<run>/<revision>/`. The Hub verifies identity, visibility and push permission
 again before upload. Access uses a Windmill credential. Reopening a saved
 Factory preserves the selection. The private volume holds drafts and the

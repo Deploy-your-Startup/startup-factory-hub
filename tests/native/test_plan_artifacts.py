@@ -129,9 +129,15 @@ def test_repository_validation_and_approval_archive(tmp_path, monkeypatch):
         core.put("projects", "demo", {"id": "demo", "source": "https://github.com/owner/example.git",
                                        "git_token": "fixture"})
         github_artifacts.configure(spec, {}, lambda *_: pytest.fail("Reuse the saved project token"))
-        run = {"id": "order", "project_id": "demo", "artifact_store": artifact_store.select("example")}
+        foreign = {"source": "https://github.com/company/example.git", "id": "work"}
+        core.put("projects", "work", foreign)
+        assert artifact_store.select("example", foreign) == "local"
+        store = artifact_store.select("example", core.get("projects", "demo"))
+        run = {"id": "order", "project_id": "demo", "artifact_store": store}
         run["plan_snapshot"] = plan_artifacts.save(run, "draft", OUTPUTS, DOCS)
         assert not received
+        with pytest.raises(ValueError, match="GitHub owner"):
+            artifact_store.publish(dict(run, project_id="work"))
         # WHEN the private repository becomes public or is replaced THEN no writes occur.
         for change in ({"visibility": "public"}, {"permissions": {"push": False}}, {"id": 42}):
             original = info.copy()

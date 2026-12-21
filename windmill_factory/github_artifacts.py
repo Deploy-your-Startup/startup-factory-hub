@@ -28,7 +28,10 @@ def client(token):
 
 def archive(run, spec, documents):
     repo = spec["repository"]
+    from .artifact_store import github_owner
     project = core.get("projects", run["project_id"])
+    if github_owner(project) != repo.split("/")[0].lower():
+        raise ValueError("The project and artifact repository must share a GitHub owner.")
     source = project.get("catalog_source") or project.get("source", "")
     if source.removesuffix(".git").casefold() == ("https://github.com/" + repo).casefold():
         raise ValueError("The startup cannot double as the artifact repository.")
@@ -71,20 +74,20 @@ def configure(spec, tokens, token_for):
         return
     kind = spec.get("type")
     if kind == "local":
-        if config.get("default", "local") != "local":
+        if config.get("default", "local") != "local" or config.get("owners"):
             raise ValueError("Existing artifact storage differs. Keep the saved store.")
         return
     if (kind != "github" or set(spec) != {"type", "repository", "id"}
             or type(spec["id"]) is not int or not re.fullmatch(r"[a-zA-Z0-9-]+/factory-artifacts", spec["repository"])):
         raise ValueError("Invalid artifact store.")
     name = "github-" + str(spec["id"])
-    if (config.get("default", name) != name or config.get("stores", {}).get(name, spec) != spec):
+    owner = spec["repository"].split("/")[0].lower()
+    if (config.get("owners", {}).get(owner, name) != name or config.get("stores", {}).get(name, spec) != spec):
         raise ValueError("Existing artifact storage differs. Keep the saved store.")
     repo = spec["repository"]
     evidence = core.DATA / "review-evidence.json"
     if evidence.exists() and json.loads(evidence.read_text())["evidence_repo"].lower() == repo.lower():
         raise ValueError("Keep screenshot and planning repositories separate.")
-    owner = repo.split("/")[0]
     projects = core.all_items("projects")
     existing = core.get("artifact_accounts", str(spec["id"])) or {}
     candidates = []
@@ -115,7 +118,7 @@ def configure(spec, tokens, token_for):
         account = {"repository": repo, "git_token": token}
     core.put("artifact_accounts", str(spec["id"]), account)
     config.setdefault("stores", {})[name] = spec
-    config["default"] = name
+    config.setdefault("owners", {})[owner] = name
     with NamedTemporaryFile(mode="w", dir=core.DATA, delete=False) as pending:
         json.dump(config, pending)
     os.replace(pending.name, core.DATA / "artifact-stores.json")

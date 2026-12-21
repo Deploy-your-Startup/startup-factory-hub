@@ -16,9 +16,16 @@ def settings():
     return json.loads(file.read_text()) if file.is_file() else {}
 
 
-def select(factory):
+def github_owner(project):
+    source = project.get("catalog_source") or project.get("source", "")
+    match = re.fullmatch(r"https://github[.]com/([a-zA-Z0-9-]+)/[^/]+", source, re.I)
+    return match[1].lower() if match else None
+
+
+def select(factory, project):
     config = settings()
-    return config.get("factories", {}).get(factory, config.get("default", "local"))
+    fallback = config.get("owners", {}).get(github_owner(project), config.get("default", "local"))
+    return config.get("factories", {}).get(factory, fallback)
 
 
 def backend(name):

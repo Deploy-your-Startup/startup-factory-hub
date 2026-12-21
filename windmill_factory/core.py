@@ -448,7 +448,7 @@ def start_run(
             published=False,
         )
         if plan_artifacts.declarations(flow["stations"]) is not None:
-            run["artifact_store"] = artifact_store.select(factory["id"])
+            run["artifact_store"] = artifact_store.select(factory["id"], project)
             artifact_store.backend(run["artifact_store"])
         if coach_session:
             session = coach.read(coach_session)
