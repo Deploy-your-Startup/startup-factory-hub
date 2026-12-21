@@ -14,7 +14,7 @@ from windmill_factory import store, factories
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FACTORY_DATA", ROOT / ".local")).resolve()
-CONFIG_PATH = Path(os.environ.get("FACTORY_CONFIG_FILE", ROOT / "windmill_factory/legacy-v1.yaml"))
+CONFIG_PATH = Path(__file__).with_name("legacy-v1.yaml")
 FLOW = yaml.safe_load(CONFIG_PATH.read_text())
 LOCK = store.FileLock(DATA / "native-state.lock")
 UI_TOKEN = ""
