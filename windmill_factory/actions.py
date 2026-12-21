@@ -631,6 +631,13 @@ def artifact(run_id: str, path: str):
     if ".." in Path(path).parts or not path.startswith((run["spec_path"] + "/", ".factory/" + run_id + "/")):
         raise HTTPException(400, "Invalid artifact path.")
     project = core.get("projects", run["project_id"])
+    if "artifact_store" in run and path.startswith(run["spec_path"] + "/"):
+        from . import plan_artifacts
+        name = path[len(run["spec_path"]) + 1:]
+        docs = plan_artifacts.files(run)
+        if name not in docs:
+            raise HTTPException(404)
+        return PlainTextResponse(docs[name])
     return PlainTextResponse(core.git(core.mirror(project), "show", run["sha"] + ":" + path))
 
 
@@ -649,6 +656,10 @@ def files(run_id: str):
         run["spec_path"],
         ".factory/" + run_id,
     ).splitlines()
+    if "artifact_store" in run:
+        from . import plan_artifacts
+        paths = [p for p in paths if not p.startswith(run["spec_path"] + "/")]
+        paths.extend(run["spec_path"] + "/" + name for name in plan_artifacts.files(run))
     return {"files": paths}
 
 

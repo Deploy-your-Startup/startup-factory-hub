@@ -156,6 +156,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hub", type=Path, required=True)
     parser.add_argument("--playbook", type=Path)
+    parser.add_argument("--artifact-storage", type=json.loads)
     parser.add_argument("--port", type=int, default=8787, help="Local Hub HTTP port")
     parser.add_argument(
         "--local-checkouts", action="store_true", help="Use checkouts mounted at the same path on the workers"
@@ -184,9 +185,13 @@ def main():
             os.replace(pending.name, target)
         else:
             target.unlink(missing_ok=True)
+        from windmill_factory import github_artifacts
         tokens = {}
+        if args.artifact_storage and args.artifact_storage.get("type") == "github":
+            print("Include the private factory-artifacts repository when authorizing the Factory token.")
         for row in entries:
             register(row, tokens, local_checkout(args.hub, row) if args.local_checkouts else None)
+        github_artifacts.configure(args.artifact_storage, tokens, token_for)
         subprocess.run(
             [
                 sys.executable,

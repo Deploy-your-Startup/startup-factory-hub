@@ -12,6 +12,8 @@ from windmill_factory import core, verification, write_policy
 def describe(work, run):
     if run["flow"].get("integration_approval"):
         return "Integrate checked results", " and ".join(item["title"] for item in run["run_inputs"])
+    if "artifact_store" in run:
+        return "Update project", "Verified project changes."
     proposal = core.git(work, "show", run["sha"] + ":" + run["spec_path"] + "/proposal.md")
     heading, _, body = proposal.partition("\n")
     title = heading.lstrip("# ").strip() or " ".join(run["task"].split())
@@ -27,7 +29,7 @@ def prepare(work, run, project):
     title, summary = describe(work, run)
     core.git(work, "merge-base", "--is-ancestor", base, run["sha"])
     internal = [".factory"]
-    if policy["planning_documents"] == "internal":
+    if "artifact_store" not in run and policy["planning_documents"] == "internal":
         internal.append(run["spec_path"])
     for path in internal:
         if core.git(work, "ls-tree", "HEAD", "--", path) or core.git(work, "ls-tree", base, "--", path):
@@ -41,7 +43,7 @@ def prepare(work, run, project):
     )
     allowed = write_policy.allowed_paths(run, project)
     for name in names:
-        if policy["planning_documents"] == "include" and name.startswith(run["spec_path"] + "/"):
+        if "artifact_store" not in run and policy["planning_documents"] == "include" and name.startswith(run["spec_path"] + "/"):
             continue
         if write_policy.protected(name, run) or not any(fnmatch.fnmatchcase(name, pat) for pat in allowed):
             raise ValueError("Forbidden file in the result: " + name)

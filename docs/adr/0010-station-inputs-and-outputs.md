@@ -71,3 +71,58 @@ build must supply a fresh mapping before review can use it again.
 Keep the [executable scenarios](../../tests/native/test_station_outputs.py)
 in CI. Changes to this contract must preserve these cases or explicitly
 supersede this decision and update the tests and workflow examples together.
+
+## Private planning inputs across an approval
+
+A planning snapshot can outlive a worker, a plan review and a human pause.
+Windmill schedules the stations and persists the decision and snapshot reference.
+The deployed OSS build has no configured large-file storage. Worker-local shared
+directories do not provide the required lifetime. The Hub therefore stages each
+revision on its shared private volume and checks its digest on every read.
+A new draft replaces the entire set of files. A review or approval binds the
+whole snapshot. Other agent stations receive only the named inputs they select.
+
+The example below shows the relevant fields in an explicit line. Paths are
+relative to a temporary input root, independent of the application checkout.
+
+```yaml
+specify:
+  outputs:
+    ticket: {type: file, path: ticket.txt}
+    cases: {type: directory, path: acceptance}
+plan_review:
+  inputs: [specify.ticket, specify.cases]
+approval:
+  inputs: [specify.ticket, specify.cases]
+implement:
+  inputs: [specify.ticket, specify.cases]
+review:
+  inputs: [specify.cases]
+```
+
+The planning agent returns a documents object with complete UTF-8 text keyed by
+relative path. Each directory must have at least one file. Up to 64 files,
+48,000 bytes per file and 240,000 bytes in total are supported. Path components
+start with an ASCII letter, number or underscore and may also contain dots
+and hyphens. The Hub rejects empty content, links, traversal, extra files
+and overlapping declarations. Each consumer receives a path, type, immutable
+revision and list of members in context.inputs. Files are created for that
+visit and removed before staging project edits. Restricted readers can use
+read_project_input with the materialized file path. The delivery commit starts
+at the original project base. Private planning content never supplies the PR body.
+
+Use `outputs: {}` on the brief to approve a short summary without documents.
+Omitting outputs preserves the older three-document workflow. JSON outputs
+between adjacent stations retain their existing contract.
+
+The operator selects storage outside the startup. The default local backend
+uses the shared Factory data volume. Onboarding can bind a private GitHub
+repository to its numeric ID. Only a human approval archives files, under
+`runs/<run>/<revision>/`. The Hub verifies identity, visibility and push permission
+again before upload. Access uses a Windmill credential. Reopening a saved
+Factory preserves the selection. The private volume holds drafts and the
+working copy of approved snapshots for the life of the run. Archiving does
+not delete local data. An optional operator-managed local bare Git repository
+can store drafts instead via a named git store in artifact-stores.json with an
+absolute repository path. The factories mapping can override the default by
+factory ID. Never use an application remote or evidence repository as storage.

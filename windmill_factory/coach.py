@@ -495,13 +495,15 @@ def context(run, stage, config):
     project = core.get("projects", run["project_id"])
     steps = core.run_steps(run["id"])
     documents = {}
-    for path in [
-        "AGENTS.md",
-        "deployment/AGENTS.md",
+    from . import plan_artifacts
+    if "artifact_store" in run:
+        documents = {run["spec_path"] + "/" + name: body[:12000]
+                     for name, body in plan_artifacts.files(run).items()}
+    for path in ["AGENTS.md", "deployment/AGENTS.md"] + ([] if "artifact_store" in run else [
         run["spec_path"] + "/proposal.md",
         run["spec_path"] + "/tasks.md",
         run["spec_path"] + "/specs/feature/spec.md",
-    ]:
+    ]):
         try:
             documents[path] = core.git(core.mirror(project), "show", run["sha"] + ":" + path)[:12000]
         except RuntimeError:

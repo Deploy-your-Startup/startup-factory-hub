@@ -736,6 +736,8 @@ The completed local migration took over **1 project, 2 factories, 7 runs and 65 
 
 The database image and the previous state are stored locally under `.local/before-native-windmill/`, the removed backend code and its old tests under `.local/retired-factory-backend/`. These directories contain private data and do not belong in a public repository. The new runtime no longer uses the old SQLite file.
 
+See [private planning files and directories](docs/adr/0010-station-inputs-and-outputs.md#private-planning-inputs-across-an-approval) for a brief without OpenSpec, explicit inputs and private storage.
+
 ## Checks
 
 ```sh
