@@ -418,9 +418,14 @@ def main():
     print("PASS forbidden path fails native job and stops flow", flush=True)
     # GIVEN the same startup without delivery WHEN it completes THEN no result job or branch exists.
     config_path = repo / "factory.yaml"
-    config_path.write_text(
-        config_path.read_text().replace("mode: pull_request", "mode: none")
-    )
+    from windmill_factory import factory_config, process_files
+
+    config = factory_config.parse(config_path.read_text())
+    feature = config["workflows"]["feature"]
+    feature["publish"]["mode"] = "none"
+    del feature["stations"]["result"]
+    feature["stations"]["review"]["on"]["pass"] = "complete"
+    config_path.write_text(process_files.dump(config))
     git("commit", "-am", "End with feedback")
     run = call("new_run", value={"factory_id": factory["id"], "task": "Greeting without delivery"})
     run = until(run["id"], {"awaiting_approval", "stopped"})

@@ -1,6 +1,9 @@
 """Use real Git commits and the Coach API. Only the two external HTTP services are local."""
 
 import json
+import os
+import runpy
+import sys
 import threading
 from copy import deepcopy
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -440,3 +443,25 @@ def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path, outcom
         core.put("runs", trial["id"], saved)
         assert engineer.diagnose(trial["id"])["previous"]["id"] == run["id"]
         assert core.git(repo, "rev-parse", "HEAD") == sha
+
+
+def test_portfolio_upgrade_preserves_verified_checkout(workspace, monkeypatch):
+    with monkeypatch.context() as context:
+        context.setattr(sys, "path", sys.path.copy())
+        context.setattr(os, "environ", os.environ.copy())
+        register = runpy.run_path(str(core.ROOT / "scripts/onboard-portfolio.py"))["register"]
+
+    workspace.records[store.record_path("factories", "hall")]["name"] = "original"
+    project = workspace.records[store.record_path("projects", "original")]
+    project.update(catalog_source="https://github.com/Owner/Repo.git", ref="main")
+    before = deepcopy(workspace.records)
+    row = {"name": "original", "repo": "git@github.com:owner/repo", "ref": "main"}
+    register(row, {})
+    assert workspace.records == before
+    for change in ({"ref": "dev"}, {"repo": "git@github.com:other/repo"}):
+        with pytest.raises(ValueError, match="another repository"):
+            register(row | change, {})
+    del project["catalog_source"]
+    store.invalidate()
+    with pytest.raises(ValueError, match="another repository"):
+        register(row, {})
