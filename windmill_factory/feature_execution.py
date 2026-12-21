@@ -307,7 +307,10 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                 archive.mkdir(exist_ok=True)
                 source.rename(archive / name)
     if not resuming:
-        core.command(["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)])
+        core.command(
+            ["git", "clone", "--no-hardlinks", str(core.mirror(project)), str(work)],
+            timeout=core.LOCAL_GIT_SECONDS,
+        )
         core.git(work, "checkout", "--detach", step["input_sha"])
     core.git(work, "config", "user.name", "Startup Factory")
     core.git(work, "config", "user.email", "factory@localhost")

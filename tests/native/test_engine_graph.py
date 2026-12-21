@@ -192,6 +192,34 @@ def test_renamed_stations_keep_approved_candidate_recovery(tmp_path, monkeypatch
             stale = {**deepcopy(source), "messages": []}
             core.recover_verified_candidate(stale, {**source, "approval_digest": "stale"})
             assert not stale.get("resume_verify")
+
+            # Checks that were cut off resume on the built commit, without claiming earlier evidence.
+            build = history["implement"]
+            cut_off = {**check, "state": "failed", "failure_code": "timeout",
+                       "result": {"status": "failed", "summary": "The available time has run out."}}
+            core.put("steps", check["id"], cut_off)
+            stopped = {**source, "state": "stopped", "sha": check["input_sha"],
+                       "history": source["history"][:source["history"].index(check["id"]) + 1]}
+            assert stopped["history"][-2] == build["id"]
+
+            def retried(attempt):
+                result = {**deepcopy(attempt), "id": "retry-interrupted", "messages": []}
+                for key in ("prior_verification", "resume_verify"):
+                    result.pop(key, None)
+                core.recover_verified_candidate(result, attempt)
+                return result
+
+            resumed = retried(stopped)
+            assert resumed["resume_verify"] and resumed["sha"] == build["output_sha"]
+            assert "prior_verification" not in resumed
+
+            # A plan change, other code, a human stop or a real test failure never resumes.
+            assert not retried({**stopped, "approval_digest": "stale"}).get("resume_verify")
+            assert not retried({**stopped, "sha": run["approved_sha"]}).get("resume_verify")
+            assert not retried({**stopped, "error": "Stopped by a human."}).get("resume_verify")
+            core.put("steps", check["id"], {**cut_off, "failure_code": None, "result": {
+                "status": "failed", "checks": [{"exit_code": 1}]}})
+            assert not retried(stopped).get("resume_verify")
         finally:
             store.invalidate()
 
