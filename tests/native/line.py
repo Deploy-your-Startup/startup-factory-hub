@@ -79,7 +79,9 @@ def configure(factory_id, other_id, endpoint):
     assert call("read_factory_config", factory_id=factory_id) == initial
     saved = edit()
     assert "error" not in saved, saved.get("error")
-    assert saved["effective"] == preview["effective"] and saved["revision"] != initial["revision"]
+    persisted = call("read_factory_config", factory_id=factory_id)
+    assert persisted["revision"] == saved["revision"] != initial["revision"]
+    assert persisted["effective"] == preview["effective"]
     assert edit(content=line_content(STANDARD, 0))["error"]["status"] == 409
     assert call("read_factory_config", factory_id=other_id) == other
 
@@ -140,7 +142,9 @@ def exercise(factory_id, revision):
         factory_id=factory_id,
         value={"revision": revision, "content": line_content(STANDARD, 0), "preview": False},
     )
-    assert changed["line"] == STANDARD and "frontend" not in changed["effective"]["stations"]
+    persisted = call("read_factory_config", factory_id=factory_id)
+    assert persisted["revision"] == changed["revision"]
+    assert persisted["line"] == STANDARD and "frontend" not in persisted["effective"]["stations"]
     call("decision", run_id=run_id, value={"action": "approve", "digest": pending["approval_digest"]})
     # WHEN the second reviewer requests a change THEN both builders, checks and reviews run again.
     final = until(run_id, {"completed", "stopped"}, timeout=180)
