@@ -1,6 +1,7 @@
 """Exercise a real nested question and separate approval with the scoped Hub token."""
 
 import os
+import subprocess
 import tempfile
 import threading
 import time
@@ -111,6 +112,11 @@ def main():
         assert reviewed["revision"] == 2 and not reviewed.get("approved_sha")
         assert reviewed["plan_advice"] == ["Check long names.", "Try another viewport."]
         print("PASS scoped reply resumes planning and keeps approval separate")
+        other = connect(make_repo(folder, "direct"), folder.name + "-direct")
+        subprocess.run(["node", "tests/native/channel-http.mjs", other], check=True, timeout=150, env={
+            **os.environ, "PORT": "18787", "HOST": "127.0.0.1",
+            "FACTORY_LOCAL_UI_KEY_FILE": str(data / "native-ui-token"),
+        })
 
 
 if __name__ == "__main__":
