@@ -429,7 +429,7 @@ async function checkProcessLayout(page,state){
  adviser={...adviser,preview:{...adviser.preview,stale:true}};
  await page.locator('#factory-hall a[aria-label="Plan review"]').click();await page.locator('#process-coach').click();await page.locator('#coach-hall[data-global-changed=false]').waitFor();assert.equal(await page.locator('#coach-hall a[data-changed=true]').count(),0);await page.locator('#coach-progress').waitFor({state:'hidden'});await page.getByRole('button',{name:'Close factory agent'}).click();
  await page.setViewportSize({width:1279,height:955});
- await page.locator('#factory-hall .ff-line').focus();await page.keyboard.press('Enter');await page.locator('#factory-runs').waitFor();await page.locator('#runs-designer').click();await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
+ await page.locator('#factory-hall .ff-line').focus();await page.keyboard.press('Enter');await page.locator('#factory-runs').waitFor();await page.locator('#runs-edit').click();await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
  await page.locator('#designer-hall [data-station="implement"]').click();
  await require('./tool-access.cjs').editor(page,()=>savedBudget);
