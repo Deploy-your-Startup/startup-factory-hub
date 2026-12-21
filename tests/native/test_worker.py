@@ -139,3 +139,22 @@ def test_order_workspace_rejects_links_and_unsafe_results(tmp_path):
     for path in ("../escape", ".git/config", "/tmp/file", "sub/.GIT/hooks/hook"):
         with pytest.raises(ValueError):
             order_workspace.restore(tmp_path, {path: [False, ""]})
+
+
+def test_order_workspace_omits_git_file_in_real_verification_worktree(tmp_path):
+    import subprocess
+    from windmill_factory import order_workspace
+
+    repo = tmp_path / "source"
+    candidate = tmp_path / "candidate"
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    (repo / "check.py").write_text("assert True")
+    subprocess.run(["git", "add", "."], cwd=repo, check=True)
+    subprocess.run(
+        ["git", "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "Check"],
+        cwd=repo,
+        check=True,
+    )
+    subprocess.run(["git", "worktree", "add", "--detach", str(candidate), "HEAD"], cwd=repo, check=True)
+    assert (candidate / ".git").is_file()
+    assert order_workspace.snapshot(candidate) == order_workspace.snapshot(repo)

@@ -20,8 +20,11 @@ def snapshot(root):
     files = {}
     remaining = MAX_BYTES
     for parent, directories, names in os.walk(root, onerror=raise_error):
-        if parent == str(root) and ".git" in directories:
-            directories.remove(".git")
+        # A linked verification worktree has a .git pointer file instead of a directory.
+        if parent == str(root):
+            for entries in (directories, names):
+                if ".git" in entries:
+                    entries.remove(".git")
         for name in directories + names:
             path = Path(parent) / name
             mode = path.lstat().st_mode
