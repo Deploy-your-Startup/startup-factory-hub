@@ -21,6 +21,7 @@ German. Anyone using the Hub without knowing German could not operate it.
 Dates and numbers in the interface use the `en-GB` format. The vocabulary in
 ADR 0002 applies. There is one language and no translation layer. Supporting
 further languages needs a new decision.
+[ADR 0012](0012-owner-language.md) lets agents answer in the owner's language.
 
 ## Exceptions
 

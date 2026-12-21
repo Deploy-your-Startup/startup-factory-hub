@@ -40,6 +40,7 @@ function globalRows(c){
  return [
   ['Factory name',c.oldMeta.name,c.newMeta.name],['Repository',project(c.oldMeta.project_id),project(c.newMeta.project_id)],
   ['Production line name',c.before.name,c.after.name],
+  ['Language for the owner',c.before.language||'English',c.after.language||'English'],
   ...Object.entries(limitNames).map(([key,title])=>[title,c.before.limits[key],c.after.limits[key]]),
   ...resourceRows(c.before,c.after,hooks.getContext().state.runner_resources),
   ['Run budget',c.before.limits.budget,c.after.limits.budget],
