@@ -126,7 +126,7 @@ for line in sys.stdin:
                     "inputSchema": {"type": "object"},
                 }
             ]
-        result = {"thread": {"id": "fixture-thread"}}
+        result = {"thread": {"id": "fixture-thread"}, "model": model}
     elif method == "turn/start":
         assert params["threadId"] == "fixture-thread" and params["environments"] == []
         if mode().get("station_probe"):

@@ -306,6 +306,7 @@ def validate_flow(value):
             "project_access",
             "resources",
             "acceptance",
+            "benchmark",
             "publish",
             "line",
             "inactive_stations",
@@ -321,6 +322,9 @@ def validate_flow(value):
         raise ValueError("version, name, start, limits and stations must be kept.")
     if type(value["version"]) is not int or value["version"] != 1:
         raise ValueError("The line needs version 1 and starts with the specification.")
+    if "benchmark" in value:
+        from . import benchmarks
+        benchmarks.validate(value["benchmark"])
     # Designer serialization must retain explicit opt-outs from portfolio routing.
     result_routes.merge(value, value, hub=True, keep_opt_out=True)
     if result_routes.configured(value) and isinstance(value.get("publish"), dict) and value["publish"].get("mode") == "none":

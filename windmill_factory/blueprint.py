@@ -9,7 +9,7 @@ def read(feature, workflows):
     from . import factory_config, publication
 
     required = {"start", "stations"}
-    optional = {"sandbox", "acceptance", "inactive_stations", "publish", "limits"} | result_routes.KEYS
+    optional = {"sandbox", "acceptance", "benchmark", "inactive_stations", "publish", "limits"} | result_routes.KEYS
     if not required <= feature.keys() or feature.keys() - required - optional:
         raise ValueError("An explicit feature needs start and stations.")
     policy = feature.get("publish", {"mode": "none", "automatic": False, "draft": True, "target": "main"})
@@ -41,7 +41,7 @@ def read(feature, workflows):
     graph = {"version": 1, "name": "Startup Factory", "explicit": True, "line": options,
              "start": feature["start"], "limits": limits, "stations": nodes,
              "publish": publication.validate({"body": "$summary", **policy})}
-    for field in ("acceptance", "sandbox", "inactive_stations"):
+    for field in ("acceptance", "benchmark", "sandbox", "inactive_stations"):
         if field in feature:
             graph[field] = deepcopy(feature[field])
     result_routes.merge(graph, feature, workflows=workflows)
@@ -50,7 +50,7 @@ def read(feature, workflows):
 
 def write(graph, workflows):
     """Emit the complete reviewed graph. Do not copy engine permissions or display state."""
-    feature = {k: deepcopy(graph[k]) for k in ("start", "acceptance", "limits", "sandbox", "inactive_stations")
+    feature = {k: deepcopy(graph[k]) for k in ("start", "acceptance", "benchmark", "limits", "sandbox", "inactive_stations")
                if k in graph}
     feature["publish"] = deepcopy(graph["publish"])
     feature["stations"] = {}

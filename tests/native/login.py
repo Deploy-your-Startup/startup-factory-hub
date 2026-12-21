@@ -103,6 +103,9 @@ def main():
         assert final["state"] == "needs_input", final.get("error")
         detail = call("run", run_id=rid)
         assert [c["model"] for c in detail["usage"]["calls"]] == ["fixture-one", "fixture-two"]
+        first, second = detail["usage"]["calls"]
+        assert first["failure"] == second["retry_reason"] == "capacity"
+        assert second["requested_model"] == second["reported_model"] == "fixture-two"
         assert len(detail["steps"]) == 1 and not final.get("approved_sha")
         retry = detail["steps"][0]["recovery"]
         assert retry["started"] - retry["queued"] >= 9

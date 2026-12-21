@@ -61,7 +61,10 @@ export function showUsage(detail) {
         'Input ' + number.format(call.input) + ' (cache read ' + number.format(call.cached) +
         ', written ' + number.format(call.cache_write) + ') · Output ' + number.format(call.output) +
         ' (of which reasoning ' + number.format(call.reasoning) + ')';
-      line.textContent = [call.model, call.protocol, status, call.seconds == null ? '' : number.format(call.seconds) + ' s',
+      const model = call.requested_model ? 'Requested ' + call.requested_model +
+        ' · Reported ' + (call.reported_model || 'unknown') : call.model + ' (legacy)';
+      line.textContent = [model, call.protocol, status, call.failure, call.usage_issue,
+        call.retry_reason && 'After ' + call.retry_reason, call.seconds == null ? '' : number.format(call.seconds) + ' s',
         tokens, 'API equivalent ' + money(call.api_usd, 'USD'),
         call.reported_usd == null ? '' : 'Reported ' + money(call.reported_usd, 'USD')].filter(Boolean).join(' · ');
       group.append(line);

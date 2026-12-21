@@ -178,7 +178,7 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines:
             raise ValueError("Declare a complete workflows.feature in factory.yaml.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"sandbox", "acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
+        if set(line) - {"sandbox", "acceptance", "benchmark", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unknown workflow setting in workflows.feature.")
         workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
@@ -190,6 +190,8 @@ def overlay(raw, base):
         if "sandbox" in line:
             from .sandbox import policy
             flow["sandbox"] = policy(flow.get("sandbox", {}), line["sandbox"])
+        if "benchmark" in line:
+            flow["benchmark"] = line["benchmark"]
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))

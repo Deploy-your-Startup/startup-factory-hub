@@ -4,24 +4,18 @@ from collections import Counter
 import hashlib
 import json
 
-from . import core, factories, monitoring, requirement_evaluation as evidence, usage
+from . import benchmarks, factories, requirement_evaluation as evidence, run_insights
 
 
 def fingerprint(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True).encode()).hexdigest()
 
 
-def measure(run):
+def measure(run, sample):
     report = evidence.evaluate(run)
-    visits = []
-    for key in dict.fromkeys(run.get("history", [])):
-        if not isinstance(key, str) or not evidence.KEY.fullmatch(key):
-            continue
-        visit = evidence.record("steps", key)
-        if visit and visit.get("id") == key and visit.get("run_id") == run["id"]:
-            visits.append(visit)
-    metrics = monitoring.attempt_metrics(run, visits)
-    consumption = (usage.report(core.DATA, run, visits) or {}).get("summary", {})
+    metrics = sample["metrics"]
+    consumption = sample["totals"]
+    stations = run_insights.group([sample])["stations"]
     events = run.get("tool_events", [])
     counts = run.get("tool_counts")
     if counts is None and 0 < len(events) < 200:
@@ -50,9 +44,13 @@ def measure(run):
         "models": models,
         "harness": fingerprint(run["harness"]) if run.get("harness") else None,
         "configuration": fingerprint(run["flow"]),
-        "total_tokens": consumption.get("total") if not consumption.get("total_missing") else None,
-        **{key: consumption.get(key) if not consumption.get(key + "_missing") else None
-           for key in ("api_usd", "reported_usd")},
+        "total_tokens": consumption["total"],
+        "api_usd": consumption["api_usd"],
+        "reported_usd": consumption["reported_usd"],
+        "usage": consumption, "stations": stations,
+        "retries": None if sample["missing"] else sum(sum(s["retries"].values()) for s in stations.values()),
+        "linked_percent": 100 * report["counts"]["rule"]["linked"] / len(report["scenarios"])
+        if report["scenarios"] and not report["issue"] and not report["facts"]["evidence_issue"] else None,
     }
 
 
@@ -81,7 +79,8 @@ def attempt_history(run):
 
 def diagnose(run_id):
     run = evidence.require_run(run_id, allow_stopped=True)
-    current = measure(run)
+    sample, rows, order, versions = run_insights.history(run, run_insights.visits(run), fingerprint)
+    current = measure(run, sample)
     previous = None
     trial = run.get("engineer_source")
     baseline = trial or run.get("parent_run_id")
@@ -93,7 +92,7 @@ def diagnose(run_id):
             and current["base"] and parent.get("base_sha") == current["base"]
             and run.get("approval_digest") and (trial or parent.get("approval_digest") == run["approval_digest"])
             and parent.get("task") == run.get("task") and parent.get("flow", {}).get("storage") != "records"):
-        candidate = measure(parent)
+        candidate = measure(parent, run_insights.sample(parent, run_insights.visits(parent)))
         if trial or (not candidate["issue"] and not current["issue"] and candidate["total"]
                 and candidate["total"] == current["total"] and candidate["entry"] == current["entry"]):
             previous = candidate
@@ -124,9 +123,23 @@ def diagnose(run_id):
         findings.append("Inspect denied requests and document available actions without broadening access.")
     if current["rework"]:
         findings.append("Trace rework to the first missed requirement and propose an earlier check.")
+    benchmark = benchmarks.report(run, current, previous, parent, rows)
+    version = versions.get(current["configuration"], {})
+    for stage, count in version.get("stops", {}).items():
+        if count > 1 and history["stops"].get(stage, 0) < 2:
+            findings.append(f"Review {stage} across this line version. {count} attempts stopped there.")
+    if current["usage"]["measured"] < current["usage"]["calls"]:
+        findings.append("Token measurements are incomplete. Do not infer savings from partial totals.")
+    for stage, station_data in current["stations"].items():
+        if station_data["retries"]:
+            findings.append(f"Review {stage} retries and the cost of resumed work before changing limits.")
+    for name, criterion in benchmark["current"].items():
+        if criterion["pass"] is False and name != "completed":
+            findings.append(f"Benchmark missed {name}. Check the responsible station and compare a trial.")
     if not findings:
         findings.append("Check whether assigned assertions cover negative cases before proposing any change.")
-    return {"history": history, "current": current, "previous": previous, "findings": findings, "trial": bool(trial)}
+    return {"history": history, "current": current, "previous": previous, "findings": findings,
+            "trial": bool(trial), "order": order, "versions": versions, "benchmark": benchmark}
 
 
 def validate(answer, before, existing_checks):

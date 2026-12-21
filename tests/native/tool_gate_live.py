@@ -102,7 +102,11 @@ def main():
         assert model.calls.count("dispatch") == model.calls.count("publish") == 1
         assert final["delivery"]["title"] == "Explain empty results"
         assert [e["decision"] for e in final["tool_events"]] == ["tool_deny", "tool_once", "tool_deny"]
-        report = call("run_engineer", run_id=rid)["current"]
+        diagnosis = call("run_engineer", run_id=rid)
+        report = diagnosis["current"]
+        assert diagnosis["benchmark"]["current"]["completed"]["pass"]
+        assert diagnosis["versions"][report["configuration"]]["completed"] >= 1
+        assert report["stations"]["implement"]["calls"] >= 1
         assert report["owner_denials"] == 2 and report["policy_denials"] == 0
         assert report["interventions"] == 5
         print("Completed", rid, flush=True)

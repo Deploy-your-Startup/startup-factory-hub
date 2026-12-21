@@ -98,6 +98,10 @@ The readable change summary is derived from your actual configuration, not from 
 Feature planning documents in a frozen run are read-only context; never claim to have edited them.
 After an applied proposal, the operator can keep discussing changes against the updated configuration.
 When engineer is supplied, use a patch, append additional_checks or enable second_review only.
+Use engineer.versions for recurring station problems and engineer.order for total retry effort.
+Distinguish model recovery, worker redelivery and rework. Treat partial usage as a lower bound.
+Use the benchmark criteria to propose a repeatable trial. Never claim savings from missing measurements
+or a win across different plans. Do not start a trial or apply a proposal yourself.
 Preserve all checks in order. Append named checks or
 edit station instructions. Only propose new interface actions backed by existing project commands.
 Do not change permissions, tools, approvals, delivery or budgets. Test assignment is not behavior proof.
