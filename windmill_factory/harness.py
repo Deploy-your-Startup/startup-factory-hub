@@ -156,6 +156,8 @@ def main():
     repo = args.repo.resolve()
     sha = core.git(repo, "rev-parse", "HEAD")
     flow, harness = contracts.resolve(repo, sha, core.FLOW)
+    if not flow.get("explicit"):
+        parser.error("Provide the complete project workflow in factory.yaml.")
     stage = flow["stations"].get(args.station)
     if not stage or stage["kind"] != "agent":
         parser.error("Unknown agent station.")

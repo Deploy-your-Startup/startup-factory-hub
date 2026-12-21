@@ -397,6 +397,11 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for filename in PLAN_FILES:
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
+    publishing = operation == "handoff" and station["kind"] == "agent"
+    if publishing:
+        from . import publication
+
+        publication.author(config, work, run, evidence["delivery"], station)
     candidate = None
     if operation in CHECKS and graph.get("publish", {}).get("mode", "none") != "none":
         checkout, candidate = delivery.prepare(work, run, project)
@@ -417,7 +422,11 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             f"{len(changes['conflicts'])} text conflicts to resolve in the next step."
         ))
     else:
-        result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
+        result = execute_worker(config, None if publishing else SCRIPT_OPERATIONS.get(operation))
+        if publishing and result["status"] == "pass":
+            from . import publication
+
+            publication.validate_copy(result)
     if operation == "review_plan":
         review_plan_result(result)
     if operation in CHECKS:
@@ -557,7 +566,9 @@ def finish(latest, step, evidence):
             latest["rework_step"] = job_id
     if operation == "handoff" and result["status"] == "pass":
         latest["branch"] = result["branch"]
-        latest["delivery"] = evidence["delivery"]
+        latest["delivery"] = dict(evidence["delivery"])
+        if latest["flow"]["stations"][stage]["kind"] == "agent":
+            latest["delivery"].update(title=result["title"], summary=result["summary"])
         branch_ref = "refs/heads/" + latest["branch"]
         existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
         if existing != result["candidate_sha"]:
@@ -601,6 +612,7 @@ def on_complete(run, step):
         operation_for(run["flow"], step["stage"]) == "handoff"
         and run.get("branch")
         and run["flow"]["publish"]["automatic"]
+        and not run["flow"]["publish"].get("ci")
     ):
         from windmill_factory import publication
 

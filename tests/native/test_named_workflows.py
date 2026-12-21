@@ -41,9 +41,6 @@ LINES = """  release:
         on: {matched: complete, unmatched: stop, failed: stop}
 """
 
-INLINE = """    stations:
-      result: {on: {pass: deliver}}
-""" + CALL
 PROJECT = """version: 1
 extends: hub
 workflows:
@@ -134,8 +131,10 @@ def test_nested_git_workflow_returns_dispatches_and_respects_parent_stop(tmp_pat
         source = tmp_path / "source"
         path = source / "factory.yaml"
         # GIVEN a full file check, a second named line for merging and one workflow call
-        original = path.read_text().split("    stations:")[0]
-        path.write_text(original + INLINE + LINES)
+        from textwrap import indent
+
+        routing = "    routing:\n      start: deliver\n      stations:\n" + indent(CALL, "  ")
+        path.write_text(path.read_text() + routing + LINES)
         core.git(source, "commit", "-qam", "Configure nested delivery workflows")
 
         # WHEN the file filter holds a delivery THEN the caller's Git gate is never reached.

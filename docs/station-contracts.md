@@ -23,7 +23,7 @@ or the startup.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     line:
@@ -64,7 +64,7 @@ need no `role`.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations:
@@ -111,7 +111,7 @@ settings of individual stations.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     acceptance: local
@@ -236,7 +236,7 @@ difference from the saved revision.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     limits: {plan_revisions: 3, rework: 2}
@@ -393,7 +393,7 @@ a station. A station list replaces the corresponding line list.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     sandbox:

@@ -93,7 +93,7 @@ example extends the existing feature line.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations: {}

@@ -74,6 +74,10 @@ export function runStatus(detail){
  if(run.state==='completed'&&run.release_decision?.target==='stop')return {...base,tone:'stopped',title:'Run completed · Delivery stopped',message:run.release_decision.summary,source:run.stage};
  if(run.state==='completed'&&(run.configuration?.flow?.publish?.mode||'none')==='none')return {...base,tone:'passed',title:'Run completed',message:'The feedback is available in the run.',next:'No delivery is planned for this line.',source:run.stage};
  if(run.state==='completed'&&releasePending(run))return {...base,tone:'waiting',title:'Delivery check running',message:'The factory is checking the next step before delivery.',source:run.stage};
+ if(run.state==='completed'&&run.configuration?.flow?.publish?.ci){
+  if(run.publish_error)return {...base,tone:'failed',title:'Publication needs attention',message:run.publish_error,source:run.stage};
+  if(!run.github_ci?.finished)return {...base,tone:'waiting',title:'Waiting for GitHub CI',message:'Checking the published revision.',source:run.stage};
+ }
  if(run.state==='completed')return {...base,tone:'passed',title:'Run completed · Result ready',message:'No agent is working anymore. You can review the results.',next:run.publish_error||(run.pr_url?'You can open the pull request from the result.':run.configuration?.flow?.publish?.mode==='local'?'The result branch stays local.':run.published?'The result branch was pushed.':'The result branch can be pushed after your review.'),source:run.stage};
  if(run.state==='needs_input')return {...base,tone:'waiting',title:'Run waiting · Review feedback',message:'No specific question was saved.',next:'Check the latest feedback and the job output.',source:run.stage};
  return base;

@@ -82,7 +82,7 @@ def history(data):
 def research_settings(value, inherited=None):
     """Only allow catalog resources. Workflow data cannot grant Git or provider access."""
     settings = dict(inherited or {"enabled": True, "focus": "", "outputs": {"ideas": "idea"}})
-    if value.get("extends") != "hub":
+    if value.get("extends") != "hub" and "start" not in value.get("workflows", {}).get("feature", {}):
         return settings
     options = value.get("workflows", {}).get("discovery", {})
     if not isinstance(options, dict) or set(options) - set(settings):

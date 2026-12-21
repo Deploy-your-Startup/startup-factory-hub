@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('fs');const path=require('path');const http=require('http');
 const {execFileSync}=require('child_process');
 const root=path.resolve(__dirname,'..');
-const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
+const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/startup',branch:'refs/heads/main',base:'a'.repeat(40),diff:'+ reviewed process change',files:{'factory.yaml':'version: 1'}};
 const runId='status-fixture';
 let budgetGrant=null, savedBudget=null;

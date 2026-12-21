@@ -5,7 +5,7 @@ const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
 const flow = JSON.parse(execFileSync(path.join(root, '.venv/bin/python'),
-  ['-c', 'import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'], {cwd:root}));
+  ['-c', 'import json,yaml; print(json.dumps(yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))))'], {cwd:root}));
 const provider = {name:'Fixture',model:'test'};
 const factories = [
   {id:'kursplan',name:'Kursplan',project_id:'project'},

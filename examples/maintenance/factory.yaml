@@ -1,13 +1,87 @@
 version: 1
-extends: hub
 workflows:
   feature:
+    start: specify
+    acceptance: plan
+    limits:
+      plan_revisions: 3
+      rework: 10
+      agent_turns: 30
+      step_seconds: 900
+    sandbox:
+      enabled: false
+      image: null
+      network:
+        mode: unrestricted
+        allow: []
+        deny: []
+    publish:
+      mode: pull_request
+      draft: true
+      target: main
+      automatic: true
     stations:
       specify:
+        label: Specify feature
+        kind: agent
         crew: pair
         draft_action: ""
-        refinement: >-
-          Draft a maintenance ticket directly from the requested change and repository evidence.
-          Keep the requested file scope. Verify existing changes before proposing edits.
-          Ask only about an unresolved product choice. Include observable acceptance scenarios,
-          a verification task and exclusions. Never authorize implementation.
+        refinement: Draft a maintenance ticket directly from the requested change
+          and repository evidence. Keep the requested file scope. Verify existing
+          changes before proposing edits. Ask only about an unresolved product choice.
+          Include observable acceptance scenarios, a verification task and exclusions.
+          Never authorize implementation.
+        'on':
+          pass: plan_review
+          questions: specify
+          failed: stop
+      plan_review:
+        label: Plan review
+        kind: agent
+        'on':
+          pass: approval
+          revise: specify
+          questions: specify
+          failed: stop
+      approval:
+        label: Approval
+        kind: human
+        'on':
+          approve: implement
+          revise: specify
+          reject: stop
+      implement:
+        label: Implement
+        kind: agent
+        'on':
+          pass: verify
+          failed: stop
+      verify:
+        checks:
+        - checks.test
+        label: Check patch & tests
+        kind: script
+        'on':
+          pass: review
+          failed: rework
+      review:
+        label: Review
+        kind: agent
+        'on':
+          pass: publish
+          revise: rework
+          failed: stop
+          questions: verify
+      publish:
+        label: Publish
+        kind: agent
+        role: result
+        'on':
+          failed: stop
+          pass: complete
+      rework:
+        label: Rework
+        kind: script
+        'on':
+          pass: implement
+          failed: stop

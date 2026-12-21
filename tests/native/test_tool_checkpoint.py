@@ -29,8 +29,8 @@ def test_checkpoint_binds_request_and_does_not_repeat_model(tmp_path, action):
         core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
         repo = tmp_path / "source"
         project = project_at(repo, rework=True)
-        with (repo / "factory.yaml").open("a") as stream:
-            stream.write("    stations:\n      implement:\n        tool_policy: {shell: ask}\n")
+        path = repo / "factory.yaml"
+        path.write_text(path.read_text().replace("      implement:", "      implement:\n        tool_policy: {shell: ask}"))
         core.git(repo, "commit", "-qam", "Ask before running shell commands")
         server.mode = "pass-tool"
         server.turns = 0
@@ -95,8 +95,8 @@ def test_remember_applies_to_identical_call_only(tmp_path):
         core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
         repo = tmp_path / "source"
         project = project_at(repo, rework=True)
-        with (repo / "factory.yaml").open("a") as stream:
-            stream.write("    stations:\n      implement:\n        tool_policy: {shell: ask}\n")
+        path = repo / "factory.yaml"
+        path.write_text(path.read_text().replace("      implement:", "      implement:\n        tool_policy: {shell: ask}"))
         core.git(repo, "commit", "-qam", "Ask about each command")
         server.mode = "pass-tool"
         server.turns = 0

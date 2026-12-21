@@ -33,6 +33,9 @@ def project(repo):
     )
     (repo / ".gitignore").write_text("junit.xml\n")
     (repo / "check.py").write_text(GREETING_CHECK)
+    from project_workflow import materialize
+
+    materialize(repo / "factory.yaml")
     git("add", ".")
     git("commit", "-m", "Check the page against its backend")
     factory = call("create_factory", value={"name": "Split build"})

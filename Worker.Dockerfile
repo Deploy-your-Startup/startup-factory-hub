@@ -27,7 +27,6 @@ ENV UV_PYTHON_INSTALL_DIR=/opt/python
 RUN uv venv --python 3.12 /opt/factory/.venv && uv pip install --python /opt/factory/.venv/bin/python -r requirements.txt
 COPY windmill_factory ./windmill_factory
 COPY windmill ./windmill
-COPY factory.yaml ./
 COPY sprowi/experiment-metrics.mjs sprowi/measure-experiment.mjs ./sprowi/
 COPY scripts/git-askpass.py scripts/install-windmill-native.py ./scripts/
 ENV PATH=/opt/factory/.venv/bin:/usr/local/bin:/usr/bin:/bin

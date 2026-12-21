@@ -14,7 +14,7 @@ from windmill_factory import store, factories
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FACTORY_DATA", ROOT / ".local")).resolve()
-CONFIG_PATH = Path(os.environ.get("FACTORY_CONFIG_FILE", ROOT / "factory.yaml"))
+CONFIG_PATH = Path(__file__).with_name("legacy-v1.yaml")
 FLOW = yaml.safe_load(CONFIG_PATH.read_text())
 LOCK = store.FileLock(DATA / "native-state.lock")
 UI_TOKEN = ""
@@ -364,6 +364,8 @@ def start_run(
         if process_document.get("initialized") is False:
             raise ValueError("Initialize and approve the missing process files first: "
                              + ", ".join(process_document.get("missing_files", ["factory.yaml"])))
+        if not factory_config.parse(process_document["content"]).get("explicit"):
+            raise ValueError("Replace the inherited workflow with a complete project factory.yaml before starting.")
         if process_document.get("sources", {}).get("startup", sha) != sha:
             raise factory_config.Conflict("The project revision has changed. Please start the order again.")
         base = factory_config.validate(process_document["content"])

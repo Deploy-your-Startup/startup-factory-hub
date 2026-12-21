@@ -110,6 +110,7 @@ def make_repo(parent, name, problem=None):
     git("init", "-b", "main")
     git("config", "user.email", "test@example.invalid")
     git("config", "user.name", "Factory engine fixture")
+    (repo / "explicit.yaml").replace(repo / "factory.yaml")
     if problem == "brief":
         file = repo / "factory.yaml"
         file.write_text(file.read_text().replace('draft_action: ""', 'draft_action: Draft ticket'))
@@ -306,7 +307,7 @@ def main():
         factory = connect(make_repo(demo, "search"), "Search · additional check")
         preview = call("read_factory_config", factory_id=factory)["effective"]
         assert preview["stations"]["empty_state"]["label"] == "Check empty state"
-        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "Approval")):
+        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "success path")):
             invalid = connect(make_repo(demo, problem, problem), problem)
             before = list(model.calls)
             error = call("new_run", allow_error=True, value={"factory_id": invalid, "task": problem})

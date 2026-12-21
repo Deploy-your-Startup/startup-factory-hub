@@ -15,6 +15,12 @@ from engine_check import SearchModel, call, connect, make_repo
 class GateModel(SearchModel):
     def answer(self, messages):
         context = json.loads(messages[1]["content"]) if messages[0]["role"] == "system" else {}
+        if context.get("station") == "publish":
+            assert context["checks"] and "task" not in context and len(messages) == 2
+            self.server.calls.append("publish")
+            result = {"status": "pass", "title": "Explain empty results", "summary": "Show a clear notice."}
+            self.respond({"role": "assistant", "content": json.dumps(result)}, False, False)
+            return
         if context.get("station") == "review":
             if not context["discussion"]:
                 result = {"status": "questions", "summary": "Check the scene.", "questions": ["Which view?"]}
@@ -48,8 +54,16 @@ def main():
         folder = Path(tempfile.mkdtemp(dir=data))
         repo = make_repo(folder, "search")
         policy = repo / "factory.yaml"
-        policy.write_text(policy.read_text().replace("      implement:", "      implement:\n"
-                          "        tool_policy: {shell: ask, unknown: pause}").replace("mode: local", "mode: none"))
+        from windmill_factory import factory_config, process_files
+
+        document = factory_config.parse(policy.read_text())
+        feature = document["workflows"]["feature"]
+        feature["publish"].update(mode="pull_request", automatic=False)
+        stations = feature["stations"]
+        stations["implement"]["tool_policy"] = {"shell": "ask", "unknown": "pause"}
+        stations["review"]["on"]["pass"] = "publish"
+        stations["publish"] = dict(stations.pop("result"), kind="agent", role="result")
+        policy.write_text(process_files.dump(document))
         subprocess.run(["git", "-C", str(repo), "commit", "-qam", "Ask about commands"], check=True)
         factory = connect(repo, "Tool review " + folder.name[-5:])
         rid = call("new_run", value=dict(factory_id=factory, task="Show a notice for an empty search"))["id"]
@@ -85,7 +99,8 @@ def main():
         assert question["stage"] == "review"
         call("decision", run_id=rid, value=dict(action="reply", feedback="Empty search"))
         final = wait("completed")
-        assert model.calls.count("dispatch") == 1
+        assert model.calls.count("dispatch") == model.calls.count("publish") == 1
+        assert final["delivery"]["title"] == "Explain empty results"
         assert [e["decision"] for e in final["tool_events"]] == ["tool_deny", "tool_once", "tool_deny"]
         report = call("run_engineer", run_id=rid)["current"]
         assert report["owner_denials"] == 2 and report["policy_denials"] == 0

@@ -116,6 +116,8 @@ def factory_view(factory, link=None, *, mirrored=False):
     base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
     view = config_view(document, project)
+    if project and not base.get("explicit"):
+        view.setdefault("contract_error", "Replace the inherited workflow with a complete project factory.yaml.")
     # Use the same graph as a new attempt without replaying delivery evidence on every poll.
     integration = None
     routing = view["effective"].get("routing")
@@ -194,8 +196,8 @@ def workspace_state(initial):
         "runs": [core.public_run(execution.reconcile(r)) for r in core.all_items("runs") if factories.for_run(r) in active_ids],
         "chats": coach.history(),
         "experiment_line": product_experiment.GRAPH,
-        "stations": core.FLOW["stations"],
-        "factory": core.FLOW,
+        "stations": {},
+        "factory": {"stations": {}},
         "runner_resources": core.runner_resources(),
         "portfolio": portfolio_runs.snapshot(),
         "factories": views,

@@ -167,21 +167,18 @@ def test_startup_change_cannot_use_another_projects_actions(connected):
     assert core.git(root / 'beta', 'rev-parse', 'HEAD') == head
 
 
-def test_chat_initialization_creates_own_files_without_workspace_template(connected):
-    server, root = connected
-    (root / 'alpha/factory-interface.yaml').unlink()
-    (root / 'alpha/factory.yaml').unlink()
-    commit(root / 'alpha')
+def test_no_project_yaml_means_no_factory(connected):
+    from windmill_factory import factory_views
+
+    _, root = connected
+    repo = root / "alpha"
+    (repo / "factory.yaml").unlink()
+    commit(repo)
     store.invalidate()
-    server.proposal = {'reply': 'Prepare test interface.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['python3', '-V']}}}}}
-    session = coach.discuss('Create test interface', factory_id='alpha', process_scope='startup')
-    assert not session['proposal']['error']
-    assert set(session['proposal']['process_change']['files']) == {'factory-interface.yaml', 'factory.yaml'}
-    assert not (root / 'alpha/factory-interface.yaml').exists()
-    coach.apply(session['id'], session['proposal']['id'])
-    assert yaml.safe_load((root / 'alpha/factory-interface.yaml').read_text())['actions']['checks.test']['argv'] == ['python3', '-V']
-    assert yaml.safe_load((root / 'alpha/factory.yaml').read_text())['workflows']['feature'] == {}
-    assert not (root / 'portfolio/factory.yaml').exists()
+    with pytest.raises(process_files.MissingBlueprint, match="factory.yaml"):
+        factory_config.read("alpha")
+    assert not factory_views.views([core.get("factories", "alpha")], {}, actions.factory_view, initial=False)
+    assert not (repo / "factory.yaml").exists()
 
 
 def test_startup_edit_preserves_explicit_publish_opt_out(connected):
@@ -283,7 +280,7 @@ def test_chat_cannot_reconnect_and_write_another_process_in_one_approval(connect
         assert core.git(root / name, 'rev-parse', 'HEAD') == head
 
 
-@pytest.mark.parametrize('missing', [('factory.yaml',), ('factory-interface.yaml',), ('factory.yaml', 'factory-interface.yaml')])
+@pytest.mark.parametrize('missing', [('factory-interface.yaml',)])
 def test_initialization_reports_missing_files_reads_project_and_preserves_existing_contract(connected, missing):
     server, root = connected
     repo = root / 'alpha'
@@ -335,22 +332,6 @@ def test_initialization_reports_missing_files_reads_project_and_preserves_existi
         assert (repo / name).read_bytes() == content
     with pytest.raises(ValueError, match='missing process files'):
         coach.discuss('Initialize again', factory_id='alpha', initialize=True)
-
-
-def test_initialization_can_ask_for_missing_command_and_continue_after_answer(connected):
-    server, root = connected
-    for name in ('factory.yaml', 'factory-interface.yaml'):
-        (root / 'alpha' / name).unlink()
-    head = commit(root / 'alpha')
-    store.invalidate()
-    server.proposal = {'reply': 'Which command checks this project?', 'configuration': None}
-    session = coach.discuss('Initialize', factory_id='alpha', initialize=True)
-    assert session['initialization'] and session['proposal'] is None
-    assert core.git(root / 'alpha', 'rev-parse', 'HEAD') == head
-    server.proposal = {'reply': 'Command taken from your answer.', 'patch': {'interface_additions': {'actions': {'checks.test': {'argv': ['./check']}}}}}
-    continued = coach.discuss('Use ./check', factory_id='alpha', session_id=session['id'])
-    assert continued['proposal']['initialization'] and not continued['proposal']['error']
-    assert set(continued['proposal']['process_change']['files']) == {'factory.yaml', 'factory-interface.yaml'}
 
 
 def test_initialization_cannot_modify_an_existing_process_file(connected):
@@ -479,6 +460,14 @@ def test_designer_reads_local_views_then_updates_only_changed_projects(connected
 
     _, root = connected
     active = [core.get("factories", key) for key in ("alpha", "beta")]
+    from windmill_factory import blueprint
+
+    for item in active:
+        path = root / item["id"] / "factory.yaml"
+        flow = contracts.overlay(path.read_text(), core.FLOW)
+        path.write_text(process_files.dump(blueprint.write(flow, {})))
+        commit(path.parent)
+        factory_config.read(item["id"])
     rendered = []
 
     def render(factory, link, **kwargs):

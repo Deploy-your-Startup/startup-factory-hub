@@ -4,7 +4,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');const http=require('node:http');
 const {execFileSync}=require('node:child_process');
 const root=path.resolve(__dirname,'..');
-const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'],{cwd:root,encoding:'utf8'}));
+const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const catalog='https://example.invalid/startups.git';
 const state={factories:[],projects:[],runs:[],chats:[],factory:flow,stations:flow.stations,provider:null,model_providers:[],windmill:{configured:true},project_registry:{connected:false}};
 const imported=(id,name,source)=>({id,name,project_id:null,configuration:flow,registry:{name,source,ref:'HEAD',active:true,imported:true,catalog}});

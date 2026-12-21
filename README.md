@@ -365,7 +365,7 @@ adjust `publish` in the existing `workflows.feature` section.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     publish: {mode: pull_request, automatic: true, draft: true, target: main}
@@ -392,21 +392,38 @@ branch has moved on in the meantime, the proposal must be reviewed again. Branch
 protection and missing write access are shown as errors; there is no silent
 database fallback.
 
-The initial files normally come from the startup template. If an older project
-lacks them, the chat can propose an explicit setup with the built-in engine
-defaults and suitable project actions. Only the approval creates the files in
-the startup; a workspace file is neither imported nor copied. No feature run can
-start until both files are present and valid in the Git revision being used.
-`extends: hub` uses the trusted engine defaults.
+A project without a committed factory.yaml has no feature line. Start with the
+complete file supplied by the startup template. The Hub can help configure a
+missing action interface. Older inherited configurations can be inspected for
+migration only. Commit the full graph before starting another order.
 
-If one of the files is missing, the designer and order form show the missing
-file names and **Initialize**. The action opens the factory chat and uses the
-selected model to start an analysis of the project structure, documentation and
-existing test commands. If there is no model access, it can be connected directly
-in the chat. If commands are unclear, the agent asks. It runs no project commands
-and prepares only the missing files; existing contracts stay unchanged. Only
-**Approve change and save in Git** creates the files. The setup notice then
-disappears.
+See the [complete maintenance example](examples/maintenance/factory.yaml).
+Every station declares its kind and transitions. The engine validates them
+against its safety policy and binds the approved commands from the interface.
+The following fragment names the separate PR author session and optional
+GitHub checks. Merge fragments in this guide into the project file.
+
+```yaml
+publish:
+  mode: pull_request
+  automatic: true
+  draft: true
+  target: main
+  body: $summary
+  ci: [Tests, Browser]
+stations:
+  publish:
+    role: result
+    kind: agent
+    on: {pass: complete, failed: stop}
+```
+
+The agent writes the title and description from repository guidance, the
+change summary and verified checks. Only the publisher can push the verified
+commit. With `ci` configured, Windmill runs push and CI as separate jobs using
+the connected project's token. Grant Actions read access. Enter exact workflow
+names. Missing runs time out after 30 minutes. Failed workflows, changed heads
+and unavailable checks never count as a pass.
 
 Earlier Hub configurations remain saved but no longer take precedence for
 connected repositories. In the YAML editor they can be loaded as a draft and
@@ -515,7 +532,7 @@ results and the respective target.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations:
@@ -584,7 +601,7 @@ conflict starts the integration line.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations:
@@ -828,7 +845,7 @@ Example for a startup's `factory.yaml`, with freely chosen amounts
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     limits:
@@ -863,7 +880,7 @@ previous rules.
 The tests in `tests/native/smoke.py` check several pauses of the same run,
 outdated decisions and completion up to the checked Git result.
 `tests/status-browser.cjs` checks the budget fields, saving in the designer and
-the approval. `tests/native/test_contracts.py` checks the Git inheritance.
+the approval. `tests/native/test_contracts.py` checks the Git contracts.
 
 ## Product vision
 

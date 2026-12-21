@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, '..');
 const [flow, split] = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'), [
   '-c',`import json,yaml
 from windmill_factory.line import configure
-template = yaml.safe_load(open("factory.yaml"))
+template = yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))
 print(json.dumps([template, configure(template, {"split_build":True}, template)]))`
 ], {cwd:root,encoding:'utf8'}));
 const origin = 'http://factory-runs.test';

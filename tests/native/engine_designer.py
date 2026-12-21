@@ -43,9 +43,13 @@ class DesignerModel(SearchModel):
 def make_designer_repo(parent):
     repo = make_repo(parent, "designer")
     playbook = repo / "factory.yaml"
-    value = yaml.safe_load(playbook.read_text())
+    from windmill_factory import factory_config
+
+    value = factory_config.parse(playbook.read_text())
     stations = value["workflows"]["feature"]["stations"]
-    del stations["implement"], stations["empty_state"]
+    del stations["empty_state"]
+    stations["implement"]["on"]["pass"] = "verify"
+    stations["review"]["on"]["questions"] = "verify"
     playbook.write_text(yaml.safe_dump(value, sort_keys=False))
     interface = repo / "factory-interface.yaml"
     value = yaml.safe_load(interface.read_text())

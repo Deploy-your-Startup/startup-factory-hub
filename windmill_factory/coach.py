@@ -61,18 +61,17 @@ These additions are proposed as factory-interface.yaml changes in the startup re
 Process changes always belong to this startup's own independent factory.yaml.
 The startup template normally supplies its initial factory.yaml and factory-interface.yaml.
 The portfolio workspace has no shared process file or template to edit or inherit.
-For a missing startup file, propose explicit initialization using the supplied engine defaults.
+The startup must supply its complete factory.yaml before initialization.
 Explain the exact file diff. No Git write occurs until the operator approves.
 The Hub then commits the approved files to the configured startup source branch.
 When initialization is present, analyze its pinned repository files and documents and inspect more
-files with inspect_factory as needed. Propose only the missing factory.yaml/factory-interface.yaml.
+files with inspect_factory as needed. Propose only the missing factory-interface.yaml.
 Preserve any existing contract byte-for-byte, and create every missing contract together.
 Use existing project scripts and documented commands, never invent a placeholder test command.
 Match action IDs required by an existing factory.yaml, or select checks from an existing interface.
 If the repository does not establish a test/setup command, ask a focused question and return
 configuration:null. Never run project commands during initialization. Summarize the detected stack,
 proposed checks, supporting file paths and any assumptions in reply.
-For factory.yaml alone, configuration may equal current_factory_yaml; approval still creates the file.
 For optional stations return a separate top-level JSON line_changes object, a partial map of
 plan_review, split_build, review, second_review to booleans. Use additional_checks for the full ordered
 list of extra scripted check stations: [{"id":"empty_state","label":"Check empty state","checks":["checks.empty_state"]}].
