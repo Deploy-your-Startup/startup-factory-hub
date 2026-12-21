@@ -573,8 +573,6 @@ def discuss(
     improve=False,
 ):
     with core.LOCK:
-        from . import process_files
-
         process_scope = process_scope or "startup"
         if process_scope != "startup":
             raise ValueError("Process changes belong in the selected startup repository.")
@@ -783,6 +781,37 @@ def discuss(
         raise ValueError(
             "The agent did not provide a readable configuration proposal. Please try again."
         ) from None
+    return finish_proposal(answer, run, factory, config, editable, session, provider, identity, sources,
+                           message, initialize, improve, process_scope, session_id, original,
+                           supplied_context["additional_checks"], details.get("effective", editable))
+
+
+def review_line(run_id, factory_id):
+    """Prepare a fresh owner-reviewed draft without calling an agent or running project commands."""
+    from . import engineer, line_review, requirement_evaluation
+
+    run = requirement_evaluation.require_run(run_id, allow_stopped=True)
+    if factories.for_run(run) != factory_id or not line_review.eligible(run):
+        raise ValueError("Select a regular feature attempt from this factory.")
+    summary = engineer.diagnose(run_id)["line_review"]
+    with core.LOCK:
+        run, factory, config, editable = resolve_target(run_id, None, factory_id)
+        if factory["project_id"] != run["project_id"] or not editable.get("explicit"):
+            raise ValueError("Choose the original connected project with a complete factory.yaml.")
+        answer = line_review.proposal(summary, editable)
+        session = dict(id=uuid.uuid4().hex, run_id=run_id, factory_id=factory_id,
+                       stage=None, scope="factory", messages=[])
+    return finish_proposal(answer, run, factory, config, editable, session,
+                           {"name": "Factory Engineer", "model": "Local analysis"}, None, [],
+                           "Review recurring findings across orders", False, True, "startup", None, None, [], editable)
+
+
+def finish_proposal(answer, run, factory, config, editable, session, provider, identity, sources,
+                    message, initialize, improve, process_scope, session_id, original, existing_checks, effective_before):
+    from . import engineer
+
+    scope = session.get("scope", "process")
+    before = factory_config.parse(config["content"])
     proposal = None
     effective_preview = {}
     switches = answer.get("line_changes")
@@ -807,7 +836,7 @@ def discuss(
         revision = None
         try:
             if improve:
-                engineer.validate(answer, details.get("effective", editable), supplied_context["additional_checks"])
+                engineer.validate(answer, effective_before, existing_checks)
             next_meta = metadata(answer.get("factory"), factory)
             if initialize and next_meta != metadata(None, factory):
                 raise ValueError("Initialization changes only the missing process files, not the factory assignment.")

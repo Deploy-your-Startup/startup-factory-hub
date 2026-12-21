@@ -142,6 +142,36 @@ Coverage includes tests/native/test_coach_contracts.py (both files, failed
 permission changes and stale proposals), tests/native/tool_gate_live.py (real
 Windmill decisions) and tests/requirement-report-browser.cjs (mobile and desktop).
 
+### Reviewing recurring issues
+
+Open a completed or stopped standalone feature attempt and choose **Factory Engineer**.
+**Across project orders** counts distinct orders in the same factory and project.
+It includes terminal attempts across historical line versions. A successful order has
+at least one completed attempt. Trials, examples, record workflows and linked inputs
+are excluded. Multiple retries of one order cannot trigger an instruction change.
+
+Windmill runs the internal **review_lines** script hourly at minute 17 UTC on
+**factory-control**. It saves an aggregate snapshot when a project crosses another
+multiple of ten orders. It reads recorded outcomes without resolving provider secrets.
+No model session, Git write or trial runs on the timer. The interactive report always
+recomputes current findings. Windmill owns scheduling and job history. Grouping by
+order, matching station roles and filtering retries require the Factory run records.
+
+**Preview line improvements** uses local rules when two or more independent orders
+show planning stops after revision requests, failed checks or review revisions, or
+an implementation turn limit. A limit finding only applies at the same active limit.
+The draft appends instructions to existing agents in the selected startup's complete
+factory.yaml. Review the saved diff, base revision and existing rules for overlap.
+The original gates, models, budgets and commands stay in place. A changed Git base
+requires a fresh proposal. Starting a trial and applying the draft remain separate
+owner decisions. Use **Prepare agent request** for optional model-assisted work.
+
+Line versions show measured attempts against the thresholds saved with each version.
+Test linkage requires an individual evidence evaluation. Visual checks still need
+passing receipts for the same revision and the required image evidence. They supply
+no test cases and do not invalidate a separate JUnit inventory. Missing reports on
+ordinary checks still make the inventory incomplete.
+
 ### Measuring line changes
 
 Open **Factory Engineer** on a completed or stopped feature attempt. **Station details

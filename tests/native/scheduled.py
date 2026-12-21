@@ -6,6 +6,11 @@ from smoke import call, connected_factory, store, until
 
 
 def main():
+    # The internal checkpoint uses a separate native timer and never starts a model job.
+    timer = store.request("GET", store.api("/schedules/get/f/factory/line_review_timer"))
+    assert timer["enabled"] and timer["script_path"] == "f/factory/review_lines"
+    assert call("review_lines")["updated"] >= 0
+    assert call("review_lines")["updated"] == 0
     server, factory, project, _, _ = connected_factory("Timed fixture")
     # GIVEN a connected factory WHEN an invalid plan is submitted THEN no timer exists.
     slot = datetime.now(timezone.utc) + timedelta(seconds=76)

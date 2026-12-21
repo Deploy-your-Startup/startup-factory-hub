@@ -1,4 +1,4 @@
-import {openEngineer} from './coach-ui.js';
+import {openEngineer, openLineReview} from './coach-ui.js';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('engineer');
@@ -34,6 +34,10 @@ function breakdown(title, data) {
     node('p', usageText(data)), node('p', 'Estimated API cost (USD) · ' + value(data.api_usd) +
       ' · Reported (USD) · ' + value(data.reported_usd)),
     node('p', 'Rework · ' + value(data.rework) + ' · Human decisions · ' + value(data.interventions)));
+  for (const [name, metric] of Object.entries(data.scores || {})) {
+    section.append(node('p', name.replaceAll('_', ' ') + ' · ' + metric.threshold + ' · ' +
+      metric.passed + ' passed out of ' + metric.measured + ' measured attempts'));
+  }
   if (data.successful_orders) {
     for (const [key, metric] of Object.entries(data.per_success)) {
       section.append(node('p', (key === 'total' ? 'Tokens' : key === 'api_usd' ? 'API USD' : 'Reported USD') +
@@ -90,7 +94,7 @@ function scores(report) {
   return section;
 }
 
-function render(run, {current, previous, findings, trial, history, order, versions, benchmark}) {
+function render(run, {current, previous, findings, trial, history, order, versions, benchmark, line_review: line}, api) {
   const metrics = node('table', '');
   const header = metrics.insertRow();
   header.append(node('th', 'Run evidence'));
@@ -138,6 +142,37 @@ function render(run, {current, previous, findings, trial, history, order, versio
     openEngineer(run, findings);
   };
   diagnosis.append(node('p', 'Review the request before sending. Model usage may incur costs. Git changes require approval.'), draft);
+  if (line) {
+    const section = node('article', '');
+    section.append(node('h3', 'Across project orders'),
+      node('p', line.successful + ' of ' + line.orders + ' orders completed · ' + line.clean +
+        ' of ' + line.completed + ' successful attempts without rework. Standalone orders only. Trials excluded.'));
+    if (line.scheduled) {
+      const checkpoint = details('Automatic review · ' + line.scheduled.orders + ' orders');
+      checkpoint.append(node('p', line.scheduled.findings.join(' ') || 'No recurring issue found.'));
+      section.append(checkpoint);
+    }
+    for (const finding of line.findings) section.append(node('p', finding));
+    if (line.available) {
+      const prepare = node('button', 'Preview line improvements');
+      prepare.onclick = async () => {
+        prepare.disabled = true;
+        status.textContent = 'Validating against the current project …';
+        const request = pending;
+        try {
+          const saved = await api('/factory/coach', {line_review:true, factory_id:run.factory_id,
+            run_id:run.id, message:'Review recurring findings across orders'});
+          if (request !== pending || !dialog.open) return;
+          dialog.close();
+          await openLineReview(run, saved);
+        } catch (error) {
+          if (request === pending) status.textContent = error.message;
+        } finally { prepare.disabled = false; }
+      };
+      section.append(node('p', 'Uses local evidence. No model call or Git change.'), prepare);
+    }
+    body.append(section);
+  }
   body.append(diagnosis);
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
@@ -184,7 +219,7 @@ export function updateEngineer(run, api) {
       const report = await api('/runs/' + encodeURIComponent(id) + '/engineer');
       if (request !== pending || !dialog.open) return;
       status.textContent = run.example ? 'Synthetic sample data' : 'Local analysis · No model call';
-      render(run, report);
+      render(run, report, api);
     } catch {
       if (request === pending) status.textContent = 'Run evidence unavailable. Reopen to try again.';
     }

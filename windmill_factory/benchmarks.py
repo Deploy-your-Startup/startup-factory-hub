@@ -32,6 +32,25 @@ def score(metrics, rules):
     return result
 
 
+def version_scores(rows):
+    """Compare measured attempts with their own frozen thresholds, excluding unavailable evidence."""
+    rules = rows[0]["run"]["flow"].get("benchmark", {}).get("scorers", {})
+    # Scenario scores require re-evaluating the approved plan. Keep them on the individual report.
+    result = {name: dict(threshold=threshold, measured=0, passed=0)
+              for name, threshold in rules.items() if name != "min_linked_percent"}
+    for row in rows:
+        metrics = dict(row["metrics"], total_tokens=row["totals"]["total"])
+        if not row["missing"] and row["steps"]:
+            metrics["retries"] = sum(bool((step.get("recovery") or {}).get("reason")) +
+                                     (step.get("redeliveries") or 0) for step in row["steps"])
+        for name, item in result.items():
+            value = metrics.get(LIMITS[name])
+            if value is not None:
+                item["measured"] += 1
+                item["passed"] += value <= item["threshold"]
+    return result
+
+
 def matched(current, previous, run, parent):
     return bool(previous and run.get("approval_digest") and
                 run["approval_digest"] == parent.get("approval_digest") and

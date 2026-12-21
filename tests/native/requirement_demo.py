@@ -425,6 +425,16 @@ def main():
         second = run_cli(endpoint, "fixture-evaluator")
         assert first.returncode == second.returncode == 0, (first.stderr, second.stderr)
         print(second.stdout.strip(), flush=True)
+        if os.environ.get("TEST_LINE_REVIEW"):
+            from project_workflow import materialize
+
+            source = data / "source"
+            materialize(source / "factory.yaml")
+            core.git(source, "commit", "-am", "Declare the complete line")
+            for n in range(2):
+                key = f"planning-{n}"
+                core.put("runs", key, dict(run, id=key, example=False, state="stopped", stage="plan_review",
+                                         order_id=key, history=[], previous={"status": "revise"}))
         serve(data, endpoint)
 
 

@@ -839,6 +839,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
 
 
 class CoachRequest(BaseModel):
+    line_review: StrictBool = False
     improve: StrictBool = False
     initialize: StrictBool = False
     process_scope: str | None = None
@@ -871,7 +872,11 @@ def coach_models():
 def coach_message(value: CoachRequest):
     if not value.message.strip():
         raise ValueError("Please describe what should change.")
-    return coach.discuss(**value.model_dump())
+    if value.line_review:
+        if not value.run_id or not value.factory_id or value.session_id or value.stage or value.initialize:
+            raise ValueError("Choose a finished order and its factory for a new line review.")
+        return coach.review_line(value.run_id, value.factory_id)
+    return coach.discuss(**value.model_dump(exclude={"line_review"}))
 
 
 def latest_coach_session(run_id: str | None = None, stage: str | None = None, factory_id: str | None = None):

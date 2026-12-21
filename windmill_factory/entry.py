@@ -23,6 +23,10 @@ def call(operation, payload):
     from windmill_factory import actions, factory_config
 
     functions = {item["action"] for item in json.loads((core.ROOT / "windmill/actions.json").read_text())}
+    if operation == "review_lines":
+        from windmill_factory.line_review import scheduled
+
+        return scheduled()
     if operation == "scheduled_start":
         from windmill_factory.schedules import dispatch
 

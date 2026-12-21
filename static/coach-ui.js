@@ -195,6 +195,17 @@ export function initCoachUi(value){
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.onclick=()=>{$('coach-input').value=button.dataset.coachPrompt;$('coach-input').focus();};
 }
 
+export async function openLineReview(run, saved) {
+ const {factory, detail} = hooks.getContext();
+ if (factory?.id !== run.factory_id || detail?.run.id !== run.id || saved.run_id !== run.id) {
+  hooks.toast('Return to the selected run to review the saved proposal.');
+  return;
+ }
+ await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run.id,stage:null,improve:true},
+  'Factory Engineer · Local analysis. Review the diff before starting a trial or applying it.',
+  factory.effective || factory.configuration, saved);
+}
+
 export async function openEngineer(run, findings) {
  const {factory,detail}=hooks.getContext();
  if(busy||openingSaved||!factory||factory.id!==run.factory_id||detail?.run.id!==run.id){

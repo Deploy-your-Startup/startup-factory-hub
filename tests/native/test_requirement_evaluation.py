@@ -282,6 +282,17 @@ def test_scenario_search_empty(record_property):
     else:
         assert empty["rule"]["verdict"] == "unknown"
         assert empty["rule"]["evidence"] == []
+        # A visual receipt still has to pass. It supplies no test cases of its own.
+        run["harness"]["actions"]["checks.empty"]["evidence"] = {
+            "screenshots": [{"before": "old.png", "after": "new.png", "label": "Search"}]
+        }
+        core.put("runs", run["id"], run)
+        assert not read(run_cli())["facts"]["complete_test_inventory"]
+        current["result"]["checks"][0]["screenshots"] = {"old.png": "a" * 64, "new.png": "b" * 64}
+        core.put("steps", current["id"], current)
+        separate = read(run_cli())
+        assert separate["facts"]["complete_test_inventory"]
+        assert separate["counts"]["rule"]["linked"] == 1
     if publication == "local":
         assert report["revision"] == expected == run["delivery"]["sha"] == earlier["result"]["verification_sha"]
     else:
@@ -410,7 +421,10 @@ def test_engineer_measures_resumed_work_without_crossing_project_or_trial_bounda
     assert station["retries"] == {"capacity": 1, "worker_redelivery": 2}
     assert station["retry_wait"] == 11 and station["continuation"]["total"] == 53
     assert result["order"]["attempts"] == 2
-    assert result["versions"][result["current"]["configuration"]]["attempts"] == 2
+    version = result["versions"][result["current"]["configuration"]]
+    assert version["attempts"] == 2
+    assert version["scores"]["max_retries"] == {"threshold": 0, "measured": 1, "passed": 0}
+    assert version["scores"]["max_tokens"]["measured"] == 0
     benchmark = result["benchmark"]
     case = benchmark["tasks"]["search"]
     assert case["selected"] and case["attempts"] == 3 and case["trials"] == 1

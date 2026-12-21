@@ -11,7 +11,7 @@ const python = process.env.FACTORY_TEST_PYTHON ||
 
 async function demo() {
   const child = spawn(python, ['tests/native/requirement_demo.py'], {
-    cwd:root, env:{...process.env,PYTHONPATH:root}, stdio:['ignore','pipe','inherit'], detached:true,
+    cwd:root, env:{...process.env,PYTHONPATH:root,TEST_LINE_REVIEW:'1'}, stdio:['ignore','pipe','inherit'], detached:true,
   });
   const reader = readline.createInterface({input:child.stdout});
   let file;
@@ -43,6 +43,7 @@ async function exercise(browser, url, evidence, width) {
     await engineer.waitFor({state:'hidden',timeout:2000});
     await page.getByRole('button', {name:'Factory Engineer'}).click();
     await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    await engineer.getByRole('heading', {name:'Across project orders'}).waitFor();
     await engineer.getByText('Benchmark results').click();
     assert.match(await engineer.innerText(), /min linked percent/);
     await engineer.getByText('Station details across this order').click();
@@ -123,6 +124,13 @@ async function exercise(browser, url, evidence, width) {
       assert.ok(await page.locator('#engineer-requirement-report').isHidden());
       assert.ok(await page.locator('#engineer-review-comparison').isHidden());
     }
+    // GIVEN recurring planning stops WHEN previewing THEN the owner sees an unapplied Git diff.
+    await page.goto(url.replace('demo-search', 'planning-1'));
+    await page.locator('#engineer-open').click();
+    await page.getByRole('button', {name:'Preview line improvements'}).click();
+    await page.locator('#coach-change-state').filter({hasText:'Preview · not applied yet'}).waitFor();
+    assert.match(await page.locator('#coach-yaml').textContent(), /stable finding IDs/);
+    assert.ok(await page.locator('#coach-apply').isEnabled());
     assert.deepEqual(errors, []);
   } finally {
     await page.close();

@@ -107,7 +107,7 @@ if not store.request("GET", store.api("/resources/type/exists/factory_record")):
 actions = json.loads((ROOT / "windmill/actions.json").read_text())
 operations = sorted(
     {item["action"] for item in actions}
-    | {"scheduled_start", "execute_stage", "checkpoint", "prepare_gate", "consume_gate", "fail_run", "device_login_wait"}
+    | {"review_lines", "scheduled_start", "execute_stage", "checkpoint", "prepare_gate", "consume_gate", "fail_run", "device_login_wait"}
 )
 hashes = {}
 args.data.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -231,6 +231,12 @@ if args.import_legacy:
                                 error="Historical run archived. Answers are kept; a new attempt runs in Windmill.",
                             )
                     store.put(table, key, record)
+timer = "f/factory/line_review_timer"
+if not store.request("GET", store.api("/schedules/get/" + timer), missing=True):
+    store.request("POST", store.api("/schedules/create"), {
+        "path": timer, "schedule": "0 17 * * * *", "timezone": "UTC", "enabled": True,
+        "script_path": "f/factory/review_lines", "is_flow": False, "args": {"payload": "{}"},
+    })
 ui_token = args.data / "native-ui-token"
 ui_scopes = ["jobs:read"] + sorted({"jobs:run:scripts:f/factory/" + a["action"] for a in actions})
 scope_file = args.data / "native-ui-scopes.json"
