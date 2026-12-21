@@ -190,6 +190,28 @@ def save_plan_documents(work, spec_path, documents):
         os.replace(pending.name, target)
 
 
+def check_input(run, stage, work, candidate):
+    """Replay only the producer bound to this check round after a review question."""
+    previous = run["previous"]
+    binding = run.get("check_input")
+    if not binding or previous.get("status") != "questions" or stage != binding["stage"]:
+        return previous
+    producer = core.get("steps", binding["step"])
+    if (
+        not producer
+        or producer["run_id"] != run["id"]
+        or producer["state"] != "completed"
+        or producer["result"].get("status") != "pass"
+        or producer["result"].get("output_station") != producer["stage"]
+        or producer["output_sha"] != binding["revision"]
+        or (candidate and candidate["sha"] != binding["candidate"])
+        # Unpublished runs commit internal evidence between visits.
+        or core.git(work, "diff", "--name-only", binding["revision"], run["sha"], "--", ".", ":(exclude).factory")
+    ):
+        raise ValueError("The verification input no longer matches this candidate.")
+    return producer["result"]
+
+
 def verified_evidence(run, stage, *, allow_historical_candidate=False):
     """Require a continuous, passing chain from this round's checks through each earlier review."""
     graph = run["flow"]
@@ -400,7 +422,6 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
     from . import station_outputs
-    station_outputs.configure(config, station, run["previous"])
     publishing = operation == "handoff" and station["kind"] == "agent"
     if publishing:
         from . import publication
@@ -417,6 +438,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         config.update(workdir=str(checkout), verification_sha=step["input_sha"])
     elif operation == "verify_candidate":
         config["verification_sha"] = step["input_sha"]
+    station_outputs.configure(config, station, check_input(run, stage, work, candidate))
     if operation == "merge_candidates":
         from windmill_factory import candidate_merge
 
@@ -560,6 +582,20 @@ def finish(latest, step, evidence):
         core.put("steps", job_id, step)
     if operation == "review_plan" and result["status"] in {"pass", "revise"} and "blockers" in result:
         latest["plan_advice"] = list(dict.fromkeys(latest.get("plan_advice", []) + result.get("findings", [])))
+    # Pin a reference, never copy the payload or look backwards for a matching field.
+    if operation not in CHECKS | {"review_candidate"} or result["status"] not in {"pass", "questions"}:
+        latest.pop("check_input", None)
+    elif (
+        stage == latest["flow"].get("resume", {}).get("verification")
+        and latest["previous"].get("output_station")
+        and latest["previous"].get("outputs")
+    ):
+        latest["check_input"] = {
+            "stage": stage,
+            "step": latest["history"][-2],
+            "revision": step["input_sha"],
+            "candidate": result["verification_sha"],
+        }
     latest.update(sha=sha, previous=result)
     latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
     if operation == "draft_plan" and result["status"] != "questions":
