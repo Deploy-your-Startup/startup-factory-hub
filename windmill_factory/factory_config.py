@@ -381,10 +381,10 @@ def validate_flow(value):
         for station in stations.values()
     ):
         raise ValueError("The line needs valid stations and transitions.")
-    from . import station_outputs
+    from . import project_graph, station_outputs
 
+    names = project_graph.bindings(stations) if explicit else layout.aliases(stations)
     station_outputs.validate(stations)
-    names = layout.aliases(stations)
     if value.get("routing") and value["routing"]["stations"].keys() & (layout.RESERVED | stations.keys()):
         raise ValueError("routing: Station IDs must be unique across the entire line.")
     if not explicit and value["start"] != names.get(baseline["start"]):
@@ -394,12 +394,12 @@ def validate_flow(value):
     ) or inactive.keys() & stations.keys():
         raise ValueError("Only disabled stations can be kept for later.")
     if explicit:
-        from .project_graph import compile_graph, options
         if not isinstance(value.get("publish"), dict) or not {"mode", "automatic", "draft", "target"} <= value["publish"].keys():
             raise ValueError("Explicit lines require publication settings.")
-        value["line"] = options(names)
-        compile_graph(value)
-    stations = layout.canonical(stations)
+        value["line"] = project_graph.options(names)
+        project_graph.compile_graph(value)
+    if not explicit:
+        stations = layout.canonical(stations)
     extra = ({k: n for k, n in stations.items() if n.get("role") == "check"} if explicit
              else layout.feature_checks(stations, expected))
     for key in value["stations"] | inactive:
@@ -408,7 +408,8 @@ def validate_flow(value):
     if not explicit:
         layout.install_checks(expected, extra)
     for key, station in stations.items():
-        if key == "result" and station.get("kind") == "agent" and value.get("explicit"):
+        role = station.get("role", key)
+        if role == "result" and station.get("kind") == "agent" and value.get("explicit"):
             if value.get("publish", {}).get("mode") != "pull_request":
                 raise ValueError("The publication agent needs pull_request mode.")
             if any(station.get(field) for field in ("tools", "skills", "available_skills", "before", "after")):
@@ -418,6 +419,7 @@ def validate_flow(value):
             "inherit_checks",
             "inherit_position",
             "role",
+            *({"retry_limits", "uses", "action"} if explicit else set()),
             "kind",
             "next",
             "label",
@@ -436,7 +438,7 @@ def validate_flow(value):
             raise ValueError(f"{key}: An inherited check takes its actions from the project contract.")
         if "inherit_position" in station and (station["inherit_position"] is not True or not station.get("inherit_checks")):
             raise ValueError(f"{key}: Only an inherited check can take its position from the project contract.")
-        if station.get("role") != ("check" if key in extra else None):
+        if not explicit and station.get("role") != ("check" if key in extra else None):
             raise ValueError(f"{key}: Invalid station role.")
         if not explicit:
             old = expected[key]
@@ -500,15 +502,15 @@ def validate_flow(value):
                 or len(set(items)) != len(items)
             ):
                 raise ValueError(f"{key}: {field} needs unique IDs on an agent station.")
-            if "skills.grilling" in items and key not in ("specify", "plan_review"):
+            if "skills.grilling" in items and role not in ("specify", "plan_review"):
                 raise ValueError("Grill me needs a planning station that can ask questions.")
         for field in ("setup", "checks", "inputs"):
             if field not in station:
                 continue
             ids = station[field]
             if (
-                (field != "inputs" and key != layout.BUILTIN["primary_check"] and key not in extra)
-                or (field == "inputs" and station["kind"] != "agent" and key not in {"rework", "verify", "approval", *extra})
+                (field != "inputs" and role not in ("verify", "check"))
+                or (field == "inputs" and station["kind"] != "agent" and role not in {"rework", "verify", "approval", "check", "relay", "action"})
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
                 or not all(
@@ -543,7 +545,7 @@ def validate_flow(value):
         if "draft_action" in station:
             action = station["draft_action"]
             if (
-                key != "specify"
+                role != "specify"
                 or not isinstance(action, str)
                 or len(action) > 80
                 or action != action.strip()
@@ -552,7 +554,7 @@ def validate_flow(value):
         if "crew" in station or "refinement" in station:
             refinement = station.get("refinement")
             if (
-                key != "specify"
+                role != "specify"
                 or station.get("crew") not in ("ai", "pair")
                 or not isinstance(refinement, str)
                 or not 1 <= len(refinement.strip()) <= 8000

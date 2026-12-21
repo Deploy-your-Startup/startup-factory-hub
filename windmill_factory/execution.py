@@ -244,8 +244,18 @@ def _advance(run_id, stage):
             raise ValueError("Invalid process result.")
         reason = None
         quota = station.get("retry", {}).get(status)
+        edge_limit = station.get("retry_limits", {}).get(status)
+        if edge_limit is not None:
+            # Count successful returns on this exact edge of the pinned graph.
+            consumed = sum(
+                edge["source"] == stage and edge["outcome"] == status and edge["target"] == target
+                for edge in transitions
+            )
         if result.get("error_kind") == "environment":
             target = "stop"
+        elif edge_limit is not None and consumed >= edge_limit:
+            target = "stop"
+            reason = f"{stage}: Return limit reached for {status}."
         elif quota:
             used = run["transition_limits"].get(quota, 0)
             limit = graph["limits"][quota]
@@ -268,6 +278,9 @@ def _advance(run_id, stage):
                     run.get(graph.get("retry_counters", {}).get(quota), 0),
                 )
             )
+            if edge_limit is not None:
+                available = edge_limit - consumed - int(target != "stop")
+                transition["remaining"] = max(0, min(available, transition["remaining"]))
         if target == "stop":
             mark_stopped(run, reason or result["summary"], finished=time.time())
         elif target == "complete":

@@ -1033,3 +1033,88 @@ Older session snapshots can show more requests than results and have no tool dur
 Only finished tool actions have timings. Protected tools omit names and exit codes.
 A canceled visit can have incomplete measurements. Queue, human waits, setup and
 verification can account for time outside of model and tool calls.
+
+### Reuse a station operation
+
+Give each station a unique ID in `factory.yaml`. Choose its operation with
+`uses` and connect outcomes with `on`. The ID grants no permissions. In this
+example the owner first accepts the scope and later signs off on the checked
+guide. Each writer and reviewer has separate instructions.
+
+```yaml
+version: 1
+workflows:
+  feature:
+    start: scope
+    limits: {rework: 3}
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      scope:
+        uses: approval
+        on: {approve: draft, reject: stop}
+      draft:
+        uses: edit
+        instructions: Write the guide.
+        on: {pass: examples, failed: stop}
+      examples:
+        uses: edit
+        instructions: Add examples to the guide.
+        on: {pass: links, failed: stop}
+      links:
+        uses: verify
+        checks: [checks.docs]
+        on: {pass: accuracy, failed: draft}
+      accuracy:
+        uses: review
+        instructions: Check each command against the implementation.
+        on: {pass: readability, revise: draft, failed: stop}
+      readability:
+        uses: review
+        instructions: Check whether a beginner can follow the guide.
+        retry_limits: {revise: 1}
+        on: {pass: signoff, revise: draft, failed: stop}
+      signoff:
+        uses: approval
+        on: {approve: ship, revise: draft, reject: stop}
+      ship:
+        uses: deliver
+        on: {pass: complete, failed: stop}
+```
+
+For a project with an npm script called `check:docs`, register the command in
+`factory-interface.yaml`. Changing the command leaves the line intact.
+
+```yaml
+version: 1
+actions:
+  checks.docs: {argv: [npm, run, check:docs]}
+```
+
+The readability review can send the guide back once. All returns share the
+workflow's rework allowance. Every new draft passes through both reviews again.
+A limit of zero stops on that outcome. Omitting `retry_limits` keeps the
+workflow allowance. Only return routes accept a limit.
+
+| Operation | What the station does |
+| --- | --- |
+| `agent` | Inspect the workspace and return a summary or typed outputs. |
+| `edit` | Change the working tree. |
+| `action` | Run a fixed project command selected by `action: scripts.<name>`. This does not certify delivery. |
+| `relay` | Forward matching typed inputs from the previous station as outputs. |
+| `approval` | Pause for a decision specific to this visit. A previous answer cannot approve a new visit. |
+| `check`, `verify` | Run declared `checks`. The last `verify` on the successful path records the delivery receipt. |
+| `review` | Review the verified revision. |
+| `feedback` | Relay repair feedback. |
+| `plan`, `review_plan`, `approve_plan` | Create, review and authorize the run's plan. A general approval cannot authorize a plan. |
+| `deliver`, `author_pr` | Finish delivery or have an agent write the pull request text for PR publication. |
+
+To split verification, point `links.on.pass` to another `uses: verify` station
+with its own checks and route its success to `accuracy`. All suites must pass
+on the same revision. Keep edits before the first suite and route repairs
+back through the suites. The compact integration workflow cannot skip human
+decisions, so use the explicit line for projects with approval stations.
+
+Each run can own one optional plan, one plan authorization, one final receipt
+and one delivery. Existing stations with `kind` and `role` still work. Choose
+one syntax per station. An invalid project cannot start until corrected.
+Other projects remain available.

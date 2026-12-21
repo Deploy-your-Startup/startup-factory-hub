@@ -31,6 +31,8 @@ def operation_for(graph, key):
 
 
 def station_for(graph, operation):
+    if operation == "build" and graph.get("explicit") and graph.get("resume", {}).get("implementation"):
+        return graph["resume"]["implementation"]
     return next((key for key in graph["stations"] if operation_for(graph, key) == operation), None)
 
 
@@ -112,11 +114,30 @@ def actions(run, stage):
     if operation == "verify_candidate" and not graph.get("engine"):
         return run["harness"]["selected"]
     station = graph["stations"][stage]
+    if operation == "project_action":
+        return [station["action"]]
     return line.station_actions(station)
 
 
 def is_verification(graph, stage):
     return operation_for(graph, stage) in CHECKS
+
+
+def feedback_station(run, stage):
+    """The current build chain shares one relay. Never cross a check or an earlier round."""
+    graph = run["flow"]
+    if not graph.get("explicit"):
+        return station_for(graph, "relay_feedback")
+    for edge in reversed(run.get("transitions", [])):
+        if edge["target"] != stage or edge["outcome"] != "pass":
+            break
+        stage = edge["source"]
+        operation = operation_for(graph, stage)
+        if operation == "relay_feedback":
+            return stage
+        if operation not in BUILDERS:
+            break
+    return None
 
 
 def start_station(run):
@@ -159,7 +180,7 @@ def handoff(config):
     return {"status": "pass", "summary": config["message"]}
 
 
-SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff}
+SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff, "forward_values": handoff}
 
 
 def review_stages(stations):
@@ -237,9 +258,13 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
             or visit["stage"] != name
             or visit["state"] != "completed"
             or visit.get("output_sha") != candidate
-            or (visit.get("result") or {}).get("status") != "pass"
+            or (visit.get("result") or {}).get("status") != graph["stations"][name].get("advance", "pass")
         ):
             raise ValueError(f"{stage}: Successful step {name} is missing for the current revision.")
+        if operation_for(graph, name) == "decision":
+            subject = dict(run, stage=name, gate_job_id=visit["id"], sha=visit["input_sha"])
+            if visit["input_sha"] != candidate or visit["result"].get("digest") != human_decisions.decision_digest(subject):
+                raise ValueError(f"{name}: Approval does not match this revision.")
         candidate = visit["input_sha"]
     evidence = None
     harness = run["harness"]
@@ -401,13 +426,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for m in run["messages"]
             if m.get("role") == "user"
         ]
-    if operation in BUILDERS and run["rework"] and station_for(graph, "relay_feedback"):
-        for name in graph["stations"][station_for(graph, "relay_feedback")].get("inputs", []):
+    relay = feedback_station(run, stage) if operation in BUILDERS and run["rework"] else None
+    if relay:
+        for name in graph["stations"].get(relay, {}).get("inputs", []):
             if name in harness["resources"]:
                 config["context"]["inputs"][name] = harness["resources"][name]["path"]
     if config["context"]["inputs"]:
         config["prompt"] += "\nRead the project documents identified by context.inputs."
-    if operation == "build_followup" and run.get("rework_step"):
+    if operation == "build_followup" and relay and run.get("rework_step"):
         # The backend summary alone cannot carry all feedback for the frontend.
         config["context"]["rework"] = core.get("steps", run["rework_step"])["result"]
     if operation == "review_candidate":
@@ -462,6 +488,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
 
         publication.author(config, work, run, evidence["delivery"], station)
     candidate = None
+    if operation == "project_action":
+        config["require_checks"] = False
     if operation in CHECKS and graph.get("publish", {}).get("mode", "none") != "none":
         checkout, candidate = delivery.prepare(work, run, project)
         config.update(workdir=str(checkout), verification_sha=candidate["sha"])
@@ -739,7 +767,8 @@ def legacy_checkpoint(run, status):
             ):
                 routes = run["flow"]["stations"][run["stage"]]["next"]
                 if (
-                    routes.get(previous.get("status")) == station_for(graph, "relay_feedback")
+                    routes.get(previous.get("status")) in graph["stations"]
+                    and operation_for(graph, routes[previous["status"]]) == "relay_feedback"
                     and run["rework"] >= run["flow"]["limits"]["rework"]
                 ):
                     reason = "Rework limit reached."

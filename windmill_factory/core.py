@@ -537,9 +537,11 @@ def start_run(
                     and all(run[key] == retry_source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
                 ):
                     run["draft_requested"] = True
-                recover_verified_candidate(run, retry_source)
-                if not run.get("resume_verify"):
-                    recover_approved_plan(run, retry_source)
+                # A new attempt cannot resume beyond a decision tied to an earlier visit.
+                if not station_for(flow, "decision"):
+                    recover_verified_candidate(run, retry_source)
+                    if not run.get("resume_verify"):
+                        recover_approved_plan(run, retry_source)
         put("runs", run_id, run)
         from windmill_factory import execution
 

@@ -26,14 +26,14 @@ def validate(stations):
             )
         ):
             raise ValueError(f"{name}: Invalid output declaration.")
-        relay = node.get("role", name) in ("verify", "check", "rework")
+        relay = node.get("role", name) in ("verify", "check", "rework", "action", "relay")
         if fields and node.get("kind") != "agent" and not relay:
             raise ValueError(f"{name}: Only agents, checks and the feedback relay support named values.")
         if "validate_outputs" in node and (
             not isinstance(node["validate_outputs"], str)
             or not node["validate_outputs"].startswith("scripts.")
             or fields.get("findings") != "array"
-            or node.get("role", name) not in ("review", "second_review")
+            or node.get("role", name) not in ("review", "second_review", "agent")
         ):
             raise ValueError(f"{name}: Output validation needs a script, findings array and revise route.")
 

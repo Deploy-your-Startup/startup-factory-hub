@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from . import core, project_registry, store
+from .factories import public as public_factory
 
 
 def remote_head(project):
@@ -54,7 +55,7 @@ def write(path, key, view):
 
 def views(factories, links, render, *, initial):
     projects = {f["project_id"]: core.get("projects", f["project_id"]) for f in factories if f.get("project_id")}
-    inputs = ["explicit-v1", str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
+    inputs = ["explicit-v2", str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
               core.get("settings", "portfolio_workflow")]
     folder = core.DATA / "designer-views" / digest(store.workspace())
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -80,6 +81,14 @@ def views(factories, links, render, *, initial):
                 try:
                     view = render(factory, link, mirrored=same or not head)
                 except MissingBlueprint:
+                    continue
+                except ValueError as error:
+                    # An invalid project must neither hide its neighbours nor run a cached line.
+                    result.append({
+                        **public_factory(factory), "contract_error": str(error),
+                        "effective": {"stations": {}}, "configuration": {"stations": {}},
+                        "commands": [], "station_commands": {}, "integration_line": None,
+                    })
                     continue
                 updated = core.get("projects", project["id"])
                 if not view.get("contract_error") and updated:
