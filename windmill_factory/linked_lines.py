@@ -92,7 +92,8 @@ def source_input(run, factory, project):
             stage,
             allow_historical_candidate=True,
         )
-        if (evidence.get("delivery") or {}) != delivered:
+        expected = feature_execution.handoff_delivery(evidence["delivery"], graph["stations"][stage], result)
+        if expected != delivered:
             return None
         repo = core.mirror(project)
         ref = "refs/heads/" + run["branch"]

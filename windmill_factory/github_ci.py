@@ -38,7 +38,7 @@ def check(run):
             state, checks = observe(client, repo, run)
     except (httpx.HTTPError, KeyError, TypeError, ValueError):
         state, checks = "unavailable", {}
-    if state == "pending" and time.time() - run["finished"] >= 1800:
+    if state == "pending" and time.time() - run.get("publication_started", run["finished"]) >= 1800:
         state = "timeout"
     result = {"status": state, "checks": checks, "sha": run["delivery"]["sha"], "finished": state != "pending"}
     with core.LOCK:

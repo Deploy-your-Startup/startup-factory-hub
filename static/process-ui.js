@@ -113,9 +113,9 @@ export function updateProcessUi(){
   const mode=run?.configuration?.flow?.publish?.mode||'pull_request',button=$('process-publish');
   const withheld=releasePending(run)||(run?.release_decision&&run.release_decision.target!=='complete');
   $('process-product').hidden=!result||withheld||!run?.delivery?.sha;
-  button.hidden=!result||withheld||mode==='local'||mode==='none';
-  button.disabled=withheld||processBusy||(mode==='branch'&&!!run?.published);
-  button.textContent=run?.pr_url?'Open pull request ↗':mode==='pull_request'?'Create pull request ↗':run?.published?'Branch was pushed ✓':'Push branch to the repository ↗';
+  button.hidden=!result||(withheld&&!run?.retry_publication)||mode==='local'||mode==='none';
+  button.disabled=(withheld&&!run?.retry_publication)||processBusy||(mode==='branch'&&!!run?.published);
+  button.textContent=run?.retry_publication?'Recheck and open draft PR':run?.pr_url?'Open pull request ↗':mode==='pull_request'?'Create pull request ↗':run?.published?'Branch was pushed ✓':'Push branch to the repository ↗';
   button.onclick=()=>run?.pr_url?window.open(run.pr_url,'_blank','noopener,noreferrer'):processAction('publish');
   $('process-branch').textContent=run?.branch||'';
  }

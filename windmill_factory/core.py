@@ -564,7 +564,7 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
 
 
 def public_run(run):
-    from windmill_factory import model_registry
+    from windmill_factory import model_registry, release_routing
 
     return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing",
                                                         "tool_answer", "tool_grants", "tool_submitted")
@@ -572,6 +572,7 @@ def public_run(run):
         "factory_id": factories.for_run(run),
         "order_id": factories.order_id(run),
         "human_request": human_request(run),
+        "retry_publication": release_routing.retryable(run),
         "configuration": {
             "flow": run["flow"],
             "station_resources": run.get("station_resources", {}),

@@ -116,3 +116,47 @@ def test_pinned_routes_hold_unmatched_and_combined_delivery(tmp_path):
         failed = core.get("runs", retry["id"])["release_decision"]
         assert (failed["outcome"], failed["target"]) == ("failed", "stop")
         assert failed["steps"][0]["station"] == "combine"
+
+
+def test_agent_copy_rechecks_the_original_delivery_before_native_publish(tmp_path, monkeypatch):
+    from windmill_factory import actions, linked_lines, publication, release_routing
+
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = routed_project(tmp_path, server, url)
+        rid = completed(project, env, server, "one")["id"]
+        run = core.get("runs", rid)
+        factory, target = linked_lines.target(project["factory_id"])
+        step = core.get("steps", run["history"][-1])
+        # GIVEN a recorded authoring visit with different copy than the verification step
+        run["flow"]["stations"][step["stage"]]["kind"] = "agent"
+        copy = dict(title="An accurate title", summary="Verified changes")
+        step["result"].update(copy)
+        core.put("steps", step["id"], step)
+        run["delivery"].update(copy)
+        assert linked_lines.source_input(run, factory, target)["title"] == copy["title"]
+        for field, value in (("summary", "unrecorded"), ("checks", []), ("screenshots", {"other": "fake"})):
+            changed = run | {"delivery": run["delivery"] | {field: value}}
+            assert linked_lines.source_input(changed, factory, target) is None
+
+        # WHEN the operator retries a previously rejected evidence check
+        run["flow"]["publish"].update(mode="pull_request", automatic=True, draft=True, ci=["Tests"])
+        run["release_decision"] = release_routing.receipt("failed", "stop", release_routing.MISSING_PROOF)
+        core.put("runs", rid, run)
+        retried = actions.publish(rid)
+        assert retried["windmill_job_id"] == run["windmill_job_id"]
+        assert not retried["retry_publication"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", retried["publication_job_id"])
+        with pytest.raises(ValueError, match="does not belong"):
+            execution.checkpoint(rid, "cursor")
+        seen = []
+
+        def push(run_id, automatic):
+            current = core.get("runs", run_id)
+            seen.append((current["release_decision"]["target"], current["delivery"]["sha"], automatic))
+            return {}
+
+        monkeypatch.setattr(publication, "publish", push)
+        execution.checkpoint(rid, "publish_pr")
+        # THEN routing passed again for the exact saved commit without another build
+        assert seen == [("complete", run["delivery"]["sha"], True)]
+        assert core.get("runs", rid)["history"] == run["history"]

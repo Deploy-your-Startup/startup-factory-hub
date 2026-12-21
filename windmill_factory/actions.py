@@ -621,7 +621,7 @@ def review_product(run_id: str, value: Decision):
 
 
 def publish(run_id: str):
-    return core.publish(run_id)
+    return execution.retry_publication(run_id) or core.publish(run_id)
 
 
 def artifact(run_id: str, path: str):
