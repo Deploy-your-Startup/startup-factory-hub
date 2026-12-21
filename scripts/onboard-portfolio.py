@@ -11,7 +11,9 @@ import subprocess
 import sys
 import tempfile
 import webbrowser
+from functools import partial
 from pathlib import Path
+from urllib.parse import urlencode
 
 import yaml
 
@@ -32,19 +34,21 @@ def url(repo):
     return source + ".git"
 
 
-def token_for(owner, tokens):
+def token_for(owner, tokens, *, artifacts_only=False):
     if owner not in tokens:
         token = os.environ.get("FACTORY_GITHUB_TOKEN")
         if not token:
-            print(
-                f"Authorize a GitHub token for {owner}. Select your startup repositories and grant Contents and Pull requests: write for automatic PRs."
-            )
+            params = {"name": "Startup Factory", "target_name": owner, "contents": "write"}
+            print(f"Authorize a GitHub token for {owner}.")
+            if not artifacts_only:
+                params.update(pull_requests="write", actions="read")
+                print(
+                    "Select your startup repositories. Grant Contents and Pull requests: write "
+                    "for automatic PRs and Actions: read to check CI runs."
+                )
             if not sys.stdin.isatty():
                 raise ValueError("Open onboarding in a terminal to authorize private repositories.")
-            webbrowser.open(
-                "https://github.com/settings/personal-access-tokens/new?name=Startup+Factory&contents=write&pull_requests=write&target_name="
-                + owner
-            )
+            webbrowser.open("https://github.com/settings/personal-access-tokens/new?" + urlencode(params))
             token = getpass.getpass("GitHub token (hidden): ").strip()
         if not token:
             raise ValueError("GitHub access is required. Rerun onboarding to continue.")
@@ -203,7 +207,7 @@ def main():
             print("Include the private factory-artifacts repository when authorizing the Factory token.")
         for row in entries:
             register(row, tokens, local_checkout(args.hub, row) if args.local_checkouts else None)
-        github_artifacts.configure(args.artifact_storage, tokens, token_for)
+        github_artifacts.configure(args.artifact_storage, tokens, partial(token_for, artifacts_only=True))
         subprocess.run(
             [
                 sys.executable,

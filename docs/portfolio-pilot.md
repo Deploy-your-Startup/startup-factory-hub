@@ -184,9 +184,11 @@ and links it to a factory in the sidebar. Onboarding again uses existing connect
 If names or addresses conflict, the app asks for clarification.
 
 When setting up GitHub access, select the respective owner's affected repositories in
-the browser and grant read access to the contents. The token is entered hidden and
-saved as a Windmill secret. A suitable existing token can be provided to the process
-through `FACTORY_GITHUB_TOKEN`. The model selection opens in the interface on first
+the browser. For automatic pull requests, grant **Contents** and **Pull requests**
+read and write access. For CI checks, grant **Actions** read-only access.
+The terminal hides the token during entry and the Hub saves it as a Windmill secret.
+If you supply `FACTORY_GITHUB_TOKEN` or reuse a saved token, check those permissions
+in GitHub. Onboarding only prefills permissions for new tokens. The model selection opens in the interface on first
 start. It includes Claude with an Anthropic API key, OpenAI, OpenRouter, Ollama and
 your own compatible endpoints. For a ChatGPT subscription, you sign in with the Codex
 client's device code.
