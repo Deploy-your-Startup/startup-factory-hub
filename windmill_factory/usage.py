@@ -117,6 +117,9 @@ def measure(directory, provider, catalog, request):
         entry.update(state="failed")
         raise
     else:
+        # These adapters start an ephemeral thread or a non-persistent CLI per completion.
+        if protocol in ("codex", "claude"):
+            entry["fresh_session"] = True
         raw = response.get("usage")
         model = response.get("model")
         if isinstance(model, str) and 0 < len(model) <= 160:

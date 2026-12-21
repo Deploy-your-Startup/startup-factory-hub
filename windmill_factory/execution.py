@@ -561,6 +561,10 @@ def _execute_stage(run_id, stage, job_id):
                 from .browser_login import secret_values
                 protected = sessions.credentials(step, run) + secret_values()
                 config["tool_sensitive"] = lambda value: any(s in value for s in protected)
+            from . import diagnostics
+            config["tool_timing"] = lambda name, start, output: diagnostics.record(
+                core.DATA / "jobs" / step["id"], name, start, output, bool(station.get("tool_policy"))
+            )
             config["tool_station"] = station
             config["tool_binding"] = dict(stage=stage, run_id=run_id, sha=step["input_sha"], job_id=job_id)
             config["tool_record"] = lambda event: tool_gate.record(run_id, job_id, event)

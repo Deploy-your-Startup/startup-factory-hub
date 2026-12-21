@@ -1,3 +1,4 @@
+import {diagnostics} from './run-diagnostics.js';
 const number = new Intl.NumberFormat('en-GB');
 export function money(value, currency = 'EUR') {
   if (value == null) return 'unknown';
@@ -16,14 +17,16 @@ function totals(row) {
 export function showUsage(detail) {
   const panel = document.getElementById('run-usage');
   const usage = detail?.usage;
-  panel.hidden = !usage;
-  if (!usage) return;
+  panel.hidden = !usage && !detail?.diagnostics?.length;
+  if (panel.hidden) return;
   if (panel.dataset.run !== detail.run.id) panel.open = false;
   panel.dataset.run = detail.run.id;
-  panel.querySelector('summary').textContent = usage.summary.calls ? totals(usage.summary) : 'No model calls yet';
+  panel.querySelector('summary').textContent = 'Run diagnostics' + (usage?.summary.calls ? ' · ' + totals(usage.summary) : '');
   const body = panel.querySelector('div');
   const open = new Set([...body.querySelectorAll('details[open]')].map(d => d.dataset.stage));
   body.replaceChildren();
+  diagnostics(body, detail, open);
+  if (!usage) return;
   const fx = usage.pricing;
   const note = document.createElement('p');
   note.textContent = 'API equivalent at the standard rate · Catalog ' + fx.version +

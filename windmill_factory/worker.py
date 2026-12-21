@@ -10,6 +10,7 @@ import shutil
 from contextlib import contextmanager
 from pathlib import Path
 import tempfile
+import time
 import uuid
 
 from windmill_factory import verification
@@ -319,6 +320,7 @@ def execute_agent(config, model_request):
                 config["resume"].update(messages=messages, turn=turn, pending=message,
                                         tool_offset=index + 1, harness_events=runtime.events.copy())
                 raise
+            started = time.time()
             if refused is not None:
                 result = refused
             elif (name == "shell" and runtime.access.get("tools") is None and not runtime.missing()
@@ -327,6 +329,8 @@ def execute_agent(config, model_request):
                 print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
             else:
                 result = runtime.invoke(name, args)
+            if config.get("tool_timing") and refused is None:
+                config["tool_timing"](name, started, result)
             if note := config.pop("tool_feedback", ""):
                 result = {**result, "feedback": note}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})

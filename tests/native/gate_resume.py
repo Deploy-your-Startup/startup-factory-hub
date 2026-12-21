@@ -54,6 +54,8 @@ def main():
         # A scoped read must include this order's steps and keep messages out of the board.
         detail = call("run", run_id=run_id)
         assert detail["steps"] and all(step["run_id"] == run_id for step in detail["steps"])
+        assert [v["step"] for v in detail["diagnostics"]] == [s["id"] for s in detail["steps"]]
+        assert any(v["seconds"] is not None for v in detail["diagnostics"])
         board = call("state", compact=True, initial=True)
         summary = next(item for item in board["runs"] if item["id"] == run_id)
         assert "messages" not in summary and summary["human_request"] == question["human_request"]

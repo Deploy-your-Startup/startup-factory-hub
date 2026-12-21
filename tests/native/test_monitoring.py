@@ -96,3 +96,60 @@ def test_completed_runs_without_delivery_use_recorded_finish_time():
     assert [pair[side]["duration"] for side in ("before", "after")] == [60, 45]
     pair, = comparisons([first, dict(retry, finished=1)], [])
     assert pair["after"]["duration"] is None
+
+
+def test_visit_diagnostics_keep_failed_tool_and_separate_historical_attempts(tmp_path):
+    import json
+    from windmill_factory import diagnostics, worker
+
+    # GIVEN a legacy snapshot without a final result and a fresh visit with one remaining turn.
+    old = tmp_path / "jobs" / "old"
+    old.mkdir(parents=True)
+    (old / "session.json").write_text(json.dumps({"events": [
+        {"role": "tool_call", "text": "private"},
+        {"role": "tool", "text": '{"exit_code":127,"output":"private"}'},
+        {"role": "tool_call", "text": "private"},
+    ]}))
+    new = tmp_path / "jobs" / "new"
+    config = dict(workdir=tmp_path, prompt="test", context={}, max_turns=1,
+                  tool_timing=lambda *args: diagnostics.record(new, *args))
+    tool = dict(name="shell", arguments=json.dumps({"command": "printf private && exit 3"}))
+    # WHEN a real shell command consumes the last turn
+    result = worker.execute_agent(config, lambda _: {
+        "choices": [{"message": {"tool_calls": [{"id": "call", "function": tool}]}}]
+    })
+    run = dict(flow={"limits": {"agent_turns": 30}, "stations": {"build": {"agent_turns": 1}}})
+    steps = [dict(stage="build", id=key, result=result, created=2, started=5, finished=8)
+             for key in ("old", "new")]
+    first, last = diagnostics.visits(tmp_path, run, steps, [{"step": "new"}])
+    # THEN timings and missing results remain distinct, without forwarding text.
+    assert first["tools"] == dict(source="snapshot", requests=2, results=1, nonzero=1, unavailable=1)
+    assert last["reason"] == "turn_limit" and last["turns_limit"] == 1
+    assert last["queue"] == last["seconds"] == 3
+    event, = last["tools"]["events"]
+    assert event["exit"] == 3 and event["seconds"] >= 0
+    assert "private" not in json.dumps([first, last]) + (new / "tool-times.jsonl").read_text()
+    diagnostics.record(new, "shell", event["started"], {"exit_code": 127}, protected=True)
+    protected = diagnostics.tools(new)["events"][-1]
+    assert protected["tool"] == "tool" and protected["exit"] is None
+    (old / "session.json").write_text("{")
+    assert diagnostics.tools(old)["source"] == "unknown"
+
+
+def test_late_codex_usage_stays_bound_to_the_turn():
+    import collections
+    import queue
+    import time
+    from windmill_factory.codex_client import Client, trailing_usage
+
+    # GIVEN asynchronous notifications from different threads and turns in the real client queue
+    client = Client.__new__(Client)
+    client.events = collections.deque()
+    client.incoming = queue.Queue()
+    for thread, turn, count in (("other", "a", 9), ("t", "other", 8), ("t", "a", 7)):
+        client.incoming.put(dict(method="thread/tokenUsage/updated", params=dict(
+            threadId=thread, turnId=turn, tokenUsage={"total": {"inputTokens": count}})))
+    # WHEN the tool request precedes usage THEN only its own counts are returned, never invented.
+    assert trailing_usage(client, "t", "a", time.monotonic()+1) == {"inputTokens": 7}
+    client.incoming.put(None)
+    assert trailing_usage(client, "t", "a", time.monotonic()+1) is None
