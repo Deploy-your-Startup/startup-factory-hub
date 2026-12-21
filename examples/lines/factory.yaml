@@ -1,0 +1,43 @@
+# Two complete lines. Each order names one of them.
+version: 1
+workflows:
+  feature:
+    label: New feature
+    start: specify
+    limits: {rework: 2}
+    publish: {mode: pull_request, automatic: false, draft: true, target: main}
+    stations:
+      specify:
+        kind: agent
+        on: {pass: approval, questions: specify, failed: stop}
+      approval:
+        kind: human
+        on: {approve: implement, revise: specify, reject: stop}
+      implement:
+        kind: agent
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        checks: [checks.test]
+        on: {pass: review, failed: implement}
+      review:
+        kind: agent
+        on: {pass: result, revise: implement, questions: implement, failed: stop}
+      result:
+        kind: script
+        on: {pass: complete, failed: stop}
+  bugfix:
+    label: Quick repair
+    start: fix
+    limits: {rework: 1}
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      fix:
+        kind: agent
+        role: implement
+        instructions: Reproduce the defect with a failing test first. Change only what the test needs.
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        checks: [checks.test]
+        on: {pass: complete, failed: fix}

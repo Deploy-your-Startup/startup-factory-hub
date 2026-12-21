@@ -93,7 +93,9 @@ def line_view(line):
 def pilot_source(raw, fallback):
     # Native station overlays specialize the Hub. Keep the legacy pilot's own graph intact.
     value = mapping(yaml.load(raw, Loader=Loader), "factory.yaml") if raw else {}
-    if not raw or value.get("extends") == "hub" or "start" in value.get("workflows", {}).get("feature", {}):
+    from windmill_factory.ideas import owns_lines
+
+    if not raw or owns_lines(value):
         return fallback
     return raw
 

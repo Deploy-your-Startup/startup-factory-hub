@@ -1,3 +1,4 @@
+import {FEATURE,lineOf,lineQuery,runLine} from './factory-lines.js';
 import {fillModels} from './station-model-ui.js';
 
 const $=id=>document.getElementById(id);
@@ -30,7 +31,7 @@ export function renderRunModel(hooks,stage){
   active&&last&&modelLabel(last)!==modelLabel(settings)?'Next visit · '+modelLabel(settings):'';
  next.hidden=!next.textContent;
  const button=$('run-model-edit');
- const factory=state.factories?.find(f=>f.id===run.factory_id);
+ const factory=lineOf(state.factories?.find(f=>f.id===run.factory_id),runLine(run));
  const defaults=(factory?.effective||factory?.configuration)?.stations?.[stage];
  button.hidden=!active&&defaults?.kind!=='agent';
  if(editor&&(editor.active!==active||editor.run!==run.id||editor.stage!==stage))resetRunModel();
@@ -45,7 +46,7 @@ export function renderRunModel(hooks,stage){
   message.textContent='Loading models …';
   try{
    const [config,...catalogs]=await Promise.all([
-    active?null:hooks.api('/factory/config?factory_id='+encodeURIComponent(run.factory_id)),
+    active?null:hooks.api('/factory/config?factory_id='+encodeURIComponent(run.factory_id)+lineQuery(runLine(run))),
     ...(state.model_providers||[]).map(p=>hooks.api('/model-providers/'+p.id+'/models'))
    ]);
    if(editor!==target)return;
@@ -63,7 +64,7 @@ export function renderRunModel(hooks,stage){
     event.preventDefault();
     if(editor!==target||save.disabled)return;
     const [provider_id,model]=select.value?JSON.parse(select.value):[null,null];
-    const scope=active?{run_id:run.id,revision:run.model_revision}:{revision:config.revision};
+    const scope=active?{run_id:run.id,revision:run.model_revision}:{revision:config.revision,...(runLine(run)!==FEATURE?{workflow:runLine(run)}:{})};
     save.disabled=true;
     button.disabled=true;
     try{

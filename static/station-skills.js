@@ -1,3 +1,4 @@
+import {configHref} from './factory-lines.js';
 import {policyFields} from './tool-access.js';
 const local='skills.codex.';
 const labels={skills:'Skills',available_skills:'Packages on demand',tools:'Project actions',inputs:'Project files',before:'Scripts before',after:'Scripts after'};
@@ -23,7 +24,7 @@ function choices(config,stage){
 export async function openSkills(panel,c,stage,hooks,equal){
  if(panel.childElementCount)return;
  const station=c.after.stations[stage];
- const url='/factory/config?factory_id='+encodeURIComponent(c.factory.id);
+ const url=configHref(c.factory);
  const status=el('p','Loading available skills …','hint');status.setAttribute('role','status');panel.append(status);
  try{
   const config=await hooks.api(url+'&stage='+encodeURIComponent(stage));
