@@ -135,6 +135,10 @@ def put(table, key, value):
             },
         )
     _cache[(table, key)] = copy.deepcopy(value)
+    if table == "runs" and value.get("state") in {"completed", "stopped", "awaiting_approval", "needs_input"}:
+        from . import order_runner
+        if order_runner.enabled():
+            order_runner.release(key)
 
 
 def resource_keys(table, match=None):
