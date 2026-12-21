@@ -43,6 +43,9 @@ class Services(BaseHTTPRequestHandler):
             self.server.context = json.loads(data["messages"][1]["content"])
             message = json.dumps(self.server.proposal)
             return self.reply({"choices": [{"message": {"role": "assistant", "content": message}}]})
+        if self.path.endswith("/resources/create"):
+            self.server.records[data["path"]] = data["value"]
+            return self.reply(True)
         if "/resources/update_value/" in self.path:
             self.server.records[self.path.split("/resources/update_value/")[1]] = data["value"]
             return self.reply(True)
@@ -465,3 +468,51 @@ def test_portfolio_upgrade_preserves_verified_checkout(workspace, monkeypatch):
     store.invalidate()
     with pytest.raises(ValueError, match="another repository"):
         register(row, {})
+
+
+def test_local_line_review_waits_for_owner(workspace):
+    from windmill_factory import blueprint, entry, line_review, process_files
+
+    # GIVEN a complete Git line and repeat attempts for the same order
+    project = core.get("projects", "original")
+    repo = core.mirror(project)
+    (repo / "factory.yaml").write_text(process_files.dump(blueprint.write(core.FLOW, {})))
+    sha = commit(repo)
+    core.put("projects", "original", dict(project, sha=sha))
+    run = dict(state="stopped", factory_id="hall", project_id="original", task="Check groups",
+               created=1, finished=5, flow=core.FLOW, sha=sha, base_sha=sha, spec_path="spec",
+               history=[], messages=[], provider={}, rework=0, stage="plan_review", previous={"status": "revise"})
+
+    def add(key, **overrides):
+        workspace.records[store.record_path("runs", key)] = dict(run, id=key, **overrides)
+
+    add("first")
+    add("retry", order_id="first", parent_run_id="first")
+    add("trial", engineer_source="first")
+    add("foreign", factory_id="elsewhere")
+    add("active", state="running")
+    request = dict(run_id="first", factory_id="hall", message="Review orders", line_review=True)
+    assert "error" in entry.call("coach_message", {"value": request})
+    assert "error" in entry.call("coach_message", {"value": dict(request, factory_id="elsewhere")})
+    for n in range(8):
+        add(f"other{n}")
+    assert entry.call("review_lines", {}) == {"updated": 0}
+    add("tenth")
+    # WHEN the scheduled review runs twice THEN it records one checkpoint and no changes
+    assert entry.call("review_lines", {}) == {"updated": 1}
+    assert entry.call("review_lines", {}) == {"updated": 0}
+    summary = entry.call("run_engineer", {"run_id": "first"})["data"]["line_review"]
+    assert summary["scheduled"]["orders"] == summary["orders"] == 10
+    assert summary["rules"] == ["planning"]
+    assert line_review.key(run) != line_review.key(dict(run, factory_id="elsewhere"))
+    saved = entry.call("coach_message", {"value": request})["data"]
+    proposal = saved["proposal"]
+    assert not proposal["error"] and not saved["preview"]["stale"]
+    assert "stable finding IDs" in proposal["diff"] and proposal["process_change"]["base"] == sha
+    assert not hasattr(workspace, "context")
+    assert core.git(repo, "rev-parse", "HEAD") == sha
+    (repo / "change").write_text("New base")
+    other = commit(repo)
+    with pytest.raises((ValueError, factory_config.Conflict)):
+        coach.apply(saved["id"], proposal["id"])
+    assert core.git(repo, "rev-parse", "HEAD") == other

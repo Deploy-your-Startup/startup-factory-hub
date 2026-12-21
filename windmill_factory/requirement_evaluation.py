@@ -406,7 +406,13 @@ def test_inventory(run, visits):
         checks = [check for check in receipts if check["action"].startswith("checks.")]
         if structured:
             found, evidence = structured_inventory(run, checks, revision, step, station)
-            complete &= all(check.get("report_status") == "passed" for check in checks)
+            # Image-only actions still have to pass revision and exit-code checks above.
+            # They neither provide test cases nor invalidate a separate JUnit inventory.
+            complete &= all(
+                check.get("report_status") == "passed"
+                or bool(run["harness"]["actions"][check["action"]].get("evidence"))
+                for check in checks
+            )
             if found:
                 sources.add("junit-scenario-ids")
             for identifier, refs in evidence.items():

@@ -4,7 +4,7 @@ from collections import Counter
 import hashlib
 import json
 
-from . import benchmarks, factories, requirement_evaluation as evidence, run_insights
+from . import benchmarks, factories, line_review, requirement_evaluation as evidence, run_insights, store
 
 
 def fingerprint(value):
@@ -138,7 +138,11 @@ def diagnose(run_id):
             findings.append(f"Benchmark missed {name}. Check the responsible station and compare a trial.")
     if not findings:
         findings.append("Check whether assigned assertions cover negative cases before proposing any change.")
-    return {"history": history, "current": current, "previous": previous, "findings": findings,
+    review = line_review.summarize(rows)
+    if line_review.eligible(run):
+        review["available"] = bool(review["rules"] or review["turn_limits"])
+        review["scheduled"] = store.get("line_reviews", line_review.key(run))
+    return {"line_review": review, "history": history, "current": current, "previous": previous, "findings": findings,
             "trial": bool(trial), "order": order, "versions": versions, "benchmark": benchmark}
 
 

@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 
-from . import core, factories, monitoring, requirement_evaluation as evidence, store, usage
+from . import benchmarks, core, factories, monitoring, requirement_evaluation as evidence, store, usage
 
 
 def visits(run):
@@ -141,4 +141,6 @@ def history(run, steps, fingerprint):
             order.append(row)
         if not item.get("engineer_source"):
             versions[fingerprint(item["flow"])].append(row)
-    return current, rows, group(order), {key: group(items) for key, items in versions.items()}
+    return current, rows, group(order), {
+        key: dict(group(items), scores=benchmarks.version_scores(items)) for key, items in versions.items()
+    }
