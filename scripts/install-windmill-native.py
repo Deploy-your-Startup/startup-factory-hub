@@ -21,11 +21,14 @@ sys.path.insert(0, str(ROOT))
 parser = argparse.ArgumentParser()
 parser.add_argument("--workspace", default="factory")
 parser.add_argument("--data", type=Path, default=ROOT / ".local")
+parser.add_argument("--private-credentials", action="store_true", help="Require loopback model and Git brokers.")
 parser.add_argument("--kubernetes-runners", action="store_true", help="Require the offline order controller.")
 parser.add_argument("--import-legacy", action="store_true")
 parser.add_argument("--base-url", default=os.environ.get("WM_BASE_URL", "http://127.0.0.1:8800"))
 parser.add_argument("--password-file", type=Path, default=ROOT / ".local/windmill-admin-password")
 args = parser.parse_args()
+if args.private_credentials and not args.kubernetes_runners:
+    parser.error("Private credentials require isolated project commands.")
 local_admin = not os.environ.get("WM_TOKEN")
 if local_admin:
     password = args.password_file.read_text().strip() if args.password_file.exists() else "changeme"
@@ -144,6 +147,7 @@ for operation in operations:
         [
             'payload="$1"',
             *certificate_exports,
+            *(["export FACTORY_PRIVATE_CREDENTIALS=1"] if args.private_credentials else []),
             *(["export FACTORY_KUBERNETES_RUNNERS=1"] if args.kubernetes_runners else []),
             "export PYTHONPATH=" + shlex.quote(str(release)),
             "export FACTORY_DATA=" + shlex.quote(str(args.data.resolve())),

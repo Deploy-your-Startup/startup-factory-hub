@@ -126,6 +126,24 @@ def model_request(payload, provider=None, *, write_workspace=None):
 
 def git_auth_env(project):
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    if os.environ.get("FACTORY_PRIVATE_CREDENTIALS") == "1":
+        if project.get("git_token"):
+            raise ValueError("Personal Git tokens are disabled on this server.")
+        source = project["source"].strip()
+        if not re.fullmatch(r"https://github[.]com/[A-Za-z0-9-]+/[A-Za-z0-9_.-]+", source):
+            raise ValueError("Use an approved GitHub repository on this server.")
+        repo = source.removeprefix("https://github.com/").removesuffix(".git")
+        if repo.split("/")[1].startswith("."):
+            raise ValueError("Invalid repository name.")
+        # Git keeps the canonical origin. Only the local read-only broker receives requests.
+        env.update(
+            GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, GIT_ALLOW_PROTOCOL="http",
+            GIT_CONFIG_COUNT="4", GIT_CONFIG_KEY_0=f"url.http://127.0.0.1:9460/git/{repo}.git.insteadOf",
+            GIT_CONFIG_VALUE_0=source, GIT_CONFIG_KEY_1="http.followRedirects", GIT_CONFIG_VALUE_1="false",
+            GIT_CONFIG_KEY_2="credential.helper", GIT_CONFIG_VALUE_2="",
+            GIT_CONFIG_KEY_3="http.proxy", GIT_CONFIG_VALUE_3="",
+        )
+        return env
     if project.get("git_token"):
         askpass = ROOT / "scripts" / "git-askpass.py"
         env.update(GIT_ASKPASS=str(askpass), FACTORY_GIT_TOKEN=project["git_token"])
