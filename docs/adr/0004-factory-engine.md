@@ -133,3 +133,18 @@ The Hub assigns the corresponding operations from the trusted template. Renaming
 project no new write permissions. Git access, check, approval and handoff remain
 executable code. Adding a new kind of operation still requires an implementation in the
 Hub. Wiring an existing check or renaming a station requires no change to the executor.
+
+
+## Project-defined feature lines
+
+A complete project file chooses the entry station, operations and edges. The
+historical editor template is only for importing inherited documents. A role
+binds a trusted executor and permissions. It never adds a station or a route.
+The project may omit planning, approval, validation, review, feedback and
+publication. A declared gate must protect the build on every path. Delivering
+requires evidence for the exact revision. An unpublished run can finish
+without that evidence and cannot be published later.
+
+Windmill OSS 1.910.0 already supplies the branch, loop and suspend primitives.
+The Hub validates project capabilities, revision evidence and retry budgets.
+Previous attempts continue with the graph and artifact protocol pinned at start.

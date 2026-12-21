@@ -152,7 +152,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     save.disabled = true;
     edit.proposal = null;
     $('line-preview-state').textContent = 'Last valid state';
-    if (!line.review && !line.second_review) return message('Keep at least one review active.',true);
+    if (!edit.config.effective.explicit && !line.review && !line.second_review) return message('Keep at least one review active.',true);
     if (!rounds.validity.valid) return message('Choose a whole number from 0 to 10.',true);
     const base = edit.config;
     const checksChanged = Boolean(base.stale_inherited_checks?.length) || JSON.stringify(edit.checks) !== edit.initialChecks;
@@ -162,7 +162,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     const optionsChanged = keys.some(key => line[key] !== base.line[key]) || rework !== edit.initialRounds;
     if (!optionsChanged && !checksChanged) {
       showGraph(base,base,edit.name);
-      return message('The changes apply to new orders and attempts only.');
+      return message(base.effective.explicit ? 'Edit stations and routes in factory.yaml. The rework limit applies to new attempts.' : 'The changes apply to new orders and attempts only.');
     }
     message('Checking preview …');
     const proposal = {
@@ -214,7 +214,12 @@ export function initLineEditor({getContext, api, refresh, toast}) {
       edit.actions = config.harness?.check_catalog || [];
       edit.inherited = new Set(config.harness?.inherited_checks || []);
       renderChecks();
-      for (const input of switches) input.checked = config.line[input.name];
+      const explicit = Boolean(config.effective.explicit);
+      for (const input of switches) {
+        input.checked = config.line[input.name];
+        input.closest('label').hidden = explicit;
+      }
+      $('line-checks').hidden = explicit;
       rounds.value = edit.initialRounds = config.effective.limits.rework;
       controls.disabled = false;
       preview();

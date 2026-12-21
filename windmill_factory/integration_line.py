@@ -45,7 +45,9 @@ def resolve(feature):
     if recipe:
         return compile_integration(graph, recipe)
     stations = graph["stations"]
-    approval = next(key for key, station in stations.items() if station.get("grants_approval"))
+    approval = next((key for key, station in stations.items() if station.get("grants_approval")), None)
+    if not approval:
+        raise ValueError("Declare the integration workflow before combining orders.")
     key = "merge_candidates"
     if key in stations:
         raise ValueError("The station ID merge_candidates is reserved for the integration.")

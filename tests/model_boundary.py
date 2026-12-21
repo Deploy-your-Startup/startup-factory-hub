@@ -352,7 +352,7 @@ class Model(BaseHTTPRequestHandler):
                     context, messages, payload["model"], self.headers.get("Authorization")
                 )
             elif stage == "specify":
-                spec = context["spec_path"]
+                spec = context.get("spec_path")
                 if "structured question" in task and context["answers"]:
                     assert context["discussion"][0]["answer"] == "Hello"
                     assert context["discussion"][0]["questions"][0]["question"] == "Which label?"
@@ -373,14 +373,13 @@ class Model(BaseHTTPRequestHandler):
                     }
                 elif context.get("phase") == "explore" and task in {"structured question", "Review a greeting"}:
                     result["summary"] = "Use Hello as the label."
-                elif task == "Add a greeting":
-                    assert '"documents"' in messages[0]["content"]
+                elif 'return documents' in messages[0]["content"] or (spec and task == "Add a greeting"):
                     result["documents"] = {
                         "proposal.md": "Feature plan: add a greeting",
                         "tasks.md": "Implement greeting and run python3 test_app.py",
                         "specs/feature/spec.md": "GIVEN a visitor WHEN greeting THEN Hello",
                     }
-                else:
+                elif spec:
                     cmd = f"mkdir -p {spec}/specs/feature; printf 'Feature plan: add a greeting\\n' > {spec}/proposal.md; printf 'GIVEN a visitor WHEN greeting THEN Hello\\n' > {spec}/specs/feature/spec.md; printf 'Implement greeting and run python3 test_app.py\\n' > {spec}/tasks.md"
             elif stage == "plan_review" and task == "Review a greeting":
                 if context["plan_revision"] == 1:

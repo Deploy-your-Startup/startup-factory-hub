@@ -216,7 +216,14 @@ def test_explicit_project_and_agent_delivery():
     assert compiled.index("engine_push") < compiled.index("engine_ci_check")
     assert set(resolved["stations"]) == set(feature["stations"])
     del feature["stations"]["verify"]
-    with pytest.raises(ValueError, match="verification checks"):
+    with pytest.raises(ValueError, match="Unknown station target: verify"):
+        contracts.overlay(process_files.dump(document), core.FLOW)
+    # A fully rewired remote route still cannot publish unchecked code.
+    for node in feature["stations"].values():
+        for outcome, target in node["on"].items():
+            if target == "verify":
+                node["on"][outcome] = "review" if outcome == "pass" else "stop"
+    with pytest.raises(ValueError, match="verification station"):
         contracts.overlay(process_files.dump(document), core.FLOW)
 
 

@@ -40,21 +40,24 @@ class Producer(Boundaries):
         return response
 
 
-@pytest.mark.parametrize("storage", ["local", "private", "brief"])
+@pytest.mark.parametrize("storage", ["local", "private", "brief", "omitted"])
 def test_private_plan(tmp_path, storage):
     # GIVEN a separate operator-owned store or an inline brief
     with local_workspace(tmp_path, Producer) as (env, server, url):
         core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
-        server.docs = {} if storage == "brief" else DOCS
+        server.docs = {} if storage in ("brief", "omitted") else DOCS
         if storage == "private":
             repo = tmp_path / "private.git"
             subprocess.run(["git", "init", "--bare", repo], check=True)
             (core.DATA / "artifact-stores.json").write_text(json.dumps({
                 "default": "mine", "stores": {"mine": {"type": "git", "repository": str(repo)}}}))
+        raw = factory_config.parse(workflow(OUTPUTS if server.docs else {}))
+        if storage == "omitted":
+            del raw["workflows"]["feature"]["stations"]["specify"]["outputs"]
         project = connect_project(tmp_path / "project", "Artifacts", {
             ".gitignore": "junit.xml\n", "check.py": CHECK,
             "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
-            "factory.yaml": workflow(OUTPUTS if server.docs else {}),
+            "factory.yaml": yaml.safe_dump(raw),
         }, ["case.txt"])
         run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
         station = approve_order(run, env)
