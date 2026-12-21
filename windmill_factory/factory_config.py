@@ -291,6 +291,10 @@ def validate(content):
     return validate_flow(parse(content))
 
 
+LANGUAGE = re.compile(r"[A-Za-z][A-Za-z ()-]{1,38}[A-Za-z)]")
+LANGUAGE_ERROR = "language needs a language name in English, for example German or Swiss German."
+
+
 def validate_flow(value):
     if (
         not isinstance(value, dict)
@@ -299,6 +303,7 @@ def validate_flow(value):
             "version",
             "explicit",
             "workflow_id",
+            "language",
             "name",
             "start",
             "limits",
@@ -342,6 +347,10 @@ def validate_flow(value):
     for project_id in value.get("project_access", {}):
         if not core.get("projects", project_id):
             raise ValueError("Unknown project in project_access: " + project_id)
+    if "language" in value and not value.get("explicit"):
+        raise ValueError("Replace the inherited workflow before setting a language in factory.yaml.")
+    if "language" in value and (not isinstance(value["language"], str) or not LANGUAGE.fullmatch(value["language"])):
+        raise ValueError(LANGUAGE_ERROR)
     if value.get("acceptance", "plan") not in ("plan", "local"):
         raise ValueError("acceptance must be plan or local.")
     if "publish" in value:

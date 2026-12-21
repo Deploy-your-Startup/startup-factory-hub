@@ -8,6 +8,7 @@ designer, verification, retry or publication.
 Write everything the Hub ships in English: interface, messages, prompts, generated
 documents, docs, code comments and tests. This applies regardless of the conversation
 language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
+Agents answer the owner in the startup's `language`. See [ADR 0012](docs/adr/0012-owner-language.md).
 
 [ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
 feature orders inform proposals, trials and changes to a production line.

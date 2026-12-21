@@ -74,7 +74,7 @@ def select(workflows, name=None):
     return name, {k: v for k, v in workflows.items() if k in reached}
 
 
-def read(feature, workflows, workflow_id=DEFAULT):
+def read(feature, workflows, workflow_id=DEFAULT, language=None):
     from . import factory_config, publication
 
     required = {"start", "stations"}
@@ -112,6 +112,7 @@ def read(feature, workflows, workflow_id=DEFAULT):
         raise ValueError(f"{workflow_id}: A line label needs 1 to 100 printable characters.")
     graph = {"version": 1, "name": label.strip(), "explicit": True,
              **({"workflow_id": workflow_id} if workflow_id != DEFAULT else {}),
+             **({"language": language} if language is not None else {}),
              "start": feature["start"], "limits": limits, "stations": nodes,
              "publish": publication.validate({"body": "$summary", **policy})}
     for field in ("acceptance", "benchmark", "sandbox", "inactive_stations"):
@@ -171,4 +172,5 @@ def write(graph, workflows):
     if graph.get("integration_workflow"):
         workflows["integration"] = deepcopy(graph["integration_workflow"])
     workflows[workflow_id] = feature
-    return {"version": 1, "workflows": workflows}
+    language = {"language": graph["language"]} if "language" in graph else {}
+    return {"version": 1, **language, "workflows": workflows}

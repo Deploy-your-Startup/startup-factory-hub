@@ -143,7 +143,7 @@ def additions(base):
 
 GRILLING = """Challenge the planned feature before approval. Investigate facts in the repository first.
 Identify unresolved product decisions and dependencies. For each independent open decision ask a
-concrete English question with alternatives and a recommendation via status questions. Use prior answers,
+concrete question in the language you use with the owner, with alternatives and a recommendation via status questions. Use prior answers,
 revisit dependent decisions next round and never invent user consent. Once settled, evaluate the plan
 against the answers and request revision if necessary. Preserve the station output format and approval."""
 
@@ -165,7 +165,7 @@ def overlay(raw, base, workflow=None):
     """Allow named line choices and station settings, never arbitrary job types or grants."""
     flow = copy.deepcopy(base)
     if raw is not None:
-        value = document(raw, PLAYBOOK, {"extends", "workflows"})
+        value = document(raw, PLAYBOOK, {"extends", "language", "workflows"})
         lines = mapping(value.get("workflows"), "workflows")
         from .ideas import research_settings
 
@@ -174,7 +174,11 @@ def overlay(raw, base, workflow=None):
 
         if "extends" not in value:
             name, called = blueprint.select(lines, workflow)
-            return blueprint.read(mapping(lines[name], name), called, name)
+            if "language" in value and value["language"] is None:
+                raise ValueError(factory_config.LANGUAGE_ERROR)
+            return blueprint.read(mapping(lines[name], name), called, name, value.get("language"))
+        if "language" in value:
+            raise ValueError("Replace the inherited workflow before setting a language in factory.yaml.")
         if value["extends"] == "hub" and workflow not in (None, blueprint.DEFAULT):
             raise ValueError("Replace the inherited workflow before adding more lines to factory.yaml.")
         if value["extends"] != "hub" or "feature" not in lines:

@@ -58,6 +58,19 @@ Return pass only when requirements and tests are satisfied, otherwise revise wit
 }
 
 
+LANGUAGE = """
+Write everything the owner reads in {language}: summary, findings, blockers, questions, their context and options,
+replies and planning documents. This overrides an earlier instruction to use English for these texts.
+Keep JSON keys, status values, IDs, file paths, commands and required heading forms such as
+"#### Scenario: ID" unchanged. Code, commits and product text follow the repository rules."""
+
+
+def owner_language(flow):
+    """Empty by default, so lines without a language keep their exact prompt."""
+    language = flow.get("language")
+    return LANGUAGE.format(language=language) if language else ""
+
+
 def station_prompt(stage, stations):
     if stage == "implement" and "frontend" in stations:
         return (
