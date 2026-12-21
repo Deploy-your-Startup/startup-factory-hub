@@ -125,10 +125,27 @@ async function checkProcessLayout(page,state){
  await page.locator('#budget-pause').waitFor({state:'hidden'});
  assert.deepEqual(budgetGrant,{action:'extend_budget',question_id:'budget-gate',budgets:{run:{max_tokens:200}}});
  detail.run.state='stopped';delete detail.usage.limits;
+ detail.diagnostics=[{stage:'specify',step:'1',seconds:120,queue:1,started:5,turns_limit:2,
+   outcome:'failed',reason:'turn_limit',tools:{source:'timed',events:[{tool:'shell',started:8,seconds:4,exit:127}]}}];
+ Object.assign(detail.usage.calls[0],{step:'1',started:5,seconds:2,state:'done'});
+ detail.usage.calls.push({step:'1',stage:'specify',started:13,seconds:9,state:'done',model:'fixture',protocol:'openai'});
+ Object.assign(measured,{calls:2,total_missing:1});
  await page.reload();
  // GIVEN a metered run WHEN opening usage THEN the station explains the inclusive counts.
- await page.getByText(/^100 tokens · API equivalent €0\.50/).click();
- await page.locator('#run-usage details summary').click();
+ await page.getByText(/^Run diagnostics .*100 tokens .*API equivalent €0\.50/).click();
+ const diag=page.locator('.run-diagnostics');
+ await diag.getByText(/Turn limit reached/).click();
+ assert.match(await diag.innerText(),/Token coverage 1\/2 calls/);
+ assert.match(await diag.innerText(),/shell · exit 127 · 4s/);
+ for(const width of [1440,390]){
+  await page.setViewportSize({width,height:900});
+  if(await page.locator('#drawer-close').isVisible())await page.locator('#drawer-close').click();
+  await diag.scrollIntoViewIfNeeded();
+  assert.ok(await diag.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await page.screenshot({path:path.join(root,'.local','diagnostics-'+width+'.png')});
+ }
+ await page.setViewportSize({width:1440,height:1100});
+ await page.locator('#run-usage div > details summary').click();
  await page.getByText(/cache read 60.*of which reasoning 2/).waitFor();
  await page.locator('#run-usage > summary').click();
  await page.locator('#run-notice').filter({hasText:'Run stopped'}).waitFor();

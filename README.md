@@ -955,3 +955,22 @@ rules and publication approvals remain in effect.
 
 Run `FACTORY_TEST_ENGINES=1 bash scripts/test-gate-resume.sh` to test a real
 Windmill order with a local model fixture and Docker Compose.
+
+### Run diagnostics
+
+Open **Run diagnostics** above the order, then expand a station visit. Each visit keeps
+its own queue time, elapsed time, outcome and saved limits. The timeline orders model
+requests and recorded tool calls by their start time relative to that visit. Compare
+the failure reason with the last result and Git revisions. A non-zero exit can be
+expected, for example when a search has no matches.
+
+Model time includes provider setup and response handling. A retry can add requests
+within one turn. Token coverage counts requests with reported usage. Missing reports
+contribute no estimate. The pricing breakdown below the timeline includes cached
+input and reasoning where available. Fresh sessions count successful requests through
+the ephemeral Codex and Claude Code adapters with the new instrumentation.
+
+Older session snapshots can show more requests than results and have no tool durations.
+Only finished tool actions have timings. Protected tools omit names and exit codes.
+A canceled visit can have incomplete measurements. Queue, human waits, setup and
+verification can account for time outside of model and tool calls.

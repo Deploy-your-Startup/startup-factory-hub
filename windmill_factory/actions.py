@@ -566,12 +566,14 @@ def run_detail(run_id):
     activity = recovery.view(result)
     if activity and steps and steps[-1]["state"] == "running" and steps[-1]["id"] == result["step"]:
         result = {**result, "activity": activity}
+    from . import diagnostics
     measured = usage.report(core.DATA, result, steps)
     if measured and result.get("budgets"):
         measured["limits"] = budgets.progress(result, measured["calls"])
     return {
         "run": core.public_run(result),
         "usage": measured,
+        "diagnostics": diagnostics.visits(core.DATA, result, steps, (measured or {}).get("calls", [])),
         "steps": [core.public_step(s) for s in steps],
         **({"experiment": product_experiment.view(result, steps)} if product_experiment.matches(result) else {}),
     }
