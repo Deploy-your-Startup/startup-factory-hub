@@ -1,0 +1,187 @@
+"""Git-backed orders pass named data through real check and feedback stations."""
+
+import json
+
+import pytest
+
+from test_verification_evidence import Boundaries, CHECK, approve_order, connect_project, local_workspace
+from windmill_factory import core, station_outputs
+
+LINE = """version: 1
+workflows:
+  feature:
+    start: specify
+    limits: {plan_revisions: 3, rework: 3, agent_turns: 30, step_seconds: 900}
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      specify:
+        crew: pair
+        refinement: Draft the brief.
+        draft_action: Create specification
+        kind: agent
+        on: {pass: approval, questions: specify, failed: stop}
+      approval:
+        kind: human
+        on: {approve: implement, revise: specify, reject: stop}
+      implement:
+        kind: agent
+        inputs: [rework.findings]
+        outputs: {scenario_tests: object}
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        inputs: [implement.scenario_tests]
+        outputs: {scenario_tests: object, findings: array}
+        checks: [checks.test]
+        on: {pass: review, failed: rework}
+      review:
+        kind: agent
+        inputs: [verify.scenario_tests]
+        outputs: {decisions: array, findings: array}
+        validate_outputs: scripts.validate
+        on: {pass: result, revise: rework, questions: verify, failed: stop}
+      result:
+        kind: script
+        on: {pass: complete, failed: stop}
+      rework:
+        kind: script
+        inputs: [review.findings, verify.findings]
+        outputs: {findings: array}
+        on: {pass: implement, failed: stop}
+"""
+
+FINDING = {
+    "rule": "decision",
+    "file": "case.txt",
+    "problem": "Missing verdict",
+    "fix": "Check the empty state",
+}
+
+
+class Reviewer(Boundaries):
+    def model(self, messages):
+        context = json.loads(messages[1]["content"])
+        response = super().model(messages)
+        if "content" not in response:
+            return response
+        result = json.loads(response["content"])
+        if context["station"] == "implement":
+            self.server.builds.append(context["inputs"])
+            result["outputs"] = {"scenario_tests": {"EMPTY": {"file": "test.py", "name": self.server.mode}}}
+        if context["station"] == "review":
+            self.server.reviews.append(context["inputs"])
+            result["outputs"] = {"decisions": [] if len(self.server.reviews) == 1 else ["ok"], "findings": []}
+        response["content"] = json.dumps(result)
+        return response
+
+
+def test_checked_outputs(tmp_path):
+    # GIVEN a script gate between the producer and the reviewer
+    with local_workspace(tmp_path, Reviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        server.builds, server.reviews = [], []
+        project = connect_project(
+            tmp_path / "project",
+            "Named outputs",
+            {
+                ".gitignore": "junit.xml\n",
+                "check.py": CHECK,
+                "validate.py": "import json,sys\nprint(json.dumps([] if json.load(open(sys.argv[1]))['decisions'] "
+                f"else [{FINDING!r}]))\n",
+                "factory-interface.yaml": """version: 1
+actions:
+  checks.test: {argv: [python3, check.py], report: junit.xml}
+  scripts.validate: {argv: [python3, validate.py]}
+""",
+                "factory.yaml": LINE,
+            },
+            ["case.txt"],
+        )
+        run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
+        station = approve_order(run, env)
+        server.mode = "pass"
+        station("implement")
+        assert station("verify")["status"] == "pass"
+        # WHEN the model says pass but omits the decision THEN the script forces repair.
+        review = station("review")
+        assert review["status"] == "revise"
+        assert review["outputs"]["findings"] == [FINDING]
+        assert station("rework")["outputs"] == {"findings": [FINDING]}
+        server.mode = "failed"
+        station("implement")
+        assert server.builds == [{}, {"rework.findings": [FINDING]}]
+        # WHEN the next check fails THEN no stale mapping or review is forwarded.
+        failed = station("verify")
+        server.failed_revision = failed["checks"][0]["revision"]
+        assert failed["status"] == "failed"
+        assert set(failed["outputs"]) == {"findings"}
+        repair = station("rework")
+        assert repair["outputs"]["findings"][0]["rule"] == "checks.test"
+        assert "DEMO-" not in json.dumps(repair)
+        server.mode = "pass-repaired"
+        station("implement")
+        assert server.builds[-1] == {"rework.findings": repair["outputs"]["findings"]}
+        checked = station("verify")
+        assert checked["status"] == station("review")["status"] == "pass"
+        assert [r["verify.scenario_tests"]["EMPTY"]["name"] for r in server.reviews] == [
+            "pass",
+            "pass-repaired",
+        ]
+        assert station("result")["candidate_sha"] == checked["checks"][0]["revision"]
+
+
+def test_ambiguous_or_unconnected_input():
+    stations = {
+        "build": {"kind": "agent", "outputs": {"mapping": "object"}, "next": {"pass": "review"}},
+        "review": {"kind": "agent", "inputs": ["build.mapping", "project.policy"], "next": {}},
+    }
+    station_outputs.resolve(stations, {"project.policy": {}})
+    with pytest.raises(ValueError, match="Ambiguous"):
+        station_outputs.resolve(stations, {"project.policy": {}, "build.mapping": {}})
+    stations["build"]["next"] = {}
+    with pytest.raises(ValueError, match="direct incoming"):
+        station_outputs.resolve(stations, {"project.policy": {}})
+
+
+@pytest.mark.parametrize("body", ["print('not JSON')", "print('[{}]')", "raise SystemExit(1)"])
+def test_validator_cannot_fail_open(tmp_path, body):
+    # GIVEN a passing model WHEN the validator fails THEN no handoff or stale data is available.
+    from windmill_factory import worker
+
+    def model(payload):
+        return {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(
+                            {
+                                "status": "pass",
+                                "summary": "Ready",
+                                "outputs": {"findings": []},
+                                "output_station": "fake",
+                            }
+                        )
+                    }
+                }
+            ]
+        }
+
+    config = {
+        "stage": "review",
+        "kind": "agent",
+        "workdir": str(tmp_path),
+        "command_timeout": 10,
+        "max_turns": 1,
+        "prompt": "review",
+        "context": {"inputs": {}},
+        "harness": {"actions": {"scripts.validate": {"argv": ["python3", "-c", body]}}},
+    }
+    station_outputs.configure(
+        config,
+        {"kind": "agent", "outputs": {"findings": "array"}, "validate_outputs": "scripts.validate"},
+        {},
+    )
+    result = worker.main(config, model)
+    assert result["status"] == "failed"
+    assert "outputs" not in result and "output_station" not in result
+    assert not list(tmp_path.iterdir())

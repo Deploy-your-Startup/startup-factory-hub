@@ -271,6 +271,8 @@ OPTIONS = {
     "agent_turns",
     "step_seconds",
     "inputs",
+    "outputs",
+    "validate_outputs",
     "checks",
     "setup",
     "acceptance",
@@ -366,6 +368,9 @@ def validate_flow(value):
         for station in stations.values()
     ):
         raise ValueError("The line needs valid stations and transitions.")
+    from . import station_outputs
+
+    station_outputs.validate(stations)
     names = layout.aliases(stations)
     if value.get("routing") and value["routing"]["stations"].keys() & (layout.RESERVED | stations.keys()):
         raise ValueError("routing: Station IDs must be unique across the entire line.")
@@ -482,7 +487,7 @@ def validate_flow(value):
             ids = station[field]
             if (
                 (field != "inputs" and key != layout.BUILTIN["primary_check"] and key not in extra)
-                or (field == "inputs" and station["kind"] != "agent" and key != "rework")
+                or (field == "inputs" and station["kind"] != "agent" and key not in {"rework", "verify", *extra})
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
                 or not all(

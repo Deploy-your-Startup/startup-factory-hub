@@ -12,6 +12,12 @@ language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
 [ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
 feature orders inform proposals, trials and changes to a production line.
 
+Before changing station data flow, validators, retries or workflow examples, read
+[ADR 0010 · Station inputs and outputs](docs/adr/0010-station-inputs-and-outputs.md).
+Use `inputs` for both project resources and incoming station values. Declare
+typed `outputs` and every forwarding step explicitly. Keep this contract covered
+by the [station tests](tests/native/test_station_outputs.py).
+
 For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,
 worker routing and permissions. Explain gaps requiring custom code.

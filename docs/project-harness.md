@@ -137,3 +137,31 @@ workflows:
 This is the Hub's version 1 station configuration. It follows the
 [hook design in ADR 0004](adr/0004-factory-engine.md#what-we-adopt-from-hooks).
 It does not load third-party hook directories or grant a model's built-in tools.
+
+## Station inputs and outputs
+
+[ADR 0010](adr/0010-station-inputs-and-outputs.md) shows a complete handoff.
+An agent returns the declared fields in an `outputs` object alongside `status`
+and `summary`. Read incoming values by their qualified names, for example
+`context.inputs["verify.scenario_tests"]`. File resources still resolve to
+paths. Only the matching incoming transition supplies a value. Include
+`inputs` and matching `outputs` on each script that should forward it.
+The serialized values are limited to 65,536 characters.
+
+For a candidate review, set `validate_outputs: scripts.validate` and declare
+`findings: array` in its outputs. Register the action in factory-interface.yaml:
+
+```yaml
+actions:
+  scripts.validate:
+    argv: [node, scripts/validate.mjs]
+```
+
+The worker appends one temporary JSON filename to the argument list. Its
+contents are exactly the declared output fields. The validator reads that
+file and prints one JSON array with no other output. Return exit code zero
+and an empty array for success, or objects containing nonempty strings
+`rule`, `file`, `problem` and `fix` for corrections. Keep the response below
+24,000 characters. Nonzero exit or invalid output stops delivery. The script
+cannot turn a rejecting review into a pass. Findings travel through the
+configured rework transition and consume the normal retry budget.

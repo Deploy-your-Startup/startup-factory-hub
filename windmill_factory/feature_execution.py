@@ -293,7 +293,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "candidate_sha": step["input_sha"],
             "checks": harness.get("commands", []),
             "acceptance": acceptance,
-            "inputs": {name: harness["resources"][name]["path"] for name in station.get("inputs", [])},
+            "inputs": {name: harness["resources"][name]["path"] for name in station.get("inputs", [])
+                       if name in harness["resources"]},
             "allowed_paths": write_policy.allowed_paths(run, project),
             "previous": run["previous"],
             "feedback": run["feedback"],
@@ -346,7 +347,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         ]
     if operation in BUILDERS and run["rework"]:
         for name in graph["stations"][station_for(graph, "relay_feedback")].get("inputs", []):
-            config["context"]["inputs"][name] = harness["resources"][name]["path"]
+            if name in harness["resources"]:
+                config["context"]["inputs"][name] = harness["resources"][name]["path"]
     if config["context"]["inputs"]:
         config["prompt"] += "\nRead the project documents identified by context.inputs."
     if operation == "build_followup" and run.get("rework_step"):
@@ -397,6 +399,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for filename in PLAN_FILES:
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
+    from . import station_outputs
+    station_outputs.configure(config, station, run["previous"])
     publishing = operation == "handoff" and station["kind"] == "agent"
     if publishing:
         from . import publication

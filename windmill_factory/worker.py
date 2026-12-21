@@ -140,6 +140,8 @@ def run_station(config, model_request, script):
             if before:
                 config["context"]["before"] = before.copy()
             result = execute(config, model_request, script)
+            from . import station_outputs
+            station_outputs.check(config, result, shell)
     if records:
         result["hooks"] = records
     return result

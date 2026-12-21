@@ -363,6 +363,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             raise ValueError(f"{resource['path']} is empty.")
     harness["skills"] = {}
     for stage, station in flow["stations"].items():
+        if validator := station.get("validate_outputs"):
+            if set(harness["actions"].get(validator, {})) != {"argv"}:
+                raise ValueError(f"{stage}: Missing or invalid output validator {validator}.")
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: missing script {key}.")
@@ -395,9 +398,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             total += len(body)
         if total > local_skills.LIMIT:
             raise ValueError(f"{stage}: Skills are limited to {local_skills.LIMIT} characters.")
-        for key in station.get("inputs", []):
-            if key not in harness["resources"]:
-                raise ValueError(f"{stage} needs the missing resource {key}.")
+    from . import station_outputs
+    station_outputs.resolve(flow["stations"], harness["resources"])
     routing = flow.get("routing") or {}
     for graph in [routing, *routing.get("workflows", {}).values()]:
         for node in graph.get("stations", {}).values():
