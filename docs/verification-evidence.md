@@ -26,6 +26,42 @@ a letter or digit. For each action, the IDs stay unique and sorted. The scorer c
 ID, commit and scenario ID and compare the reference with the approved plan. The reference alone does not yet
 assess how meaningful a test is for the domain. A scorer cannot approve a handoff.
 
+### Describe the project's own tests
+
+Test runners differ in file names, source positions and test names. A startup can
+describe its tests on the check in `factory-interface.yaml`. The Hub then needs no
+knowledge of the language or the runner.
+
+```yaml
+version: 1
+actions:
+  checks.e2e:
+    argv: [npm, run, test:e2e]
+    report: reports/junit.xml
+    tests:
+      files: ["e2e/**/*.spec.ts"]
+      scenario: "[{id}]"
+      assertion: "expect("
+```
+
+- `files`: 1 to 20 path patterns, relative to the repository. `**` matches folders.
+- `scenario`: how a test name contains the scenario ID. `{id}` needs a delimiter on
+  both sides. Here `test('[SEARCH-EMPTY] shows a clear notice', …)` covers `SEARCH-EMPTY`.
+- `assertion`: the text that starts an assertion in these tests.
+
+All three fields are required, and the check needs a JUnit `report`. The worker reads the
+IDs from the names of the executed tests and stores the number of distinct tests per ID
+as `scenario_tests`. Several browsers that run the same test count once. The scorer then
+searches the declared files in the checked commit for the same text:
+
+- The text must be on the line that opens the test. Everything indented below belongs to it.
+- Use it once per test. If it appears in more places than tests were executed, for example
+  in a comment or a skipped test, the verdict is **unknown**.
+- Without the assertion text inside the test, the scenario stays **open**.
+
+Builders and reviewers receive this convention in their instructions. Without `tests`, the
+rule for Python source coordinates above applies. See [ADR 0013](adr/0013-project-test-links.md).
+
 The revision of a delivery candidate differs from the internal commit of the station visit. The handoff requires
 the complete list of successful actions for the delivery commit and the current history of checks and reviews. An
 earlier attempt stays visible as its own run.

@@ -57,6 +57,8 @@ For agent stations use skills, before, after as ordered lists of IDs ([] disable
 skills.grilling is built in for specify or plan_review. Other skills.* IDs reference project resources.
 before/after reference scripts.* actions. To extend factory-interface.yaml, put interface_additions
 at the root of configuration with project_id, actions (argv arrays) and resources (path), only new IDs.
+A checks.* action with a JUnit report can also describe its tests in tests: files (path patterns), scenario
+(delimiters around {id} in test names, for example "[{id}]") and assertion (text that starts an assertion).
 Only register specific project scripts requested by the operator. Inspect the repository first.
 These additions are proposed as factory-interface.yaml changes in the startup repository.
 Process changes always belong to this startup's own independent factory.yaml.
