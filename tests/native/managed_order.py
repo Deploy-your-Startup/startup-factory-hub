@@ -17,7 +17,9 @@ def main():
         "connect_provider",
         value=dict(name="Managed test model", protocol="openai", base_url=endpoint, model="fixture", api_key=""),
     )
-    assert not engine.store.get("settings", "provider").get("api_key")
+    engine.store.invalidate()
+    current = engine.store.get("settings", "provider")
+    assert current["base_url"] == endpoint and not current.get("api_key")
     factory = engine.connect("https://github.com/example/search.git", "Managed search " + secrets.token_hex(4))
     run_id, _ = engine.complete(factory, "Search with rework", ["failed", "pass"])
     run = engine.store.get("runs", run_id)

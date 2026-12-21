@@ -5,8 +5,11 @@ import json
 
 
 def sidecar(image, name, script, volume, mount, env):
+    port = 9460 if name == "credentials" else 9461
+    probe = f"import socket; socket.create_connection(('127.0.0.1', {port}), 1).close()"
     return dict(
         name=name,
+        readinessProbe={"exec": {"command": ["python", "-B", "-c", probe]}, "periodSeconds": 5},
         image=image,
         imagePullPolicy="Never",
         workingDir="/opt/factory",
