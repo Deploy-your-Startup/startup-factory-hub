@@ -16,6 +16,7 @@ const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','imp
   const factories=['alpha','beta'].map(id=>({id,name:id.toUpperCase(),project_id:id,effective:flow,configuration:flow,process_setup:{missing_files:id==='beta'?['factory.yaml','factory-interface.yaml']:[]}}));
   const runs=[1,2,3].map(n=>({id:'run'+n,order_id:n<3?'order':'active',factory_id:'alpha',task:n<3?'Improve account settings':'Active order',created:n,state:n<3?'stopped':'running',stage:flow.start,configuration:{flow}}));
   const state={factories,factory:flow,stations:flow.stations,runs,chats:[],projects:factories.map(f=>({id:f.id,name:f.name,source:'https://example.invalid/'+f.id,ref:'main'})),provider:{model:'standard'},model_providers:[{id:'demo',name:'Demo'}],windmill:{configured:true},project_registry:{connected:false}};
+  let empty=true;
   let release,started,deleteFailure=true,coach;
   const requestStarted=new Promise(resolve=>started=resolve);
   const proposal={id:'proposal',content:'version: 1',interface_yaml:'version: 1',initialization:true,write_paths:[],
@@ -28,7 +29,7 @@ const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','imp
   await fixture.install(page,async route=>{
    const request=route.request(),url=new URL(request.url()),send=json=>route.fulfill({json});
    if(request.method()==='POST')writes.push(url.pathname);
-   if(url.pathname==='/api/state')return send(state);
+   if(url.pathname==='/api/state')return send(empty?{...state,provider:null,model_providers:[],factories:[],projects:[],runs:[],factory:{stations:{}},stations:{}}:state);
    if(url.pathname==='/api/health')return send({windmill:'connected'});
    if(url.pathname==='/api/factory/config')return send({revision:'fixture',effective:flow,line:flow.line});
    if(['/api/factory/coach-models','/api/model-providers/demo/models'].includes(url.pathname))return send({provider_id:'demo',provider_name:'Demo',models:['standard']});
@@ -50,6 +51,15 @@ const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','imp
    assert.equal(request.method(),'GET','Unexpected write: '+url.pathname);return send(null);
   });
   await page.addInitScript(()=>sessionStorage.setItem('factory-windmill-token','fixture'));
+  // The initial workspace has no project YAML and therefore no start station.
+  for(const viewport of [{width:390,height:844},{width:1614,height:1315}]){
+   await page.setViewportSize(viewport);
+   await page.goto('http://workspace.test/');
+   await page.locator('#home-count').filter({hasText:'0 factories'}).waitFor();
+   await page.locator('#home-new-factory').waitFor();
+   assert.equal(await page.locator('#stations button').count(),0);
+  }
+  empty=false;
   await page.goto('http://workspace.test/?fabrik=beta&view=runs');
   const notice=page.locator('#factory-runs [data-process-setup]');await notice.waitFor();
   assert.match(await notice.textContent(),/factory.yaml, factory-interface.yaml/);

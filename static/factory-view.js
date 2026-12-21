@@ -106,7 +106,7 @@ export function linePreview(scene) {
 
 export function renderFactoryView({state,detail,flow=detail?.run.configuration?.flow||state.factory,selectedStation,onStation,onFactory}){
  const run=detail?.run;
- if(!flow)return;
+ if(!flow || !Object.keys(flow.stations).length)return;
  const factory=state.factories?.find(f=>f.id===document.querySelector('main').dataset.factoryId);
  const project=state.projects.find(p=>p.id===(run?.project_id||factory?.project_id));
  const name=project?.name||(flow.storage==='records'?factory?.name:null)||'Your next startup';
