@@ -400,5 +400,11 @@
     "path": "/discovery",
     "action": "discovery",
     "body": null
+  },
+  {
+    "method": "POST",
+    "path": "/factories/{factory_id}/orders/{order_id}/delete",
+    "action": "delete_order",
+    "body": "DeleteOrder"
   }
 ]

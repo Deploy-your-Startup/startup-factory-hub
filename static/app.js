@@ -16,7 +16,7 @@ import {initIdeaHandoff} from './idea-handoff.js';
 import {nativeApi,config} from './windmill-api.js';
 import {showReader,initReaderUi} from './reader-ui.js';
 import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory} from './home-ui.js';
-import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome} from './board-navigation.js';
+import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome,navigatePlot} from './board-navigation.js';
 import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
 import {initRepositoryUi} from './repository-ui.js';
 import {updateProjectRegistryUi} from './project-registry-ui.js';
@@ -59,7 +59,10 @@ async function api(path,body,raw=false,method){
 }
 
 async function action(fn){if(busy)return;busy=true;document.querySelectorAll('.dialog-error').forEach(e=>e.textContent='');try{await fn();await refresh(true);}catch(e){toast(e.message);const error=$('provider-dialog').open?$('provider-error'):$('repo-dialog').open?$('repo-error'):null;if(error)error.textContent=e.message;}finally{busy=false;}}
-function openSettings(){showConfigurationView();updateConfigurationUi();}
+function updateSetup(){if(!state)return;const factory=currentFactory();
+ updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('The agent is still working. Please wait a moment.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());},id=>{openSettings();const notice=[...document.querySelectorAll('[data-setup-owner]')].find(el=>el.dataset.setupOwner===id);(notice?.closest('article')||$('configuration-startups')).scrollIntoView({block:'start'});},state.factories);
+}
+function openSettings(){showConfigurationView();updateConfigurationUi();updateSetup();}
 const repositoryDrafts=new Map();
 function openRepository(){
  const factory=currentFactory(),id=factory?.id||'',form=$('project-form');
@@ -287,7 +290,6 @@ async function refresh(force=false,reuse=false){
  const contractError=factory&&Object.hasOwn(factory,'contract_error')?factory.contract_error:project?.contract_error;
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
  $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
- updateProcessSetup(factory,async id=>{if(isCoachBusy())throw new Error('The agent is still working. Please wait a moment.');await selectFactory(id,false,'design');await afterDesignerLoad(()=>initializeFactoryProcess());});
  const requestedId=activeId;
  if(requestedId){
   const unchanged=!force&&detail?.run.id===requestedId&&!inProgress(selected)&&
@@ -307,6 +309,7 @@ async function refresh(force=false,reuse=false){
  $('order-eyebrow').textContent=activeId?'ORDER · '+(status||detail.run.state):'NEW ORDER';
  $('order-title').textContent=detail?.run.task||(experiment.preview?'Plan product experiment':'What would you like to build?');
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
+ updateSetup();
  updateRunView(detail?.run,selectRun,state.runs);
  updateEngineer(detail?.run, api);
  updateRequirementReport(detail?.run, api);
@@ -364,7 +367,7 @@ function renderStations(){
   button.classList.toggle('active',active&&!['completed','stopped','needs_input'].includes(detail?.run.state));button.classList.toggle('done',status==='passed');button.classList.toggle('failed',['failed','findings'].includes(status));button.classList.toggle('selected',(selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key);button.setAttribute('aria-pressed',String((selectedStation||detail?.run.human_request?.station||detail?.run.stage||flow.start)===key));if(detail?.run.human_request?.station===key){const icon=text('span','','needs-human-icon');icon.innerHTML=humanIcon;icon.setAttribute('aria-label','Human needed');button.append(icon);button.classList.add('needs-human');}button.onclick=()=>openProcessMenu(key);$('stations').append(button);
  });
  if(priorFocus)[...$('stations').children].find(b=>b.dataset.station===priorFocus)?.focus();
- renderFactoryView({state,flow,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>selectFactory(activeFactoryId,false,'design')});
+ renderFactoryView({state,flow,detail,selectedStation,onStation:openProcessMenu,onFactory:()=>navigatePlot({overview:true,factoryId:activeFactoryId})});
 }
 async function selectStation(key){selectedStation=key;await renderDetail();}
 async function renderDetail(){
@@ -412,7 +415,13 @@ $('auth-form').onsubmit=e=>{e.preventDefault();token=$('auth-token').value.trim(
 async function checkHealth(){if(!token&&!localAccess)return;try{const h=await api('/health');$('health').textContent=h.windmill==='connected'?'● Windmill connected':'○ Windmill unreachable';}catch{$('health').textContent='○ Not connected';}}
 const getContext=()=>({state,detail,factory:currentFactory(),activeFactoryId,activeId,viewMode});
 initSchedules(api,getContext);
-initWorkspaceUi({api,getContext,selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
+initWorkspaceUi({api,getContext,deleteOrder:async order=>{
+ if(isCoachBusy())throw new Error('Wait for the agent to finish before deleting an order.');
+ const result=await api('/factories/'+encodeURIComponent(order.factoryId)+'/orders/'+encodeURIComponent(order.id)+'/delete',{task:order.task});
+ for(const id of result.run_ids){if(sessionStorage.getItem('factory-run:'+order.factoryId)===id)sessionStorage.removeItem('factory-run:'+order.factoryId);}
+ if(result.run_ids.includes(activeId)){activeId='';detail=null;sessionStorage.removeItem('factory-run');await navigatePlot({overview:true,factoryId:order.factoryId});}
+ await refresh(true);
+},selectFactory,selectRun,toast,openSavedCoach,deleteSavedCoach,openHome,openDesigner:id=>selectFactory(id,false,'design'),showSelectedView:()=>showFactoryView(viewMode),openCoach:openFactoryCoach,openEditor:()=>openFactoryEditor(state.factory.start)});
 async function openOrder(factoryId) {
  if(!canNavigate()) return;
  await selectFactory(factoryId,true,'order');
@@ -427,7 +436,7 @@ initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",v
   closeEntry();
   viewMode='runs';activeFactoryId=factoryId || '';activeId='';detail=null;
   main.dataset.runId='';main.dataset.factoryId=activeFactoryId;
-  showFactoryView(viewMode);updateWorkspace();window.scrollTo({top:0,behavior:'instant'});
+  showFactoryView(viewMode);updateWorkspace();updateSetup();window.scrollTo({top:0,behavior:'instant'});
  },
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,

@@ -179,11 +179,11 @@ async function visit(browser,mobile,flow) {
     await map.waitFor();
   }
   await page.locator('#runs-edit').click();
-  await page.locator('#designer-hall .hall-svg').waitFor();
+  await page.locator('#designer-hall .ff-world').waitFor();
   assert.equal(await page.locator('#designer-selection').innerText(),'Entire standard line');
   assert.equal(await page.locator('#designer-preview-status').innerText(),'Current standard line · no open proposal');
-  for(const action of ['Zoom out','Fit','Zoom in']) {
-    assert.ok(await page.getByRole('button',{name:action+' standard line',exact:true}).isVisible());
+  for(const action of ['Zoom out','Reset view','Zoom in']) {
+    assert.ok(await page.locator('#designer-hall').getByRole('button',{name:action,exact:true}).isVisible());
   }
   assert.deepEqual(errors,[]);
   assert.deepEqual(writes,[]);

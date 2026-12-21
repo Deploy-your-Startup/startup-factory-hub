@@ -16,11 +16,11 @@ async function main() {
 
     // GIVEN the real factory WHEN opening its designer THEN the declared machine is clickable.
     await page.goto(base + '/?fabrik=' + factory + '&view=design');
-    const machine = page.locator('#designer-hall').getByRole('link', {name: 'Check empty state · Edit'});
+    const machine = page.locator('#designer-hall').getByRole('button', {name: 'Check empty state · Edit'});
     await machine.waitFor({timeout: 30000});
     await page.locator('#coach-input:enabled').waitFor({state: 'attached'});
-    assert.equal(await machine.getAttribute('href'), '#configure-empty_state');
-    assert.equal(await machine.getAttribute('data-short'), 'Check empty');
+    assert.equal(await machine.getAttribute('data-station'), 'empty_state');
+    assert.equal(await machine.getAttribute('data-short'), 'Check empty …');
     await page.screenshot({path: path.join(output, 'preview.png'), fullPage: true});
     await page.locator('#designer-line:enabled').waitFor();
     await machine.press('Enter');
@@ -28,7 +28,7 @@ async function main() {
 
     // WHEN opening the completed real run THEN both visits belong to the same machine.
     await page.goto(base + '/?run=' + repair);
-    const visited = page.locator('#factory-hall').getByRole('link', {name: 'Check empty state'});
+    const visited = page.locator('#factory-hall').getByRole('button', {name: 'Check empty state'});
     await visited.waitFor({timeout: 30000});
     assert.equal(await visited.getAttribute('data-station'), 'empty_state');
     for (const outcome of ['failed', 'pass']) {

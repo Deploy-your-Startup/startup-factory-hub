@@ -1,4 +1,4 @@
-import {arrangeTopDownHall} from './topdown-hall.js';
+import {renderFloor} from './factory-floor.js';
 import {stationStatus,stationLabels,stoppedAt} from './run-status.js';
 export {stationStatus} from './run-status.js';
 import { crewIcon, renderHallScene } from './vendor/dys/hall.mjs';
@@ -119,45 +119,40 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
  const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
  const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.resume_verify,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
  if(hs!==lastHall){
-  lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
-  const requirements=new Map();
-  for(const s of scene.stations.values())for(const part of s.display.parts||[]){
-   if(!requirements.has(part))requirements.set(part,[]);
-   requirements.get(part).push(s.id);
-  }
-  // Verification retries inherit the candidate, not another visit to Build.
-  const inherited=run?.resume_verify&&!detail.steps.some(step=>
-   (flow.stations[step.stage]?.role||step.stage)==='rework');
-  const assembled=id=>{
-   const station=flow.stations[id];
-   return stationStatus(id,detail)==='passed'||
-    (inherited&&['implement','frontend'].includes(station.role||id));
-  };
-  const parts=[...requirements].filter(([,ids])=>ids.every(assembled)).map(([part])=>part);
-  const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:s=>stationStatus(s.id,detail),workOf:s=>s.display?.work||'none',selected:scene.stations.get(liveStage),hrefOf:s=>'#station-'+s.number,workpiece:run?.state==='stopped'?'halt':'plan',parts,working:run?.state==='running',flight:false,live:!!run,name,sign:'Startup Factory'});
-  $('factory-hall').style.setProperty('--scene-ratio',rendered.ratio);
-  $('factory-hall').innerHTML=rendered.markup;
-  if(flow.storage==='records')$('factory-hall').querySelector('.pallet')?.remove();
+  lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.dataset.station:null;
+  renderProcessFloor($('factory-hall'),flow,name,stage,(id)=>id?onStation(id):onFactory(),detail);
+  for(const sign of $('factory-hall').querySelectorAll('.ff-line'))sign.setAttribute('aria-label','Open factory overview');
   showCrew($('factory-hall'),scene);
-  const sign=$('factory-hall').querySelector('.sign');sign.removeAttribute('aria-hidden');sign.setAttribute('role','button');sign.setAttribute('tabindex','0');sign.setAttribute('aria-label','Open factory configuration');sign.onclick=()=>onFactory();sign.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onFactory();}};
-  for(const a of $('factory-hall').querySelectorAll('a')){const key=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site))?.id;a.dataset.station=key;a.dataset.selected=String(key===stage);a.querySelector('title').textContent=flow.stations[key].label+' · '+stationLabels[stationStatus(key,detail)];a.setAttribute('aria-label',flow.stations[key].label);if(run?.human_request?.station===key){a.dataset.needsHuman='true';const lamp=a.querySelector('.lamp');const badge=document.createElementNS('http://www.w3.org/2000/svg','g');badge.setAttribute('class','hall-human-badge');badge.setAttribute('aria-label','Human needed');badge.setAttribute('transform',`translate(${Number(lamp.getAttribute('cx'))+18} ${Number(lamp.getAttribute('cy'))-22})`);badge.innerHTML='<circle r="15"/><circle class="person" cy="-4" r="3"/><path class="person" d="M-6 7v-2a6 6 0 0 1 12 0v2"/>';a.append(badge);}a.onclick=e=>{e.preventDefault();onStation(key);};}
-  if(focus)[...$('factory-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focus)?.focus();
+  if(focus)[...$('factory-hall').querySelectorAll('[data-station]')].find(el=>el.dataset.station===focus)?.focus({preventScroll:true});
  }
 }
 
-export function renderConfigurationHall(container,flow,name,selected,onStation,topDown=false,globalChanged=false){
- const scene=standardScene(flow,null);
- const rendered=renderHallScene(scene,{html:escape,labelOf:s=>s.label,shortOf:scene.shortOf,stateOf:()=> 'pending',workOf:()=> 'none',selected:scene.stations.get(selected),hrefOf:s=>'#configure-'+s.id,workpiece:'plan',parts:[],working:false,flight:false,live:false,name,sign:'Design standard line'});
- container.style.setProperty('--scene-ratio',rendered.ratio);container.innerHTML=rendered.markup;
- container.querySelector('.pallet')?.remove();
- showCrew(container,scene);
- if(topDown)arrangeTopDownHall(container,scene);
- else container.querySelector('.sign')?.remove();
- container.dataset.globalChanged=String(globalChanged);
- if(globalChanged){
-  const shell=container.querySelector('svg > g');shell.classList.add('factory-shell');shell.removeAttribute('aria-hidden');shell.setAttribute('role','button');shell.setAttribute('tabindex','0');shell.setAttribute('aria-label','Factory properties · Changes proposed');
-  const title=document.createElementNS('http://www.w3.org/2000/svg','title');title.textContent='Shared properties changed · Open details';shell.prepend(title);
-  shell.onclick=()=>onStation(null);shell.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();onStation(null);}};
+export function renderProcessFloor(container,flow,name,selected,onStation,detail=null){
+ const scene=standardScene(flow,detail),run=detail?.run;
+ const stations=[...scene.stations.values()].map(s=>({id:s.id,label:s.label,short:s.display.short,icon:s.display.icon,kind:s.kind,crew:s.crew,role:s.role,next:s.next,advance:s.advance,work:s.display.work,
+  status:detail?stationStatus(s.id,detail):'idle',active:!!run&&['running','queued','awaiting_approval','needs_input','budget_paused'].includes(run.state)&&s.id===(run.human_request?.station||run.stage)}));
+ const requirements=new Map();
+ for(const s of scene.stations.values())for(const part of s.display.parts||[]){if(!requirements.has(part))requirements.set(part,[]);requirements.get(part).push(s.id);}
+ const inherited=run?.resume_verify&&!detail.steps.some(step=>
+  (flow.stations[step.stage]?.role||step.stage)==='rework');
+ const assembled=id=>stationStatus(id,detail)==='passed'||
+  (inherited&&['implement','frontend'].includes(flow.stations[id].role||id));
+ const parts=[...requirements].filter(([,ids])=>ids.every(assembled)).map(([part])=>part);
+ renderFloor(container,{focusStation:selected||flow.start,identity:container.id+':'+name+':'+(run?.id||'configuration'),lines:[{id:'feature',label:flow.line_label||'Standard line',start:flow.start,stations,travelled:[...scene.travelled],parts,live:!!run,liveStage:stoppedAt(detail)||run?.human_request?.station||run?.stage,working:run?.state==='running',stopped:run?.state==='stopped',active:stations.some(s=>s.active)?1:0}],edges:[]},(_,id)=>onStation(id||null));
+ for(const control of container.querySelectorAll('[data-station]')){
+  control.dataset.label=flow.stations[control.dataset.station].label;
+  control.dataset.short=scene.shortOf(scene.stations.get(control.dataset.station));
+  control.setAttribute('aria-label',control.dataset.label);
+  const title=control.querySelector('title');if(title)title.textContent=control.dataset.label+' · '+stationLabels[stationStatus(control.dataset.station,detail)];
+  control.dataset.needsHuman=String(run?.human_request?.station===control.dataset.station);
+  control.dataset.selected=String(control.dataset.station===selected);
+  control.setAttribute('aria-pressed',String(control.dataset.station===selected));
  }
- for(const a of container.querySelectorAll('a')){const station=[...scene.stations.values()].find(s=>s.index===Number(a.dataset.site));a.dataset.selected=String(station.id===selected);a.dataset.short=scene.shortOf(station);a.setAttribute('aria-label',station.label+' · Edit');a.querySelector('title').textContent=station.label+' · Edit in chat';a.onclick=e=>{e.preventDefault();onStation(station.id);};}
+}
+export function renderConfigurationHall(container,flow,name,selected,onStation,topDown=false,globalChanged=false){
+ renderProcessFloor(container,flow,name,selected,onStation);
+ container.dataset.globalChanged=String(globalChanged);
+ for(const sign of container.querySelectorAll('.ff-line')){sign.dataset.changed=String(globalChanged);sign.classList.toggle('factory-shell',globalChanged);}
+ for(const control of container.querySelectorAll('[data-station]'))control.setAttribute('aria-label',control.dataset.label+' · Edit');
+ showCrew(container,standardScene(flow,null));
 }

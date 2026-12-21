@@ -1024,5 +1024,13 @@ def _run_discovery(request):
     return {"job": job, "ideas": len(result["ideas"])}
 
 
+class DeleteOrder(BaseModel):
+    task: str = Field(min_length=1, max_length=16000)
+
+
+def delete_order(factory_id: str, order_id: str, value: DeleteOrder):
+    return lifecycle.delete_order(factory_id, order_id, value.task)
+
+
 def conversation(value: Conversation):
     return exchange(value)

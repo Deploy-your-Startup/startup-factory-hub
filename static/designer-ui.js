@@ -1,3 +1,4 @@
+import {initDesignerPanels,updateDesignerPanels} from './designer-panels.js';
 import {sandboxForm} from './station-sandbox.js';
 import {lifecycleButtons} from './factory-lifecycle.js';
 import {designLimits} from './budgets.js';
@@ -183,6 +184,7 @@ function render(){
  if(propertiesStage&&!c.after.stations[propertiesStage]){
   propertiesStage=null;resetStationModel();$('designer-properties').close();
  }
+ updateDesignerPanels(factory.id,c.coach);
  $('designer-title').textContent=factory.name;
  $('designer-selection').textContent=selected?c.after.stations[selected].label:'Entire standard line';
  $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Factory properties'+(globals?' · '+globals+' changes':'');
@@ -191,11 +193,11 @@ function render(){
  $('designer-hall-hint').textContent=c.pending?(globals?'Click the green hall to see the changes to the shared properties.':'Choose a green station to see the proposed changes.'):'Choose a station to see its properties and model.';
  const next=canonical([conversation,factory,c.after,c.newMeta,selected,[...changed],globals]);
  if(next!==signature){signature=next;
-  const focused=$('designer-hall').contains(document.activeElement)?document.activeElement?.getAttribute('href'):null;
+  const focused=$('designer-hall').contains(document.activeElement)?document.activeElement?.dataset.station:null;
   renderConfigurationHall($('designer-hall'),c.after,c.newMeta.name,selected,selectStation,conversation,globals>0);
-  for(const a of $('designer-hall').querySelectorAll('a')){const id=a.getAttribute('href').replace('#configure-','');a.dataset.changed=String(changed.has(id));if(changed.has(id))a.setAttribute('aria-label',c.after.stations[id].label+' · Edit · Change proposed');}
+  for(const a of $('designer-hall').querySelectorAll('[data-station]')){const id=a.dataset.station;a.dataset.changed=String(changed.has(id));if(changed.has(id))a.setAttribute('aria-label',c.after.stations[id].label+' · Edit · Change proposed');}
 
-  if(focused)[...$('designer-hall').querySelectorAll('a')].find(a=>a.getAttribute('href')===focused)?.focus();
+  if(focused)[...$('designer-hall').querySelectorAll('[data-station]')].find(a=>a.dataset.station===focused)?.focus();
  }
  if($('designer-properties').open)renderProperties();
 }
@@ -217,8 +219,9 @@ function setConversation(value){
 }
 function focusChat(){$('coach-input').scrollIntoView({block:'center',behavior:'smooth'});$('coach-input').focus();}
 export function initDesignerUi(value){
+ initDesignerPanels(()=>setConversation(true));
  closeLinkedLines=initLinkedLines(value);
- hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>setConversation(false);$('designer-open-conversation').onclick=()=>setConversation(true);
+ hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>{$('designer-factory-tab').click();setConversation(false);};$('designer-open-conversation').onclick=()=>setConversation(true);
  $('designer-properties-values').addEventListener('sandbox-open',event=>sandboxForm(event.detail,comparison(),propertiesStage,hooks));
  $('designer-properties-values').addEventListener('skills-open',event=>{
   const stage=propertiesStage,owner=factoryId;

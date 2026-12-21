@@ -197,3 +197,40 @@ def remove_unused_projects(candidates):
     used.update(r["project_id"] for r in core.all_items("runs"))
     for project_id in candidates - used - {None}:
         store.delete_project(project_id)
+
+
+def delete_order(factory_id, order_id, task):
+    """Delete a whole terminal order, never a single attempt or a shared result."""
+    with core.LOCK:
+        factories.require(factory_id)
+        all_runs = core.all_items("runs")
+        runs = [r for r in all_runs if factories.for_run(r) == factory_id and factories.order_id(r) == order_id]
+        if not runs:
+            raise ValueError("Order not found or already deleted.")
+        latest = max(runs, key=lambda r: (r["created"], r["id"]))
+        if task != latest["task"]:
+            raise ValueError("The order has changed. Reopen the deletion dialog.")
+        if any(r["state"] not in {"completed", "stopped"} for r in runs):
+            raise ValueError("Stop all active attempts before deleting this order.")
+        if any(r["state"] == "completed" and not r.get("release_decision") and (
+            r.get("flow", {}).get("routing") or r.get("flow", {}).get("release_check") or r.get("workflow_route")
+        ) for r in runs):
+            raise ValueError("Wait for the delivery check to finish before deleting this order.")
+        run_ids = {r["id"] for r in runs}
+        for other in all_runs:
+            if other["id"] in run_ids:
+                continue
+            references = {item.get("run_id") for item in other.get("run_inputs", [])}
+            references.update([other.get("parent_run_id"), (other.get("experiment_source") or {}).get("run_id")])
+            if references & run_ids:
+                raise ValueError("Another order uses this result. Delete the dependent order first.")
+        # Factory conversations remain independent. Remove only chats attached to these attempts.
+        for chat in coach.history():
+            if chat.get("run_id") in run_ids and chat.get("scope") != "factory":
+                coach.delete(chat["id"])
+        for step in core.all_items("steps"):
+            if step.get("run_id") in run_ids:
+                store.delete("steps", step["id"])
+        for run in runs:
+            store.delete("runs", run["id"])
+        return {"deleted": order_id, "run_ids": sorted(run_ids)}

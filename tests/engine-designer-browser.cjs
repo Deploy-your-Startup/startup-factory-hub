@@ -32,7 +32,7 @@ async function main() {
       await page.getByRole('button',{name:'Edit line'}).click();
       await editor.locator('#line-options:enabled').waitFor();
     };
-    const station = (label, view = '#factory-hall') => page.locator(view).getByRole('link',{name:label,exact:true});
+    const station = (label, view = '#factory-hall') => page.locator(view).getByRole('button',{name:label,exact:true});
 
     // GIVEN a project contract WHEN the owner adds two declared actions and
     // moves one earlier THEN the preview and the saved line show the same route.
@@ -116,6 +116,7 @@ async function main() {
     const ask = async prompt => {
       await page.locator('#coach-input').fill(prompt);
       await page.locator('#coach-send').click();
+      await page.getByRole('tab',{name:/Changes/}).click();
     };
     await ask('Skip approval');
     await page.locator('#coach-validation').getByText(/Approval/i).waitFor();
@@ -127,7 +128,9 @@ async function main() {
     assert.ok(await page.locator('#coach-apply').isDisabled());
     await ask('Name check with coach');
     await page.locator('#coach-validation').getByText('Configuration checked.',{exact:true}).waitFor();
-    await page.locator('#designer-hall').getByRole('link',{name:/Check named with coach · Edit/}).waitFor();
+    await page.getByRole('tab',{name:'Factory',exact:true}).click();
+    await page.locator('#designer-hall').getByRole('button',{name:/Check named with coach · Edit/}).waitFor();
+    await page.getByRole('tab',{name:/Changes/}).click();
     await page.locator('#coach-apply').click();
     await page.locator('#coach-saved').waitFor();
 

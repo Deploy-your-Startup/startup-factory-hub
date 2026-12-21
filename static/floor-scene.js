@@ -23,11 +23,11 @@ export function sceneOf(line) {
     const advance=next[station.advance]||next.pass||next.approve||next.completed||next.clean;
     station=stations.get(advance) || Object.values(next).map(id=>stations.get(id)).find(s=>s?.destination);
   }
-  for(const source of stations.values()) for(const to of Object.values(source.next||{})) {
+  for(const source of stations.values()) for(const [outcome,to] of Object.entries(source.next||{})) {
     const target=stations.get(to);
-    if(target) edges.set(edges.size,{key:String(edges.size),source,target});
+    if(target){const key=source.id+':'+outcome;edges.set(key,{key,source,target});}
   }
-  return {stations,spine,edges,entry,shortOf:s=>fit(s.short||s.label,13),travelled:new Set()};
+  return {stations,spine,edges,entry,shortOf:s=>fit(s.short||s.label,13),travelled:new Set(line.travelled||[])};
 }
 
 function control(item,line,station) {
@@ -49,7 +49,7 @@ function workshop(line,back) {
   const scene=sceneOf(line), template=document.createElement('template');
   const {markup}=renderHallScene(scene,{
     html:escape,shortOf:scene.shortOf,labelOf:s=>s.label,hrefOf:()=>'',
-    stateOf:s=>s.active?'active':'pending',live:Boolean(line.active),workpiece:'plan',
+    stateOf:s=>s.status&&s.status!=='idle'?s.status:s.active?'active':'pending',live:line.live??Boolean(line.active),workpiece:line.stopped?'halt':'plan',parts:line.parts||[],selected:scene.stations.get(line.liveStage),working:!!line.working,workOf:s=>s.work||'none',
     sign:fit(line.label,21),name:line.stations.length+(line.stations.length===1?' station':' stations')+(line.active?' · '+line.active+' open':'')
   });
   template.innerHTML=markup;
@@ -78,7 +78,7 @@ function workshop(line,back) {
         <rect x="-47" y="-17" width="94" height="22" rx="4"/><text y="-2" text-anchor="middle">${label}</text>
       </g>`);
     }
-    if(station.role==='handoff') {
+    if(station.role==='handoff'&&!(line.live&&line.liveStage)) {
       const rocket=template.content.querySelector('.rocket .shell');
       const center=item.querySelector('.glow');
       rocket.querySelectorAll('.holo,.flame').forEach(n=>n.remove());
@@ -86,6 +86,18 @@ function workshop(line,back) {
       item.append(rocket);
     }
   });
+  // Keep the run's workpiece in the same coordinates as the shared floor artwork.
+  if(line.live&&line.liveStage){
+    const pallet=template.content.querySelector('[data-pallet]');
+    if(pallet){
+      const [x,y,width,height]=svg.getAttribute('viewBox').split(' ').map(Number);
+      const overlay=document.createElementNS(svg.namespaceURI,'foreignObject');
+      for(const [key,value] of Object.entries({x,y,width,height}))overlay.setAttribute(key,value);
+      overlay.setAttribute('pointer-events','none');overlay.setAttribute('aria-hidden','true');
+      const canvas=document.createElement('div');canvas.style.cssText='position:relative;width:100%;height:100%';
+      canvas.append(pallet);overlay.append(canvas);svg.append(overlay);
+    }
+  }
   const sign=svg.querySelector('.sign');
   control(sign,line);
   return {line,width,depth,svg,sign};
