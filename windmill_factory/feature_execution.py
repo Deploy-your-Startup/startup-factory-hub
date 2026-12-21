@@ -315,7 +315,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                            "text. Include each file and at least one file in each directory. Return the entire "
                            "replacement on revision. Use exactly these declarations: " + json.dumps(outputs))
             else:
-                prompt += "Return a short summary for approval. Create no documents."
+                prompt += "Return a short summary. Create no documents."
     config = {
         "stage": stage,
         "kind": station["kind"],
@@ -347,6 +347,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if graph.get("explicit"):
+        config["prompt"] += "\nUse only these outcomes for this station: " + ", ".join(station["next"])
     if operation == "review_plan":
         config["context"]["plan_revision"] = run["revision"]
     if operation == "draft_plan" and run["previous"].get("blockers"):

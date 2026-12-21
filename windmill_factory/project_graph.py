@@ -53,6 +53,8 @@ def compile_graph(source):
     graph = deepcopy(source)
     graph.update(engine=1, policy="feature_delivery", line_label=graph["name"])
     nodes = graph["stations"]
+    if any("kind" not in station or "label" not in station for station in nodes.values()):
+        raise ValueError("A station needs a kind and a label.")
     keys = order(graph["start"], nodes)
     names = {node.get("role", key): key for key, node in nodes.items()}
     policy = graph["publish"]
@@ -104,7 +106,7 @@ def compile_graph(source):
             node["grants_approval"] = True
         if role == "plan_review":
             node["ask_human"] = False
-    if policy["mode"] != "none":
+    if "verify" in names:
         verified = False
         for key in keys:
             role = nodes[key]["role"]

@@ -292,7 +292,6 @@ def validate(content):
 
 
 def validate_flow(value):
-    baseline = parse(core.CONFIG_PATH.read_text())
     if (
         not isinstance(value, dict)
         or set(value)
@@ -367,6 +366,7 @@ def validate_flow(value):
         raise ValueError("Invalid explicit graph marker.")
     explicit = value.get("explicit")
     if not explicit:
+        baseline = parse(core.CONFIG_PATH.read_text())
         expected = layout.topology(baseline, layout.choices(value.get("line", {})))
     inactive = value.get("inactive_stations", {})
     if not isinstance(inactive, dict):
@@ -404,13 +404,11 @@ def validate_flow(value):
     if not explicit:
         layout.install_checks(expected, extra)
     for key, station in stations.items():
-        old = {} if explicit else expected[key]
         if key == "result" and station.get("kind") == "agent" and value.get("explicit"):
             if value.get("publish", {}).get("mode") != "pull_request":
                 raise ValueError("The publication agent needs pull_request mode.")
             if any(station.get(field) for field in ("tools", "skills", "available_skills", "before", "after")):
                 raise ValueError("Publication is read-only. Only declared project inputs are allowed.")
-            old = {**old, "kind": "agent"}
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "inherit_checks",
@@ -434,20 +432,22 @@ def validate_flow(value):
             raise ValueError(f"{key}: An inherited check takes its actions from the project contract.")
         if "inherit_position" in station and (station["inherit_position"] is not True or not station.get("inherit_checks")):
             raise ValueError(f"{key}: Only an inherited check can take its position from the project contract.")
-        allowed_routes = [] if explicit else [old["next"]]
-        allowed_routes.extend(
-            {**old["next"], outcome: "stop"} for outcome, target in old.get("next", {}).items()
-            if layout.retryable(outcome, target, old)
-        )
         if station.get("role") != ("check" if key in extra else None):
             raise ValueError(f"{key}: Invalid station role.")
-        if not explicit and (station.get("next") not in allowed_routes or any(
-            type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
-            for field in ("number", "kind")
-        )):
-            raise ValueError(
-                f"{key}: Number, job type or transition does not fit the line. Approval and reviews must not be bypassed."
+        if not explicit:
+            old = expected[key]
+            allowed_routes = [old["next"]]
+            allowed_routes.extend(
+                {**old["next"], outcome: "stop"} for outcome, target in old["next"].items()
+                if layout.retryable(outcome, target, old)
             )
+            if station.get("next") not in allowed_routes or any(
+                type(station.get(field)) is not type(old[field]) or station.get(field) != old[field]
+                for field in ("number", "kind")
+            ):
+                raise ValueError(
+                    f"{key}: Number, job type or transition does not fit the line. Approval and reviews must not be bypassed."
+                )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: A short label is required.")
         from windmill_factory.sandbox import policy
@@ -566,9 +566,8 @@ def validate_flow(value):
                 raise ValueError(f"{key}: Invalid saved station.")
         if explicit:
             raise ValueError("Keep only active stations in an explicit line.")
-        if not explicit:
-            check = layout.configure(value, dict.fromkeys(layout.DEFAULTS, True), baseline)
-            validate_flow(check)
+        check = layout.configure(value, dict.fromkeys(layout.DEFAULTS, True), baseline)
+        validate_flow(check)
     return value
 
 
