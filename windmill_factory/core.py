@@ -326,6 +326,7 @@ def start_run(
     schedule_id=None,
     scheduled_model="",
     scheduled_provider="",
+    conversation=None,
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
@@ -516,6 +517,8 @@ def start_run(
         put("runs", run_id, run)
         from windmill_factory import execution
 
+        if conversation:
+            put("conversations", conversation, {"run": run_id})
         execution.start_flow(run)
         return public_run(run)
 

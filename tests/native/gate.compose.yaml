@@ -6,6 +6,7 @@ services:
   worker:
     volumes:
       - ./tests:/opt/factory/tests:ro
+      - ./scripts:/opt/factory/scripts:ro
 networks:
   default:
     ipam:

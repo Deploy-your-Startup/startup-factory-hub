@@ -1,3 +1,4 @@
+import {exchange} from "./channel-api.mjs";
 // Static files + transparent Windmill reverse proxy. No application state or job routing.
 import http from 'node:http';
 import https from 'node:https';
@@ -25,6 +26,7 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('Referrer-Policy','same-origin');
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  if (pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
   if (pathname.startsWith('/api/')) {
     const headers = {...req.headers,host:upstream.host};
     if (req.headers['x-factory-local'] === '1') {

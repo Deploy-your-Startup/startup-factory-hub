@@ -1,6 +1,7 @@
 """Exercise a real nested question and separate approval with the scoped Hub token."""
 
 import os
+import subprocess
 import tempfile
 import threading
 import time
@@ -31,7 +32,14 @@ def main():
         )
         folder = Path(tempfile.mkdtemp(dir=data))
         factory = connect(make_repo(folder, "search", "brief"), folder.name)
-        run_id = call("new_run", value={"factory_id": factory, "task": "structured question"})["id"]
+        client = dict(factory=factory, actor="tester", channel="demo", thread="first")
+
+        def send(**fields):
+            return call("conversation", value={**client, **fields})
+
+        opening = dict(start=True, event="open", text="structured question")
+        run_id = send(**opening)["run"]
+        assert send(**opening)["run"] == run_id
 
         def wait(state, previous=None):
             for _ in range(60):
@@ -62,19 +70,29 @@ def main():
             assert call("decision", allow_error=True, run_id=run_id, value=value)["error"]["status"] == 409
 
         rejected(accept(question))
-        call("decision", run_id=run_id, value=reply)
+        [answer] = send()["actions"]
+        assert answer["input"] == "text"
+        submission = dict(action=answer["id"], text="Hello", event="reply")
+        send(**submission)
+        send(**submission)
         offer = wait("needs_input", question["gate_job_id"])
         assert offer["human_request"]["draft_offer"]
         rejected({"action": "request_draft"})
         rejected(accept(question))
+        stale = call("conversation", allow_error=True, value={**client, **submission, "event": "late"})
+        assert stale["error"]["status"] == 409
         # WHEN the label is typed as feedback THEN it cannot authorize a draft.
         call("decision", run_id=run_id, value={**accept(offer), "action": "reply", "feedback": "Draft ticket"})
         current = wait("needs_input", offer["gate_job_id"])
         assert current["human_request"]["draft_offer"]
         rejected(accept(offer))
-        call("decision", run_id=run_id, value=accept(current))
+        [draft] = [a for a in send()["actions"] if a["input"] == "button"]
+        send(action=draft["id"], event="draft")
         approval = wait("awaiting_approval")
         rejected(accept(current))
+        view = send()
+        assert "proposal.md" in view["text"]
+        assert "Approve" in [a["label"] for a in view["actions"]]
         assert approval["draft_requested"] and not approval.get("approved_sha")
         assert approval["gate_job_id"] != question["gate_job_id"]
         assert [
@@ -94,6 +112,11 @@ def main():
         assert reviewed["revision"] == 2 and not reviewed.get("approved_sha")
         assert reviewed["plan_advice"] == ["Check long names.", "Try another viewport."]
         print("PASS scoped reply resumes planning and keeps approval separate")
+        other = connect(make_repo(folder, "direct"), folder.name + "-direct")
+        subprocess.run(["node", "tests/native/channel-http.mjs", other], check=True, timeout=150, env={
+            **os.environ, "PORT": "18787", "HOST": "127.0.0.1",
+            "FACTORY_LOCAL_UI_KEY_FILE": str(data / "native-ui-token"),
+        })
 
 
 if __name__ == "__main__":
