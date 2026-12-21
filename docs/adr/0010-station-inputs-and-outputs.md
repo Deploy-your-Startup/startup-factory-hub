@@ -22,9 +22,9 @@ The following resolution, typing and validation rules are Hub decisions.
   names, ambiguous names and references that skip a transition. Do not add a
   second input field such as `receives`.
 - `outputs` maps each name to a JSON type (`object`, `array`, `string`, `boolean`
-  or `integer`). The Hub identifies the producer. Only the step that led to this
-  visit can supply a station value. An input from another branch is absent.
-  Never recover a missing value from an older visit or a free-text summary.
+  or `integer`). The Hub identifies the producer on the incoming transition.
+  An input from another branch is absent. Never search history for a matching
+  field or extract a missing value from a free-text summary.
 - A script that forwards a value declares the incoming reference and the
   outgoing name with the same type. A failed check sends declared findings
   without forwarding the success payload. Keep raw command output out of
@@ -67,6 +67,19 @@ validator response fails the step. Keep these outcomes distinct.
 If review requests changes, `rework` forwards the review findings. If the
 next check fails, only that check's findings reach the next build. A fresh
 build must supply a fresh mapping before review can use it again.
+
+### Repeating verification after a review question
+
+When a reviewer asks a question, the answer can send the same candidate back
+to verification. The answer supplies clarification. The original build still
+supplies the test mapping. Bind the verification input to the exact successful
+producer step in this run and the revision it supplied. On resumption, check
+that binding and rerun the checks. Never reuse the previous verdict.
+
+Reject a mismatched producer or changed candidate. Internal evidence commits
+alone may leave the application files unchanged. A failed check or a request
+for rework ends the binding. For example, after a repair followed by a review
+question, the repeated check must use the repaired build's mapping.
 
 Keep the [executable scenarios](../../tests/native/test_station_outputs.py)
 in CI. Changes to this contract must preserve these cases or explicitly
