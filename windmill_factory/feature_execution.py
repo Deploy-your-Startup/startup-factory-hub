@@ -31,6 +31,8 @@ def operation_for(graph, key):
 
 
 def station_for(graph, operation):
+    if operation == "build" and graph.get("explicit") and graph.get("resume", {}).get("implementation"):
+        return graph["resume"]["implementation"]
     return next((key for key in graph["stations"] if operation_for(graph, key) == operation), None)
 
 
@@ -117,6 +119,18 @@ def actions(run, stage):
 
 def is_verification(graph, stage):
     return operation_for(graph, stage) in CHECKS
+
+
+def feedback_station(run, stage):
+    graph = run["flow"]
+    if not graph.get("explicit"):
+        return station_for(graph, "relay_feedback")
+    # Only the incoming edge can supply this visit's resources.
+    edge = run["transitions"][-1] if run.get("transitions") else {}
+    source = edge.get("source")
+    if edge.get("target") == stage and source in graph["stations"] and operation_for(graph, source) == "relay_feedback":
+        return source
+    return None
 
 
 def start_station(run):
@@ -401,8 +415,9 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for m in run["messages"]
             if m.get("role") == "user"
         ]
-    if operation in BUILDERS and run["rework"] and station_for(graph, "relay_feedback"):
-        for name in graph["stations"][station_for(graph, "relay_feedback")].get("inputs", []):
+    if operation in BUILDERS and run["rework"]:
+        relay = feedback_station(run, stage)
+        for name in graph["stations"].get(relay, {}).get("inputs", []):
             if name in harness["resources"]:
                 config["context"]["inputs"][name] = harness["resources"][name]["path"]
     if config["context"]["inputs"]:
@@ -739,7 +754,8 @@ def legacy_checkpoint(run, status):
             ):
                 routes = run["flow"]["stations"][run["stage"]]["next"]
                 if (
-                    routes.get(previous.get("status")) == station_for(graph, "relay_feedback")
+                    routes.get(previous.get("status")) in graph["stations"]
+                    and operation_for(graph, routes[previous["status"]]) == "relay_feedback"
                     and run["rework"] >= run["flow"]["limits"]["rework"]
                 ):
                     reason = "Rework limit reached."

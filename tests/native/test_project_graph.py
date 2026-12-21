@@ -127,3 +127,105 @@ def test_benchmark_survives_round_trip_without_executing_project_code():
         doc["workflows"]["feature"]["benchmark"]["scorers"] = invalid
         with pytest.raises(ValueError, match="benchmark"):
             contracts.overlay(yaml.safe_dump(doc), {})
+
+
+def repeated_reviews():
+    feature = factory_config.parse(SIMPLE)["workflows"]["feature"]
+    nodes = feature["stations"]
+    review = nodes.pop("review")
+    nodes["verify"]["on"]["pass"] = "design"
+    for name, target in [("design", "copy"), ("copy", "accessibility"), ("accessibility", "complete")]:
+        nodes[name] = {**review, "role": "review", "instructions": "Inspect " + name,
+                       "on": {**review["on"], "pass": target}}
+    return {"version": 1, "workflows": {"feature": feature}}
+
+
+@pytest.mark.parametrize("returns", [0, 1])
+def test_repeatable_review_round_trip_and_evidence(tmp_path, returns):
+    from windmill_factory import blueprint
+
+    class Specialist(Boundaries):
+        def model(self, messages):
+            context = json.loads(messages[1]["content"])
+            stage = context["station"]
+            if stage in ("design", "copy", "accessibility"):
+                assert "Inspect " + stage in messages[0]["content"]
+                assert ("COPY_POLICY" in messages[0]["content"]) == (stage == "copy")
+                assert context["previous"]["checks"][0]["revision"] == context["candidate_sha"]
+                if stage == "accessibility" and not self.server.reviewed:
+                    self.server.reviewed = True
+                    return {"role": "assistant", "content": json.dumps({"status": "revise", "summary": "Fix contrast"})}
+            return super().model(messages)
+
+    # GIVEN three independent instances of one operation, with no numbered roles
+    doc = repeated_reviews()
+    stations = doc["workflows"]["feature"]["stations"]
+    stations["accessibility"]["retry_limits"] = {"revise": returns}
+    stations["copy"]["skills"] = ["skills.copy"]
+    raw = yaml.safe_dump(doc)
+    edited = blueprint.write(contracts.overlay(raw, {}), {})
+    assert contracts.overlay(yaml.safe_dump(edited), {}) == contracts.overlay(raw, {})
+    with local_workspace(tmp_path, Specialist) as (env, server, url):
+        server.mode, server.reviewed = "pass", False
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = connect_project(tmp_path / "project", "Reviews", {
+            ".gitignore": "junit.xml\n", "check.py": CHECK,
+            "factory-interface.yaml": ("version: 1\nresources: {skills.copy: {path: copy.md}}\n"
+                                       "actions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n"),
+            "factory.yaml": raw, "copy.md": "COPY_POLICY",
+        }, ["case.txt"])
+        rid = core.start_run(project["id"], "Show the notice", project["factory_id"])["id"]
+        run = core.get("runs", rid)
+        sequence = ["verify", "design", "copy", "accessibility"]
+        assert run["flow"]["required_passes"] == sequence
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        # WHEN the last specialist requests changes THEN revisit every review before delivery
+        for stage in ["implement", *sequence] * (1 + returns):
+            assert core.get("runs", rid)["cursor"] == stage
+            env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+            execution.execute_stage(rid, stage)
+            env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+            execution.checkpoint(rid, "advance", stage)
+        saved = core.get("runs", rid)
+        assert saved["transitions"][4]["remaining"] == 0
+        if not returns:
+            assert saved["state"] == "stopped" and not saved.get("delivery")
+            return
+        assert saved["state"] == "completed" and saved["rework"] == 1
+        assert saved["delivery"]["sha"] == core.get("steps", saved["history"][-4])["result"]["verification_sha"]
+
+
+@pytest.mark.parametrize("role", ["specify", "approval", "verify", "result"])
+def test_shared_state_needs_one_owner(role):
+    # GIVEN two stations claiming the same run-wide state THEN reject the ambiguity at import.
+    doc = repeated_reviews()
+    nodes = doc["workflows"]["feature"]["stations"]
+    for key in ("design", "copy"):
+        nodes[key]["role"] = role
+    with pytest.raises(ValueError, match="Duplicate owner"):
+        contracts.overlay(yaml.safe_dump(doc), {})
+
+
+@pytest.mark.parametrize("limit", [{"revise": -1}, {"revise": 2}, {"revise": True}, {"pass": 1}, {"failed": 1}])
+def test_local_limit_cannot_raise_workflow_limit_or_change_routes(limit):
+    doc = repeated_reviews()
+    doc["workflows"]["feature"]["stations"]["copy"]["retry_limits"] = limit
+    with pytest.raises(ValueError, match="retry_limits"):
+        contracts.overlay(yaml.safe_dump(doc), {})
+
+
+def test_separate_build_steps_keep_their_ids_and_cannot_skip_a_review():
+    from windmill_factory import feature_execution, feature_layout
+
+    doc = repeated_reviews()
+    feature = doc["workflows"]["feature"]
+    nodes = feature["stations"]
+    feature["start"] = "draft"
+    nodes["draft"] = {"role": "implement", "kind": "agent", "on": {"pass": "implement", "failed": "stop"}}
+    graph = feature_layout.resolve_feature(contracts.overlay(yaml.safe_dump(doc), {}), {})
+    assert graph["resume"]["implementation"] == "draft"
+    assert feature_execution.station_for(graph, "build") == "draft"
+    assert graph["stations"]["draft"]["operation"] == graph["stations"]["implement"]["operation"] == "build"
+    nodes["copy"]["on"]["revise"] = "accessibility"
+    with pytest.raises(ValueError, match="skipped"):
+        contracts.overlay(yaml.safe_dump(doc), {})

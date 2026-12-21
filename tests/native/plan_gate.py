@@ -84,8 +84,17 @@ workflows:
       verify:
         kind: script
         checks: [checks.empty_state, checks.test]
-        on: {pass: review, failed: implement}
-      review:
+        on: {pass: design, failed: implement}
+      design:
+        role: review
+        kind: agent
+        on: {pass: copy, revise: implement, failed: stop}
+      copy:
+        role: review
+        kind: agent
+        on: {pass: accessibility, revise: implement, failed: stop}
+      accessibility:
+        role: review
         kind: agent
         on: {pass: complete, revise: implement, failed: stop}
 """)
@@ -95,7 +104,7 @@ workflows:
             final = until(run["id"], {"completed", "stopped", "awaiting_approval"})
             assert final["state"] == "completed", final.get("error")
             assert [edge["source"] for edge in final["transitions"]] == [
-                "implement", "verify", "implement", "verify", "review"]
+                "implement", "verify", "implement", "verify", "design", "copy", "accessibility"]
             assert final["delivery"]["sha"] and not final["approved_sha"] and not final.get("plan_snapshot")
             print("PASS direct build, failed checks, rebuild, verification, independent review and local result")
         elif sys.argv[1] == "prepare":

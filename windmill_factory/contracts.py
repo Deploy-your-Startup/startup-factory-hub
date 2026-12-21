@@ -286,7 +286,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     if base.get("explicit") or "extends" not in factory_config.parse(raw):
         # The designer also validates complete migration proposals against the current interface.
         flow = factory_config.validate_flow(copy.deepcopy(base)) if base.get("explicit") else overlay(raw, defaults)
-        base_stations = layout.canonical(flow["stations"])
+        base_stations = flow["stations"]
         project_checks = {key: item for key, item in base_stations.items() if item.get("role") == "check"}
     else:
         # Only non-default line settings can override inherited values. Explicit startup
@@ -385,7 +385,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             if key in harness.get("packages", {}):
                 continue
             if key.startswith(local_skills.PREFIX):
-                authorized = local_skill_grants if local_skill_grants is not None else base_stations.get(station.get("role", stage), {}).get("skills", [])
+                identity = stage if flow.get("explicit") else station.get("role", stage)
+                authorized = local_skill_grants if local_skill_grants is not None else base_stations.get(identity, {}).get("skills", [])
                 if key not in authorized:
                     raise ValueError("Local skills must be selected on the station in the Hub.")
                 total += len(local_skills.read(core.DATA, key))
@@ -422,7 +423,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
         if len(harness["delivery_notes"]) > 8000:
             raise ValueError("PR notes are limited to 8000 characters.")
-    primary_check = layout.aliases(flow["stations"]).get("verify")
+    primary_check = next((name for name, node in flow["stations"].items() if node.get("role", name) == "verify"), None)
     if not flow.get("explicit"):
         flow["stations"][primary_check].setdefault("checks", ["checks.test"])
     station_actions = {

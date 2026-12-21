@@ -549,3 +549,37 @@ def test_sandbox_changes_require_git_approval_and_can_be_removed(connected):
         actions.edit_factory_config(request, "alpha")
         flow = factory_config.parse(factory_config.read("alpha")["content"])
         assert flow["stations"]["review"].get("sandbox", {}) == settings
+
+
+def test_invalid_line_is_local_to_its_project(connected):
+    from windmill_factory import factory_views
+
+    _, root = connected
+    valid = """version: 1
+workflows:
+  feature:
+    start: write
+    stations:
+      write: {role: implement, kind: agent, on: {pass: complete, failed: stop}}
+"""
+    # GIVEN one broken route and a healthy neighbour
+    active = [core.get("factories", name) for name in ("alpha", "beta")]
+    for item in active:
+        repo = root / item["id"]
+        (repo / "factory.yaml").write_text(valid if item["id"] == "beta" else valid.replace("complete", "unknown"))
+        commit(repo)
+    store.invalidate()
+
+    # WHEN rendering the portfolio THEN only the invalid project is blocked
+    def views():
+        return factory_views.views(active, {}, actions.factory_view, initial=False)
+
+    broken, healthy = views()
+    assert "unknown" in broken["contract_error"] and not broken["effective"]["stations"]
+    assert not healthy["contract_error"] and healthy["effective"]["start"] == "write"
+    with pytest.raises(ValueError, match="unknown"):
+        core.start_run("alpha", "Try broken line", "alpha")
+    (root / "alpha" / "factory.yaml").write_text(valid)
+    commit(root / "alpha")
+    store.invalidate()
+    assert all(not view["contract_error"] for view in views())

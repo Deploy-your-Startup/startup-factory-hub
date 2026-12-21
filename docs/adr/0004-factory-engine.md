@@ -148,3 +148,24 @@ without that evidence and cannot be published later.
 Windmill OSS 1.910.0 already supplies the branch, loop and suspend primitives.
 The Hub validates project capabilities, revision evidence and retry budgets.
 Previous attempts continue with the graph and artifact protocol pinned at start.
+
+## Separate station identity from execution
+
+An explicit feature graph preserves the project ID of every visit. Multiple
+stations can invoke the same operation. The ID selects instructions, resources,
+skills, checks, transitions and evidence. A review of accessibility and a review
+of copy can both use `role: review`. Neither can satisfy the other's evidence
+requirement. Execution order comes from the edges, including when a YAML editor
+sorts the mapping alphabetically.
+
+One run still has one plan, approval, final verification receipt and delivery.
+Reject multiple owners of those records. Use additional check stations for
+independent test suites. A role selects trusted code and capabilities. An ID,
+prompt or skill cannot grant permissions.
+
+Windmill OSS 1.910.0 executes the existing loop, branches and suspensions.
+The Hub validates project bindings and counts completed returns per edge in the
+existing checkpoint transaction. Windmill job retries would repeat the same job
+without the project's decision, revision evidence or workflow counter. A local
+return limit can only tighten the shared limit. Existing attempts use their
+pinned graphs.

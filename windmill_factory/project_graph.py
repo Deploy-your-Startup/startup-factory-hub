@@ -20,6 +20,19 @@ CAPABILITIES = {
 }
 
 
+def bindings(stations):
+    """Keep station IDs distinct. Only run-wide state has a single owner."""
+    result = {}
+    for key, node in stations.items():
+        role = node.get("role", key)
+        if not isinstance(role, str) or role not in CAPABILITIES:
+            raise ValueError(f"{key}: Unknown execution role.")
+        if role in result and role in {"specify", "approval", "verify", "result"}:
+            raise ValueError(f"{key}: Duplicate owner for {role}.")
+        result.setdefault(role, []).append(key)
+    return result
+
+
 def options(names):
     """Report what exists for older clients. These values never choose the execution path."""
     return {"plan_review": "plan_review" in names, "review": "review" in names,
@@ -56,7 +69,7 @@ def compile_graph(source):
     if any("kind" not in station or "label" not in station for station in nodes.values()):
         raise ValueError("A station needs a kind and a label.")
     keys = order(graph["start"], nodes)
-    names = {node.get("role", key): key for key, node in nodes.items()}
+    names = bindings({key: nodes[key] for key in keys})
     policy = graph["publish"]
     if policy["mode"] != "none" and "verify" not in names:
         raise ValueError("Delivering a result requires a declared verification station.")
@@ -95,10 +108,16 @@ def compile_graph(source):
                 raise ValueError(f"{key}: Only a successful outcome can complete an order.")
             if outcome == "questions" and role != "plan_review":
                 retry[outcome] = "clarifications"
-            elif target == names.get("specify"):
+            elif target in names.get("specify", ()):
                 retry[outcome] = "plan_revisions"
             else:
                 retry[outcome] = "rework"
+        limits = node.get("retry_limits", {})
+        if not isinstance(limits, dict) or any(
+            outcome not in retry or type(limit) is not int or not 0 <= limit <= graph["limits"][retry[outcome]]
+            for outcome, limit in limits.items()
+        ):
+            raise ValueError(f"{key}: retry_limits must narrow an existing return route within its workflow limit.")
         node.update(number=number, role=role, operation=operation, advance=advance, retry=retry,
                     outcomes=list(node["next"]), display=dict(icon=icon, short=node["label"], work=work, parts=parts),
                     requires_approval="approval" in names and role not in ("specify", "plan_review", "approval"))
@@ -120,7 +139,7 @@ def compile_graph(source):
         graph["required_passes"] = required
     graph["resume"] = {}
     if "implement" in names:
-        graph["resume"]["implementation"] = names["implement"]
+        graph["resume"]["implementation"] = names["implement"][0]
     if "verify" in names:
         graph["resume"]["verification"] = next(key for key in keys if nodes[key]["role"] in ("verify", "check"))
     line.validate_graph(graph)

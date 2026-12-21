@@ -24,21 +24,19 @@ def read(feature, workflows):
     for key, raw in stations.items():
         if not isinstance(key, str) or not isinstance(raw, dict) or not {"kind", "on"} <= raw.keys():
             raise ValueError(f"{key}: Define kind and on explicitly.")
-        if raw.keys() - factory_config.OPTIONS - {"role", "kind", "on"} or not isinstance(raw["on"], dict):
+        if raw.keys() - factory_config.OPTIONS - {"role", "kind", "on", "retry_limits"} or not isinstance(raw["on"], dict):
             raise ValueError(f"{key}: Invalid station settings.")
         node = {k: deepcopy(v) for k, v in raw.items() if k != "on"}
         node.setdefault("label", key.replace("_", " ").capitalize())
         node["next"] = {outcome: result_routes.destination(edge, key) for outcome, edge in raw["on"].items()}
         nodes[key] = node
-    names = layout.aliases(nodes)
-    options = project_graph.options(names)
     for number, key in enumerate(project_graph.order(feature["start"], nodes), 1):
         nodes[key]["number"] = number
     limits = {"plan_revisions": 3, "rework": 3, "agent_turns": 30, "step_seconds": 900}
     if not isinstance(feature.get("limits", {}), dict):
         raise ValueError("Invalid execution limits.")
     limits.update(feature.get("limits", {}))
-    graph = {"version": 1, "name": "Startup Factory", "explicit": True, "line": options,
+    graph = {"version": 1, "name": "Startup Factory", "explicit": True,
              "start": feature["start"], "limits": limits, "stations": nodes,
              "publish": publication.validate({"body": "$summary", **policy})}
     for field in ("acceptance", "benchmark", "sandbox", "inactive_stations"):

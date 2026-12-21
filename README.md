@@ -1033,3 +1033,57 @@ Older session snapshots can show more requests than results and have no tool dur
 Only finished tool actions have timings. Protected tools omit names and exit codes.
 A canceled visit can have incomplete measurements. Queue, human waits, setup and
 verification can account for time outside of model and tool calls.
+
+### Reuse a station operation
+
+Give each station a unique ID and select its executor with `role`. This example
+uses two writers and two independent reviewers. The project registers
+`checks.docs` as a fixed action and `skills.style` as a resource in
+`factory-interface.yaml`.
+
+```yaml
+version: 1
+workflows:
+  feature:
+    start: draft
+    limits: {rework: 3}
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      draft:
+        kind: agent
+        role: implement
+        instructions: Write the guide.
+        on: {pass: examples, failed: stop}
+      examples:
+        kind: agent
+        role: implement
+        instructions: Add examples to the guide.
+        on: {pass: links, failed: stop}
+      links:
+        kind: script
+        role: verify
+        checks: [checks.docs]
+        on: {pass: accuracy, failed: draft}
+      accuracy:
+        kind: agent
+        role: review
+        instructions: Check each command against the implementation.
+        on: {pass: readability, revise: draft, failed: stop}
+      readability:
+        kind: agent
+        role: review
+        skills: [skills.style]
+        instructions: Check the guide against the style rules.
+        retry_limits: {revise: 1}
+        on: {pass: complete, revise: draft, failed: stop}
+```
+
+The readability review can send the guide back once. All returns share the
+workflow's rework allowance. Every new draft passes through both reviews again.
+A limit of zero stops on that outcome. Omitting `retry_limits` keeps the
+workflow allowance. Only return routes accept a limit.
+
+Use one owner each for the optional plan, approval, final verification and
+handoff. Additional test stations use `role: check`. A project with an invalid
+line shows its configuration error and cannot start until corrected. Other
+projects remain available.
