@@ -89,13 +89,25 @@ def local_checkout(hub, row):
 def register(row, tokens, checkout=None):
     name, source = row["name"], checkout or url(row["repo"])
     projects = core.all_items("projects")
+    named = [f for f in core.all_items("factories") if f["name"] == name]
+    ref = row.get("ref", "HEAD")
+    if checkout is None and len(named) == 1 and named[0].get("project_id"):
+        # A mounted checkout can be visible only to the worker. Reuse the
+        # origin verified at registration, but never change the Factory binding.
+        linked = next((p for p in projects if p["id"] == named[0]["project_id"]), None)
+        if (
+            linked and Path(linked["source"]).is_absolute()
+            and linked.get("catalog_source")
+            and url(linked["catalog_source"]).lower() == source.lower()
+            and linked.get("ref", "HEAD") == ref
+        ):
+            checkout = source = linked["source"]
     matches = [
         p
         for p in projects
         if p["source"] == source
         or (checkout is None and p["source"].removesuffix(".git").lower() == source[:-4].lower())
     ]
-    named = [f for f in core.all_items("factories") if f["name"] == name]
     if len(named) == 1 and named[0].get("project_id"):
         matches = [p for p in matches if p["id"] == named[0]["project_id"]]
     if len(matches) > 1 or len(named) > 1:
@@ -107,7 +119,7 @@ def register(row, tokens, checkout=None):
         raise ValueError(f"{name}: repository already registered as {project['name']}")
     previous = (project or {}).get("git_token") or ""
     token = github_access(source, previous, tokens) if checkout is None else ""
-    if project and token != previous:
+    if project and checkout is None and token != previous:
         core.put("projects", project["id"], project | {"git_token": token})
     if project:
         if named and not named[0].get("project_id"):
@@ -116,7 +128,7 @@ def register(row, tokens, checkout=None):
             factories.create(name, project["id"])
     else:
         value = actions.Project(
-            name=name, source=source, git_token=token, factory_id=named[0]["id"] if named else None
+            name=name, source=source, ref=ref, git_token=token, factory_id=named[0]["id"] if named else None
         )
         if checkout is None:
             actions.project(value)

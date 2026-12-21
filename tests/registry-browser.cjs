@@ -82,7 +82,7 @@ const server=http.createServer((req,res)=>{
   preview=new Promise(resolve=>{release=resolve;});
   await panda.click();
   await designer.waitFor();
-  await page.locator('#designer-chat-host #coach-preview[aria-busy="true"]').waitFor({state:'attached'});
+  await page.locator('#designer-changes #coach-preview[aria-busy="true"]').waitFor({state:'attached'});
   assert.equal(new URL(page.url()).searchParams.get('fabrik'),'panda');
   assert.equal(new URL(page.url()).searchParams.get('view'),'design');
   await page.goBack();
@@ -91,7 +91,7 @@ const server=http.createServer((req,res)=>{
   assert.equal(page.url(),boardUrl);
   await page.goForward();
   await designer.waitFor();
-  await page.locator('#designer-chat-host #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
+  await page.locator('#designer-changes #coach-preview[aria-busy="false"]').waitFor({state:'attached'});
   await page.locator('#repo-chip').click();
   assert.ok(await page.locator('#repo-name-field').isVisible());assert.equal(await form.locator('details:visible').count(),2);
   assert.equal(await form.locator('[name=source]').inputValue(),'https://example.invalid/panda-puff.git');

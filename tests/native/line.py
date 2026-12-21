@@ -50,17 +50,28 @@ def project(repo):
     )
 
 
+def line_content(options, rework):
+    from windmill_factory import blueprint, contracts, core, process_files
+
+    feature = {"line": options, "limits": {"rework": rework},
+               "stations": {"rework": {"inputs": ["repair.rules"]}}}
+    raw = yaml.safe_dump({"version": 1, "extends": "hub", "workflows": {"feature": feature}})
+    graph = contracts.overlay(raw, core.FLOW)
+    explicit = process_files.dump(blueprint.write(graph, {}))
+    return process_files.dump(contracts.overlay(explicit, {}))
+
+
 def configure(factory_id, other_id, endpoint):
     # GIVEN two halls WHEN previewing and then saving a line THEN only the selected hall changes.
     initial = call("read_factory_config", factory_id=factory_id)
     other = call("read_factory_config", factory_id=other_id)
-    value = {"revision": initial["revision"], "line": SPLIT, "rework": 1, "preview": False}
+    value = {"revision": initial["revision"], "content": line_content(SPLIT, 1), "preview": False}
 
     def edit(**changes):
         return approved_edit("edit_factory_config", factory_id=factory_id, value=value | changes, allow_error=True)
 
     for invalid in (SPLIT | {"review": False, "second_review": False}, SPLIT | {"approval": False}):
-        assert edit(line=invalid)["error"]["status"] == 400
+        assert edit(content=None, line=invalid)["error"]["status"] == 400
     preview = edit(preview=True)
     assert preview["line"] == SPLIT
     assert preview["effective"]["stations"]["implement"]["next"]["pass"] == "frontend"
@@ -68,8 +79,10 @@ def configure(factory_id, other_id, endpoint):
     assert call("read_factory_config", factory_id=factory_id) == initial
     saved = edit()
     assert "error" not in saved, saved.get("error")
-    assert saved["effective"] == preview["effective"] and saved["revision"] != initial["revision"]
-    assert edit(line=STANDARD)["error"]["status"] == 409
+    persisted = call("read_factory_config", factory_id=factory_id)
+    assert persisted["revision"] == saved["revision"] != initial["revision"]
+    assert persisted["effective"] == preview["effective"]
+    assert edit(content=line_content(STANDARD, 0))["error"]["status"] == 409
     assert call("read_factory_config", factory_id=other_id) == other
 
     # Both providers point to this test's server. No prior workspace provider can handle a model job.
@@ -127,9 +140,11 @@ def exercise(factory_id, revision):
     changed = approved_edit(
         "edit_factory_config",
         factory_id=factory_id,
-        value={"revision": revision, "line": STANDARD, "rework": 0, "preview": False},
+        value={"revision": revision, "content": line_content(STANDARD, 0), "preview": False},
     )
-    assert changed["line"] == STANDARD and "frontend" not in changed["effective"]["stations"]
+    persisted = call("read_factory_config", factory_id=factory_id)
+    assert persisted["revision"] == changed["revision"]
+    assert persisted["line"] == STANDARD and "frontend" not in persisted["effective"]["stations"]
     call("decision", run_id=run_id, value={"action": "approve", "digest": pending["approval_digest"]})
     # WHEN the second reviewer requests a change THEN both builders, checks and reviews run again.
     final = until(run_id, {"completed", "stopped"}, timeout=180)
