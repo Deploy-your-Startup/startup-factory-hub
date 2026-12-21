@@ -22,15 +22,17 @@ def read(feature, workflows):
         raise ValueError("Choose a start station.")
     nodes = {}
     for key, raw in stations.items():
-        if not isinstance(key, str) or not isinstance(raw, dict) or not {"kind", "on"} <= raw.keys():
-            raise ValueError(f"{key}: Define kind and on explicitly.")
-        if raw.keys() - factory_config.OPTIONS - {"role", "kind", "on", "retry_limits"} or not isinstance(raw["on"], dict):
+        if not isinstance(key, str) or not isinstance(raw, dict) or "on" not in raw or not ({"kind", "uses"} & raw.keys()):
+            raise ValueError(f"{key}: Define uses or kind and the outgoing routes.")
+        if raw.keys() - factory_config.OPTIONS - {"uses", "action", "role", "kind", "on", "retry_limits"} or not isinstance(raw["on"], dict):
             raise ValueError(f"{key}: Invalid station settings.")
         node = {k: deepcopy(v) for k, v in raw.items() if k != "on"}
         node.setdefault("label", key.replace("_", " ").capitalize())
         node["next"] = {outcome: result_routes.destination(edge, key) for outcome, edge in raw["on"].items()}
         nodes[key] = node
-    for number, key in enumerate(project_graph.order(feature["start"], nodes), 1):
+    ordered = project_graph.order(feature["start"], nodes)
+    project_graph.bind_operations(nodes, ordered, importing=True)
+    for number, key in enumerate(ordered, 1):
         nodes[key]["number"] = number
     limits = {"plan_revisions": 3, "rework": 3, "agent_turns": 30, "step_seconds": 900}
     if not isinstance(feature.get("limits", {}), dict):
@@ -55,6 +57,9 @@ def write(graph, workflows):
     for key, item in sorted(graph["stations"].items(), key=lambda pair: pair[1]["number"]):
         node = {k: deepcopy(v) for k, v in item.items() if k not in {"number", "next"}}
         node["on"] = deepcopy(item["next"])
+        if "uses" in node:
+            node.pop("kind", None)
+            node.pop("role", None)
         if not graph.get("explicit"):
             if item.get("role", key) == "result":
                 node["on"]["pass"] = "complete"

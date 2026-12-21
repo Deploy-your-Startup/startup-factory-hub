@@ -75,38 +75,53 @@ def main():
             (repo / "factory.yaml").write_text("""version: 1
 workflows:
   feature:
-    start: implement
+    start: scope
     publish: {mode: local, automatic: false, draft: true, target: main}
     stations:
+      scope:
+        uses: approval
+        on: {approve: implement, reject: stop}
       implement:
-        kind: agent
-        on: {pass: verify, failed: stop}
-      verify:
-        kind: script
-        checks: [checks.empty_state, checks.test]
+        uses: edit
+        on: {pass: examples, failed: stop}
+      examples:
+        uses: verify
+        checks: [checks.empty_state]
+        on: {pass: regression, failed: implement}
+      regression:
+        uses: verify
+        checks: [checks.test]
         on: {pass: design, failed: implement}
       design:
-        role: review
-        kind: agent
+        uses: review
         on: {pass: copy, revise: implement, failed: stop}
       copy:
-        role: review
-        kind: agent
+        uses: review
         on: {pass: accessibility, revise: implement, failed: stop}
       accessibility:
-        role: review
-        kind: agent
-        on: {pass: complete, revise: implement, failed: stop}
+        uses: review
+        on: {pass: signoff, revise: implement, failed: stop}
+      signoff:
+        uses: approval
+        on: {approve: ship, reject: stop}
+      ship:
+        uses: deliver
+        on: {pass: complete, failed: stop}
 """)
-            core.git(repo, "commit", "-am", "Start directly with implementation")
+            core.git(repo, "commit", "-am", "Compose the project operations")
             factory = connect(repo, folder.name)
             run = call("new_run", value={"factory_id": factory, "task": "Show empty results with rework"})
-            final = until(run["id"], {"completed", "stopped", "awaiting_approval"})
+            for name in ("scope", "signoff"):
+                pending = until(run["id"], {"awaiting_approval"}, cursor=name)
+                assert pending["gate_kind"] == "decision"
+                call("decision", run_id=run["id"], value={"action": "approve", "digest": pending["gate_digest"]})
+            final = until(run["id"], {"completed", "stopped"})
             assert final["state"] == "completed", final.get("error")
             assert [edge["source"] for edge in final["transitions"]] == [
-                "implement", "verify", "implement", "verify", "design", "copy", "accessibility"]
+                "scope", "implement", "examples", "implement", "examples", "regression",
+                "design", "copy", "accessibility", "signoff", "ship"]
             assert final["delivery"]["sha"] and not final["approved_sha"] and not final.get("plan_snapshot")
-            print("PASS direct build, failed checks, rebuild, verification, independent review and local result")
+            print("PASS independent decisions, rebuild, two verification suites, three reviews and local delivery")
         elif sys.argv[1] == "prepare":
             call("connect_provider", value=dict(name="Planning fixture", protocol="openai", model="fixture",
                                                 base_url=f"http://127.0.0.1:{PORT}/v1", api_key="synthetic"))

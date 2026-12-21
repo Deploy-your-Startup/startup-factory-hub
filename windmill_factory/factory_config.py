@@ -419,7 +419,7 @@ def validate_flow(value):
             "inherit_checks",
             "inherit_position",
             "role",
-            *({"retry_limits"} if explicit else set()),
+            *({"retry_limits", "uses", "action"} if explicit else set()),
             "kind",
             "next",
             "label",
@@ -510,7 +510,7 @@ def validate_flow(value):
             ids = station[field]
             if (
                 (field != "inputs" and role not in ("verify", "check"))
-                or (field == "inputs" and station["kind"] != "agent" and role not in {"rework", "verify", "approval", "check"})
+                or (field == "inputs" and station["kind"] != "agent" and role not in {"rework", "verify", "approval", "check", "relay", "action"})
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
                 or not all(

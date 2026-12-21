@@ -53,7 +53,7 @@ def validate(stations):
             raise ValueError("Approval accepts only planning outputs.")
         if role in ("approval", "plan_review", "implement") and selected != outputs.keys():
             raise ValueError(f"{name}: Bind every planning output explicitly.")
-        if selected and role not in ("approval", "plan_review", "implement", "frontend", "review", "second_review"):
+        if selected and role not in ("approval", "plan_review", "implement", "frontend", "review", "second_review", "agent"):
             raise ValueError(f"{name}: Invalid planning output consumer.")
 
 

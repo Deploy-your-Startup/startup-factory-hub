@@ -114,6 +114,8 @@ def actions(run, stage):
     if operation == "verify_candidate" and not graph.get("engine"):
         return run["harness"]["selected"]
     station = graph["stations"][stage]
+    if operation == "project_action":
+        return [station["action"]]
     return line.station_actions(station)
 
 
@@ -178,7 +180,7 @@ def handoff(config):
     return {"status": "pass", "summary": config["message"]}
 
 
-SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff}
+SCRIPT_OPERATIONS = {"relay_feedback": relay_feedback, "handoff": handoff, "forward_values": handoff}
 
 
 def review_stages(stations):
@@ -256,9 +258,13 @@ def verified_evidence(run, stage, *, allow_historical_candidate=False):
             or visit["stage"] != name
             or visit["state"] != "completed"
             or visit.get("output_sha") != candidate
-            or (visit.get("result") or {}).get("status") != "pass"
+            or (visit.get("result") or {}).get("status") != graph["stations"][name].get("advance", "pass")
         ):
             raise ValueError(f"{stage}: Successful step {name} is missing for the current revision.")
+        if operation_for(graph, name) == "decision":
+            subject = dict(run, stage=name, gate_job_id=visit["id"], sha=visit["input_sha"])
+            if visit["input_sha"] != candidate or visit["result"].get("digest") != human_decisions.decision_digest(subject):
+                raise ValueError(f"{name}: Approval does not match this revision.")
         candidate = visit["input_sha"]
     evidence = None
     harness = run["harness"]
@@ -482,6 +488,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
 
         publication.author(config, work, run, evidence["delivery"], station)
     candidate = None
+    if operation == "project_action":
+        config["require_checks"] = False
     if operation in CHECKS and graph.get("publish", {}).get("mode", "none") != "none":
         checkout, candidate = delivery.prepare(work, run, project)
         config.update(workdir=str(checkout), verification_sha=candidate["sha"])
