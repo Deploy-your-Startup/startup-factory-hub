@@ -1,6 +1,7 @@
 import {initDesignerPanels,updateDesignerPanels} from './designer-panels.js';
 import {sandboxForm} from './station-sandbox.js';
 import {lifecycleButtons} from './factory-lifecycle.js';
+import {FEATURE,configHref,lineName} from './factory-lines.js';
 import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
@@ -13,13 +14,13 @@ import {renderConfigurationHall,bindHallZoom} from './factory-view.js';
 import {mountFactoryCoach,isCoachBusy,factoryCoachPreview,syncFactoryCoachTarget} from './coach-ui.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
-let hooks,factoryId='',selected=null,signature='',propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
+let hooks,factoryId='',lineId='',selected=null,signature='',propertiesStage=null,conversation=false,layoutTransition=null,propertiesSignature='';
 const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
 const equal=(a,b)=>canonical(a)===canonical(b);
 const limitNames={plan_revisions:'Plan revisions',rework:'Rework loops',agent_turns:'Agent steps per job',step_seconds:'Time limit per job (seconds)'};
 let setZoom,syncLineEditor,closeLinkedLines;
 function comparison(){
- const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory.id),preview=coach.preview;
+ const factory=hooks.getContext().factory,coach=factoryCoachPreview(factory),preview=coach.preview;
  const meta={name:factory.name,project_id:factory.project_id};
  const revisionChanged=factory.process_revision&&coach.proposal?.revision&&factory.process_revision!==coach.proposal.revision;
  const stale=!!preview&&(preview.stale||revisionChanged||!equal(preview.before,factory.configuration)||!equal(preview.factory_before,meta));
@@ -93,7 +94,7 @@ function appendScriptProperties(host,c,stage){
 }
 async function openContract(panel){
  if(panel.childElementCount)return;
- const owner=factoryId,stage=propertiesStage,url='/factory/config?factory_id='+encodeURIComponent(owner);
+ const owner=factoryId,stage=propertiesStage,url=configHref(hooks.getContext().factory);
  const status=node('p','Loading project contract …','hint');panel.append(status);
  try{
   const config=await hooks.api(url+(stage?'&stage='+encodeURIComponent(stage):''));
@@ -186,9 +187,9 @@ function render(){
  }
  updateDesignerPanels(factory.id,c.coach);
  $('designer-title').textContent=factory.name;
- $('designer-selection').textContent=selected?c.after.stations[selected].label:'Entire standard line';
+ $('designer-selection').textContent=selected?c.after.stations[selected].label:factory.workflow&&factory.workflow!==FEATURE?'Entire line · '+lineName(factory):'Entire standard line';
  $('designer-rules').dataset.changed=String(globals>0);$('designer-rules').textContent='⚙ Factory properties'+(globals?' · '+globals+' changes':'');
- $('designer-preview-status').textContent=c.stale?'Proposal outdated · Please update it in the chat. The graphic shows the current state.':c.coach.proposal?.error?'Proposal not valid yet · The graphic shows the current state.':c.pending?'Preview · '+changed.size+(changed.size===1?' changed process':' changed processes')+(globals?' · '+globals+' shared properties':'')+' · Click green for details · Not applied yet':c.coach.applied?'Changes applied · The graphic shows the saved standard line.':'Current standard line · no open proposal';
+ $('designer-preview-status').textContent=c.stale?'Proposal outdated · Please update it in the chat. The graphic shows the current state.':c.coach.proposal?.error?'Proposal not valid yet · The graphic shows the current state.':c.pending?'Preview · '+changed.size+(changed.size===1?' changed process':' changed processes')+(globals?' · '+globals+' shared properties':'')+' · Click green for details · Not applied yet':c.coach.applied?'Changes applied · The graphic shows the saved line.':'Current '+(factory.workflow&&factory.workflow!==FEATURE?'line · '+lineName(factory):'standard line')+' · no open proposal';
  $('designer-preview-status').dataset.pending=String(c.pending);
  $('designer-hall-hint').textContent=c.pending?(globals?'Click the green hall to see the changes to the shared properties.':'Choose a green station to see the proposed changes.'):'Choose a station to see its properties and model.';
  const next=canonical([conversation,factory,c.after,c.newMeta,selected,[...changed],globals]);
@@ -204,6 +205,9 @@ function render(){
 export async function updateDesignerUi(active){
  if(!active){syncLineEditor(null);closeLinkedLines();closeResourceEditor();resetStationModel();mountFactoryCoach(null);factoryId='';if($('designer-properties').open)$('designer-properties').close();return;}
  const factory=hooks.getContext().factory;if(!factory)return;
+ // Selection, open editors and the conversation belong to exactly one line.
+ if(factoryId===factory.id&&lineId!==(factory.workflow||''))updateDesignerUi(false);
+ lineId=factory.workflow||'';
  mountFactoryCoach($('designer-chat-host'));const changed=factoryId!==factory.id;
  if(changed){closeLinkedLines();layoutTransition?.skipTransition();factoryId=factory.id;selected=null;signature='';conversation=sessionStorage.getItem('factory-conversation:'+factoryId)==='true';syncLayout();setZoom(100);}
  render();if(changed)await hooks.openCoach();

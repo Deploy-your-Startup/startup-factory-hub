@@ -1,5 +1,6 @@
 import {isOpen,runAction} from './run-actions.js';
 import {floorModel,showFloor} from './floor-overview.js';
+import {FEATURE,lineName,runLine} from './factory-lines.js';
 import {releaseStatus} from './run-status.js';
 import {isExperimentRun} from './product-experiment.js';
 import {startResearch} from './idea-catalog.js';
@@ -38,7 +39,7 @@ export function nativeEntries(factory, runs) {
     const lineLabel = run.configuration?.flow?.line_label || (!experiment && !linked ? 'Standard line' : null);
     const first = run.human_request?.questions?.[0];
     const question = typeof first==='string' ? first : first?.question || run.human_request?.summary;
-    return {question,runId:run.id, experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
+    return {question,runId:run.id, workflow:runLine(run), experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
       status, statusLabel:experiment&&run.human_request?'Decision needed':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
@@ -151,7 +152,10 @@ export function renderRunOverview(plot, hooks, entering = false) {
   const integration = plot.integrationLine || snapshot;
   const runs=hooks.getContext().state.runs.filter(run=>run.factory_id===id);
   const receipts=runs.map(r=>[r.id,r.release_decision?.steps]);
-  const signature = JSON.stringify([receipts,integration,factory?.integration_trigger,research,research && portfolio.discovery,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
+  const feature = factory?.workflow===undefined || factory.workflow===FEATURE;
+  const lines = (factory?.lines || (feature || !factory ? [] : [factory])).filter(line=>line.workflow!==FEATURE)
+    .map(line=>({id:'line:'+line.workflow,workflow:line.workflow,label:lineName(line),flow:line.effective}));
+  const signature = JSON.stringify([lines,receipts,integration,factory?.integration_trigger,research,research && portfolio.discovery,ideaRuns,plot.id,plot.factoryId,plot.label,plot.entries,plot.portfolioLine,flow,plot.experimentLine]);
   const focused = page.contains(document.activeElement) && document.activeElement.getAttribute('href');
   if (signature !== last) {
     last = signature;
@@ -166,7 +170,8 @@ export function renderRunOverview(plot, hooks, entering = false) {
     $('runs-order').onclick = () => hooks.openOrder(id);
     const lineTarget = {...plot,overview:false,runId:null,nativeRun:null,job:null};
     const targets = {
-      feature:{href:factoryHref(id,'design'),open:()=>hooks.openDesigner(id)},
+      feature:{href:factoryHref(id,'design'),open:()=>hooks.openDesigner(id,factory?.lines?FEATURE:undefined)},
+      ...Object.fromEntries(lines.map(line=>[line.id,{href:factoryHref(id,'design'),open:()=>hooks.openDesigner(id,line.workflow)}])),
       integration:{href:factoryHref(id,'design'),open:async()=>{
         await hooks.openDesigner(id);
         if (hooks.getContext().activeFactoryId===id && hooks.getContext().viewMode==='design') $('designer-links').click();
@@ -175,7 +180,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
       ideas:research ? {href:ideasHref(plot.label),open:()=>navigatePlot({...lineTarget,ideas:true})}
         : {href:portfolioHref(plot.label),open:()=>navigatePlot(lineTarget)}
     };
-    const plan=floorModel({flow:id?flow:null,integration,
+    const plan=floorModel({flow:id&&feature?flow:null,lines,integration,
       experiment:id?plot.experimentLine:null,extra:research?portfolio.discovery:plot.portfolioLine,
       entries:plot.entries,runs,ideas:ideaRuns,research,manual:factory?.integration_trigger});
     const explore = showFloor(plan,id || plot.label,targets);

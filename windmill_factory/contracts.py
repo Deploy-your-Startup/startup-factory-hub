@@ -161,7 +161,7 @@ def merge_options(target, settings):
         target[key] = value
 
 
-def overlay(raw, base):
+def overlay(raw, base, workflow=None):
     """Allow named line choices and station settings, never arbitrary job types or grants."""
     flow = copy.deepcopy(base)
     if raw is not None:
@@ -170,12 +170,14 @@ def overlay(raw, base):
         from .ideas import research_settings
 
         research_settings(value)
-        if "extends" not in value and "feature" in lines:
-            from . import blueprint
+        from . import blueprint
 
-            return blueprint.read(mapping(lines["feature"], "feature"),
-                                  {k: v for k, v in lines.items() if k not in {"feature", "discovery"}})
-        if value.get("extends") != "hub" or "feature" not in lines:
+        if "extends" not in value:
+            name, called = blueprint.select(lines, workflow)
+            return blueprint.read(mapping(lines[name], name), called, name)
+        if value["extends"] == "hub" and workflow not in (None, blueprint.DEFAULT):
+            raise ValueError("Replace the inherited workflow before adding more lines to factory.yaml.")
+        if value["extends"] != "hub" or "feature" not in lines:
             raise ValueError("Declare a complete workflows.feature in factory.yaml.")
         line = mapping(lines["feature"], "feature")
         if set(line) - {"sandbox", "acceptance", "benchmark", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
@@ -262,7 +264,7 @@ def overlay(raw, base):
     return factory_config.validate_flow(flow)
 
 
-def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants=None):
+def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants=None, workflow=None):
     ref = sha
     if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE, LEGACY_INTERFACE):
         # A local, explicitly pinned preview may only add the two contracts to this exact base.
@@ -285,7 +287,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
     raw = read_blob(repo, ref, PLAYBOOK)
     if base.get("explicit") or "extends" not in factory_config.parse(raw):
         # The designer also validates complete migration proposals against the current interface.
-        flow = factory_config.validate_flow(copy.deepcopy(base)) if base.get("explicit") else overlay(raw, defaults)
+        flow = factory_config.validate_flow(copy.deepcopy(base)) if base.get("explicit") else overlay(raw, defaults, workflow)
         base_stations = flow["stations"]
         project_checks = {key: item for key, item in base_stations.items() if item.get("role") == "check"}
     else:

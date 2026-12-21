@@ -8,3 +8,4 @@
 #line{margin-top:42px}#composer{margin-top:0;margin-bottom:40px}.heading{margin-bottom:26px}.connections{margin-bottom:24px}
 
 .hall-selection{display:flex;align-items:center;justify-content:space-between;gap:12px;border-top:1px solid var(--border);padding:14px 0;font-size:11px;color:var(--muted)}.hall-selection a{color:var(--accent);white-space:nowrap;text-decoration:none}.hall-selection span{overflow-wrap:anywhere}
+.line-picker{display:flex;align-items:center;gap:10px;min-width:0;font-size:12px;color:var(--muted)}.line-picker[hidden]{display:none}.line-picker select{min-width:0;max-width:260px;min-height:40px;flex:0 1 auto}#composer .line-picker{margin-bottom:16px}

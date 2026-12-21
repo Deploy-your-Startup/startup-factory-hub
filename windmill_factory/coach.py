@@ -162,7 +162,7 @@ def delete(session_id):
     return {"deleted": session_id}
 
 
-def resolve_target(run_id=None, stage=None, factory_id=None):
+def resolve_target(run_id=None, stage=None, factory_id=None, workflow=None):
     run = core.get("runs", run_id) if run_id else None
     if run_id and not run:
         raise ValueError("Run not found.")
@@ -171,7 +171,12 @@ def resolve_target(run_id=None, stage=None, factory_id=None):
     factory = factories.require(factory_id or factories.for_run(run))
     if run and factories.for_run(run) != factory["id"]:
         raise ValueError("This order belongs to another factory.")
-    config = factory_config.read(factory["id"])
+    if run and run["flow"].get("storage") != "records":
+        pinned = core.workflow_of(run)
+        if workflow not in (None, pinned):
+            raise ValueError("This order used another line.")
+        workflow = pinned
+    config = factory_config.read(factory["id"], workflow)
     editable = factory_config.editable_flow(config, core.get("projects", factory["project_id"]))
     flow = editable if factory_id else run["flow"]
     if stage and stage not in flow["stations"]:
@@ -181,19 +186,20 @@ def resolve_target(run_id=None, stage=None, factory_id=None):
     return run, factory, config, editable
 
 
-def latest(run_id=None, stage=None, factory_id=None):
+def latest(run_id=None, stage=None, factory_id=None, workflow=None):
     with core.LOCK:
         # A factory-wide history lookup needs no live station graph. public()
         # still checks Git before returning an outstanding proposal.
         if factory_id and not run_id and not stage:
             factories.require(factory_id)
         else:
-            resolve_target(run_id, stage, factory_id)
+            resolve_target(run_id, stage, factory_id, workflow)
         paths = sorted((core.DATA / "coaching").glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True)
         for path in paths:
             session = json.loads(path.read_text())
             if factory_id:
-                matches = session.get("scope") == "factory" and session.get("factory_id") == factory_id
+                matches = (session.get("scope") == "factory" and session.get("factory_id") == factory_id
+                           and (not workflow or (session.get("workflow") or "feature") == workflow))
             else:
                 matches = (
                     session.get("scope", "process") == "process"
@@ -241,6 +247,7 @@ def history():
                     "factory_id": factory_id,
                     "scope": session.get("scope", "process"),
                     "run_id": session.get("run_id"),
+                    "workflow": session.get("workflow") or "feature",
                     "stage": session.get("stage"),
                     "title": " ".join(title.split())[:180],
                     "updated": path.stat().st_mtime,
@@ -440,6 +447,7 @@ def public(session):
             "id",
             "run_id",
             "factory_id",
+            "workflow",
             "scope",
             "stage",
             "messages",
@@ -464,7 +472,7 @@ def public(session):
             factory_id = factories.for_run(core.get("runs", session["run_id"]))
         with core.LOCK:
             factory = factories.require(factory_id)
-            current = factory_config.read(factory_id)
+            current = factory_config.read(factory_id, session.get("workflow"))
             result["preview"] = {
                 **session.get("effective_preview", {}),
                 "stale": stale_proposal(proposal, factory, current),
@@ -571,12 +579,14 @@ def discuss(
     process_scope=None,
     initialize=False,
     improve=False,
+    workflow=None,
 ):
     with core.LOCK:
         process_scope = process_scope or "startup"
         if process_scope != "startup":
             raise ValueError("Process changes belong in the selected startup repository.")
-        run, factory, config, editable = resolve_target(run_id, stage, factory_id)
+        run, factory, config, editable = resolve_target(run_id, stage, factory_id, workflow)
+        workflow = factory_config.parse(config["content"]).get("workflow_id")
         scope = "factory" if factory_id else "process"
         session = (
             read(session_id)
@@ -587,6 +597,7 @@ def discuss(
                 "stage": stage,
                 "factory_id": factory["id"],
                 "scope": scope,
+                "workflow": workflow,
                 "messages": [],
             }
         )
@@ -594,6 +605,7 @@ def discuss(
             session.get("scope", "process") != scope
             or (scope == "factory" and session.get("factory_id") != factory["id"])
             or (scope == "process" and (session["run_id"] != run_id or session["stage"] != stage))
+            or session.get("workflow") != workflow
         ):
             raise ValueError(
                 "This conversation belongs to another factory or another process."
@@ -800,7 +812,8 @@ def review_line(run_id, factory_id):
             raise ValueError("Choose the original connected project with a complete factory.yaml.")
         answer = line_review.proposal(summary, editable)
         session = dict(id=uuid.uuid4().hex, run_id=run_id, factory_id=factory_id,
-                       stage=None, scope="factory", messages=[])
+                       stage=None, scope="factory", messages=[],
+                       workflow=editable.get("workflow_id"))
     return finish_proposal(answer, run, factory, config, editable, session,
                            {"name": "Factory Engineer", "model": "Local analysis"}, None, [],
                            "Review recurring findings across orders", False, True, "startup", None, None, [], editable)
@@ -987,7 +1000,7 @@ def finish_proposal(answer, run, factory, config, editable, session, provider, i
 def for_order(factory, session_id, proposal_id):
     session = read(session_id)
     proposal = session.get("proposal") or {}
-    current = factory_config.read(factory["id"])
+    current = factory_config.read(factory["id"], session.get("workflow"))
     if (
         session.get("scope") != "factory"
         or session.get("factory_id") != factory["id"]
@@ -1016,7 +1029,7 @@ def apply(session_id, proposal_id):
         if not session.get("applied_revision"):
             factory_id = proposal.get("factory_id") or factories.for_run(core.get("runs", session["run_id"]))
             factory = factories.require(factory_id)
-            current = factory_config.read(factory_id)
+            current = factory_config.read(factory_id, session.get("workflow"))
             if stale_proposal(proposal, factory, current):
                 raise factory_config.Conflict(
                     "The factory or project revision has changed. Please request an up-to-date proposal."
@@ -1044,7 +1057,7 @@ def apply(session_id, proposal_id):
                 session["process_commit"] = process_files.apply(factory_id, change)
             factory.update(target)
             core.put("factories", factory_id, factory)
-            saved = factory_config.read(factory_id)
+            saved = factory_config.read(factory_id, session.get("workflow"))
             session.setdefault("applied_proposals", []).append(proposal)
             session["messages"].append(
                 {
@@ -1068,7 +1081,7 @@ def retry(session_id):
             return core.public_run(core.get("runs", session["retry_run_id"]))
         if (
             not session.get("applied_revision")
-            or factory_config.read(factories.for_run(core.get("runs", session["run_id"])))["revision"]
+            or factory_config.read(factories.for_run(core.get("runs", session["run_id"])), session.get("workflow"))["revision"]
             != session["applied_revision"]
         ):
             raise factory_config.Conflict(

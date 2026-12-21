@@ -1,3 +1,4 @@
+import {configHref} from './factory-lines.js';
 import {renderConfigurationHall} from './factory-view.js';
 
 const $ = id => document.getElementById(id);
@@ -190,7 +191,7 @@ export function initLineEditor({getContext, api, refresh, toast}) {
     const edit = session = {
       id:factory.id, name:factory.name, raw:factory.configuration, effective:factory.effective,
       project:factory.project_id, request:0,
-      url:'/factory/config?factory_id='+encodeURIComponent(factory.id)
+      url:configHref(factory)
     };
     $('line-owner').textContent = factory.name;
     controls.disabled = save.disabled = true;

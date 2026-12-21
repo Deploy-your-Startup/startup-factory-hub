@@ -123,6 +123,7 @@ def history(run, steps, fingerprint):
         other = evidence.record("runs", key)
         if (other and other.get("id") == key and other.get("project_id") == run["project_id"]
                 and factories.for_run(other) == factories.for_run(run)
+                and core.workflow_of(other) == core.workflow_of(run)
                 and other.get("state") in {"stopped", "completed"}
                 and other.get("flow", {}).get("storage") != "records"
                 and bool(other.get("example")) == bool(run.get("example"))):

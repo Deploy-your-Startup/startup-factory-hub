@@ -1,3 +1,4 @@
+import {FEATURE,chooseLine,runLine} from './factory-lines.js';
 import {orderLimits,showOrderLimits} from './budgets.js';
 import {renderCoachHall} from './coach-hall.js';
 import {initCoachModels,updateCoachModels,renderCoachModels,coachModelRequest} from './coach-models.js';
@@ -9,7 +10,9 @@ const drafts=new Map();
 let embedded=false,openingSaved=false,initializing=false;
 const saveDraft=()=>{if(target)drafts.set(draftKey(),$('coach-input').value);};
 export function isCoachBusy(){return busy;}
-export function factoryCoachPreview(id){return target?.scope==='factory'&&target.factoryId===id?{factoryId:target.factoryId,preview:session?.preview,proposal:session?.proposal,applied:!!session?.applied_revision}:{};}
+const sameLine=(a,b)=>a.factoryId===b.factoryId&&(a.workflow||FEATURE)===(b.workflow||FEATURE);
+const targetOf=factory=>({factoryId:factory.id,workflow:factory.workflow});
+export function factoryCoachPreview(factory){return target?.scope==='factory'&&sameLine(target,targetOf(factory))?{factoryId:target.factoryId,preview:session?.preview,proposal:session?.proposal,applied:!!session?.applied_revision}:{};}
 function showCoach(){const dialog=$('factory-coach');if(!dialog.open){embedded?dialog.show():dialog.showModal();}}
 export function mountFactoryCoach(host){
  const next=!!host;if(next===embedded)return;
@@ -19,9 +22,9 @@ export function mountFactoryCoach(host){
  $('coach-preview').hidden=false;
 }
 
-const key=()=>target.improve?'factory-coach:engineer:'+target.runId:target.scope==='factory'?`factory-coach:factory:${target.factoryId}`:`factory-coach:${target.runId}:${target.stage}`;
+const key=()=>target.improve?'factory-coach:engineer:'+target.runId:target.scope==='factory'?`factory-coach:factory:${target.factoryId}`+(target.workflow&&target.workflow!==FEATURE?':'+target.workflow:''):`factory-coach:${target.runId}:${target.stage}`;
 const draftKey=()=>session?'factory-coach:draft:'+session.id:key();
-const requestTarget=()=>target.scope==='factory'?{...(target.improve||session?.improve?{improve:true}:{}),factory_id:target.factoryId,run_id:session?.improve?session.run_id:target.runId||null,stage:target.stage||null}:{run_id:target.runId,stage:target.stage};
+const requestTarget=()=>target.scope==='factory'?{...(target.improve||session?.improve?{improve:true}:{}),factory_id:target.factoryId,...(target.workflow?{workflow:target.workflow}:{}),run_id:session?.improve?session.run_id:target.runId||null,stage:target.stage||null}:{run_id:target.runId,stage:target.stage};
 function renderDiff(value){
  $('coach-diff').replaceChildren(...value.split('\n').map(line=>node('span',line+'\n',line.startsWith('+')?'diff-added':line.startsWith('-')?'diff-removed':line.startsWith('@@')?'diff-location':'')));
 }
@@ -78,7 +81,7 @@ function showTarget(next,description,flow){
 async function openTarget(next,description,flow,saved=null){
  closeOtherDialogs();
  if(busy){showCoach();hooks.toast('The agent is still working on the open factory.');return;}
- const keepSession=!target?.improve&&!session?.improve&&!saved&&!!session&&target?.scope==='factory'&&next.scope==='factory'&&target.factoryId===next.factoryId;
+ const keepSession=!target?.improve&&!session?.improve&&!saved&&!!session&&target?.scope==='factory'&&next.scope==='factory'&&sameLine(target,next);
  saveDraft();target=next;if(!keepSession){session=saved;initializing=!!saved?.initialization&&!saved?.applied_revision;}if(saved)sessionStorage.setItem(key(),saved.id);$('coach-error').textContent='';const remembered=session?.id||sessionStorage.getItem(key());$('coach-input').value=drafts.get(remembered?'factory-coach:draft:'+remembered:draftKey())||'';
  showTarget(next,description,flow);
  render();showCoach();const id=sessionStorage.getItem(key()),models=updateCoachModels();
@@ -99,7 +102,7 @@ function syncProposalControls(stale){
  $('coach-change-state').textContent=busy?'Agent is working …':proposal?.error?'Proposal rejected · Nothing saved':session?.applied_revision?'Saved':stale?'Proposal outdated · Please update it in the chat':proposal?'Preview · not applied yet':'Current state';
 }
 export function syncFactoryCoachTarget(factory,selected,stale){
- if(!embedded||target?.scope!=='factory'||target.factoryId!==factory.id)return;
+ if(!embedded||target?.scope!=='factory'||!sameLine(target,targetOf(factory)))return;
  syncProposalControls(stale);
  const flow=factory.effective||factory.configuration;
  if(target.stage&&!flow.stations[target.stage])target.stage=flow.stations[selected]?selected:null;
@@ -109,10 +112,10 @@ export function syncFactoryCoachTarget(factory,selected,stale){
 }
 export async function openFactoryCoach(stage=null,saved=null){
  const {factory,detail}=hooks.getContext();if(!factory){hooks.toast('Create a factory first.');return;}
- const run=detail?.run.factory_id===factory.id?detail.run:null;
+ const run=detail?.run.factory_id===factory.id&&runLine(detail.run)===(factory.workflow||FEATURE)?detail.run:null;
  const flow=factory.effective||factory.configuration;
  if(stage&&!flow.stations[stage])stage=null;
- await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run?.id||null,stage},factoryDescription(factory,stage,run),flow,saved);
+ await openTarget({scope:'factory',...targetOf(factory),factoryName:factory.name,runId:run?.id||null,stage},factoryDescription(factory,stage,run),flow,saved);
 }
 export async function initializeFactoryProcess(){
  if(busy){hooks.toast('The agent is still working. Please wait a moment.');return;}
@@ -138,6 +141,7 @@ export async function openSavedCoach(entry){
   if(saved.id!==entry.id)throw new Error('The chat could not be loaded.');
   saveDraft();
   if((saved.scope||'process')==='factory'){
+   chooseLine(entry.factory_id,saved.workflow);
    await hooks.selectFactory(entry.factory_id,false,'design');
    await openFactoryCoach(saved.stage||null,saved);
    document.dispatchEvent(new CustomEvent('factory-coach-resumed',{detail:{factoryId:entry.factory_id}}));
@@ -201,7 +205,7 @@ export async function openLineReview(run, saved) {
   hooks.toast('Return to the selected run to review the saved proposal.');
   return;
  }
- await openTarget({scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run.id,stage:null,improve:true},
+ await openTarget({scope:'factory',...targetOf(factory),factoryName:factory.name,runId:run.id,stage:null,improve:true},
   'Factory Engineer · Local analysis. Review the diff before starting a trial or applying it.',
   factory.effective || factory.configuration, saved);
 }
@@ -213,7 +217,7 @@ export async function openEngineer(run, findings) {
   return;
  }
  saveDraft();
- target={scope:'factory',factoryId:factory.id,factoryName:factory.name,runId:run.id,stage:null,improve:true};
+ target={scope:'factory',...targetOf(factory),factoryName:factory.name,runId:run.id,stage:null,improve:true};
  session=null;
  initializing=false;
  $('coach-title').textContent='Factory Engineer · '+factory.name;

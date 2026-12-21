@@ -1,3 +1,4 @@
+import {configHref} from './factory-lines.js';
 const $=id=>document.getElementById(id);
 let hooks,target=null,generation=0,saving=false;
 export function resetStationModel(){
@@ -5,7 +6,7 @@ export function resetStationModel(){
 }
 function isCurrent(selection){
  const factory=hooks.getContext().factory;
- return factory?.id===selection.factoryId&&hooks.equal(selection.station,(factory.effective||factory.configuration).stations[selection.stage]);
+ return factory?.id===selection.factoryId&&factory.workflow===selection.workflow&&hooks.equal(selection.station,(factory.effective||factory.configuration).stations[selection.stage]);
 }
 function staleModel(){
  resetStationModel();
@@ -27,11 +28,11 @@ export async function openStationModel(stage,pending=false){
  const select=$('station-model-choice');$('station-effort').disabled=true;select.disabled=true;select.replaceChildren(new Option('Loading models …',''));$('station-model-save').disabled=true;$('station-model-message').textContent='';
  try{
  const providers=hooks.getContext().state.model_providers||[];
- const [config,...catalogs]=await Promise.all([hooks.api('/factory/config?factory_id='+encodeURIComponent(factory.id)),...providers.map(p=>hooks.api('/model-providers/'+p.id+'/models'))]);
+ const [config,...catalogs]=await Promise.all([hooks.api(configHref(factory)),...providers.map(p=>hooks.api('/model-providers/'+p.id+'/models'))]);
  if(request!==generation)return;
  const station=config?.effective?.stations?.[stage];
  if(!config?.revision||station?.kind!=='agent'||!hooks.equal(opened,station))return staleModel();
- target={factoryId:factory.id,stage,station,revision:config.revision,pending};
+ target={factoryId:factory.id,workflow:factory.workflow,stage,station,revision:config.revision,pending};
  if(!isCurrent(target))return staleModel();
  pending=hooks.pending();
  const current=hooks.getContext().state.provider;
@@ -46,7 +47,7 @@ export function initStationModelUi(value){hooks=value;
  if(!isCurrent(target))return staleModel();
  const selected=target;const effort=$('station-effort').value||null;const pair=$('station-model-choice').value?JSON.parse($('station-model-choice').value):[null,null];saving=true;$('station-model-save').disabled=true;
  try{
-  const saved=await hooks.api('/factories/'+selected.factoryId+'/stations/'+selected.stage+'/model',{provider_id:pair[0],model:pair[1],effort,revision:selected.revision});
+  const saved=await hooks.api('/factories/'+selected.factoryId+'/stations/'+selected.stage+'/model',{provider_id:pair[0],model:pair[1],effort,revision:selected.revision,...(selected.workflow?{workflow:selected.workflow}:{})});
   if(target===selected){
    target.revision=saved.revision;
    const station={...selected.station};

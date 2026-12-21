@@ -84,6 +84,7 @@ class NewRun(BaseModel):
     proposal_id: str | None = None
     project_id: str | None = None
     factory_id: str | None = None
+    workflow: str | None = Field(default=None, max_length=48)
     task: str
 
 
@@ -112,7 +113,30 @@ class Decision(BaseModel):
 
 
 def factory_view(factory, link=None, *, mirrored=False):
-    document = factory_config.read(factory["id"], mirrored=mirrored)
+    """Show every startable line. One invalid line must not hide its neighbours."""
+    from . import blueprint, process_files
+
+    names = process_files.workflow_names(factory["id"], mirrored=mirrored)
+    if len(names) < 2:
+        return line_view(factory, None, link, mirrored=mirrored)
+    lines = []
+    for name in names:
+        try:
+            view = line_view(factory, name, link if name == blueprint.DEFAULT else None, mirrored=mirrored)
+        except ValueError as error:
+            view = {
+                **factories.public(factory), "contract_error": str(error), "effective": {"stations": {}},
+                "configuration": {"stations": {}}, "commands": [], "station_commands": {},
+                "integration_line": None, "integration_trigger": None, "process_revision": None,
+                "process_setup": None, "workflow": name,
+            }
+        lines.append(view)
+    selected = next(view for view in lines if view["workflow"] == blueprint.default(names))
+    return {**selected, "lines": lines}
+
+
+def line_view(factory, workflow, link=None, *, mirrored=False):
+    document = factory_config.read(factory["id"], workflow, mirrored=mirrored)
     base = factory_config.parse(document["content"])
     project = core.get("projects", factory.get("project_id"))
     view = config_view(document, project)
@@ -132,6 +156,7 @@ def factory_view(factory, link=None, *, mirrored=False):
             view["contract_error"] = str(error)
     return {
         **factories.public(factory),
+        "workflow": base.get("workflow_id", "feature"),
         "configuration": base,
         "process_revision": document["revision"],
         "effective": view["effective"],
@@ -167,7 +192,7 @@ def run_summary(run):
     summary["revision"] = hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
     flow = run["configuration"]["flow"]
     summary["configuration"] = {"flow": {
-        "purpose": flow.get("purpose"), "line_label": flow.get("line_label"),
+        "purpose": flow.get("purpose"), "workflow_id": flow.get("workflow_id"), "line_label": flow.get("line_label"),
         "routing": bool(flow.get("routing") or flow.get("release_check") or run.get("workflow_route")),
         "stations": {key: {"label": stage.get("label"), "number": stage.get("number")}
                      for key, stage in flow.get("stations", {}).items()},
@@ -430,6 +455,7 @@ class StationModel(BaseModel):
     effort: str | None = None
     provider_id: str | None = None
     model: str | None = Field(default=None, max_length=200)
+    workflow: str | None = Field(default=None, max_length=48)
     revision: str
 
 
@@ -437,7 +463,7 @@ def station_model(factory_id: str, stage: str, value: StationModel | RunStationM
     if isinstance(value, RunStationModel):
         return run_station_model(factory_id, stage, value)
     with core.LOCK:
-        current = factory_config.read(factory_id)
+        current = factory_config.read(factory_id, value.workflow)
         if current["revision"] != value.revision:
             raise factory_config.Conflict(
                 "The factory has changed in the meantime. Please open the process again."
@@ -511,6 +537,7 @@ def new_run(value: ExperimentOrder | PortfolioOrder | NewRun):
         budget_overrides=value.budgets,
         coach_session=value.coach_session,
         proposal_id=value.proposal_id,
+        workflow=value.workflow,
     )
 
 
@@ -732,8 +759,8 @@ def config_view(document, project):
     return {**document, **details, "effective": effective, "line": effective["line"] if effective.get("explicit") else feature_layout.choices(effective.get("line", {}))}
 
 
-def read_factory_config(factory_id: str | None = None, stage: str | None = None):
-    current = factory_config.read(factory_id)  # Refresh the project SHA before resolving its resources.
+def read_factory_config(factory_id: str | None = None, stage: str | None = None, workflow: str | None = None):
+    current = factory_config.read(factory_id, workflow)  # Refresh the project SHA before resolving its resources.
     project = target_project(factory_id)
     document = config_view(current, project)
     if stage is not None:
@@ -816,10 +843,10 @@ def edited_yaml(value, current, project, factory_id):
     return yaml.safe_dump(base, sort_keys=False, allow_unicode=True)
 
 
-def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
+def edit_factory_config(value: FactoryEdit, factory_id: str | None = None, workflow: str | None = None):
     try:
         with core.LOCK:
-            current = factory_config.read(factory_id)
+            current = factory_config.read(factory_id, workflow)
             if value.revision != current["revision"]:
                 raise factory_config.Conflict("The factory has changed in the meantime. Please open it again.")
             project = target_project(factory_id)
@@ -846,6 +873,7 @@ class CoachRequest(BaseModel):
     run_id: str | None = None
     stage: str | None = None
     factory_id: str | None = None
+    workflow: str | None = Field(default=None, max_length=48)
     message: str = Field(min_length=1, max_length=8000)
     session_id: str | None = None
     model: str | None = Field(default=None, min_length=1, max_length=200)
@@ -879,8 +907,9 @@ def coach_message(value: CoachRequest):
     return coach.discuss(**value.model_dump(exclude={"line_review"}))
 
 
-def latest_coach_session(run_id: str | None = None, stage: str | None = None, factory_id: str | None = None):
-    return coach.latest(run_id, stage, factory_id)
+def latest_coach_session(run_id: str | None = None, stage: str | None = None, factory_id: str | None = None,
+                         workflow: str | None = None):
+    return coach.latest(run_id, stage, factory_id, workflow)
 
 
 def coach_session(session_id: str):

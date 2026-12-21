@@ -55,7 +55,7 @@ def write(path, key, view):
 
 def views(factories, links, render, *, initial):
     projects = {f["project_id"]: core.get("projects", f["project_id"]) for f in factories if f.get("project_id")}
-    inputs = ["explicit-v2", str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
+    inputs = ["explicit-v3", str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
               core.get("settings", "portfolio_workflow")]
     folder = core.DATA / "designer-views" / digest(store.workspace())
     with ThreadPoolExecutor(max_workers=8) as pool:
