@@ -13,6 +13,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
 import httpx
 
+import broker_reader
+
 REPO = r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9._-]{0,99}"
 ROOT = Path(os.environ.get("CREDENTIAL_DIRECTORY", "/run/credentials"))
 CONFIG = json.loads((ROOT / "policy.json").read_text())
@@ -78,6 +80,17 @@ class Broker(BaseHTTPRequestHandler):
         pass
 
     def upstream(self, client, body):
+        if self.path == broker_reader.ROUTE and self.command == "GET" and not body:
+            if not FIXTURE or os.environ.get("PUBLIC_INPUT") != "1":
+                raise ValueError()
+            token = Path("/run/reader/token").read_text().strip()
+            if not re.fullmatch("[a-f0-9]{64}", token):
+                raise ValueError()
+            result = client.get("http://broker-reader:9462" + broker_reader.ROUTE,
+                                headers={"Authorization": "Bearer " + token})
+            if result.status_code != 200:
+                raise ValueError()
+            return "application/octet-stream", broker_reader.verified(result.content)
         if self.path == "/v1/chat/completions" and self.command == "POST":
             request = json.loads(body)
             if request["model"] != CONFIG["model"] or request.get("stream"):

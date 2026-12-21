@@ -77,10 +77,13 @@ class SearchModel(Model):
             if stage == "implement" and messages[-1]["role"] != "tool":
                 broken = "with rework" in context["task"] and not context["previous"].get("checks")
                 message = '""' if broken else '"No matches"'
+                entries = '("Apple", "Pear")'
+                if getattr(self.server, "public_input", False):
+                    entries = 'open("rules.txt", encoding="utf-8").read().splitlines()'
                 command = (
                     "cat > search.py <<'PYTHON'\n"
                     "def search(query):\n"
-                    '    matches = [entry for entry in ("Apple", "Pear") if query.lower() in entry.lower()]\n'
+                    f'    matches = [entry for entry in {entries} if query.lower() in entry.lower()]\n'
                     f'    return matches, "" if matches else {message}\n'
                     "PYTHON"
                 )

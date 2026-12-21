@@ -11,6 +11,8 @@ import subprocess
 import tempfile
 import time
 
+import httpx
+
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -97,9 +99,56 @@ class Fixture(engine.SearchModel):
     do_GET = do_POST = serve
 
 
+def add_public_input(repo):
+    from scripts import broker_reader
+
+    with httpx.Client(base_url="http://127.0.0.1:9460", trust_env=False) as client:
+        for i in range(30):
+            try:
+                response = client.get(broker_reader.ROUTE)
+                if response.status_code == 200:
+                    break
+            except httpx.ConnectError:
+                pass
+            time.sleep(1)
+        else:
+            raise RuntimeError("Public input unavailable")
+    raw = broker_reader.verified(response.content)
+    rules = [line for line in raw.decode().splitlines() if line and not line.startswith("#")]
+    if len(rules) != 99:
+        raise ValueError("Unexpected rule count")
+    (repo / "rules.txt").write_text(chr(10).join(rules) + chr(10))
+    (repo / "source.txt").write_text(broker_reader.URL + chr(10) + broker_reader.DIGEST)
+    (repo / "check_search.py").write_text(
+        """import errno
+import socket
+from pathlib import Path
+from search import search
+
+assert len(Path("rules.txt").read_text().splitlines()) == 99
+assert search("DIST/") == (["dist/", "sdist/"], "")
+assert search("__pycache__") == (["__pycache__/"], "")
+assert not Path("/run/reader").exists()
+for family in (socket.AF_INET, socket.AF_INET6):
+    for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+        try:
+            socket.socket(family, kind)
+        except OSError as exc:
+            assert exc.errno in (errno.EPERM, errno.EACCES)
+        else:
+            raise AssertionError("Unexpected network access in project runner")
+print("Checked 99 public rules and offline sockets")
+"""
+    )
+    subprocess.run(["git", "add", "rules.txt", "source.txt"], cwd=repo, check=True)
+
+
 def fixture(root, public, digest, port=0):
     root = Path(root)
     repo = engine.make_repo(root, "origin")
+    public_input = os.environ.get("PUBLIC_INPUT") == "1"
+    if public_input:
+        add_public_input(repo)
     check = repo / "check_empty_state.py"
     check.write_text(
         """import os
@@ -115,6 +164,7 @@ assert not set(os.environ).intersection({"GITHUB_TOKEN", "FACTORY_GIT_TOKEN", "W
     (root / "example").mkdir()
     subprocess.run(["git", "clone", "-q", "--bare", str(repo), str(root / "example/search.git")], check=True)
     server = ThreadingHTTPServer(("127.0.0.1", port), Fixture)
+    server.public_input = public_input
     server.root = str(root)
     server.public = serialization.load_pem_public_key(public)
     server.key_digest = digest

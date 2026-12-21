@@ -138,3 +138,44 @@ idle during rollout. Record the previous manifests securely for rollback.
    shared data volume. This is not tenant isolation. Mounts and temporary
    storage still allow writes. NetworkPolicy does not fully isolate the local
    node or distinguish containers in one pod. See the [Kubernetes limits](https://kubernetes.io/docs/concepts/services-networking/network-policies/).
+
+## Optional public input for the restricted pilot
+
+The worker and credential sidecar share a network namespace. A Kubernetes
+egress rule on that pod would grant both containers the same Internet access.
+Use the separate broker reader in `egress.py` instead. Keep Windmill scheduling
+and the existing offline project Jobs. No Compose settings change.
+
+The reader loads the pinned [Python ignore file](https://github.com/github/gitignore/blob/2dd7806f98e9d52e8568c52afe126c0721f38dcf/Python.gitignore)
+from the GitHub API once on startup and checks its SHA-256. It also checks
+the TLS certificate of api.openai.com without making an HTTP request. Only
+after both checks succeed does it accept requests for the cached public bytes.
+The caller cannot choose an upstream URL, headers or body. No model traffic,
+tokens, prompts or project files are sent to either provider.
+
+For an existing restricted test installation with the synthetic provider:
+
+1. Build the pilot image including scripts/broker_reader.py alongside the broker
+   and both native fixture modules. Import the immutable image on the node.
+   Verify the default-deny policies in both namespaces and check for additional
+   grants. Keep the queue idle during changes.
+2. In the private Ansible deployment generate an independent 32-byte random
+   token encoded as lowercase hex. Create Secret broker-reader-auth with key
+   token via stdin under no-log. Only the local credential sidecars mount it.
+   The reader receives only the hex SHA-256 of the full Bearer header value.
+3. On the trusted node resolve each name in egress.HOSTS to one public IPv4
+   address. Apply egress.objects(image, addresses, digest) in order, then wait
+   for the reader. Pinning the same addresses in hostAliases and NetworkPolicy
+   avoids granting DNS to the pod. Re-render on address changes. Never widen
+   to a CIDR range to work around an outage. IP rules alone do not authenticate
+   hosts on shared infrastructure. The application also fixes hostnames, paths
+   and certificate checks. Keep the reader image trusted.
+4. Apply egress.client_patch(image, service_ip) as a strategic patch to control
+   and worker, using the ClusterIP of broker-reader. Both fixtures fetch the
+   same input through the local broker and embed the rules as data in the test
+   repository. The scoped internal token protects cached public data only.
+   In-cluster traffic uses HTTP. The reader has no key mounts or service token.
+5. Run the managed order. Verify the rule searches, denial of IPv4/IPv6 TCP
+   and UDP socket creation in the project process, cleanup, negative probes
+   from the workers and the authenticated browser. A general Internet proxy,
+   live model calls and private repository access are outside this profile.
