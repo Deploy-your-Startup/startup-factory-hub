@@ -10,7 +10,7 @@ import uuid
 from windmill_factory import (
     core, delivery, feature_layout, human_decisions, line, local_skills, result_routes, verification, write_policy,
 )
-from windmill_factory.prompts import BASE, owner_language, station_prompt
+from windmill_factory.prompts import BASE, INTERNAL_MAPPING, owner_language, station_prompt
 from . import plan_artifacts
 
 
@@ -481,6 +481,12 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for filename in PLAN_FILES:
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
+    if operation in BUILDERS or operation == "review_candidate":
+        from . import scenario_tests
+
+        if rule := scenario_tests.prompt(harness, graph["stations"]):
+            config["prompt"] = config["prompt"].replace(
+                INTERNAL_MAPPING, "") + rule
     from . import station_outputs
     publishing = operation == "handoff" and station["kind"] == "agent"
     if publishing:

@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from windmill_factory import core, line, store
+from windmill_factory import core, line, scenario_tests, store
 from windmill_factory.errors import ActionError
 from windmill_factory.verification import (
     MAX_SCENARIO_LOCATIONS, SCENARIO_ID, require_passing, valid_counts, valid_test_path,
@@ -345,6 +345,8 @@ def structured_inventory(run, checks, revision, step, station):
         report = run["harness"]["actions"][action].get("report")
         ids = check.get("scenario_ids", [])
         sources = check.get("scenario_sources", [])
+        spec = run["harness"]["actions"][action].get("tests")
+        counts = check.get("scenario_tests", {})
         if (
             check.get("revision") != revision
             or check.get("outcome") != "passed"
@@ -355,7 +357,7 @@ def structured_inventory(run, checks, revision, step, station):
         ):
             raise ValueError("Check evidence does not match the checked revision and project contract.")
         if report is None or not action.startswith("checks."):
-            if ids or sources:
+            if ids or sources or counts:
                 raise ValueError("A scenario ID comes from an action without a test report.")
             continue
         found = True
@@ -369,6 +371,14 @@ def structured_inventory(run, checks, revision, step, station):
             raise ValueError("A test report contains invalid scenario IDs or an invalid path.")
         if not isinstance(sources, list) or len(sources) > MAX_SCENARIO_LOCATIONS:
             raise ValueError("A test report contains invalid source coordinates.")
+        if (
+            not isinstance(counts, dict)
+            or not counts.keys() <= set(ids)
+            or not all(type(count) is int and count > 0 for count in counts.values())
+            or (counts and not spec)
+            or (sources and spec)
+        ):
+            raise ValueError("A test report does not match the test description in the project contract.")
         sources_by_id = {identifier: [] for identifier in ids}
         for source in sources:
             if not isinstance(source, dict) or source.get("scenario_id") not in ids:
@@ -393,6 +403,7 @@ def structured_inventory(run, checks, revision, step, station):
                     "scenario_id": identifier,
                     "outcome": "PASSED",
                     "_sources": sources_by_id[identifier],
+                    "_tests": (spec, counts[identifier]) if identifier in counts else None,
                 }
             )
     return found, evidence
@@ -510,6 +521,19 @@ def linked_junit_source(repo, reference, source, files):
     return None
 
 
+def declared_sources(repo, reference, spec, count):
+    """Use the project's own test description. Tests without the declared assertion text stay unlinked."""
+    found = scenario_tests.locate(repo, reference["revision"], spec, reference["scenario_id"], count)
+    if found is None:
+        return None
+    return [
+        (reference | location(reference["revision"], path, line_number) | {
+            "kind": "junit-source", "test": spec["scenario"].replace("{id}", reference["scenario_id"]),
+        }, excerpt)
+        for path, line_number, excerpt, assertion in found if assertion
+    ]
+
+
 def judgment(verdict, reason, refs=()):
     return {"verdict": verdict, "reason": reason, "evidence": list(refs)}
 
@@ -526,8 +550,12 @@ def evaluate_rows(rows, repo, complete, cases, markers):
         refs = []
         unverifiable_source = False
         for marker in markers.get(row["id"], []) if ids[row["id"]] == 1 else []:
-            reference = {key: value for key, value in marker.items() if key != "_sources"}
+            reference = {key: value for key, value in marker.items() if not key.startswith("_")}
             linked = []
+            if marker["_tests"]:
+                proofs = declared_sources(repo, reference, *marker["_tests"])
+                unverifiable_source |= proofs is None
+                linked.extend(proofs or [])
             for source in marker["_sources"]:
                 proof = linked_junit_source(repo, reference, source, files) if source else None
                 if proof is None:
@@ -553,7 +581,7 @@ def evaluate_rows(rows, repo, complete, cases, markers):
             if snippets:
                 verdict = judgment(
                     "linked",
-                    "A passed JUnit test refers to a test function with a scenario ID and "
+                    "A passed JUnit test refers to a test with a scenario ID and "
                     "assertion in the checked commit. Functional coverage was not evaluated.",
                     refs,
                 )

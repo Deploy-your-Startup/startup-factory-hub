@@ -83,7 +83,7 @@ def interface(raw):
         if (
             not isinstance(name, str)
             or not re.fullmatch(r"(?:setup|checks|scripts)\.[\w.-]+", name)
-            or set(action) - {"argv", "report", "selectable", "evidence", "review_images"}
+            or set(action) - {"argv", "report", "selectable", "evidence", "review_images", "tests"}
             or ("review_images" in action and (
                 "evidence" not in action or type(action["review_images"]) is not bool
             ))
@@ -113,6 +113,12 @@ def interface(raw):
                 file_path(pair["after"])
         if "report" in action:
             file_path(action["report"])
+        if "tests" in action:
+            from . import scenario_tests
+
+            if not name.startswith("checks.") or "report" not in action:
+                raise ValueError(f"{name}: tests needs a checks.* action with a report.")
+            scenario_tests.validate(action["tests"])
     for name, resource in resources.items():
         if (
             not isinstance(name, str)

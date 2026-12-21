@@ -94,7 +94,8 @@ actions:
   checks.test: {argv: [./test]}
 ```
 
-A more detailed interface can offer further functions.
+A more detailed interface can offer further functions. A check can also
+[describe its tests](verification-evidence.md#describe-the-projects-own-tests).
 
 ```yaml
 version: 1

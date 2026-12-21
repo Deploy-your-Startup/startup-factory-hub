@@ -105,7 +105,7 @@ def reply(server, model, payload):
     else:
         assert model == "fixture-evaluator"
         if data["scenario"] == "SEARCH-MATCH":
-            assert "assert search" in data["tests"][0]["source"]
+            assert "search(" in data["tests"][0]["source"]
             answer = {"verdict": "supported", "reason": "The test checks the list of matches.", "evidence": [1]}
         else:
             assert data["scenario"] == "SEARCH-EMPTY" and not data["tests"]
