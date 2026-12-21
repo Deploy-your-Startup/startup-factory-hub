@@ -75,7 +75,7 @@ async function main() {
       const visit = detail.steps.find(visit => visit.stage === 'verify');
       const [proof] = visit.result.checks;
       await page.goto('http://127.0.0.1:' + server.address().port + '/?run=' + detail.run.id);
-      const station = page.getByRole('link', { name: detail.run.configuration.flow.stations.verify.label, exact: true });
+      const station = page.locator('#factory-hall').getByRole('button', { name: detail.run.configuration.flow.stations.verify.label, exact: true });
       await station.click();
       await page.locator('#process-view').click();
       const dialog = page.getByRole('dialog', { name: detail.run.configuration.flow.stations.verify.label });

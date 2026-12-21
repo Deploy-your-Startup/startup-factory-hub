@@ -79,7 +79,7 @@ function workshop(line,back) {
       </g>`);
     }
     if(station.role==='handoff') {
-      const rocket=template.content.querySelector('.rocket .shell');
+      const rocket=template.content.querySelector('.rocket .shell').cloneNode(true);
       const center=item.querySelector('.glow');
       rocket.querySelectorAll('.holo,.flame').forEach(n=>n.remove());
       rocket.setAttribute('transform',`translate(${center.getAttribute('cx')} ${Number(center.getAttribute('cy'))-14}) scale(.61)`);
