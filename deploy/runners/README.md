@@ -59,3 +59,42 @@ must work offline without .git. This pilot does not cover browser previews,
 interactive model clients, container builds or publishing. The trusted services
 still share data and database access. Job arguments can retain credentials.
 Use test data and fake credentials only.
+
+## Private credential pilot
+
+Use an isolated, synthetic workspace. Windmill OSS 1.910.0 still schedules the
+native scripts. A Windmill variable resolved by a script would put plaintext
+in that worker. Instead, only a separate process in each trusted worker pod
+mounts the keys. All scripts sharing that pod can exercise the broker's
+allowlist. This is one trust domain, unsuitable for mutually untrusted tenants.
+
+1. Generate a test RSA key and random model key locally. Store the PEM, key
+   and policy as one JSON object in an operator Ansible Vault using
+   `startup secrets update --field-stdin`. Render only those three files
+   into the `factory-credentials` Secret via a no-log deployment task using
+   stdin and server-side apply. Require encrypted cluster storage and restrict
+   Secret, exec and pod creation permissions. Keep the Vault password local.
+   File names are `app.pem`, `model-key` and `policy.json`. The test policy is
+   `{"client_id":"fixture-app","model":"fixture","repositories":{"example/search":42}}`.
+2. Build the pilot image including scripts/credential-broker.py, the native
+   tests and engine-check fixture. Create ConfigMap factory-fixture with app.pub
+   and digest (hex SHA-256 of the full model Bearer header value). Import images
+   on the node. With the queue idle, render
+   `python deploy/runners/credentials.py DEPLOYMENT IMAGE --synthetic` for ui
+   (UI image), windmill, control and worker. Apply each strategic patch to its
+   corresponding Deployment and wait for rollouts. No Service exposes a broker.
+   Install native scripts with both `--kubernetes-runners --private-credentials`.
+3. Run tests/native/managed_order.py from the trusted Windmill test driver with
+   SYNTHETIC_ORDERS=1 and the existing synthetic fixture provider. This replaces
+   the pilot default with a keyless loopback provider. Check runner cleanup and
+   inspect new records for test markers without printing values.
+
+The UI proxy refuses personal credential operations and known secret fields before
+enqueue. Keep Windmill itself private. Free text and historical job data are
+not scrubbed. Never paste secrets. Direct operator access remains privileged.
+The broker permits Git upload-pack reads and a fixed chat model only. Keep
+outbound traffic closed for this test. Live GitHub App access, HTTPS model_url,
+egress controls, revocation and write access need separate validation.
+Use fresh deployments for any future change of trust domain. Strategic merge
+preserves omitted fields, including fixture containers and environment entries.
+Local Compose does not enable these options.
