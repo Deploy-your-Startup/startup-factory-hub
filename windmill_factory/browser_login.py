@@ -191,7 +191,7 @@ def start(account_id=None, provider="codex"):
         core.put("logins", attempt["id"], attempt)
         # A newly installed worker tag may be rejected while Windmill reloads its settings.
         # Only retry explicit rejections, always using the same job ID.
-        for retry in range(4):
+        for retry in range(16):
             try:
                 store.request(
                     "POST",
@@ -200,7 +200,7 @@ def start(account_id=None, provider="codex"):
                 )
                 break
             except Exception as error:
-                if retry < 3 and str(error).startswith("Windmill HTTP 400:"):
+                if retry < 15 and str(error).startswith("Windmill HTTP 400:"):
                     time.sleep(1)
                     continue
                 attempt.update(status="failed", error="Could not start sign-in. Please try again.")
