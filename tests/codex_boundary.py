@@ -103,6 +103,7 @@ for line in sys.stdin:
             else {"data": [{"model": "fixture-two", "hidden": False}], "nextCursor": None}
         )
     elif method == "thread/start":
+        assert params["experimentalRawEvents"]
         assert params["ephemeral"] and params["environments"] == []
         assert params["approvalPolicy"] == "never"
         model = params["model"]
@@ -126,7 +127,7 @@ for line in sys.stdin:
                     "inputSchema": {"type": "object"},
                 }
             ]
-        result = {"thread": {"id": "fixture-thread"}}
+        result = {"thread": {"id": "fixture-thread"}, "model": model}
     elif method == "turn/start":
         assert params["threadId"] == "fixture-thread" and params["environments"] == []
         if mode().get("station_probe"):
@@ -141,23 +142,25 @@ for line in sys.stdin:
             }
         )
         send({"id": request["id"], "result": {"turn": {"id": "fixture-turn"}}})
-        send(
-            {
-                "method": "thread/tokenUsage/updated",
-                "params": {
-                    "threadId": "fixture-thread",
-                    "turnId": "fixture-turn",
-                    "tokenUsage": {
-                        "total": {
-                            "inputTokens": 88,
-                            "cachedInputTokens": 60,
-                            "outputTokens": 12,
-                            "reasoningOutputTokens": 5,
-                        }
+        pending_tool = tools and mode().get("station_probe") and history[-1]["role"] != "tool"
+        if not pending_tool:
+            send(
+                {
+                    "method": "thread/tokenUsage/updated",
+                    "params": {
+                        "threadId": "fixture-thread",
+                        "turnId": "fixture-turn",
+                        "tokenUsage": {
+                            "total": {
+                                "inputTokens": 88,
+                                "cachedInputTokens": 60,
+                                "outputTokens": 12,
+                                "reasoningOutputTokens": 5,
+                            }
+                        },
                     },
-                },
-            }
-        )
+                }
+            )
         state = mode()
         if state.get("recovery") and model == "fixture-one":
             send({"method": "error", "params": {
@@ -209,6 +212,13 @@ for line in sys.stdin:
                     },
                 }
             )
+            if pending_tool:
+                time.sleep(0.25)
+                send({"method": "rawResponse/completed", "params": {
+                    "threadId": "fixture-thread", "turnId": "fixture-turn",
+                    "usage": {"inputTokens": 88, "cachedInputTokens": 60, "outputTokens": 12,
+                              "reasoningOutputTokens": 5, "totalTokens": 100},
+                }})
         else:
             text = "OK"
             if state.get("recovery"):

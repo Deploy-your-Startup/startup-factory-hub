@@ -93,6 +93,7 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
                 payload, {**selected, "_tool_gate": True}
                 if station.get("tool_policy") else selected, write_workspace=write_workspace,
             ),
+            retry=(step.get("recovery") or {}).get("reason"),
         )
 
     if remaining:

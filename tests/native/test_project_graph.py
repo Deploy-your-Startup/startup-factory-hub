@@ -15,6 +15,9 @@ workflows:
     start: implement
     publish: {mode: local, automatic: false, draft: true, target: main}
     limits: {rework: 1}
+    benchmark:
+      scorers: {max_rework: 0}
+      tasks: {notice: Show the notice}
     stations:
       implement:
         kind: agent
@@ -68,6 +71,10 @@ def test_three_station_order(tmp_path):
         saved = core.get("runs", rid)
         assert saved["state"] == "completed" and not saved["approved_sha"]
         assert not saved.get("plan_snapshot") and saved["rework"] == 1
+        report = actions.run_engineer(rid)
+        assert report["benchmark"]["tasks"]["notice"]["selected"]
+        assert report["benchmark"]["current"]["max_rework"] == {"threshold": 0, "pass": False, "value": 1}
+        assert report["current"]["stations"]["review"]["visits"] == 2
         assert saved["delivery"]["sha"] == core.get("steps", saved["history"][-2])["result"]["verification_sha"]
         assert core.git(core.mirror(project), "show", saved["delivery"]["sha"] + ":case.txt") == "pass"
 
@@ -106,3 +113,17 @@ def test_minimal_line_compiles_without_optional_stations():
     assert graph["publish"]["mode"] == "none"
     assert graph["stations"]["edit"]["next"] == {"pass": "complete", "failed": "stop"}
     assert "prepare_gate" not in json.dumps(flow.definition({"flow": graph}))
+
+
+def test_benchmark_survives_round_trip_without_executing_project_code():
+    from windmill_factory import blueprint
+
+    # GIVEN a complete feature graph WHEN editing THEN preserve its evaluation rules
+    graph = contracts.overlay(SIMPLE, {})
+    doc = blueprint.write(graph, {})
+    assert doc["workflows"]["feature"]["benchmark"] == graph["benchmark"]
+    # WHEN a scorer requests execution or a nonnumeric limit THEN reject the project contract
+    for invalid in [{"command": "run"}, {"max_tokens": True}, {"min_linked_percent": 101}]:
+        doc["workflows"]["feature"]["benchmark"]["scorers"] = invalid
+        with pytest.raises(ValueError, match="benchmark"):
+            contracts.overlay(yaml.safe_dump(doc), {})

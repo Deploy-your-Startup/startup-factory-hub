@@ -45,6 +45,8 @@
 .requirement-report [data-verdict="open"] { color: var(--orange); }
 .requirement-report [data-verdict="contradiction"] { color: var(--red); }
 
+#engineer { padding-top: 0; }
+#engineer .requirement-report-header { padding-top: 1rem; z-index: 1; }
 #engineer table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 #engineer :is(td, th) { padding: .35rem; border-bottom: 1px solid var(--border); text-align: right; }
 #engineer th:first-child { text-align: left; }

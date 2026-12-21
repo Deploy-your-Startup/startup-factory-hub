@@ -383,3 +383,44 @@ def test_channel_engineer_for_stopped_agent(factory, tmp_path):
     assert json.dumps(run) == before
     with pytest.raises(requirement_evaluation.ActionError):
         requirement_evaluation.require_run(RUN)
+
+
+def test_engineer_measures_resumed_work_without_crossing_project_or_trial_boundaries(factory, tmp_path):
+    from windmill_factory import usage
+
+    # GIVEN a completed Git-backed run, an interrupted model request and a fallback
+    boundary, endpoint = factory
+    seed(tmp_path, endpoint)
+    records = boundary.records
+    run = records[store.record_path("runs", RUN)]
+    run["flow"]["benchmark"] = {"tasks": {"search": run["task"]}, "scorers": {"max_retries": 0, "max_tokens": 500}}
+    step = records[store.record_path("steps", "fixture-implement")]
+    step.update(recovery={"reason": "capacity", "queued": 3, "started": 14}, redeliveries=2)
+    folder = tmp_path / "jobs" / step["id"] / "usage"
+    usage.measure(folder, {"model": "alias"}, usage.CATALOG, lambda: {
+        "model": "gpt-5.4", "usage": {"input_tokens": 42, "output_tokens": 11},
+    }, retry="capacity")
+    for key, fields in [("other", {"project_id": "unrelated"}), ("outside", {"factory_id": "unrelated"}),
+                        ("trial", {"engineer_source": RUN}), ("earlier", {"order_id": RUN})]:
+        records[store.record_path("runs", key)] = dict(run, id=key, history=[], **fields)
+    # WHEN the native Engineer action reads receipts THEN partial costs never become savings
+    result = entry.call("run_engineer", {"run_id": RUN})["data"]
+    station = result["current"]["stations"]["implement"]
+    assert station["reported"]["gpt-5.4"] == station["requested"]["alias"] == 1
+    assert station["retries"] == {"capacity": 1, "worker_redelivery": 2}
+    assert station["retry_wait"] == 11 and station["continuation"]["total"] == 53
+    assert result["order"]["attempts"] == 2
+    assert result["versions"][result["current"]["configuration"]]["attempts"] == 2
+    benchmark = result["benchmark"]
+    case = benchmark["tasks"]["search"]
+    assert case["selected"] and case["attempts"] == 3 and case["trials"] == 1
+    assert case["run"] == "trial" and case["source"] == RUN
+    assert case["baseline"]["max_retries"]["value"] == 3
+    assert benchmark["current"]["max_tokens"]["pass"] is None
+    assert benchmark["current"]["max_retries"]["pass"] is False
+    assert "changes" not in benchmark
+    # WHEN only the approved plan differs THEN show scores without computing a delta
+    trial = records[store.record_path("runs", "trial")]
+    trial["approval_digest"] = "different"
+    comparison = entry.call("run_engineer", {"run_id": "trial"})["data"]["benchmark"]
+    assert "previous" in comparison and "changes" not in comparison

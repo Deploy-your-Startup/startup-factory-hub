@@ -141,3 +141,58 @@ A changed base requires a new proposal. Existing attempts remain unchanged.
 Coverage includes tests/native/test_coach_contracts.py (both files, failed
 permission changes and stale proposals), tests/native/tool_gate_live.py (real
 Windmill decisions) and tests/requirement-report-browser.cjs (mobile and desktop).
+
+### Measuring line changes
+
+Open **Factory Engineer** on a completed or stopped feature attempt. **Station details
+across this order** includes every recorded terminal attempt with the same order ID.
+**Line versions** groups the same project and factory by the saved flow fingerprint.
+Trials are separate. A first pass means an initial attempt completed without rework.
+A station pass counts the first visit per attempt with a pass outcome. Questions,
+revisions, rework, model recovery and worker redelivery are distinct signals.
+Per-success means include retries and show how many successful orders have complete
+measurements. A missing predecessor excludes the order from that version’s mean.
+
+Windmill supplies scoped resources, jobs and scheduling. The Hub joins receipts
+to visits because a resumed model can span two native jobs and a successful job
+can still request changes. The Engineer receives summaries without prompts, raw
+errors or credentials. With the pinned Codex 0.167.0, the adapter requests experimental raw events.
+It drops raw items at the input boundary and reads usage only for the matching
+thread and turn. The ordinary thread total is a fallback. The adapter waits
+at most one second within the request deadline and never answers a tool for
+accounting. Recheck this experimental contract when updating Codex.
+A model reported at Codex thread start can be superseded
+by a reroute. Older receipts cannot reliably distinguish requested and reported
+models. Model time includes adapter overhead. Resumed usage covers all recorded
+calls after recovery, not just the first fallback request. Missing usage remains
+unknown. Only recorded receipts count towards measurement coverage.
+
+Add an optional benchmark under the existing feature in the startup’s factory.yaml.
+Keep the existing start, stations and transitions.
+
+```yaml
+workflows:
+  feature:
+    benchmark:
+      tasks:
+        empty_search: Show a useful empty state when search returns no matches
+      scorers:
+        min_linked_percent: 100
+        max_rework: 0
+        max_retries: 1
+        max_interventions: 3
+        max_tokens: 300000
+        max_seconds: 900
+```
+
+Task names identify exact order text. Use a matching original order, review a
+proposal and start a separate trial from that order to reuse the task and Git base.
+Repeat for each named case. The task list scores the latest trial and its original source per named task,
+or the latest recorded attempt when there is no trial.
+The current thresholds apply to both sides. By default the report checks completion,
+zero rework and 100 percent assignment. A link does not establish test quality.
+Retries count model continuations and worker redeliveries. Thresholds are inclusive.
+Unknown values cannot pass. Deltas require the same approved plan digest, entry
+point, base, task and evaluable evidence. Different plans remain side by side.
+Scorers never execute commands, approve work or change delivery. A proposal and
+each trial still need an operator. Review the evidence before applying changes.

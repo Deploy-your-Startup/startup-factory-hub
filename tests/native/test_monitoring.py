@@ -153,3 +153,23 @@ def test_late_codex_usage_stays_bound_to_the_turn():
     assert trailing_usage(client, "t", "a", time.monotonic()+1) == {"inputTokens": 7}
     client.incoming.put(None)
     assert trailing_usage(client, "t", "a", time.monotonic()+1) is None
+
+
+def test_codex_usage_after_tool_dispatch():
+    import collections
+    import queue
+    import threading
+    import time
+    from windmill_factory.codex_client import Client, trailing_usage
+
+    # GIVEN the external server reports usage after the tool request
+    client = Client.__new__(Client)
+    client.events = collections.deque()
+    client.incoming = queue.Queue()
+    event = dict(method="rawResponse/completed", params=dict(
+        threadId="t", turnId="a", usage={"inputTokens": 91}))
+    timer = threading.Timer(0.25, client.incoming.put, args=(event,))
+    timer.start()
+    # WHEN collecting the final receipt THEN keep it without executing a tool
+    assert trailing_usage(client, "t", "a", time.monotonic()+2) == {"inputTokens": 91}
+    timer.join()

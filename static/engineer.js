@@ -13,7 +13,84 @@ function node(tag, text) {
   return el;
 }
 
-function render(run, {current, previous, findings, trial, history}) {
+function details(title) {
+  const section = node('details', '');
+  section.append(node('summary', title));
+  return section;
+}
+
+const counts = items => Object.entries(items).map(([key, n]) => key + ' × ' + n).join(', ');
+const value = number => number == null ? 'Unknown' : Number(number.toFixed(4)).toLocaleString('en-GB');
+function usageText(data) {
+  if (!data.measured) return data.calls ? '0 / ' + data.calls + ' calls measured · Tokens unknown' : 'No recorded model calls';
+  const tokens = data.total == null ? 'Partial · ' + value(data.known_tokens) + ' known' : value(data.total);
+  return data.measured + ' / ' + data.calls + ' calls measured · ' + tokens + ' tokens';
+}
+
+function breakdown(title, data) {
+  const section = details(title);
+  section.append(node('p', data.completed + ' / ' + data.attempts + ' attempts completed · ' +
+    data.first_pass + ' / ' + data.first_attempts + ' initial attempts passed without rework'),
+    node('p', usageText(data)), node('p', 'Estimated API cost (USD) · ' + value(data.api_usd) +
+      ' · Reported (USD) · ' + value(data.reported_usd)),
+    node('p', 'Rework · ' + value(data.rework) + ' · Human decisions · ' + value(data.interventions)));
+  if (data.successful_orders) {
+    for (const [key, metric] of Object.entries(data.per_success)) {
+      section.append(node('p', (key === 'total' ? 'Tokens' : key === 'api_usd' ? 'API USD' : 'Reported USD') +
+        ' per successful order · ' + value(metric.mean) + ' · ' + metric.samples + ' / ' +
+        data.successful_orders + ' measured'));
+    }
+  }
+  if (data.missing_visits) section.append(node('p', 'Some visit records are missing.'));
+  if (counts(data.stops)) section.append(node('p', 'Stopped at · ' + counts(data.stops)));
+  for (const [stage, s] of Object.entries(data.stations)) {
+    const visit = details(stage + ' · ' + s.visits + ' visits · ' + s.calls + ' calls');
+    visit.append(node('p', s.first_pass + ' / ' + s.attempts + ' passed on first visit · ' +
+      value(s.visit_seconds) + ' s at station'), node('p', usageText(s)), node('p', 'Model time · ' + value(s.seconds) +
+      ' s · Estimated API cost (USD) · ' + value(s.api_usd)));
+    for (const [label, items] of [['Outcomes', s.outcomes], ['Problems', s.problems], ['Retries', s.retries],
+        ['Call issues', s.call_issues], ['Requested models', s.requested], ['Reported models', s.reported],
+        ['Legacy model records', s.legacy_models]]) {
+      if (counts(items)) visit.append(node('p', label + ' · ' + counts(items)));
+    }
+    if (s.continuation.calls || s.retry_wait) visit.append(node('p', 'Retry wait · ' + value(s.retry_wait) +
+      ' s · Resumed work · ' + usageText(s.continuation) + ' · ' + value(s.continuation.seconds) + ' s'));
+    section.append(visit);
+  }
+  return section;
+}
+
+function scores(report) {
+  const section = details('Benchmark results');
+  const status = item => item.pass == null ? 'Unknown' : (item.pass ? 'Pass' : 'Miss') +
+    ' (' + (typeof item.value === 'number' ? value(item.value) : item.value) + ')';
+  const label = key => key.replaceAll('_', ' ');
+  for (const [name, task] of Object.entries(report.tasks)) {
+    section.append(node('p', name + (task.selected ? ' · Selected task' : '') +
+      ' · ' + task.attempts + ' attempts · ' + task.trials + ' trials'));
+    if (task.run) {
+      const pair = details((task.trials ? 'Latest trial ' : 'Latest attempt ') + task.run);
+      if (task.source) pair.append(node('p', 'Source ' + task.source +
+        (task.comparable ? ' · Matched' : ' · Separate evidence only')));
+      for (const [key, row] of Object.entries(task.scores)) {
+        pair.append(node('p', label(key) + ' · ' + (task.baseline ? status(task.baseline[key]) + ' → ' : '') + status(row)));
+      }
+      section.append(pair);
+    }
+  }
+  for (const [key, row] of Object.entries(report.current)) {
+    section.append(node('p', label(key) + (row.threshold == null ? '' : ' · ' + row.threshold) +
+      ' · ' + (report.previous ? status(report.previous[key]) + ' → ' : '') + status(row)));
+  }
+  if (report.comparable) {
+    section.append(node('p', 'Change from baseline · ' + Object.entries(report.changes)
+      .map(([k, v]) => k.replaceAll('_', ' ') + ' ' + (v > 0 ? '+' : '') + value(v)).join(' · ')));
+  } else section.append(node('p', 'No matched task, base, plan and evidence for a direct comparison.'));
+  section.append(node('p', 'Advisory only. Review assertions and run a separate trial before adopting a change.'));
+  return section;
+}
+
+function render(run, {current, previous, findings, trial, history, order, versions, benchmark}) {
   const metrics = node('table', '');
   const header = metrics.insertRow();
   header.append(node('th', 'Run evidence'));
@@ -65,7 +142,7 @@ function render(run, {current, previous, findings, trial, history}) {
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
     body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),
-      node('p', history.attempts + ' attempts · ' + stopped + ' stopped · ' +
+      node('p', history.attempts + (history.attempts === 1 ? ' attempt · ' : ' attempts · ') + stopped + ' stopped · ' +
         (history.decisions ?? 'Unknown') + ' human decisions'));
   }
   const evidence = node('details', '');
@@ -73,6 +150,17 @@ function render(run, {current, previous, findings, trial, history}) {
     node('p', previous && trial ? 'Same task and base. Plans and scenario sets may differ. This is a separate trial.' :
       previous ? 'Same task, plan and base. Historical attempts may differ in several settings.' :
       'No comparable completed predecessor for this task, plan and base.'));
+  if (current.usage) body.append(node('p', usageText(current.usage)));
+  if (benchmark) body.append(scores(benchmark));
+  if (order) body.append(breakdown('Station details across this order', order));
+  if (versions && Object.keys(versions).length) {
+    const lines = details('Line versions · excluding trials');
+    for (const [id, data] of Object.entries(versions)) {
+      lines.append(breakdown(id.slice(0, 12) + (id === current.configuration ? ' · Current' : '') +
+        ' · ' + data.attempts + ' attempts', data));
+    }
+    body.append(lines);
+  }
   body.append(evidence, setup);
 }
 

@@ -373,7 +373,10 @@ def test_engineer_proposes_both_git_files_without_changing_permissions(workspace
     session = coach.discuss("Check group isolation", **request)
     proposal = session["proposal"]
     assert not proposal["error"]
-    assert workspace.context["engineer"]["current"]["duration"] == 4
+    diagnosis = workspace.context["engineer"]
+    assert diagnosis["current"]["duration"] == 4
+    assert diagnosis["benchmark"]["current"]["max_rework"]["pass"] is False
+    assert diagnosis["order"]["attempts"] == 1
     assert "b/factory-interface.yaml" in proposal["diff"] and "b/factory.yaml" in proposal["diff"]
     assert core.git(repo, "rev-parse", "HEAD") == sha
     assert coach.for_order(core.get("factories", "hall"), session["id"], proposal["id"])

@@ -18,6 +18,8 @@ trap cleanup EXIT
 PYTHONPATH=scripts python3 -c \
   'from compose_admin import bootstrap; from pathlib import Path; import sys; bootstrap(sys.argv[2:], Path(sys.argv[1]))' \
   "$FACTORY_DATA_DIR/admin-password" "${compose[@]}"
+docker run --rm --network none -i --entrypoint /opt/factory/.venv/bin/python \
+  "$("${compose[@]}" images -q worker | head -1)" - < tests/native/codex_receipt.py
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password

@@ -102,19 +102,26 @@ def write(path, data):
     os.replace(temporary, path)
 
 
-def measure(directory, provider, catalog, request):
+def measure(directory, provider, catalog, request, *, retry=None):
     path = directory / (uuid.uuid4().hex + ".json")
     protocol = provider.get("protocol", "openai")
     entry = dict(
         id=path.stem, protocol=protocol, model=provider["model"], state="pending", started=time.time()
     )
+    entry["requested_model"] = entry["model"]
+    if retry:
+        entry["retry_reason"] = retry
     directory.mkdir(parents=True, exist_ok=True)
     write(path, entry)
     started = time.monotonic()
     try:
         response = request()
-    except Exception:
-        entry.update(state="failed")
+    except Exception as error:
+        from . import recovery
+        reason = "capacity" if isinstance(error, recovery.Capacity) else (
+            "timeout" if isinstance(error, (TimeoutError, recovery.ResponseTimeout)) else "provider"
+        )
+        entry.update(state="failed", failure=reason)
         raise
     else:
         # These adapters start an ephemeral thread or a non-persistent CLI per completion.
@@ -123,8 +130,10 @@ def measure(directory, provider, catalog, request):
         raw = response.get("usage")
         model = response.get("model")
         if isinstance(model, str) and 0 < len(model) <= 160:
-            entry["model"] = model
+            entry["model"] = entry["reported_model"] = model
         counts = tokens(raw, protocol)
+        if not counts:
+            entry["usage_issue"] = "missing" if raw is None else "invalid"
         reported = response.get("total_cost_usd")
         if isinstance(raw, dict):
             reported = raw.get("cost", reported)

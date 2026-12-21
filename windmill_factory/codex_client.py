@@ -90,7 +90,15 @@ class Client:
         try:
             for line in self.process.stdout:
                 try:
-                    self.incoming.put(json.loads(line))
+                    event = json.loads(line)
+                    # Raw item notifications may include prompts or private reasoning.
+                    # Only the completion receipt is needed before a tool returns.
+                    if event.get("method") == "rawResponseItem/completed":
+                        continue
+                    if event.get("method") == "rawResponse/completed":
+                        params = event.get("params", {})
+                        event["params"] = {key: params.get(key) for key in ("threadId", "turnId", "usage")}
+                    self.incoming.put(event)
                 except ValueError:
                     continue
         finally:
@@ -204,15 +212,20 @@ def models(provider, *, efforts=None):
 
 def turn_usage(event, thread, turn):
     params = event.get("params", {})
-    if (event.get("method") == "thread/tokenUsage/updated"
-            and params.get("threadId") == thread and params.get("turnId") == turn):
+    if params.get("threadId") != thread or params.get("turnId") != turn:
+        return None
+    # In 0.167 the thread total can be deferred until after tool resolution.
+    # Each request uses one ephemeral thread. Never add both receipts.
+    if event.get("method") == "rawResponse/completed":
+        return params.get("usage")
+    if event.get("method") == "thread/tokenUsage/updated":
         return (params.get("tokenUsage") or {}).get("total")
 
 
 def trailing_usage(client, thread, turn, deadline):
     # A tool request can race the usage notification. This client is about to close.
     # Never acknowledge or execute a tool, or turn a missing metric into a failed call.
-    until = min(deadline, time.monotonic() + 0.1)
+    until = min(deadline, time.monotonic() + 1.0)
     while (remaining := until - time.monotonic()) > 0:
         try:
             event = client.event(remaining)
@@ -230,12 +243,13 @@ def completion(provider, payload, *, write_workspace=None):
     history = [m for m in payload["messages"] if m["role"] != "system"]
     with Client(provider["oauth_id"]) as client:
         require_account(client)
-        thread = client.request(
+        started = client.request(
             "thread/start",
             {
                 "model": provider["model"],
                 "modelProvider": "openai",
                 "ephemeral": True,
+                "experimentalRawEvents": True,
                 "approvalPolicy": "never",
                 "sandbox": "workspace-write" if write_workspace else "read-only",
                 **({"cwd": str(write_workspace)} if write_workspace else {}),
@@ -256,7 +270,10 @@ def completion(provider, payload, *, write_workspace=None):
                     for name, t in tools.items()
                 ],
             },
-        )["thread"]["id"]
+        )
+        thread = started["thread"]["id"]
+        # The server resolves model aliases at thread start. A reroute can supersede it.
+        resolved = started.get("model")
         turn = client.request(
             "turn/start",
             {
@@ -278,6 +295,9 @@ def completion(provider, payload, *, write_workspace=None):
             event = client.event(remaining)
             params = event.get("params", {})
             method = event.get("method")
+            if (method == "model/rerouted" and params.get("threadId") == thread
+                    and params.get("turnId") == turn):
+                resolved = params.get("toModel")
             usage = turn_usage(event, thread, turn) or usage
             if "id" in event and method:
                 if (
@@ -289,7 +309,7 @@ def completion(provider, payload, *, write_workspace=None):
                 ):
                     # Return control to the existing Factory tool loop without executing anything here.
                     return {
-                        "usage": usage or trailing_usage(client, thread, turn, deadline),
+                        "model": resolved, "usage": usage or trailing_usage(client, thread, turn, deadline),
                         "choices": [
                             {
                                 "message": {
@@ -315,7 +335,7 @@ def completion(provider, payload, *, write_workspace=None):
                     from .tool_gate import unavailable
                     denied = unavailable(params["callId"], params.get("tool", "unknown"))
                     message = {"role": "assistant", "content": None, "tool_calls": [denied]}
-                    return {"usage": usage or trailing_usage(client, thread, turn, deadline), "choices": [{"message": message}]}
+                    return {"model": resolved, "usage": usage or trailing_usage(client, thread, turn, deadline), "choices": [{"message": message}]}
                 raise ValueError("Codex requested a tool that has not been approved.")
             if params.get("threadId") != thread:
                 continue
@@ -333,6 +353,6 @@ def completion(provider, payload, *, write_workspace=None):
                         "Codex could not complete the model response. Please try again."
                     )
                 return {
-                    "usage": usage or trailing_usage(client, thread, turn, deadline),
+                    "model": resolved, "usage": usage or trailing_usage(client, thread, turn, deadline),
                     "choices": [{"message": {"role": "assistant", "content": "\n".join(content)}}],
                 }
