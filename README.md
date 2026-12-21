@@ -695,6 +695,10 @@ default** opens the settings for new orders and attempts of this factory.
 [configuration guide](docs/station-contracts.md) explains how to version the line
 in the portfolio or in the startup and how the settings work together.
 
+## Private Kubernetes pilot
+
+See [offline command runners](deploy/runners/README.md) for the optional synthetic server test. Local Compose keeps its existing execution path.
+
 ## Persistent workers with Docker Compose
 
 ```sh

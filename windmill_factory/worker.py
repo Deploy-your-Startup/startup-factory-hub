@@ -13,9 +13,10 @@ import tempfile
 import time
 import uuid
 
-from windmill_factory import verification
+from windmill_factory import order_runner, verification
 
 
+ORDER = ContextVar("order", default=None)
 ENGINE = ContextVar("engine", default=None)
 SANDBOX = ContextVar("sandbox", default=None)
 WORKDIR = None
@@ -33,6 +34,8 @@ def clean_children():
 
 
 def shell(command, timeout=None):
+    if order_runner.enabled():
+        return order_runner.run(ORDER.get(), WORKDIR, command, timeout or TIMEOUT)
     if settings := SANDBOX.get():
         from .sandbox import run
         return run(WORKDIR, command, settings, timeout or TIMEOUT)
@@ -82,7 +85,7 @@ def run_action(key, action, revision=None):
 def job_engine():
     """Only materialize the private daemon on the first Docker CLI invocation."""
     root = Path("/run/factory-engines")
-    if SANDBOX.get() or not root.is_dir():
+    if order_runner.enabled() or SANDBOX.get() or not root.is_dir():
         yield
         return
     queue = Path(os.environ["FACTORY_DATA"]) / "sandbox-queue"
@@ -102,11 +105,13 @@ def job_engine():
 
 def main(config, model_request, *, script=None):
     settings = config.get("sandbox", {})
+    order = ORDER.set(config.get("tool_binding", {}).get("run_id"))
     token = SANDBOX.set(settings if settings.get("enabled") else None)
     try:
         with job_engine():
             return run_station(config, model_request, script)
     finally:
+        ORDER.reset(order)
         SANDBOX.reset(token)
 
 

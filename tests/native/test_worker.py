@@ -82,3 +82,60 @@ def test_specification_delivery_rejects_redirected_plan_directory(tmp_path):
     with pytest.raises(ValueError):
         save_plan_documents(work, "openspec/changes/demo", dict.fromkeys(PLAN_FILES, "Plan"))
     assert not (tmp_path / "changes").exists()
+
+
+def test_offline_order_boundary_fails_closed(tmp_path, monkeypatch):
+    import pytest
+
+    monkeypatch.setenv("FACTORY_KUBERNETES_RUNNERS", "1")
+    monkeypatch.setenv("FACTORY_DATA", str(tmp_path))
+    monkeypatch.setattr(worker, "WORKDIR", tmp_path)
+    with pytest.raises(RuntimeError, match="controller unavailable"):
+        worker.shell("touch leaked")
+    assert not (tmp_path / "leaked").exists()
+
+
+def test_order_workspace_transport(tmp_path):
+    """Run the actual pod program with its file protocol and a synthetic checkout."""
+    import json
+    import subprocess
+    import sys
+    from windmill_factory import order_workspace
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    (repo / ".git/config").write_text("private metadata")
+    (repo / "data").write_bytes(b"abc\x00")
+    request = dict(
+        files=order_workspace.snapshot(repo),
+        deadline=time.time() + 15,
+        command='test ! -e .git && test -z "$WM_TOKEN" && cp data result && chmod +x result',
+    )
+    completed = subprocess.run(
+        [sys.executable, "-I", "-S", order_workspace.__file__],
+        check=True,
+        env={"PATH": "/bin:/usr/bin", "WM_TOKEN": "fixture"},
+        text=True,
+        input=json.dumps(request),
+        capture_output=True,
+    )
+    result = json.loads(completed.stdout)
+    assert result["exit_code"] == 0
+    out = tmp_path / "out"
+    order_workspace.restore(out, result["files"])
+    assert (out / "result").read_bytes() == b"abc\x00"
+    assert (out / "result").stat().st_mode & 0o111
+    assert not (out / ".git").exists()
+
+
+def test_order_workspace_rejects_links_and_unsafe_results(tmp_path):
+    import pytest
+    from windmill_factory import order_workspace
+
+    (tmp_path / "link").symlink_to(tmp_path.parent)
+    with pytest.raises(ValueError):
+        order_workspace.snapshot(tmp_path)
+    for path in ("../escape", ".git/config", "/tmp/file", "sub/.GIT/hooks/hook"):
+        with pytest.raises(ValueError):
+            order_workspace.restore(tmp_path, {path: [False, ""]})

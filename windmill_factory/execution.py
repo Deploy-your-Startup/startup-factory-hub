@@ -21,6 +21,7 @@ from windmill_factory import (
     sessions,
     store,
     worker,
+    order_runner,
 )
 from windmill_factory.errors import ActionError
 
@@ -582,7 +583,7 @@ def _execute_stage(run_id, stage, job_id):
             config["tool_grants"] = run.get("tool_grants", [])
             config["sandbox"] = policy(graph.get("sandbox", {}), station.get("sandbox", {}))
             write_workspace = backend.model_write_workspace(run, stage, work)
-            if (config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None
+            if (order_runner.enabled() or config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None
                     or station.get("tool_policy")):
                 write_workspace = None
 
