@@ -1,6 +1,7 @@
 """Translate the station tool contract at the model-provider boundary."""
 
 import base64
+import os
 
 import httpx
 
@@ -25,7 +26,13 @@ def image_blocks(images, protocol):
 def chat_completion(provider, payload, *, write_workspace=None):
     from windmill_factory.browser_login import authorized
 
-    provider = authorized(provider)
+    private = os.environ.get("FACTORY_PRIVATE_CREDENTIALS") == "1"
+    if private:
+        if (provider.get("protocol") != "openai" or provider.get("base_url") != "http://127.0.0.1:9460/v1"
+                or provider.get("api_key") or provider.get("oauth_id")):
+            raise ValueError("Use the configured server model without a personal key.")
+    else:
+        provider = authorized(provider)
     if provider.get("protocol") == "codex":
         from windmill_factory.codex_client import completion
 
@@ -105,7 +112,7 @@ def chat_completion(provider, payload, *, write_workspace=None):
         if provider.get("effort"):
             body["reasoning_effort"] = provider["effort"]
         endpoint = "/chat/completions"
-    with httpx.Client(timeout=provider.get("timeout", 180)) as client:
+    with httpx.Client(timeout=provider.get("timeout", 180), trust_env=not private) as client:
         response = client.post(provider["base_url"].rstrip("/") + endpoint, headers=headers, json=body)
     if response.status_code >= 400:
         raise RuntimeError(

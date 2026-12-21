@@ -19,6 +19,42 @@ for (const name of ['state','run']) {
   if (actions.some(route => route.action === name && route.method === 'GET'))
     jobStarts.add(jobsBase + '/jobs/run_wait_result/p/f/factory/' + name);
 }
+const managed = process.env.FACTORY_PRIVATE_CREDENTIALS === '1';
+const disabled = new Set(['provider','discover_provider','existing_provider_models','use_existing',
+  'provider_models','connect_provider','preview_registered_models','register_provider','registered_models',
+  'default_provider','connect_slack','start_browser_login','browser_login_status','cancel_browser_login',
+  'browser_login_models','connect_browser_login','publish']);
+function rejectSecrets(value) {
+  if (!value || typeof value !== 'object') return;
+  for (const [key,item] of Object.entries(value)) {
+    if (/^(api_?key|(?:.*_)?token|password|secret|private_?key|authorization)$/i.test(key) && item)
+      throw Error();
+    if (['source','base_url'].includes(key) && typeof item === 'string' && /[@?#]/.test(item))
+      throw Error();
+    rejectSecrets(item);
+  }
+}
+async function managedRequest(req, pathname) {
+  if (req.url !== pathname || req.headers['content-encoding']) throw Error();
+  if (req.method === 'GET') {
+    for (const suffix of ['/jobs_u/get/', '/jobs_u/completed/get_result/']) {
+      const prefix = jobsBase + suffix;
+      if (pathname.startsWith(prefix) && /^[0-9a-f-]{36}$/.test(pathname.slice(prefix.length))) return;
+    }
+  }
+  if (req.method !== 'POST' || !jobStarts.has(pathname) || disabled.has(pathname.split('/').at(-1))) throw Error();
+  let text = '';
+  req.setEncoding('utf8');
+  for await (const chunk of req) {
+    text += chunk;
+    if (text.length > 2000000) throw Error();
+  }
+  const input = JSON.parse(text);
+  if (typeof input.payload !== 'string' || Object.keys(input).length !== 1) throw Error();
+  const payload = JSON.parse(input.payload);
+  rejectSecrets(payload);
+  return Buffer.from(JSON.stringify({payload:JSON.stringify(payload)}));
+}
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
 const server = http.createServer(async (req,res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -26,9 +62,17 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('Referrer-Policy','same-origin');
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
-  if (pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
+  if (!managed && pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
   if (pathname.startsWith('/api/')) {
-    const headers = {...req.headers,host:upstream.host};
+    let body;
+    if (managed) {
+      if (!req.headers.authorization && !localAccess) { res.writeHead(401);res.end();return; }
+      try { body = await managedRequest(req, pathname); }
+      catch { res.writeHead(403);res.end('Use server-managed credentials.');return; }
+    }
+    const headers = managed ? {host:upstream.host, authorization:req.headers.authorization || '',
+      'content-type':'application/json'} : {...req.headers,host:upstream.host};
+    if (body) headers['content-length'] = body.length;
     if (req.headers['x-factory-local'] === '1') {
       const expectedOrigin = 'http://' + req.headers.host;
       const originOK = req.method === 'POST' ? req.headers.origin === expectedOrigin :
@@ -50,10 +94,25 @@ const server = http.createServer(async (req,res) => {
     }
     const transport = upstream.protocol === 'https:' ? https : http;
     const proxy = transport.request(new URL(req.url, upstream), {method:req.method, headers}, response => {
+      if (managed && pathname.startsWith(jobsBase + '/jobs_u/get/')) {
+        let data = '';
+        response.setEncoding('utf8');
+        response.on('data', chunk => { data += chunk; });
+        response.on('end', () => {
+          try {
+            const {id,success,result} = JSON.parse(data);
+            res.writeHead(response.statusCode, {'Content-Type':'application/json','Cache-Control':'no-store'});
+            res.end(JSON.stringify({id,success,result}));
+          } catch { res.writeHead(502);res.end(); }
+        });
+        return;
+      }
       res.writeHead(response.statusCode,response.headers); response.pipe(res);
     });
     proxy.on('error', () => { if (!res.headersSent) res.writeHead(502); res.end('Windmill unavailable'); });
-    req.pipe(proxy); return;
+    if (managed) proxy.end(body);
+    else req.pipe(proxy);
+    return;
   }
   try {
     if (pathname === '/factory-config.json') {
