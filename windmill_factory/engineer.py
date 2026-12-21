@@ -32,6 +32,7 @@ def measure(run):
     models["default"] = run.get("provider", {}).get("model")
     return {
         **metrics,
+        "state": run["state"],
         "revision": report["revision"],
         "base": report["facts"]["base_revision"],
         "rule": report["rule"],
@@ -79,13 +80,13 @@ def attempt_history(run):
 
 
 def diagnose(run_id):
-    run = evidence.require_run(run_id)
+    run = evidence.require_run(run_id, allow_stopped=True)
     current = measure(run)
     previous = None
     trial = run.get("engineer_source")
     baseline = trial or run.get("parent_run_id")
     parent = evidence.record("runs", baseline) if baseline and evidence.KEY.fullmatch(baseline) else None
-    if (parent and parent["state"] == "completed" and parent["id"] != run_id
+    if (parent and (parent["state"] == "completed" or (trial and parent["state"] == "stopped")) and parent["id"] != run_id
             and factories.for_run(parent) == factories.for_run(run)
             and parent["project_id"] == run["project_id"]
             and (trial or factories.order_id(parent) == factories.order_id(run))
@@ -98,12 +99,26 @@ def diagnose(run_id):
             previous = candidate
     history = attempt_history(run)
     findings = []
+    if run["state"] == "stopped":
+        station = run["flow"]["stations"].get(run["stage"], {})
+        failure = run.get("previous") or {}
+        if failure.get("error_kind") == "turn_limit":
+            limit = station.get("agent_turns", run["flow"]["limits"].get("agent_turns"))
+            calls = f" ({limit} model calls)" if type(limit) is int else ""
+            findings.extend([
+                f'{run["stage"]} reached its turn limit{calls}.',
+                "Review the saved diff against the approved plan. Group related edits and reserve the last "
+                "calls for focused checks and the handoff. Compare a separate trial at the same limit.",
+            ])
+        else:
+            findings.append(f'Inspect the last outcome at {run["stage"]} and its exit conditions before retrying.')
+
     for stage, count in history["stops"].items():
         if count > 1:
             findings.append(f"Inspect {stage} before retrying. {count} attempts stopped there.")
     if current["issue"] or not current["total"]:
         findings.append("Recover missing plan or check evidence before judging coverage.")
-    if current["unresolved"]:
+    if current["unresolved"] and run["state"] == "completed":
         findings.append("Check missing test references and assertions for the unresolved scenarios.")
     if current["policy_denials"] or current["owner_denials"]:
         findings.append("Inspect denied requests and document available actions without broadening access.")
@@ -144,7 +159,7 @@ def validate(answer, before, existing_checks):
 
 def bind_trial(run, source_id):
     """Keep the original input, with fresh plan approval and no remote delivery."""
-    source = evidence.require_run(source_id)
+    source = evidence.require_run(source_id, allow_stopped=True)
     if (factories.for_run(source) != factories.for_run(run)
             or any(source.get(k) != run[k] for k in ("project_id", "task", "base_sha"))
             or source.get("run_inputs") or source.get("workflow_route")):

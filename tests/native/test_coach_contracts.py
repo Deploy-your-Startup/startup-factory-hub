@@ -393,7 +393,8 @@ def test_engineer_proposes_both_git_files_without_changing_permissions(workspace
     assert core.git(repo, "rev-parse", "HEAD") == sha
 
 
-def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path):
+@pytest.mark.parametrize("outcome", ["completed", "stopped"])
+def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path, outcome):
     from test_verification_evidence import Boundaries, local_workspace, project_at
     from windmill_factory import engineer
 
@@ -417,7 +418,7 @@ def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path):
         source = core.start_run(project["id"], "Group isolation", factory)
         run = core.get("runs", source["id"])
         assert run["flow"]["publish"]["mode"] == "branch"
-        run.update(state="completed", tool_grants=["old"])
+        run.update(state=outcome, tool_grants=["old"])
         core.put("runs", run["id"], run)
         proposal = coach.discuss("Check each scenario", run_id=run["id"], factory_id=factory, improve=True)
         assert not proposal["proposal"]["error"]

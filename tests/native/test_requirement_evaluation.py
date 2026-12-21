@@ -363,3 +363,23 @@ def test_engineer_counts_only_same_order_ancestors(factory, tmp_path):
     assert report["history"] == {"attempts": 3, "stops": {"review": 2}, "decisions": 2, "partial": True}
     assert report["current"]["marked"] == 1
     assert "review" in report["findings"][0]
+
+
+def test_channel_engineer_for_stopped_agent(factory, tmp_path):
+    from windmill_factory import channels, requirement_evaluation
+
+    # GIVEN a saved plan and an agent stop before verification
+    boundary, endpoint = factory
+    seed(tmp_path, endpoint)
+    run = boundary.records[store.record_path("runs", RUN)]
+    run.update(state="stopped", stage="implement", history=[], delivery=None,
+               previous={"error_kind": "turn_limit", "summary": "private detail"})
+    run["flow"]["stations"]["implement"] = {"kind": "agent", "agent_turns": 17}
+    before = json.dumps(run)
+    # WHEN a channel requests a diagnosis, THEN it uses the local limit and no raw failure details
+    message = " ".join(channels.stopped_report(run))
+    assert "17 model calls" in message and "private detail" not in message
+    assert "coverage unconfirmed" in message
+    assert json.dumps(run) == before
+    with pytest.raises(requirement_evaluation.ActionError):
+        requirement_evaluation.require_run(RUN)

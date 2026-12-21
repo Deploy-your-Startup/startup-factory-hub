@@ -28,6 +28,7 @@ function render(run, {current, previous, findings, trial, history}) {
   }
   const seconds = value => value == null ? null : Math.round(value) + ' s';
   const dollars = value => value == null ? null : '$' + value.toFixed(4);
+  row('Outcome', r => r.state);
   row('Scenarios in passing JUnit tests', r => r.total && r.marked != null ? r.marked + ' / ' + r.total : null);
   row('Assigned tests', r => r.total ? r.assigned + ' / ' + r.total : null);
   row('Rework rounds', r => r.rework);
@@ -76,9 +77,12 @@ function render(run, {current, previous, findings, trial, history}) {
 }
 
 export function updateEngineer(run, api) {
-  const id = run?.state === 'completed' && run.configuration?.flow?.storage !== 'records'
+  const id = ['completed', 'stopped'].includes(run?.state) && run.configuration?.flow?.storage !== 'records'
     && !run.id.startsWith('portfolio-') ? run.id : null;
   open.hidden = !id;
+  for (const name of ['requirement-report', 'review-comparison']) {
+    byId('engineer-' + name).hidden = run?.state !== 'completed';
+  }
   if (selected === id) return;
   selected = id;
   pending = null;

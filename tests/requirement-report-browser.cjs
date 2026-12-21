@@ -103,6 +103,17 @@ async function exercise(browser, url, evidence, width) {
       await dialog.getByText('The evaluations are currently unavailable.').waitFor();
       await dialog.getByRole('button', {name:'Close'}).click();
       await page.unroute(endpoint);
+      // A stopped run still exposes diagnosis while completed-only reports stay hidden.
+      await page.evaluate(async () => {
+        const {updateEngineer} = await import('/static/engineer.js');
+        updateEngineer({id:'stopped-example',state:'stopped'}, async () => ({
+          current:{state:'stopped',models:{},unresolved:[]}, findings:['Inspect the stop.']
+        }));
+      });
+      await page.locator('#engineer-open').click();
+      await engineer.getByText('Inspect the stop.').waitFor();
+      assert.ok(await page.locator('#engineer-requirement-report').isHidden());
+      assert.ok(await page.locator('#engineer-review-comparison').isHidden());
     }
     assert.deepEqual(errors, []);
   } finally {
