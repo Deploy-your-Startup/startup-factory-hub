@@ -125,7 +125,7 @@ read_project_input with the materialized file path. The delivery commit starts
 at the original project base. Private planning content never supplies the PR body.
 
 Use `outputs: {}` on the brief to approve a short summary without documents.
-Omitting outputs preserves the older three-document workflow. JSON outputs
+Omitting outputs also creates no documents. Historical attempts keep their original protocol. JSON outputs
 between adjacent stations retain their existing contract.
 
 The operator selects storage outside the startup. The default local backend

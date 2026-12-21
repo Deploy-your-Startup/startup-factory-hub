@@ -441,13 +441,13 @@ def start_run(
             human_events=[],
             human_wait_seconds=0,
             project_paths=list(project["allowed_paths"]),
-            spec_path=(f"plans/{run_id}" if plan_artifacts.declarations(flow["stations"]) is not None
+            spec_path=(f"plans/{run_id}" if flow.get("explicit") or plan_artifacts.declarations(flow["stations"]) is not None
                        else f"openspec/changes/factory-{run_id}"),
             approved_sha=None,
             stopped=False,
             published=False,
         )
-        if plan_artifacts.declarations(flow["stations"]) is not None:
+        if flow.get("explicit") or plan_artifacts.declarations(flow["stations"]) is not None:
             run["artifact_store"] = artifact_store.select(factory["id"], project)
             artifact_store.backend(run["artifact_store"])
         if coach_session:

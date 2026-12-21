@@ -210,6 +210,8 @@ def _advance(run_id, stage):
                 reason = graph.get("retry_labels", {}).get(quota, "The limit for the return path has been reached.")
             else:
                 run["transition_limits"][quota] = used + 1
+                if quota == "rework" and graph["stations"][target].get("operation") == "build":
+                    run["rework"] += 1
         transition = {
             "job_id": job_id, "visit_id": visit["id"], "source": stage, "outcome": status,
             "target": target, "time": time.time(),

@@ -397,6 +397,42 @@ complete file supplied by the startup template. The Hub can help configure a
 missing action interface. Older inherited configurations can be inspected for
 migration only. Commit the full graph before starting another order.
 
+The feature starts at the project's `start` station. Every transition,
+including a retry or a question, comes from the project file. Here is a
+complete local workflow using the project's `checks.test` command.
+
+```yaml
+version: 1
+workflows:
+  feature:
+    start: implement
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    limits: {rework: 1}
+    stations:
+      implement:
+        kind: agent
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        checks: [checks.test]
+        on: {pass: review, failed: implement}
+      review:
+        kind: agent
+        on: {pass: complete, revise: implement, questions: implement, failed: stop}
+```
+
+A failing check or a requested revision returns directly to the builder.
+The last successful review keeps the checked commit locally. A question
+suspends the order in Windmill. The answer resumes the declared route.
+
+Omit publication to run without delivery. Local and remote delivery require
+verification of the exact candidate. Remote publication also requires an
+explicit handoff. The Hub rejects unknown operations, unbounded cycles,
+unreachable stations, skipped declared gates and unsafe write paths.
+An omitted planning output creates no files. To use OpenSpec or a custom
+format, [declare the files or directories and their consumers](docs/adr/0010-station-inputs-and-outputs.md).
+Old attempts keep their saved graph and planning format.
+
 See the [complete maintenance example](examples/maintenance/factory.yaml).
 Every station declares its kind and transitions. The engine validates them
 against its safety policy and binds the approved commands from the interface.

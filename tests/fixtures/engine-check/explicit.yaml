@@ -22,6 +22,10 @@ workflows:
       automatic: true
     stations:
       specify:
+        outputs:
+          proposal: {type: file, path: proposal.md}
+          tasks: {type: file, path: tasks.md}
+          scenarios: {type: directory, path: specs}
         label: Specify feature
         kind: agent
         crew: pair
@@ -48,6 +52,7 @@ workflows:
           questions: specify
           failed: stop
       plan_review:
+        inputs: [specify.proposal, specify.tasks, specify.scenarios]
         label: Plan review
         kind: agent
         'on':
@@ -56,6 +61,7 @@ workflows:
           questions: specify
           failed: stop
       approval:
+        inputs: [specify.proposal, specify.tasks, specify.scenarios]
         label: Approval
         kind: human
         'on':
@@ -63,6 +69,7 @@ workflows:
           revise: specify
           reject: stop
       implement:
+        inputs: [specify.proposal, specify.tasks, specify.scenarios]
         label: Implement
         kind: agent
         'on':

@@ -63,10 +63,42 @@ class Plans(SearchModel):
 def main():
     os.environ.update(WM_BASE_URL="http://windmill:8000", WM_WORKSPACE="gate-test",
                       WM_TOKEN=(DATA / "native-admin-token").read_text().strip())
-    with ThreadingHTTPServer(("127.0.0.1", PORT), Plans) as model:
+    handler = SearchModel if sys.argv[1] == "direct" else Plans
+    with ThreadingHTTPServer(("127.0.0.1", PORT), handler) as model:
         model.drafts, model.calls = 0, []
         threading.Thread(target=model.serve_forever, daemon=True).start()
-        if sys.argv[1] == "prepare":
+        if sys.argv[1] == "direct":
+            call("connect_provider", value=dict(name="Direct fixture", protocol="openai", model="fixture",
+                                                base_url=f"http://127.0.0.1:{PORT}/v1", api_key="synthetic"))
+            folder = Path(tempfile.mkdtemp(dir=DATA))
+            repo = make_repo(folder, "search")
+            (repo / "factory.yaml").write_text("""version: 1
+workflows:
+  feature:
+    start: implement
+    publish: {mode: local, automatic: false, draft: true, target: main}
+    stations:
+      implement:
+        kind: agent
+        on: {pass: verify, failed: stop}
+      verify:
+        kind: script
+        checks: [checks.empty_state, checks.test]
+        on: {pass: review, failed: implement}
+      review:
+        kind: agent
+        on: {pass: complete, revise: implement, failed: stop}
+""")
+            core.git(repo, "commit", "-am", "Start directly with implementation")
+            factory = connect(repo, folder.name)
+            run = call("new_run", value={"factory_id": factory, "task": "Show empty results with rework"})
+            final = until(run["id"], {"completed", "stopped", "awaiting_approval"})
+            assert final["state"] == "completed", final.get("error")
+            assert [edge["source"] for edge in final["transitions"]] == [
+                "implement", "verify", "implement", "verify", "review"]
+            assert final["delivery"]["sha"] and not final["approved_sha"] and not final.get("plan_snapshot")
+            print("PASS direct build, failed checks, rebuild, verification, independent review and local result")
+        elif sys.argv[1] == "prepare":
             call("connect_provider", value=dict(name="Planning fixture", protocol="openai", model="fixture",
                                                 base_url=f"http://127.0.0.1:{PORT}/v1", api_key="synthetic"))
             folder = Path(tempfile.mkdtemp(dir=DATA))

@@ -420,9 +420,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         harness["delivery_notes"] = read_blob(repo, ref, harness["resources"][notes]["path"])
         if len(harness["delivery_notes"]) > 8000:
             raise ValueError("PR notes are limited to 8000 characters.")
-    primary_check = layout.aliases(flow["stations"])[layout.BUILTIN["primary_check"]]
-    verify = flow["stations"][primary_check]
-    verify.setdefault("checks", ["checks.test"])
+    primary_check = layout.aliases(flow["stations"]).get("verify")
+    if not flow.get("explicit"):
+        flow["stations"][primary_check].setdefault("checks", ["checks.test"])
     station_actions = {
         stage: station.get("setup", []) + station["checks"]
         for stage, station in flow["stations"].items() if "checks" in station
@@ -440,20 +440,20 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         key for key, action in harness["actions"].items()
         if key.startswith("checks.") and key not in ids and not (key in check_catalog and action.get("selectable"))
     ]
-    if unused:
+    if unused and not flow.get("explicit"):
         raise ValueError("Checks not assigned to any station: " + ", ".join(unused))
     return layout.resolve_feature(flow, defaults), {
         **harness,
         "sha": ref,
         "base_sha": sha,
-        "selected": station_actions[primary_check],
+        "selected": station_actions.get(primary_check, []),
         "station_commands": {
             stage: [shlex.join(harness["actions"][key]["argv"]) for key in selected]
             for stage, selected in station_actions.items()
         },
         "check_catalog": check_catalog,
         "inherited_checks": list(project_checks),
-        **({"station_actions": station_actions} if len(station_actions) > 1 else {}),
+        **({"station_actions": station_actions} if len(station_actions) > 1 or not primary_check else {}),
         "commands": [shlex.join(harness["actions"][key]["argv"]) for key in ids],
     }
 
