@@ -1,6 +1,7 @@
 import {releaseStatus} from './run-status.js';
 import {navigateMonitoring,navigatePlot,navigateHome} from './board-navigation.js';
 import {activeDestination} from './home-ui.js';
+import {clearInsights,insightCards,renderInsights} from './monitoring-insights.js';
 import {checkIdea, prepareIdeaOrder} from './idea-handoff.js';
 const $=id=>document.getElementById(id);
 const node=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;};
@@ -60,7 +61,7 @@ export function updateWorkspace(){
  }
  const scopes=JSON.stringify(state.factories.map(f=>[f.id,f.name]));if(scopes!==scopeSignature){scopeSignature=scopes;const old=$('monitor-scope').value;$('monitor-scope').replaceChildren(new Option('All factories',''),...state.factories.map(f=>new Option(f.name,f.id)));if(state.factories.some(f=>f.id===old))$('monitor-scope').value=old;
  else if(old){clearMonitoring();if(monitoring)loadMonitoring();}}
- if(monitoring&&Date.now()-lastReport>5000&&!monitorBusy)loadMonitoring();
+ if(monitoring&&Date.now()-lastReport>60000&&!monitorBusy)loadMonitoring();
 }
 function duration(value){if(value===null)return '—';if(value<60)return Math.round(value)+' s';if(value<3600)return (value/60).toLocaleString('en-GB',{maximumFractionDigits:1})+' min';return (value/3600).toLocaleString('en-GB',{maximumFractionDigits:1})+' h';}
 function average(m,format=duration){return m.mean===null?'No measurement':format(m.mean);}
@@ -106,6 +107,7 @@ export function showMonitoring(scope){
  return loadMonitoring();
 }
 function clearMonitoring(){
+ clearInsights();
  $('attempt-comparisons').hidden=true;
  delete $('monitor-attempts').dataset.signature;
  for(const id of ['monitor-cards','monitor-attempts','monitor-processes','monitor-factories','monitor-definitions']){
@@ -114,8 +116,11 @@ function clearMonitoring(){
 }
 async function loadMonitoring(){
  const generation=++reportGeneration;monitorBusy=true;$('monitor-error').textContent='';$('monitoring-page').setAttribute('aria-busy','true');
- try{const scope=$('monitor-scope').value;const data=await hooks.api('/monitoring'+(scope?'?factory_id='+encodeURIComponent(scope):''));if(generation!==reportGeneration||!monitoring)return;lastReport=Date.now();const s=data.summary;
-  $('monitor-cards').replaceChildren(card('Orders',s.orders,s.attempts+' attempts in total'),card('Results',s.completed,s.stopped+' stopped · '+s.working+' active · '+s.waiting+' waiting for humans'),card('Avg. time to result',average(s.lead_time),'Successful attempts · n = '+s.lead_time.samples),card('Avg. human interventions',average(s.human_interventions,v=>v.toLocaleString('en-GB',{maximumFractionDigits:1})),'Per successful attempt · n = '+s.human_interventions.samples),card('Success rate',s.success_rate===null?'—':Math.round(s.success_rate*100)+' %','Successful / completed attempts'),card('Avg. wait for humans',average(s.human_wait),'Successful attempts · n = '+s.human_wait.samples));
+ try{const scope=$('monitor-scope').value;const query=new URLSearchParams();if(scope)query.set('factory_id',scope);if($('monitor-period').value)query.set('days',$('monitor-period').value);const data=await hooks.api('/monitoring'+(query.size?'?'+query:''));if(generation!==reportGeneration||!monitoring)return;lastReport=Date.now();const s=data.summary;
+  $('monitor-cards').replaceChildren(...insightCards(data.insights).map(values=>card(...values)),
+   card('Avg. time to result',average(s.lead_time),'Successful attempts · n = '+s.lead_time.samples),
+   card('Avg. human interventions',average(s.human_interventions,v=>v.toLocaleString('en-GB',{maximumFractionDigits:1})),'Per successful attempt · Avg. wait '+average(s.human_wait)+' · '+s.waiting+' waiting now'));
+  renderInsights(data.insights,new Map(hooks.getContext().state.factories.map(f=>[f.id,f.name])));
   compareAttempts(data.comparisons||[]);
   const body=$('monitor-processes');body.replaceChildren();const max=Math.max(1,...s.processes.map(p=>p.duration.mean||0));
   for(const p of [...s.processes].sort((a,b)=>b.failures-a.failures || b.revisions-a.revisions)){const tr=document.createElement('tr');tr.append(node('th',p.label));const cell=node('td','');cell.append(node('span',average(p.duration)));const bar=node('i','','duration-bar');bar.style.width=(100*(p.duration.mean||0)/max)+'%';cell.append(bar);tr.append(cell,node('td',String(p.duration.samples)),node('td',String(p.visits)),node('td',String(p.failures)),node('td',String(p.revisions)),node('td',average(p.queue)));body.append(tr);}
@@ -196,6 +201,7 @@ export function initWorkspaceUi(value){
  $('new-factory').onclick=()=>openFactorySettings(true);
  $('drawer-monitoring').onclick=$('monitor-scope').onchange=()=>navigateMonitoring($('monitor-scope').value);
  $('monitor-refresh').onclick=loadMonitoring;
+ $('monitor-period').onchange=()=>{clearMonitoring();return loadMonitoring();};
  $('monitor-back').onclick=()=>{
   const id=$('monitor-scope').value;
   return id?navigatePlot({overview:true,factoryId:id}):navigateHome();

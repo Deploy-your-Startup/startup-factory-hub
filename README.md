@@ -11,7 +11,8 @@ rework and completion.
 [Engine and Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
 [English throughout · ADR 0008](docs/adr/0008-english-hub.md) ·
 [Import a portfolio and open production lines](docs/portfolio-pilot.md) ·
-[AI chooses images for a PR](docs/visual-scenes.md)
+[AI chooses images for a PR](docs/visual-scenes.md) ·
+[Monitoring and line improvement](docs/monitoring.md)
 
 ## Send a search function through the factory
 

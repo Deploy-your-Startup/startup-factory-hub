@@ -1,6 +1,7 @@
 """Measured statistics; missing historical evidence is excluded, never replaced with zero."""
 
 import math
+import time
 from collections import Counter, defaultdict
 
 
@@ -148,14 +149,14 @@ def summarize(runs, steps, labels):
     }
 
 
-def report(factory_id=None):
-    from windmill_factory import core, factories, factory_config
+def report(factory_id=None, days=None):
+    from windmill_factory import core, factories, factory_config, factory_insights
     import yaml
 
     if factory_id:
         factories.require(factory_id)
     all_factories = core.all_items("factories")
-    runs = core.all_items("runs")
+    runs = factory_insights.in_period(core.all_items("runs"), days, time.time())
     steps = core.all_items("steps")
     chosen = [f for f in all_factories if not factory_id or f["id"] == factory_id]
     ids = {f["id"] for f in chosen}
@@ -164,6 +165,8 @@ def report(factory_id=None):
     labels = {key: value["label"] for key, value in flow["stations"].items()}
     return {
         "factory_id": factory_id,
+        "days": days,
+        "insights": factory_insights.report(selected_runs, steps),
         "summary": summarize(selected_runs, steps, labels),
         "comparisons": comparisons(selected_runs, steps),
         "factories": [
@@ -175,6 +178,11 @@ def report(factory_id=None):
             for f in chosen
         ],
         "definitions": {
+            "period": "A period contains the orders whose first attempt started in it, with all their attempts.",
+            "tokens": "Input plus output tokens of recorded model calls. Cached input is part of the input. Calls without a usage receipt are counted as unmeasured, never as zero.",
+            "cost": "Estimated API price in US dollars from the price list saved with each run. Subscriptions can cost less. Compute and review time are not included.",
+            "delivery": "Delivered means the line completed. Tokens per delivered order include its failed attempts and use only fully measured orders. Merge, deployment and live use are not tracked here yet.",
+            "versions": "A line version is one exact configuration. Different orders ran on each version, so a difference is a reason for a trial on the same task, not proof.",
             "lead_time": "From receiving the order to the result branch, or to completion without delivery, including queue and human waiting time. Successful attempts only.",
             "process": "Execution time of completed station visits; queue and human waiting time are not included.",
             "human": "Answers, approvals and change requests per successful attempt. Answers carried over from earlier attempts are not counted again.",
