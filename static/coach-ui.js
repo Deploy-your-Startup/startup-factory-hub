@@ -196,7 +196,7 @@ export function initCoachUi(value){
 export async function openEngineer(run, findings) {
  const {factory,detail}=hooks.getContext();
  if(busy||openingSaved||!factory||factory.id!==run.factory_id||detail?.run.id!==run.id){
-  hooks.toast('Return to the completed run when the agent is available.');
+  hooks.toast('Return to the selected run when the agent is available.');
   return;
  }
  saveDraft();
@@ -207,7 +207,7 @@ export async function openEngineer(run, findings) {
  $('coach-context').textContent='Run '+run.id+' · Review the request and model before sending. Changes require approval.';
  $('coach-error').textContent='';
  $('coach-input').value=[
-  'Inspect the evidence for this completed run and the current project interface.',
+  'Inspect the evidence for this run and the current project interface.',
   ...findings,
   'Propose the smallest justified patch to factory.yaml and, if needed, new named actions in factory-interface.yaml using existing project commands.',
   'Append checks, enable a second review or refine station instructions. Preserve permissions, budgets, approvals and delivery. Explain missing evidence and how to compare the change.'

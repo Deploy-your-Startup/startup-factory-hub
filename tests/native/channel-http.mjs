@@ -44,7 +44,17 @@ try {
       for (let n=0;n<40;n++) {
         const last=await send();
         if (last.terminal) {
-          assert.deepEqual(last.actions,[]);
+          assert.deepEqual(last.actions.map(a=>a.label),['Factory Engineer']);
+          const click={action:last.actions[0].id,event:'inspect'};
+          await send({...click,text:'apply'},409);
+          const diagnostic=await send(click);
+          assert.equal(diagnostic.run,first.run);
+          assert.equal(diagnostic.terminal,true);
+          assert.match(diagnostic.text,/original run and line are unchanged/);
+          assert.deepEqual(diagnostic.actions,[]);
+          assert.deepEqual(await send(click),diagnostic);
+          assert.deepEqual(await send(),diagnostic);
+          await send({...click,event:'expired'},409);
           console.log('PASS client capability, second line, replay and terminal delivery');
           process.exit(0);
         }

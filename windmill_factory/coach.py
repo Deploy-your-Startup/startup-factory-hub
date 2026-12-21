@@ -597,10 +597,10 @@ def discuss(
             )
         initialize = initialize or (session.get("initialization", False) and not session.get("applied_revision"))
         improve = improve or session.get("improve", False)
-        if improve and (initialize or not factory_id or not run or run["state"] != "completed"
+        if improve and (initialize or not factory_id or not run or run["state"] not in {"completed", "stopped"}
                         or session.get("run_id") != run_id or factory["project_id"] != run["project_id"]
                         or (session_id and not session.get("improve"))):
-            raise ValueError("Start a separate improvement for the completed run and its original project.")
+            raise ValueError("Start a separate improvement for the selected run and its original project.")
         if initialize:
             if not factory_id or run_id or stage or not config.get("missing_files"):
                 raise ValueError("Initialization needs a connected startup with missing process files.")

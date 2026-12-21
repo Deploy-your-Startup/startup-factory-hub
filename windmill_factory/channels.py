@@ -5,7 +5,7 @@ import json
 
 from pydantic import BaseModel, Field
 
-from . import core, factories
+from . import core, engineer, factories
 from .errors import ActionError
 
 
@@ -25,7 +25,19 @@ def fingerprint(*parts):
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
-def present(run, submitted=None):
+def stopped_report(run):
+    # Only curated findings and counts cross the channel boundary. Never relay logs or prompts.
+    report = engineer.diagnose(run["id"])
+    current = report["current"]
+    lines = ["**Factory Engineer**", *report["findings"]]
+    if current["total"]:
+        lines.append(f'{current["total"]} approved scenarios · partial run · coverage unconfirmed')
+    lines.append("Open Factory Engineer in the Hub to review a proposed change and test it separately. "
+                 "The original run and line are unchanged.")
+    return lines
+
+
+def present(run, submitted=None, diagnosis=None):
     state = run["state"]
     station = run["flow"]["stations"].get(run["stage"], {})
     label = station.get("label", run["stage"])
@@ -39,7 +51,18 @@ def present(run, submitted=None):
         key = fingerprint(run["id"], gate, run.get("gate_digest"), name)
         actions[key] = dict(label=title, input=mode, operation=name)
 
-    if submitted and gate == submitted:
+    if terminal:
+        if state == "stopped" and run["flow"].get("storage") != "records":
+            add("diagnose", "Factory Engineer")
+            if diagnosis and diagnosis["action"] in actions:
+                lines.extend(diagnosis["lines"])
+                actions.clear()
+            else:
+                lines.append((run.get("previous") or {}).get("summary"))
+                lines.append("Inspect this stop without starting a new run or calling a model.")
+        else:
+            lines.extend([(run.get("previous") or {}).get("summary"), run.get("pr_url")])
+    elif submitted and gate == submitted:
         lines.append("Response received.")
     elif request.get("kind") == "questions" and gate:
         lines.append(request.get("summary"))
@@ -60,8 +83,6 @@ def present(run, submitted=None):
         for name in ("approve", "revise", "reject"):
             if name in outcomes:
                 add(name, name.capitalize(), "text" if name == "revise" else "button")
-    elif terminal:
-        lines.extend([(run.get("previous") or {}).get("summary"), run.get("pr_url")])
     elif state in {"budget_paused", "needs_input"}:
         lines.append("Open the Hub to review this request.")
     text = "\n\n".join(str(line) for line in lines if line)
@@ -88,7 +109,7 @@ def exchange(value):
         run = core.get("runs", record["run"])
         if not run or run.get("factory_id") != value.factory:
             raise ActionError(409)
-        view, actions = present(run, record.get("submitted"))
+        view, actions = present(run, record.get("submitted"), record.get("diagnosis"))
         if value.start or not (value.action or value.text):
             return view
         if not value.event:
@@ -99,10 +120,13 @@ def exchange(value):
         action = actions.get(value.action)
         if not action or bool(value.text.strip()) != (action["input"] == "text"):
             raise ActionError(409)
-        request = core.human_request(run)
-        core.decide(run["id"], action=action["operation"], digest=run.get("gate_digest"),
-                    question_id=request.get("step_id"), feedback=value.text)
-        record["submitted"] = run["gate_job_id"]
+        if action["operation"] == "diagnose":
+            record["diagnosis"] = {"action": value.action, "lines": stopped_report(run)}
+        else:
+            request = core.human_request(run)
+            core.decide(run["id"], action=action["operation"], digest=run.get("gate_digest"),
+                        question_id=request.get("step_id"), feedback=value.text)
+            record["submitted"] = run["gate_job_id"]
         record.setdefault("events", {})[event] = [value.actor, action["operation"]]
         core.put("conversations", key, record)
-        return present(run, record["submitted"])[0]
+        return present(run, record.get("submitted"), record.get("diagnosis"))[0]

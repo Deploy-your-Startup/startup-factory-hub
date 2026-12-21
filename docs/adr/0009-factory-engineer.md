@@ -1,4 +1,4 @@
-# ADR 0009 · Factory Engineer learns from completed feature orders
+# ADR 0009 · Factory Engineer learns from completed and stopped feature orders
 
 18 December 2026. Extends [ADR 0004](0004-factory-engine.md) and
 [ADR 0007](0007-project-harness.md).
@@ -13,7 +13,7 @@ without changing the order that produced it.
 ## Decision
 
 **Factory Engineer is the entry point for improving a production line after a
-feature order completes.** Diagnosis, proposal, trial and adoption are separate
+feature order completes or stops.** Diagnosis, proposal, trial and adoption are separate
 decisions. Opening the report starts no model session and changes no project files.
 
 Windmill runs the report action and orchestrates trials through the existing

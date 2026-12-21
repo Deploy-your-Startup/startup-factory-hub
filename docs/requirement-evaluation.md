@@ -109,7 +109,9 @@ synthetic data. The local search run does not measure how meaningful a real mode
 
 ## Factory Engineer
 
-Open **Factory Engineer** on a completed feature order. The local analysis reads the
+Open **Factory Engineer** on a completed or stopped feature order. A stopped order in a connected conversation offers the same action in its thread. The channel returns selected findings and a scenario count without model calls. For a turn limit, review saved changes and compare a trial at the same limit. Use the Hub for proposals, trials and adoption. Requirement evaluations still need a completed order.
+
+The local analysis reads the
 approved plan and test receipts again without starting an agent. It lists unresolved
 scenario IDs and measured rework, waiting, human decisions and model usage. Reported
 and estimated costs are separate. Missing or partial totals remain unknown. Tool

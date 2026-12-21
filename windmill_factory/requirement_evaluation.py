@@ -86,11 +86,11 @@ def record(table, key):
     return resource["value"] if resource else None
 
 
-def require_run(run_id):
+def require_run(run_id, *, allow_stopped=False):
     run = record("runs", run_id) if isinstance(run_id, str) and KEY.fullmatch(run_id) else None
-    if not run:
+    if not run or run.get("id") != run_id:
         raise ActionError(404)
-    if run["state"] != "completed":
+    if run["state"] != "completed" and not (allow_stopped and run["state"] == "stopped"):
         raise ActionError(409, "The evaluation is available for completed runs.")
     if (run.get("flow") or {}).get("storage") == "records":
         raise ActionError(409, "The evaluation needs a line with an approved Git plan.")
