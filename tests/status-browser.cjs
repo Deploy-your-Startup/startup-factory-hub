@@ -251,6 +251,7 @@ async function checkProcessLayout(page,state){
   delivery:{sha:'b'.repeat(40)},pr_url:'https://example.org/pull/1'};
  await page.locator('#stations [data-station="result"][data-state="passed"]').waitFor();
  assert.deepEqual(await paintedParts(),[...hull,'part-fins','part-nose'].sort());
+ assert.equal(await page.locator('#factory-hall .shell').count(),1);
  await page.locator('#factory-hall').screenshot({path:path.join(root,'.local/handoff-hall.png')});
 
  await page.locator('#factory-hall a[aria-label="Handoff"]').click();
