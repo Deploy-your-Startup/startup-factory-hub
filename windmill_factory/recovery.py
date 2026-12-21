@@ -15,6 +15,10 @@ class ResponseTimeout(ValueError):
     pass
 
 
+class ConnectionLost(ValueError):
+    """The model connection broke before the response had any effect."""
+
+
 class Continue(Exception):
     pass
 
@@ -50,6 +54,35 @@ def capacity(error):
     return any(
         w in text for w in ("at capacity", "serveroverloaded", "server overloaded", "model is overloaded")
     )
+
+
+CONNECTION_ERRORS = {"httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"}
+CONNECTION_WAITS = (2, 8)
+
+
+def connection(error):
+    """Only typed transport failures qualify. An HTTP status in the 4xx range is an answer, not an outage."""
+    info = error.get("codexErrorInfo") if isinstance(error, dict) else None
+    if not isinstance(info, dict) or len(info) != 1:
+        return False
+    kind, detail = next(iter(info.items()))
+    status = detail.get("httpStatusCode") if isinstance(detail, dict) else None
+    return kind in CONNECTION_ERRORS and not (isinstance(status, int) and 400 <= status < 500)
+
+
+def reconnect(seconds, call):
+    """Repeat a request that was lost in transit, within the time the station already has."""
+    deadline = time.monotonic() + seconds
+    repeated = False
+    for wait in CONNECTION_WAITS:
+        try:
+            return call(seconds, repeated)
+        except ConnectionLost:
+            if time.monotonic() + wait >= deadline:
+                raise
+        time.sleep(wait)
+        seconds, repeated = deadline - time.monotonic(), True
+    return call(seconds, repeated)
 
 
 def cooldown(provider):

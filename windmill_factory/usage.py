@@ -118,9 +118,13 @@ def measure(directory, provider, catalog, request, *, retry=None):
         response = request()
     except Exception as error:
         from . import recovery
-        reason = "capacity" if isinstance(error, recovery.Capacity) else (
-            "timeout" if isinstance(error, (TimeoutError, recovery.ResponseTimeout)) else "provider"
-        )
+        reason = "provider"
+        if isinstance(error, recovery.Capacity):
+            reason = "capacity"
+        elif isinstance(error, recovery.ConnectionLost):
+            reason = "connection"
+        elif isinstance(error, (TimeoutError, recovery.ResponseTimeout)):
+            reason = "timeout"
         entry.update(state="failed", failure=reason)
         raise
     else:

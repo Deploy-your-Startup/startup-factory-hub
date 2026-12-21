@@ -84,7 +84,7 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
     budgets.check(run)
 
-    def call(selected):
+    def send(selected, repeated):
         return usage.measure(
             core.DATA / "jobs" / step["id"] / "usage",
             selected,
@@ -93,7 +93,12 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
                 payload, {**selected, "_tool_gate": True}
                 if station.get("tool_policy") else selected, write_workspace=write_workspace,
             ),
-            retry=(step.get("recovery") or {}).get("reason"),
+            retry="connection" if repeated else (step.get("recovery") or {}).get("reason"),
+        )
+
+    def call(selected):
+        return recovery.reconnect(
+            selected["timeout"], lambda left, repeated: send({**selected, "timeout": left}, repeated)
         )
 
     if remaining:
