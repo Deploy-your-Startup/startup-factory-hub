@@ -9,7 +9,7 @@ import yaml
 from windmill_factory.line import TERMINALS, validate_graph
 
 
-BUILTIN = yaml.safe_load((Path(__file__).resolve().parents[1] / "factory.yaml").read_text())["workflow"]
+BUILTIN = yaml.safe_load((Path(__file__).with_name("legacy-v1.yaml")).read_text())["workflow"]
 SPECS = {item["role"]: item for item in BUILTIN["sequence"] + BUILTIN["side_stations"]}
 DEFAULTS = {item["option"]: item["enabled"] for item in SPECS.values() if "option" in item}
 OPTIONAL = {key for key, spec in SPECS.items() if "option" in spec}
@@ -171,6 +171,8 @@ def configure(base, changes, template):
         previous = stations.get(key) or retained.pop(key, None)
         if not previous:
             continue
+        if key == "result":
+            target["kind"] = previous["kind"]
         for field, value in previous.items():
             if field in {"number", "kind", "next", "role"}:
                 continue

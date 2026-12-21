@@ -200,3 +200,58 @@ def test_preview_is_optional_and_constrained(result, monkeypatch, tmp_path):
         with pytest.raises(ValueError):
             product_review.preview(json.dumps({"url": url}), sha)
     assert product_review.preview('{"url":"http://localhost:3000","expires":1}', sha) is None
+
+
+def test_explicit_project_and_agent_delivery():
+    from windmill_factory import blueprint, factory_config, feature_layout, flow, process_files
+
+    document = factory_config.parse((core.ROOT / "examples/maintenance/factory.yaml").read_text())
+    feature = document["workflows"]["feature"]
+    feature["publish"]["ci"] = ["Unit", "Browser"]
+    graph = contracts.overlay(process_files.dump(document), {})
+    assert graph["explicit"] and graph["stations"]["publish"]["kind"] == "agent"
+    assert graph == contracts.overlay(process_files.dump(blueprint.write(graph, {})), {})
+    resolved = feature_layout.resolve_feature(graph, core.FLOW)
+    compiled = json.dumps(flow.definition({"flow": resolved}))
+    assert compiled.index("engine_push") < compiled.index("engine_ci_check")
+    assert set(resolved["stations"]) == set(feature["stations"])
+    del feature["stations"]["verify"]
+    with pytest.raises(ValueError, match="verification checks"):
+        contracts.overlay(process_files.dump(document), core.FLOW)
+
+
+def test_publish_copy_is_required():
+    publication.validate_copy({"title": "Simple", "summary": "Description"})
+    for bad in ("", "a\nb", None):
+        with pytest.raises(ValueError):
+            publication.validate_copy({"title": bad, "summary": "Description"})
+
+
+def test_ci_requires_current_head_and_every_named_workflow(result):
+    from windmill_factory import github_ci
+
+    run, _ = result
+    run["flow"]["publish"] = {"ci": ["Unit", "Browser"]}
+    run["pr_url"] = "https://github.com/org/repo/pull/42"
+    head = {"sha": "def", "ref": run["branch"], "repo": {"full_name": "org/repo"}}
+    unit = dict(id=1, name="Unit", head_sha="def", head_branch=run["branch"], status="completed", conclusion="success")
+    rows = [unit, dict(unit, name="Browser", head_sha="old")]
+
+    def github(request):
+        assert request.headers["Authorization"] == "Bearer fixture"
+        if request.url.path.endswith("/42"):
+            return httpx.Response(200, json={"head": head})
+        assert request.url.params["head_sha"] == "def"
+        return httpx.Response(200, json={"workflow_runs": rows})
+
+    with httpx.Client(transport=httpx.MockTransport(github), headers={"Authorization": "Bearer fixture"}) as client:
+        def status():
+            return github_ci.observe(client, "org/repo", run)[0]
+
+        assert status() == "pending"
+        rows.append(dict(unit, name="Browser", conclusion="failure"))
+        assert status() == "failed"
+        rows.append(dict(unit, name="Browser", id=2))
+        assert status() == "passed"
+        head["sha"] = "replacement"
+        assert status() == "changed"

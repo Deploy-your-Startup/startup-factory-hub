@@ -44,14 +44,8 @@ material blockers justify another return. Respect the agreed acceptance environm
 Use questions only for an unresolved product choice that changes the outcome.""",
     "implement": """Implement the approved plan in context.spec_path, including meaningful tests.
 Read feedback and existing code before editing. Do not edit the approved plan.
-Use the approved scenario IDs exactly as written. For each automated test that actually asserts
-the behavior of an approved scenario, use the project's test runner to include a testcase-level
-JUnit property named factory.scenario with that ID in the configured report. For pytest, use
-record_property("factory.scenario", "SEARCH-EMPTY") with the actual scenario ID. Follow the
-project's existing check and reporting setup. The pytest xunit1 JUnit format also includes
-test source coordinates when the project chooses that format. If the runner cannot emit the property, record
-which test covers the ID in your summary. Do not manufacture test reports or attach an ID to a
-test that does not assert its behavior.
+Write ordinary project tests. Map approved scenario IDs to tests only in your internal summary.
+Keep automation metadata, preview workarounds and orchestration details out of shipped files.
 In a repair, read the findings and check evidence in context.previous or context.rework.
 Use the action, checked revision, outcome and report status to locate the failure. A zero exit code can accompany a failed report.
 Only edit paths in context.allowed_paths. Use the exact project verification commands in context.checks to test the current checkout. These commands can delegate to an isolated test environment. Report their actual results.

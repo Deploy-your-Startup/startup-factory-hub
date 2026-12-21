@@ -22,7 +22,7 @@ The `factory.yaml` makes the selection for each agent station.
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations:
@@ -100,7 +100,7 @@ shell command during implementation. At review the agent can only request
 
 ```yaml
 version: 1
-extends: hub
+# Fragment of the project workflow
 workflows:
   feature:
     stations:

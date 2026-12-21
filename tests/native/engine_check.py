@@ -110,6 +110,7 @@ def make_repo(parent, name, problem=None):
     git("init", "-b", "main")
     git("config", "user.email", "test@example.invalid")
     git("config", "user.name", "Factory engine fixture")
+    (repo / "explicit.yaml").replace(repo / "factory.yaml")
     if problem == "brief":
         file = repo / "factory.yaml"
         file.write_text(file.read_text().replace('draft_action: ""', 'draft_action: Draft ticket'))

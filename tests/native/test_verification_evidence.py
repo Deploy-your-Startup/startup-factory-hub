@@ -168,6 +168,10 @@ def connect_project(path, name, files, allowed_paths):
     core.git(path, "config", "user.name", "Factory Demo")
     core.git(path, "config", "user.email", "demo@example.invalid")
     files = {"factory.yaml": "version: 1\nextends: hub\nworkflows: {feature: {}}\n", **files}
+    from windmill_factory import blueprint, contracts, process_files
+
+    graph = contracts.overlay(files["factory.yaml"], core.FLOW)
+    files["factory.yaml"] = process_files.dump(blueprint.write(graph, {}))
     for filename, body in files.items():
         (path / filename).write_text(body)
     core.git(path, "add", ".")

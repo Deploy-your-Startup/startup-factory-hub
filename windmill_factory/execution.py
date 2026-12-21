@@ -129,6 +129,17 @@ def require_flow(run_id):
 
 
 def checkpoint(run_id, status, stage=None):
+    if status in ("publish_pr", "github_ci"):
+        from . import github_ci, publication
+
+        run = require_flow(run_id)
+        if (run["state"] != "completed" or not run["flow"]["publish"].get("ci")
+                or run.get("engineer_source") or run.get("release_decision", {}).get("target", "complete") != "complete"):
+            return {"finished": True, "status": "withheld"}
+        if status == "publish_pr":
+            published = publication.publish(run_id, automatic=True)
+            return {"pr_url": published.get("pr_url")}
+        return github_ci.check(run)
     if status == "cursor":
         run = require_flow(run_id)
         return {"stage": run["cursor"], "finished": run["state"] in {"completed", "stopped"}}

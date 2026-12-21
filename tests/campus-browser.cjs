@@ -6,7 +6,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const fixture = require('./native/fixture.cjs');
 const root = path.resolve(__dirname,'..');
 const flow = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),[
-  '-c','import json,yaml; print(json.dumps(yaml.safe_load(open("factory.yaml"))))'
+  '-c','import json,yaml; print(json.dumps(yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))))'
 ],{cwd:root,encoding:'utf8'}));
 const names = ['Kursplan','Atelier','Markthalle','Leselampe','Lastenrad','Kiezgarten','Klangbild','Nordlicht','Holz & Ton'];
 const factories = names.map((name,i)=>({name,id:'f'+i,project_id:'p'+i,configuration:flow}));

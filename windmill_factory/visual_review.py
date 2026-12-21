@@ -93,7 +93,7 @@ def attach(client, headers, repo, pr, run):
         raise ValueError("The image storage must be separate from the project.")
     sha = run["delivery"]["sha"]
     number = int(pr["number"])
-    marker = f"<!-- factory-screenshots:{sha} -->"
+    marker = f"## Visual review\nVerified commit `{sha}`"
     api = "https://api.github.com/repos/"
 
     def request(method, path, **kwargs):
@@ -129,7 +129,7 @@ def attach(client, headers, repo, pr, run):
             "message": f"Add review images for {repo}#{number} at {sha}", "tree": updated, "parents": [parent]
         })["sha"]
         request("PATCH", f"{target}/git/refs/heads/{branch}", json={"sha": commit, "force": False})
-    lines = [marker, "## Visual review", f"Verified commit `{sha}`", ""]
+    lines = [marker, ""]
     for pair in spec["screenshots"]:
         title = re.sub(r"([^\w .-])", r"\\\1", pair["title"])
         url = f"https://github.com/{target}/blob/{commit}/{folder}/{pair['id']}"

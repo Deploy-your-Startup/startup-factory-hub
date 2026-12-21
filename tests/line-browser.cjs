@@ -11,7 +11,7 @@ function graph(line = {}, rework = 3) {
   return JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c',`
 import json, sys, yaml
 from windmill_factory.line import configure
-template = yaml.safe_load(open('factory.yaml'))
+template = yaml.safe_load(open('windmill_factory/legacy-v1.yaml'))
 flow = configure(template, json.load(sys.stdin), template)
 flow["limits"]["rework"] = int(sys.argv[1])
 print(json.dumps(flow))

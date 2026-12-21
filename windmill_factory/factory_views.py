@@ -54,7 +54,7 @@ def write(path, key, view):
 
 def views(factories, links, render, *, initial):
     projects = {f["project_id"]: core.get("projects", f["project_id"]) for f in factories if f.get("project_id")}
-    inputs = [str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
+    inputs = ["explicit-v1", str(core.ROOT), core.CONFIG_PATH.read_text(), core.get("settings", "factory_configuration"),
               core.get("settings", "portfolio_workflow")]
     folder = core.DATA / "designer-views" / digest(store.workspace())
     with ThreadPoolExecutor(max_workers=8) as pool:
@@ -75,7 +75,12 @@ def views(factories, links, render, *, initial):
             view = read(path, key) if same or not head else None
             if view is None:
                 # A changed branch takes the normal fetch and contract validation path.
-                view = render(factory, link, mirrored=same or not head)
+                from .process_files import MissingBlueprint
+
+                try:
+                    view = render(factory, link, mirrored=same or not head)
+                except MissingBlueprint:
+                    continue
                 updated = core.get("projects", project["id"])
                 if not view.get("contract_error") and updated:
                     write(path, digest([inputs, factory, updated, link]), view)

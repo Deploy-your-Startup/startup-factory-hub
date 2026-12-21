@@ -79,6 +79,10 @@ def publication_migration(raw, legacy, defaults):
             if key not in explicit and prior[key] != defaults["publish"][key]]
 
 
+class MissingBlueprint(ValueError):
+    """The startup has no feature workflow."""
+
+
 def read(factory_id, *, mirrored=False):
     """Use only the startup's Git files; a missing file is an explicit setup draft."""
     factory = core.get("factories", factory_id) if factory_id else None
@@ -95,6 +99,8 @@ def read(factory_id, *, mirrored=False):
         snap = snapshot(project)
         core.command(["git", "-C", str(core.mirror(project)), "fetch", "--no-tags", snap["repo"], snap["sha"]])
     raw = snap["files"][contracts.PLAYBOOK]
+    if raw is None:
+        raise MissingBlueprint("Add factory.yaml from the startup template to enable this factory.")
     flow = contracts.overlay(raw, defaults)
     if project["sha"] != snap["sha"]:
         project["sha"] = snap["sha"]
@@ -142,13 +148,23 @@ def label_edit(raw, document, key, label):
 
 def patch_document(raw, before, after):
     """Change only edited fields, retaining other workflows and inherited defaults."""
-    document = factory_config.parse(raw) if raw else {"version": 1, "extends": "hub", "workflows": {"feature": {}}}
+    if raw is None:
+        raise MissingBlueprint("Add factory.yaml from the startup template first.")
+    document = factory_config.parse(raw)
     contracts.overlay(dump(document), factory_config.parse(core.CONFIG_PATH.read_text()))
     feature = document["workflows"]["feature"]
     for field in ("name", "storage", "project_access", "resources"):
         if before.get(field) != after.get(field):
             raise ValueError("Manage the name, storage, access rights and worker resources separately from process files.")
     workflows = document["workflows"]
+    if after.get("explicit") or (raw and "extends" not in document):
+        from . import blueprint
+
+        # Preserve unrelated workflows. Replace declared delivery routes as a unit.
+        for key in (before.get("routing") or {}).get("workflows", {}):
+            workflows.pop(key, None)
+        workflows.pop("integration", None)
+        return dump(blueprint.write(after, workflows))
     if before.get("integration_workflow") != after.get("integration_workflow"):
         if after.get("integration_workflow"):
             workflows["integration"] = copy.deepcopy(after["integration_workflow"])
@@ -254,8 +270,6 @@ def prepare(factory_id, content, scope="startup", *, baseline=None):
     after = factory_config.validate(content)
     files = {}
     raw = snap["files"][contracts.PLAYBOOK]
-    # Normal startup creation supplies these files. For an older repository the Hub
-    # can propose a minimal explicit initialization against its own engine defaults.
     updated = patch_document(raw, before, after)
     if raw is None or factory_config.parse(updated) != factory_config.parse(raw):
         files[contracts.PLAYBOOK] = updated

@@ -23,8 +23,8 @@ branches in a continuous world. Check the actual desktop and mobile views
 against the ADR and the [AI Factory reference](https://deploy-your-startup.com/ai-factory/)
 before release. Preserve the matte palette and simple line art. Avoid glossy restyling.
 
-- Put reusable defaults in the Hub's `factory.yaml`. Configure a startup's
-  choices in its `factory.yaml` and declare its commands and named resources
+- Keep the full workflow in the startup's `factory.yaml`. Ship starting workflows
+  in startup templates. Require a project workflow before starting an order and declare its commands and named resources
   in `factory-interface.yaml`. Never branch on a particular startup, account,
   repository name, task, provider customer or run ID.
 - Resolve and validate the contracts once per attempt. Use the same snapshot

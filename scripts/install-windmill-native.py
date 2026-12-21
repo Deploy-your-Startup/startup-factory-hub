@@ -114,7 +114,7 @@ if not identity.exists():
     identity.chmod(0o600)
 # Script hashes point at immutable domain code as well as immutable wrapper source.
 source_files = sorted((ROOT / "windmill_factory").glob("*.py")) + [
-    ROOT / "factory.yaml",
+    ROOT / "windmill_factory/legacy-v1.yaml",
     ROOT / "windmill/actions.json",
     ROOT / "scripts/git-askpass.py",
     ROOT / "sprowi/experiment-metrics.mjs",

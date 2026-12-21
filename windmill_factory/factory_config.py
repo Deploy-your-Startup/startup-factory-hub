@@ -288,6 +288,7 @@ def validate_flow(value):
         or set(value)
         - {
             "version",
+            "explicit",
             "name",
             "start",
             "limits",
@@ -352,6 +353,8 @@ def validate_flow(value):
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
             raise ValueError(f"{key} must be a whole number between {low} and {high} sein.")
+    if "explicit" in value and value["explicit"] is not True:
+        raise ValueError("Invalid explicit graph marker.")
     options = layout.choices(value.get("line", {}))
     expected = layout.topology(baseline, options)
     inactive = value.get("inactive_stations", {})
@@ -380,6 +383,12 @@ def validate_flow(value):
     layout.install_checks(expected, extra)
     for key, station in stations.items():
         old = expected[key]
+        if key == "result" and station.get("kind") == "agent" and value.get("explicit"):
+            if value.get("publish", {}).get("mode") != "pull_request":
+                raise ValueError("The publication agent needs pull_request mode.")
+            if any(station.get(field) for field in ("tools", "skills", "available_skills", "before", "after")):
+                raise ValueError("Publication is read-only. Only declared project inputs are allowed.")
+            old = {**old, "kind": "agent"}
         if not isinstance(station, dict) or set(station) - OPTIONS - {
             "number",
             "inherit_checks",

@@ -1,3 +1,4 @@
+# Historical editor schema for imports and role validation. Never start a run from this document.
 version: 1
 name: Startup Factory
 start: specify

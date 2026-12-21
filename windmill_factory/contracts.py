@@ -170,8 +170,13 @@ def overlay(raw, base):
         from .ideas import research_settings
 
         research_settings(value)
+        if "extends" not in value and "feature" in lines:
+            from . import blueprint
+
+            return blueprint.read(mapping(lines["feature"], "feature"),
+                                  {k: v for k, v in lines.items() if k not in {"feature", "discovery"}})
         if value.get("extends") != "hub" or "feature" not in lines:
-            raise ValueError("factory.yaml needs extends: hub and workflows.feature.")
+            raise ValueError("Declare a complete workflows.feature in factory.yaml.")
         line = mapping(lines["feature"], "feature")
         if set(line) - {"sandbox", "acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unknown workflow setting in workflows.feature.")
@@ -275,70 +280,77 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
                 harness[group][name] = item
         harness = interface(yaml.safe_dump({"version": 1, **harness}))
     defaults = factory_config.parse(core.CONFIG_PATH.read_text())
-    # Only non-default line settings can override inherited values. Explicit startup
-    # choices are authoritative even when a designer saved an older complete document.
-    flow = overlay(portfolio, defaults)
-    result_routes.merge(flow, base, hub=True)
-    flow["publish"].update(
-        {k: v for k, v in base.get("publish", {}).items() if v != defaults["publish"].get(k)}
-    )
-    flow = overlay(read_blob(repo, ref, PLAYBOOK, optional=True), flow)
-    # Compare against the same graph so generated edges never overwrite a project route.
-    if "line" in base:
-        flow = layout.configure(flow, base["line"], defaults)
-    flow.pop("inactive_stations", None)
-    canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
-    for field in ("name", "acceptance", "project_access", "resources", "sandbox"):
-        if field in base and base[field] != defaults.get(field):
-            flow[field] = base[field]
-    for key, limit in base["limits"].items():
-        if limit != defaults["limits"].get(key) or (key == "rework" and "line" in base):
-            merge_options(flow["limits"], {key: limit})
-    base_stations = layout.canonical(base["stations"])
-    project_names = layout.aliases(flow["stations"])
-    hub_names = layout.aliases(base["stations"])
-    flow["stations"] = layout.canonical(flow["stations"])
-    flow["start"] = defaults["start"]
-    base_checks = layout.feature_checks(base_stations, canonical)
-    effective_defaults = layout.topology(defaults, layout.choices(flow.get("line", {})))
-    project_checks = layout.feature_checks(flow["stations"], effective_defaults)
-    missing = [key for key, station in base_checks.items() if station.get("inherit_checks") and key not in project_checks]
-    if missing:
-        raise MissingInheritedChecks(missing)
-    checks = {}
-    for key, station in base_checks.items():
-        inherited = project_checks.get(key)
-        if station.get("inherit_checks"):
-            inherit_position = station.get("inherit_position")
-            station = {field: value for field, value in station.items() if field not in {"inherit_checks", "inherit_position"}}
-            station.update({field: inherited[field] for field in ("setup", "checks") if field in inherited})
-            if inherit_position:
-                project_checks[key] = station
+    raw = read_blob(repo, ref, PLAYBOOK)
+    if base.get("explicit") or "extends" not in factory_config.parse(raw):
+        # The designer also validates complete migration proposals against the current interface.
+        flow = factory_config.validate_flow(copy.deepcopy(base)) if base.get("explicit") else overlay(raw, defaults)
+        base_stations = layout.canonical(flow["stations"])
+        project_checks = {key: item for key, item in base_stations.items() if item.get("role") == "check"}
+    else:
+        # Only non-default line settings can override inherited values. Explicit startup
+        # choices are authoritative even when a designer saved an older complete document.
+        flow = overlay(portfolio, defaults)
+        result_routes.merge(flow, base, hub=True)
+        flow["publish"].update(
+            {k: v for k, v in base.get("publish", {}).items() if v != defaults["publish"].get(k)}
+        )
+        flow = overlay(raw, flow)
+        # Compare against the same graph so generated edges never overwrite a project route.
+        if "line" in base:
+            flow = layout.configure(flow, base["line"], defaults)
+        flow.pop("inactive_stations", None)
+        canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
+        for field in ("name", "acceptance", "project_access", "resources", "sandbox"):
+            if field in base and base[field] != defaults.get(field):
+                flow[field] = base[field]
+        for key, limit in base["limits"].items():
+            if limit != defaults["limits"].get(key) or (key == "rework" and "line" in base):
+                merge_options(flow["limits"], {key: limit})
+        base_stations = layout.canonical(base["stations"])
+        project_names = layout.aliases(flow["stations"])
+        hub_names = layout.aliases(base["stations"])
+        flow["stations"] = layout.canonical(flow["stations"])
+        flow["start"] = defaults["start"]
+        base_checks = layout.feature_checks(base_stations, canonical)
+        effective_defaults = layout.topology(defaults, layout.choices(flow.get("line", {})))
+        project_checks = layout.feature_checks(flow["stations"], effective_defaults)
+        missing = [key for key, station in base_checks.items() if station.get("inherit_checks") and key not in project_checks]
+        if missing:
+            raise MissingInheritedChecks(missing)
+        checks = {}
+        for key, station in base_checks.items():
+            inherited = project_checks.get(key)
+            if station.get("inherit_checks"):
+                inherit_position = station.get("inherit_position")
+                station = {field: value for field, value in station.items() if field not in {"inherit_checks", "inherit_position"}}
+                station.update({field: inherited[field] for field in ("setup", "checks") if field in inherited})
+                if inherit_position:
+                    project_checks[key] = station
+                    continue
+            elif inherited and any(
+                station.get(field, []) != inherited.get(field, []) for field in ("setup", "checks")
+            ):
+                raise ValueError(f"{key}: The check actions from the project contract remain required.")
+            checks[key] = station
+        checks.update({key: station for key, station in project_checks.items() if key not in checks})
+        layout.install_checks(flow["stations"], checks)
+        for stage, station in base_stations.items():
+            if stage not in canonical or stage not in flow["stations"]:
                 continue
-        elif inherited and any(
-            station.get(field, []) != inherited.get(field, []) for field in ("setup", "checks")
-        ):
-            raise ValueError(f"{key}: The check actions from the project contract remain required.")
-        checks[key] = station
-    checks.update({key: station for key, station in project_checks.items() if key not in checks})
-    layout.install_checks(flow["stations"], checks)
-    for stage, station in base_stations.items():
-        if stage not in canonical or stage not in flow["stations"]:
-            continue
-        for key, val in station.items():
-            if key == "number" or val == canonical[stage].get(key):
-                continue
-            if key == "next":
-                for outcome, target in val.items():
-                    # Additional check edges have already been merged and reattached.
-                    if target not in base_checks and target != canonical[stage]["next"].get(outcome):
-                        flow["stations"][stage]["next"][outcome] = target
-            else:
-                merge_options(flow["stations"][stage], {key: val})
-    names = {role: key for role, key in project_names.items() if key != role}
-    names.update({role: key for role, key in hub_names.items() if key != role and role in project_names})
-    layout.replace_aliases(flow, names)
-    factory_config.validate_flow(flow)
+            for key, val in station.items():
+                if key == "number" or val == canonical[stage].get(key):
+                    continue
+                if key == "next":
+                    for outcome, target in val.items():
+                        # Additional check edges have already been merged and reattached.
+                        if target not in base_checks and target != canonical[stage]["next"].get(outcome):
+                            flow["stations"][stage]["next"][outcome] = target
+                else:
+                    merge_options(flow["stations"][stage], {key: val})
+        names = {role: key for role, key in project_names.items() if key != role}
+        names.update({role: key for role, key in hub_names.items() if key != role and role in project_names})
+        layout.replace_aliases(flow, names)
+        factory_config.validate_flow(flow)
     from .harness import tree
 
     for key, resource in harness["resources"].items():

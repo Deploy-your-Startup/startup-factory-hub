@@ -10,7 +10,7 @@ const origin = 'http://linked-lines.test';
 const [flow, integration] = JSON.parse(execFileSync(path.join(root,'.venv/bin/python'), ['-c', `
 import json, yaml
 from windmill_factory import line, integration_line
-template = yaml.safe_load(open('factory.yaml'))
+template = yaml.safe_load(open('windmill_factory/legacy-v1.yaml'))
 feature = line.resolve_feature(line.configure(template, {}, template), template)
 print(json.dumps([feature, integration_line.resolve(feature)]))
 `], {cwd:root, encoding:'utf8'}));
