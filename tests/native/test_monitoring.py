@@ -166,8 +166,8 @@ def test_codex_usage_after_tool_dispatch():
     client = Client.__new__(Client)
     client.events = collections.deque()
     client.incoming = queue.Queue()
-    event = dict(method="thread/tokenUsage/updated", params=dict(
-        threadId="t", turnId="a", tokenUsage={"total": {"inputTokens": 91}}))
+    event = dict(method="rawResponse/completed", params=dict(
+        threadId="t", turnId="a", usage={"inputTokens": 91}))
     timer = threading.Timer(0.25, client.incoming.put, args=(event,))
     timer.start()
     # WHEN collecting the final receipt THEN keep it without executing a tool

@@ -156,7 +156,12 @@ measurements. A missing predecessor excludes the order from that version’s mea
 Windmill supplies scoped resources, jobs and scheduling. The Hub joins receipts
 to visits because a resumed model can span two native jobs and a successful job
 can still request changes. The Engineer receives summaries without prompts, raw
-errors or credentials. A model reported at Codex thread start can be superseded
+errors or credentials. With the pinned Codex 0.167.0, the adapter requests experimental raw events.
+It drops raw items at the input boundary and reads usage only for the matching
+thread and turn. The ordinary thread total is a fallback. The adapter waits
+at most one second within the request deadline and never answers a tool for
+accounting. Recheck this experimental contract when updating Codex.
+A model reported at Codex thread start can be superseded
 by a reroute. Older receipts cannot reliably distinguish requested and reported
 models. Model time includes adapter overhead. Resumed usage covers all recorded
 calls after recovery, not just the first fallback request. Missing usage remains

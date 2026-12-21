@@ -90,7 +90,15 @@ class Client:
         try:
             for line in self.process.stdout:
                 try:
-                    self.incoming.put(json.loads(line))
+                    event = json.loads(line)
+                    # Raw item notifications may include prompts or private reasoning.
+                    # Only the completion receipt is needed before a tool returns.
+                    if event.get("method") == "rawResponseItem/completed":
+                        continue
+                    if event.get("method") == "rawResponse/completed":
+                        params = event.get("params", {})
+                        event["params"] = {key: params.get(key) for key in ("threadId", "turnId", "usage")}
+                    self.incoming.put(event)
                 except ValueError:
                     continue
         finally:
@@ -204,8 +212,13 @@ def models(provider, *, efforts=None):
 
 def turn_usage(event, thread, turn):
     params = event.get("params", {})
-    if (event.get("method") == "thread/tokenUsage/updated"
-            and params.get("threadId") == thread and params.get("turnId") == turn):
+    if params.get("threadId") != thread or params.get("turnId") != turn:
+        return None
+    # In 0.167 the thread total can be deferred until after tool resolution.
+    # Each request uses one ephemeral thread. Never add both receipts.
+    if event.get("method") == "rawResponse/completed":
+        return params.get("usage")
+    if event.get("method") == "thread/tokenUsage/updated":
         return (params.get("tokenUsage") or {}).get("total")
 
 
@@ -236,6 +249,7 @@ def completion(provider, payload, *, write_workspace=None):
                 "model": provider["model"],
                 "modelProvider": "openai",
                 "ephemeral": True,
+                "experimentalRawEvents": True,
                 "approvalPolicy": "never",
                 "sandbox": "workspace-write" if write_workspace else "read-only",
                 **({"cwd": str(write_workspace)} if write_workspace else {}),
