@@ -1,5 +1,6 @@
 """Typed domain functions exposed as individual Windmill scripts, without HTTP routing."""
 
+from windmill_factory.channels import Conversation, exchange
 from windmill_factory.errors import ActionError as HTTPException
 
 import os
@@ -1021,3 +1022,7 @@ def _run_discovery(request):
     if result["outcome"] != "passed":
         raise HTTPException(409, result.get("error", "Discovery failed."))
     return {"job": job, "ideas": len(result["ideas"])}
+
+
+def conversation(value: Conversation):
+    return exchange(value)

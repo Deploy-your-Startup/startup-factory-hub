@@ -1,5 +1,11 @@
 [
   {
+    "method": "POST",
+    "path": "/v1/conversations",
+    "action": "conversation",
+    "body": "Conversation"
+  },
+  {
     "method": "GET",
     "path": "/state",
     "action": "state",
