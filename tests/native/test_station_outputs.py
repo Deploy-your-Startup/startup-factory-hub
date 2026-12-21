@@ -1,11 +1,12 @@
 """Git-backed orders pass named data through real check and feedback stations."""
 
 import json
+import uuid
 
 import pytest
 
 from test_verification_evidence import Boundaries, CHECK, approve_order, connect_project, local_workspace
-from windmill_factory import core, station_outputs
+from windmill_factory import core, execution, feature_execution, station_outputs
 
 LINE = """version: 1
 workflows:
@@ -71,6 +72,8 @@ class Reviewer(Boundaries):
         if context["station"] == "review":
             self.server.reviews.append(context["inputs"])
             result["outputs"] = {"decisions": [] if len(self.server.reviews) == 1 else ["ok"], "findings": []}
+            if len(self.server.reviews) == 2:
+                result = {"status": "questions", "summary": "Clarify", "questions": ["Which state?"]}
         response["content"] = json.dumps(result)
         return response
 
@@ -122,9 +125,28 @@ actions:
         station("implement")
         assert server.builds[-1] == {"rework.findings": repair["outputs"]["findings"]}
         checked = station("verify")
-        assert checked["status"] == station("review")["status"] == "pass"
+        # A question retries verification on this build, even after earlier repairs.
+        assert station("review")["status"] == "questions"
+        rid = run["id"]
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        gate = execution.prepare_gate(rid, "questions", "review")
+        execution.consume_gate(
+            rid,
+            {"action": "reply", "question_id": core.get("runs", rid)["step"], "feedback": "Empty state"},
+            gate["gate_job_id"],
+        )
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        execution.checkpoint(rid, "advance", "review")
+        pending = core.get("runs", rid)
+        with pytest.raises(ValueError, match="no longer matches"):
+            feature_execution.check_input(pending, "verify", tmp_path, {"sha": "another-candidate"})
+        retried = station("verify")
+        assert retried["status"] == "pass", retried
+        assert retried["checks"][0]["revision"] == checked["checks"][0]["revision"]
+        assert station("review")["status"] == "pass"
         assert [r["verify.scenario_tests"]["EMPTY"]["name"] for r in server.reviews] == [
             "pass",
+            "pass-repaired",
             "pass-repaired",
         ]
         assert station("result")["candidate_sha"] == checked["checks"][0]["revision"]
