@@ -121,6 +121,11 @@ def approved_scenarios(run, repo):
             or core.plan_digest({**run, "sha": revision}, repo=repo) != approval["digest"]
         ):
             return [], "The plan revision cannot be matched to a valid approval."
+        if "artifact_store" in run:
+            from .plan_artifacts import files
+            rows = [row for name, body in files(run).items()
+                    for row in scenarios(body, revision, spec_path + "/" + name)]
+            return rows, None if rows else "No scenario headings were found in the approved plan."
         # core.git strips outer whitespace. Read the blob verbatim so line numbers stay accurate.
         size = core.git(repo, "cat-file", "-s", f"{revision}:{plan}")
         if int(size) > 60_000:

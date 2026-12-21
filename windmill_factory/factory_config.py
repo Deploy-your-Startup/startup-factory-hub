@@ -487,7 +487,7 @@ def validate_flow(value):
             ids = station[field]
             if (
                 (field != "inputs" and key != layout.BUILTIN["primary_check"] and key not in extra)
-                or (field == "inputs" and station["kind"] != "agent" and key not in {"rework", "verify", *extra})
+                or (field == "inputs" and station["kind"] != "agent" and key not in {"rework", "verify", "approval", *extra})
                 or not isinstance(ids, list)
                 or (field == "checks" and not ids)
                 or not all(

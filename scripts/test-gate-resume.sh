@@ -32,3 +32,8 @@ if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 || "${FACTORY_TEST_ENGINES:-0}" == 1 ]];
   if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 ]]; then "${worker[@]}" tests/native/sandbox_order.py; fi
   if [[ "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then "${worker[@]}" tests/native/engine_order.py; fi
 fi
+
+# A new work container has no access to the first worker's scratch directory.
+"${worker[@]}" tests/native/plan_gate.py prepare
+"${compose[@]}" up -d --force-recreate --no-deps --no-build worker
+"${worker[@]}" tests/native/plan_gate.py resume

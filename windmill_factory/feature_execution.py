@@ -11,6 +11,7 @@ from windmill_factory import (
     core, delivery, feature_layout, human_decisions, line, local_skills, result_routes, verification, write_policy,
 )
 from windmill_factory.prompts import BASE, station_prompt
+from . import plan_artifacts
 
 
 BUILDERS = {"build", "build_followup"}
@@ -64,6 +65,9 @@ def stale_decision_message(run):
 def apply_decision(run, action, feedback):
     if run["gate_kind"] != "approval":
         return human_decisions.apply_decision(run, action, feedback)
+    if action == "approve" and run.get("plan_snapshot"):
+        from . import artifact_store
+        artifact_store.publish(run)
     run["approved_sha"] = run["sha"] if action == "approve" else None
     return {
         "approve": "Plan approved.",
@@ -292,6 +296,19 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     )
     draft_action = station.get("draft_action") if station.get("crew") == "pair" else None
     exploring = bool(draft_action and not run.get("draft_requested"))
+    outputs = plan_artifacts.declarations(graph["stations"])
+    prompt = station_prompt(role, {line.role(graph, key) for key in graph["stations"]})
+    if outputs is not None:
+        prompt = prompt.replace("context.spec_path", "the approved brief and declared inputs")
+        if operation == "draft_plan":
+            prompt = ("Read the repository. Ask only necessary questions. Summarize the agreed task and checks. "
+                      "Do not edit the checkout. ")
+            if outputs:
+                prompt += ("On pass return documents as a JSON object mapping relative paths to complete UTF-8 "
+                           "text. Include each file and at least one file in each directory. Return the entire "
+                           "replacement on revision. Use exactly these declarations: " + json.dumps(outputs))
+            else:
+                prompt += "Return a short summary for approval. Create no documents."
     config = {
         "stage": stage,
         "kind": station["kind"],
@@ -303,7 +320,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         "message": run["previous"].get("summary", "Result branch created."),
         "prompt": BASE
         + write_policy.prompt(run)
-        + ("" if exploring else station_prompt(role, {line.role(graph, key) for key in graph["stations"]}))
+        + ("" if exploring else prompt)
         + "\n"
         + station.get("instructions", "")
         + scope,
@@ -339,7 +356,15 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
 
         config["context"]["run_inputs"] = run["run_inputs"]
         if graph.get("integration_approval"):
-            config["context"]["source_plans"] = run["source_plans"]
+            config["context"]["source_plans"] = []
+            for item in run["source_plans"]:
+                source = core.get("runs", item["run_id"])
+                entry = dict(item)
+                if "artifact_store" in source:
+                    if plan_artifacts.digest(source) != item["digest"]:
+                        raise ValueError("Approved source plan has changed.")
+                    entry.update(documents=plan_artifacts.files(source), brief=source.get("brief"))
+                config["context"]["source_plans"].append(entry)
             config["prompt"] = config["prompt"].replace("context.spec_path", "the approved source plans")
             config["prompt"] += integration_line.SOURCE_PROMPT
             if operation == "analyze_conflicts":
@@ -417,7 +442,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         config["project_inputs"] = {
             k: (harness["base_sha"], path) for k, path in config["context"]["inputs"].items()
         }
-        if operation in {"review_plan", "review_candidate", "build", "build_followup"}:
+        if outputs is None and operation in {"review_plan", "review_candidate", "build", "build_followup"}:
             for filename in PLAN_FILES:
                 name = run["spec_path"] + "/" + filename
                 config["project_inputs"][name] = (step["input_sha"], name)
@@ -448,7 +473,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             f"{len(changes['conflicts'])} text conflicts to resolve in the next step."
         ))
     else:
-        result = execute_worker(config, None if publishing else SCRIPT_OPERATIONS.get(operation))
+        with plan_artifacts.inputs(config, run, station):
+            result = execute_worker(config, None if publishing else SCRIPT_OPERATIONS.get(operation))
         if publishing and result["status"] == "pass":
             from . import publication
 
@@ -493,7 +519,12 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
                         and (previous.get("result") or {}).get("questions") == result["questions"]):
                     raise RepeatedQuestion("Repeated clarification for the same revision.")
         result.pop("documents", None)
-    if operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
+    if outputs is not None:
+        result.pop("plan_snapshot", None)
+        documents = result.pop("documents", {})
+        if operation == "draft_plan" and result["status"] == "pass":
+            step["plan_snapshot"] = plan_artifacts.save(run, job_id, outputs, documents)
+    elif operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
         save_plan_documents(work, run["spec_path"], result.pop("documents"))
     if run.get("run_inputs") and operation in BUILDERS and result["status"] == "pass":
         from windmill_factory import candidate_merge
@@ -503,18 +534,18 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     paths = core.git(work, "diff", "--cached", "--no-renames", "--name-only", "-z", step["input_sha"])
     for path in filter(None, paths.split("\0")):
         allowed = (
-            operation == "draft_plan" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
+            outputs is None and operation == "draft_plan" and result["status"] == "pass" and path.startswith(run["spec_path"] + "/")
         ) or (
             operation in BUILDERS | {"merge_candidates"}
             and any(fnmatch.fnmatch(path, pat) for pat in write_policy.allowed_paths(run, project))
         )
         if (
-            write_policy.protected(path, run)
+            write_policy.protected(path, run) or path.startswith(".factory-inputs-")
             or (operation != "draft_plan" and path.startswith(run["spec_path"] + "/"))
             or not allowed
         ):
             raise ValueError("Forbidden file change: " + path)
-    if operation == "draft_plan" and result["status"] == "pass":
+    if outputs is None and operation == "draft_plan" and result["status"] == "pass":
         for path in PLAN_FILES:
             if not core.safe_read(work / run["spec_path"] / path, work).strip():
                 raise ValueError("Specification incomplete.")
@@ -582,6 +613,8 @@ def finish(latest, step, evidence):
         core.put("steps", job_id, step)
     if operation == "review_plan" and result["status"] in {"pass", "revise"} and "blockers" in result:
         latest["plan_advice"] = list(dict.fromkeys(latest.get("plan_advice", []) + result.get("findings", [])))
+    if snapshot := step.get("plan_snapshot"):
+        latest.update(plan_snapshot=snapshot, brief=result["summary"])
     # Pin a reference, never copy the payload or look backwards for a matching field.
     if operation not in CHECKS | {"review_candidate"} or result["status"] not in {"pass", "questions"}:
         latest.pop("check_input", None)

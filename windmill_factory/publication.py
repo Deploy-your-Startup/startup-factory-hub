@@ -92,7 +92,7 @@ def author(config, work, run, candidate, station):
             + station.get("instructions", "")
         ),
         context={"station": config["stage"], "guidance": guidance, "summary": candidate["summary"], "title": candidate["title"],
-                 "checks": candidate["checks"], "review": run["previous"].get("summary", ""),
+                 "checks": candidate["checks"], "review": "" if "artifact_store" in run else run["previous"].get("summary", ""),
                  "changes": core.git(work, "diff", "--stat", base, candidate["sha"])[:12000]},
     )
 

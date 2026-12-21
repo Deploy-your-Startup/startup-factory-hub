@@ -61,7 +61,8 @@ class Runtime:
                          for k in self.access.get(mode, [])}
         self.active = {e["id"] for e in self.events if e["tool"] == "activate_skill" and e["ok"]}
         self.actions = self.access.get("tools") or []
-        self.inputs = config.get("project_inputs", {})
+        self.private = config.get("private_inputs", {})
+        self.inputs = config.get("project_inputs", {}) | self.private
 
     def missing(self):
         return [k for k in self.access.get("required", []) if k not in self.active]
@@ -103,7 +104,7 @@ class Runtime:
         self.events.append(event)
         if name == "read_project_input" and key in self.inputs and not self.missing():
             revision, filename = self.inputs[key]
-            text = read_blob(self.repo, revision, filename)
+            text = filename if key in self.private else read_blob(self.repo, revision, filename)
             if len(text) > 48000:
                 raise ValueError("Project file too large.")
             event.update(ok=True, revision=revision)

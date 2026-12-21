@@ -104,6 +104,10 @@ const server=http.createServer((req,res)=>{const file=req.url==='/'?'static/inde
  await page.getByRole('button',{name:'Open plan',exact:true}).click();await selectParagraph();await page.keyboard.type('Is removed when the content changes.');await page.keyboard.press('Enter');await page.locator('#reader-comment-form').waitFor({state:'hidden'});await page.locator('[data-close=reader]').click();assert.equal(await page.locator('#chat-plan-links .has-comments').count(),1);
  planContent=plan+'\n\nNew paragraph.';await page.getByRole('button',{name:'Open plan',exact:true}).click();await page.locator('#reader-comment-count').filter({hasText:'0 annotations'}).waitFor();await page.locator('[data-close=reader]').click();assert.equal(await page.locator('#chat-plan-links .has-comments').count(),0);assert.ok(await page.locator('#chat-comment-notice').isHidden());assert.ok(await page.locator('#chat-approve').isEnabled());
  await page.locator('#chat-approve').click();await page.locator('#process-chat').waitFor({state:'hidden'});assert.equal(writes.length,6);assert.equal(writes[5].action,'approve');assert.equal(writes[5].feedback,'');
+ run.artifact_store='local';run.plan_snapshot={files:['ticket.txt','cases/mobile/empty.md']};
+ await page.reload();await page.locator('#attention-open').click();
+ assert.deepEqual(await page.locator('#chat-plan-links button').allTextContents(),run.plan_snapshot.files);
+ assert.equal(await page.locator('#chat-plan-links button').last().getAttribute('data-path'),run.spec_path+'/cases/mobile/empty.md');
  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
  console.log('Approval and inline review passed: separate files/changes dialogs, file-load retry, document dots and combined counts, reload and deletion, compact revision dropdown, collected annotations plus optional feedback, failed decisions retain drafts, plain revision, safe approval, digest isolation, content invalidation; safe Markdown, anchored comments, Enter/Shift+Enter/IME, desktop/mobile; no real jobs.');
 }finally{await browser.close();await new Promise(r=>server.close(r));}})().catch(e=>{console.error(e);process.exit(1)});

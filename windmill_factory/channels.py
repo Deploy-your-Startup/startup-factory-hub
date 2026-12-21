@@ -75,7 +75,13 @@ def present(run, submitted=None, diagnosis=None):
         lines.append(request.get("summary"))
         if request.get("kind") == "approval":
             repo = core.mirror(core.get("projects", run["project_id"]))
-            names = core.git(repo, "ls-tree", "-r", "--name-only", run["sha"], "--", run["spec_path"])
+            from . import plan_artifacts
+            if "artifact_store" in run:
+                for filename, body in plan_artifacts.files(run).items():
+                    lines.extend([filename, body])
+                names = ""
+            else:
+                names = core.git(repo, "ls-tree", "-r", "--name-only", run["sha"], "--", run["spec_path"])
             for name in names.splitlines():
                 if name.startswith(run["spec_path"] + "/") and name.endswith(".md"):
                     lines.extend([name, core.git(repo, "show", run["sha"] + ":" + name)])

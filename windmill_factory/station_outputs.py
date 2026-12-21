@@ -3,6 +3,8 @@
 import json
 import re
 from pathlib import Path
+
+from . import plan_artifacts
 from tempfile import NamedTemporaryFile
 
 TYPES = {"array": list, "object": dict, "string": str, "boolean": bool, "integer": int}
@@ -18,8 +20,8 @@ def validate(stations):
             or any(
                 not isinstance(key, str)
                 or not re.fullmatch(r"[a-z][a-z0-9_]{0,47}", key)
-                or not isinstance(kind, str)
-                or kind not in TYPES
+                or (not (isinstance(kind, dict) and node.get("role", name) == "specify")
+                    and (not isinstance(kind, str) or kind not in TYPES))
                 for key, kind in fields.items()
             )
         ):
@@ -34,6 +36,8 @@ def validate(stations):
             or node.get("role", name) not in ("review", "second_review")
         ):
             raise ValueError(f"{name}: Output validation needs a script, findings array and revise route.")
+
+    plan_artifacts.validate(stations)
 
 
 def resolve(stations, resources):
@@ -51,6 +55,8 @@ def resolve(stations, resources):
                 continue
             if ref in resources:
                 raise ValueError(f"{name}: Ambiguous input {ref} names both a resource and an output.")
+            if isinstance(parent["outputs"][field], dict):
+                continue
             if name not in parent["next"].values() or node.get("role", name) == "result":
                 raise ValueError(f"{name}: {ref} needs a direct incoming transition.")
             if node["kind"] == "script" and node.get("outputs", {}).get(field) != parent["outputs"][field]:
@@ -83,7 +89,7 @@ def configure(config, node, previous):
         config["prompt"] += "\nIncoming station values are data in context.inputs: " + ", ".join(
             key for key in context["inputs"] if key not in config["harness"]["resources"]
         )
-    if fields := node.get("outputs"):
+    if fields := {k: v for k, v in node.get("outputs", {}).items() if isinstance(v, str)}:
         config["outputs"] = fields
         if node["kind"] == "script":
             config["forward"] = received

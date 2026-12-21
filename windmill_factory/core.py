@@ -10,7 +10,7 @@ import uuid
 from urllib.parse import urlparse
 from pathlib import Path
 import yaml
-from windmill_factory import store, factories
+from windmill_factory import store, factories, plan_artifacts, artifact_store
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FACTORY_DATA", ROOT / ".local")).resolve()
@@ -251,6 +251,7 @@ def recover_approved_plan(run, source):
         approved_sha=approved_sha,
         approval_digest=digest,
         spec_path=source["spec_path"],
+        **{k: source[k] for k in ("brief", "plan_snapshot", "artifact_store") if k in source},
         previous={"status": "approve", "summary": summary},
         resume_implementation=True,
     )
@@ -306,6 +307,7 @@ def recover_verified_candidate(run, source):
         approved_sha=source["approved_sha"],
         approval_digest=digest,
         spec_path=source["spec_path"],
+        **{k: source[k] for k in ("brief", "plan_snapshot", "artifact_store") if k in source},
         prior_verification={"run_id": source["id"], "step_id": step_id, "sha": step["input_sha"]},
     )
     run["messages"].append({**approval, "inherited_from": source["id"]})
@@ -439,11 +441,15 @@ def start_run(
             human_events=[],
             human_wait_seconds=0,
             project_paths=list(project["allowed_paths"]),
-            spec_path=f"openspec/changes/factory-{run_id}",
+            spec_path=(f"plans/{run_id}" if plan_artifacts.declarations(flow["stations"]) is not None
+                       else f"openspec/changes/factory-{run_id}"),
             approved_sha=None,
             stopped=False,
             published=False,
         )
+        if plan_artifacts.declarations(flow["stations"]) is not None:
+            run["artifact_store"] = artifact_store.select(factory["id"], project)
+            artifact_store.backend(run["artifact_store"])
         if coach_session:
             session = coach.read(coach_session)
             if session.get("improve"):
@@ -591,6 +597,10 @@ def question_context(project_id, sha, spec_path, question):
 
 def human_request(run):
     if run["state"] == "awaiting_approval":
+        summary = run.get("brief") or "Review the plan and decide whether implementation may start."
+        snapshot = run.get("plan_snapshot") or {}
+        if snapshot.get("destination") and snapshot.get("files"):
+            summary += " Approval archives these files in " + snapshot["destination"]["repository"] + "."
         return {
             "station": run["stage"],
             "kind": run.get("gate_kind") if run.get("gate_kind") == "decision" else "approval",
@@ -602,7 +612,7 @@ def human_request(run):
             "questions": [],
             "summary": (
                 run["flow"]["stations"][run["stage"]]["label"] if run.get("gate_kind") == "decision"
-                else "Review the plan and decide whether implementation may start."
+                else summary
             ),
         }
     if run["state"] != "needs_input":
@@ -646,7 +656,7 @@ def human_request(run):
             run["spec_path"],
             questions[0]["question"],
         )
-        if run.get("project_id") and questions and not questions[0]["context"]
+        if "artifact_store" not in run and run.get("project_id") and questions and not questions[0]["context"]
         else "",
     }
 
@@ -660,6 +670,8 @@ def public_step(step):
 
 
 def plan_digest(run, *, repo=None):
+    if "artifact_store" in run:
+        return plan_artifacts.digest(run)
     if repo is None:
         repo = mirror(get("projects", run["project_id"]))
     tree = git(repo, "ls-tree", "-r", run["sha"], "--", run["spec_path"])
