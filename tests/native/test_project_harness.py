@@ -34,6 +34,9 @@ workflows:
         skills: [skills.sample]
         tools: [scripts.count]
 """)
+    from project_workflow import materialize
+
+    materialize(tmp_path / "factory.yaml")
     commit(tmp_path)
     return tmp_path
 

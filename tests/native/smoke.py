@@ -102,6 +102,9 @@ def connected_factory(name="Native smoke", *, feature_options="", station_option
         "    stations:\n      specify: {draft_action: ''}\n      verify: {checks: [checks.greeting], step_seconds: 120}\n"
         f"{station_options}"
     )
+    from project_workflow import materialize
+
+    materialize(repo / "factory.yaml")
     git("add", ".")
     git("commit", "-m", "Fixture")
     call(
@@ -416,7 +419,7 @@ def main():
     # GIVEN the same startup without delivery WHEN it completes THEN no result job or branch exists.
     config_path = repo / "factory.yaml"
     config_path.write_text(
-        config_path.read_text().replace("    stations:", "    publish: {mode: none}\n    stations:")
+        config_path.read_text().replace("mode: pull_request", "mode: none")
     )
     git("commit", "-am", "End with feedback")
     run = call("new_run", value={"factory_id": factory["id"], "task": "Greeting without delivery"})

@@ -880,7 +880,7 @@ previous rules.
 The tests in `tests/native/smoke.py` check several pauses of the same run,
 outdated decisions and completion up to the checked Git result.
 `tests/status-browser.cjs` checks the budget fields, saving in the designer and
-the approval. `tests/native/test_contracts.py` checks the Git inheritance.
+the approval. `tests/native/test_contracts.py` checks the Git contracts.
 
 ## Product vision
 

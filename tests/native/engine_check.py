@@ -307,7 +307,7 @@ def main():
         factory = connect(make_repo(demo, "search"), "Search · additional check")
         preview = call("read_factory_config", factory_id=factory)["effective"]
         assert preview["stations"]["empty_state"]["label"] == "Check empty state"
-        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "Approval")):
+        for problem, message in (("missing", "checks.empty_state"), ("shortcut", "success path")):
             invalid = connect(make_repo(demo, problem, problem), problem)
             before = list(model.calls)
             error = call("new_run", allow_error=True, value={"factory_id": invalid, "task": problem})
