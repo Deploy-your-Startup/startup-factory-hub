@@ -122,14 +122,19 @@ def is_verification(graph, stage):
 
 
 def feedback_station(run, stage):
+    """The current build chain shares one relay. Never cross a check or an earlier round."""
     graph = run["flow"]
     if not graph.get("explicit"):
         return station_for(graph, "relay_feedback")
-    # Only the incoming edge can supply this visit's resources.
-    edge = run["transitions"][-1] if run.get("transitions") else {}
-    source = edge.get("source")
-    if edge.get("target") == stage and source in graph["stations"] and operation_for(graph, source) == "relay_feedback":
-        return source
+    for edge in reversed(run.get("transitions", [])):
+        if edge["target"] != stage or edge["outcome"] != "pass":
+            break
+        stage = edge["source"]
+        operation = operation_for(graph, stage)
+        if operation == "relay_feedback":
+            return stage
+        if operation not in BUILDERS:
+            break
     return None
 
 
@@ -415,14 +420,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             for m in run["messages"]
             if m.get("role") == "user"
         ]
-    if operation in BUILDERS and run["rework"]:
-        relay = feedback_station(run, stage)
+    relay = feedback_station(run, stage) if operation in BUILDERS and run["rework"] else None
+    if relay:
         for name in graph["stations"].get(relay, {}).get("inputs", []):
             if name in harness["resources"]:
                 config["context"]["inputs"][name] = harness["resources"][name]["path"]
     if config["context"]["inputs"]:
         config["prompt"] += "\nRead the project documents identified by context.inputs."
-    if operation == "build_followup" and run.get("rework_step"):
+    if operation == "build_followup" and relay and run.get("rework_step"):
         # The backend summary alone cannot carry all feedback for the frontend.
         config["context"]["rework"] = core.get("steps", run["rework_step"])["result"]
     if operation == "review_candidate":

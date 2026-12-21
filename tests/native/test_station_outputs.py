@@ -26,7 +26,7 @@ workflows:
         on: {approve: implement, revise: specify, reject: stop}
       implement:
         kind: agent
-        inputs: [rework.findings]
+        inputs: [rework.findings, check_repair.findings]
         outputs: {scenario_tests: object}
         on: {pass: verify, failed: stop}
       verify:
@@ -34,7 +34,7 @@ workflows:
         inputs: [implement.scenario_tests]
         outputs: {scenario_tests: object, findings: array}
         checks: [checks.test]
-        on: {pass: review, failed: rework}
+        on: {pass: review, failed: check_repair}
       review:
         kind: agent
         inputs: [verify.scenario_tests]
@@ -46,7 +46,13 @@ workflows:
         on: {pass: complete, failed: stop}
       rework:
         kind: script
-        inputs: [review.findings, verify.findings]
+        inputs: [review.findings, repair.review]
+        outputs: {findings: array}
+        on: {pass: implement, failed: stop}
+      check_repair:
+        kind: script
+        role: rework
+        inputs: [verify.findings, repair.check]
         outputs: {findings: array}
         on: {pass: implement, failed: stop}
 """
@@ -91,7 +97,12 @@ def test_checked_outputs(tmp_path):
                 "check.py": CHECK,
                 "validate.py": "import json,sys\nprint(json.dumps([] if json.load(open(sys.argv[1]))['decisions'] "
                 f"else [{FINDING!r}]))\n",
+                "review.md": "Review repair policy.",
+                "check.md": "Check repair policy.",
                 "factory-interface.yaml": """version: 1
+resources:
+  repair.review: {path: review.md}
+  repair.check: {path: check.md}
 actions:
   checks.test: {argv: [python3, check.py], report: junit.xml}
   scripts.validate: {argv: [python3, validate.py]}
@@ -112,18 +123,20 @@ actions:
         assert station("rework")["outputs"] == {"findings": [FINDING]}
         server.mode = "failed"
         station("implement")
-        assert server.builds == [{}, {"rework.findings": [FINDING]}]
+        assert server.builds == [{}, {"rework.findings": [FINDING], "repair.review": "review.md"}]
         # WHEN the next check fails THEN no stale mapping or review is forwarded.
         failed = station("verify")
         server.failed_revision = failed["checks"][0]["revision"]
         assert failed["status"] == "failed"
         assert set(failed["outputs"]) == {"findings"}
-        repair = station("rework")
+        repair = station("check_repair")
         assert repair["outputs"]["findings"][0]["rule"] == "checks.test"
         assert "DEMO-" not in json.dumps(repair)
         server.mode = "pass-repaired"
         station("implement")
-        assert server.builds[-1] == {"rework.findings": repair["outputs"]["findings"]}
+        assert server.builds[-1] == {
+            "check_repair.findings": repair["outputs"]["findings"], "repair.check": "check.md",
+        }
         checked = station("verify")
         # A question retries verification on this build, even after earlier repairs.
         assert station("review")["status"] == "questions"
