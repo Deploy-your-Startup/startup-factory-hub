@@ -122,6 +122,9 @@ def compile_integration(graph, recipe):
         routes = node["on"]
         next_key = order[index+1] if index+1 < len(order) else "complete"
         outcomes = {"pass", "questions", "failed"} if key == start else set(station["outcomes"])
+        # Explicit integration recipes retain their own question routes.
+        if station["operation"] == "review_candidate" and "questions" not in routes:
+            outcomes.discard("questions")
         if node["uses"] != expected or set(routes) != outcomes or routes.get("pass") != next_key:
             raise ValueError(f"Integration: {key} needs {expected} with a complete chain of checks.")
         retry = {}

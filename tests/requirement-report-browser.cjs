@@ -35,6 +35,24 @@ async function exercise(browser, url, evidence, width) {
   try {
     // GIVEN a real local run with a successful verification and two stored evaluations
     await page.goto(url);
+    const engineer = page.getByRole('dialog', {name:'Factory Engineer'});
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    // WHEN the engineer clicks outside the modal, THEN focus returns to its opener.
+    await page.mouse.click(2, 2);
+    await engineer.waitFor({state:'hidden',timeout:2000});
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByText('SEARCH-EMPTY', {exact:true}).waitFor();
+    assert.ok(await engineer.locator('table').isHidden());
+    await engineer.getByText('Compare run evidence and usage').click();
+    assert.match(await engineer.innerText(), /1 \/ 2/);
+    assert.match(await engineer.innerText(), /Order history/);
+    assert.match(await engineer.innerText(), /Scenarios in passing JUnit tests/);
+    assert.ok(await engineer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await engineer.getByRole('button', {name:'Prepare agent request'}).click();
+    await page.locator('#coach-input').waitFor();
+    assert.match(await page.locator('#coach-input').inputValue(), /factory-interface.yaml/);
+    await page.keyboard.press('Escape');
     const open = page.getByRole('button', {name:'Requirement evidence'});
     // WHEN the owner opens the report from the completed run
     await open.click();
@@ -46,6 +64,8 @@ async function exercise(browser, url, evidence, width) {
     await dialog.getByText('Run data', {exact:true}).click();
     assert.equal(await dialog.getByText('Evaluation rule · 1 test assigned · 1 open · 0 contradictions · 0 unknown',
       {exact:true}).count(), 1);
+    assert.equal(await dialog.getByRole('article').count(), 1);
+    await dialog.getByText(/Other scenarios/).click();
     const match = dialog.getByRole('article').filter({hasText:'SEARCH-MATCH'});
     const empty = dialog.getByRole('article').filter({hasText:'SEARCH-EMPTY'});
     assert.equal(await match.getByText('Evaluation rule · Test assigned', {exact:true}).count(), 1);
@@ -83,6 +103,17 @@ async function exercise(browser, url, evidence, width) {
       await dialog.getByText('The evaluations are currently unavailable.').waitFor();
       await dialog.getByRole('button', {name:'Close'}).click();
       await page.unroute(endpoint);
+      // A stopped run still exposes diagnosis while completed-only reports stay hidden.
+      await page.evaluate(async () => {
+        const {updateEngineer} = await import('/static/engineer.js');
+        updateEngineer({id:'stopped-example',state:'stopped'}, async () => ({
+          current:{state:'stopped',models:{},unresolved:[]}, findings:['Inspect the stop.']
+        }));
+      });
+      await page.locator('#engineer-open').click();
+      await engineer.getByText('Inspect the stop.').waitFor();
+      assert.ok(await page.locator('#engineer-requirement-report').isHidden());
+      assert.ok(await page.locator('#engineer-review-comparison').isHidden());
     }
     assert.deepEqual(errors, []);
   } finally {

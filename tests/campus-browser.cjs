@@ -208,8 +208,8 @@ async function assertInView(scene,plots) {
     await overview.waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=f2&view=runs');
     const lines = overview.getByRole('navigation',{name:'Production lines'});
-    assert.equal(await lines.getByRole('link',{name:/Standard line/}).getAttribute('href'),'?fabrik=f2&view=design');
-    assert.equal(await overview.locator('a[href^="?run="]').count(),2);
+    assert.equal(await lines.getByRole('link',{name:/Standard line/}).getAttribute('href'),'?run=photos');
+    assert.equal(await overview.locator('.run-link[href^="?run="]').count(),2);
     await page.goBack();
     await scene.waitFor();
     assert.deepEqual(await ids(),all);

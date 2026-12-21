@@ -6,7 +6,7 @@ import re
 import time
 import uuid
 
-from windmill_factory import core, codex_client
+from windmill_factory import claude_client, codex_client, core
 
 RESOURCE = codex_client.RESOURCE
 LOCK = core.LOCK
@@ -57,6 +57,10 @@ def public(attempt):
             "provider_id",
         )
     }
+    if attempt.get("provider") == "claude":
+        if attempt["status"] == "waiting":
+            value.update(authorization_url=attempt["authorization_url"], public_key=attempt["public_key"])
+        return value
     if attempt["status"] == "waiting":
         value.update(authorization_url=attempt["authorization_url"], user_code=attempt["user_code"])
     if attempt["status"] in ("authorized", "connected"):
@@ -137,7 +141,7 @@ def connect(attempt_id, model):
 
 def secret_values():
     # Redaction only. Authentication, refresh and token use are owned by Codex.
-    values = []
+    values = claude_client.secret_values()
     paths = list(folder().glob("*.json")) + list((core.DATA / "codex").glob("*/auth.json"))
     for path in paths:
         try:
@@ -158,20 +162,25 @@ def require(attempt_id):
     return attempt
 
 
-def start(account_id=None):
+def start(account_id=None, provider="codex"):
     from windmill_factory import store
 
+    if provider == "claude" and account_id:
+        raise ValueError("Invalid Claude Code login.")
     if account_id:
         read(account_id)
     with LOCK:
         active = [
             a
             for a in core.all_items("logins")
-            if a["status"] in {"starting", "waiting"} and a["expires_at"] > time.time()
+            if a["status"] in {"starting", "waiting", "verifying"} and a["expires_at"] > time.time()
         ]
+        if provider == "claude" and any(a.get("provider") == "claude" for a in active):
+            raise ValueError("A Claude sign-in is already open. Finish or cancel it first.")
         if len(active) >= 3:
             raise ValueError("Please complete or cancel an open sign-in first.")
         attempt = {
+            "provider": provider,
             "id": uuid.uuid4().hex,
             "account_id": uuid.uuid4().hex,
             "previous_account_id": account_id,
@@ -180,11 +189,23 @@ def start(account_id=None):
             "job_id": str(uuid.uuid4()),
         }
         core.put("logins", attempt["id"], attempt)
-        store.request(
-            "POST",
-            store.api("/jobs/run/p/f/factory/device_login_wait?job_id=" + attempt["job_id"]),
-            {"payload": json.dumps({"attempt_id": attempt["id"]})},
-        )
+        # A newly installed worker tag may be rejected while Windmill reloads its settings.
+        # Only retry explicit rejections, always using the same job ID.
+        for retry in range(16):
+            try:
+                store.request(
+                    "POST",
+                    store.api("/jobs/run/p/f/factory/device_login_wait?job_id=" + attempt["job_id"]),
+                    {"payload": json.dumps({"attempt_id": attempt["id"]})},
+                )
+                break
+            except Exception as error:
+                if retry < 15 and str(error).startswith("Windmill HTTP 400:"):
+                    time.sleep(1)
+                    continue
+                attempt.update(status="failed", error="Could not start sign-in. Please try again.")
+                core.put("logins", attempt["id"], attempt)
+                raise ValueError(attempt["error"]) from None
     return public(attempt)
 
 
@@ -199,6 +220,7 @@ def cancel(attempt_id):
                 store.api("/jobs_u/queue/cancel/" + attempt["job_id"]),
                 {"reason": "Sign-in cancelled"},
             )
+            attempt.pop("authorization_url", None)
             attempt["status"] = "cancelled"
             core.put("logins", attempt_id, attempt)
         return public(attempt)

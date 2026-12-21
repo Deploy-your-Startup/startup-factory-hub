@@ -20,10 +20,6 @@ def human_gate_kind(graph, station):
     return "decision"
 
 
-def accept_reply(run, station, feedback):
-    pass
-
-
 def model_write_workspace(run, stage, work):
     return None
 

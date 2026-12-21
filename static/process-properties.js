@@ -2,9 +2,9 @@ import {skillName} from './station-skills.js';
 // A configuration block: real configured routes, no invented visit metrics.
 const node=(tag,text='',cls='')=>{const el=document.createElement(tag);el.textContent=text;if(cls)el.className=cls;return el;};
 const kinds={agent:'KI-Agent',script:'Script',human:'Human'};
-const outcomes={pass:'Successful',failed:'Failed',questions:'Question',revise:'Revise',approve:'Approved',reject:'Rejected'};
+export const outcomes={pass:'Successful',failed:'Failed',questions:'Question',revise:'Revise',approve:'Approved',reject:'Rejected'};
 let owner='',active='overview';
-function routeCard(title,description,changed=false){
+export function routeCard(title,description,changed=false){
  const card=node('article','','block-route');card.dataset.changed=String(changed);
  card.append(node('strong',title),node('span',description));return card;
 }
@@ -55,6 +55,10 @@ function blockOverview(host,c,stage,projects,rows,appendRows){
  const bottom=node('div','','station-block-foot');bottom.append(node('span',station.kind==='human'?'Approval by a human':'Persistent Windmill worker'),node('span','Configuration · no run data'));block.append(bottom);
  output.prepend(node('h3','Out'),node('p','Next stations','block-caption'));
  for(const [outcome,target] of Object.entries(station.next||{}))output.append(routeCard(outcomes[outcome]||outcome,c.after.stations[target]?.label||target,old.next?.[outcome]!==target));
+ if(station.crew==='pair'&&station.draft_action){
+  output.append(routeCard('Accept','Create the specification and keep plan approval separate.'),
+   routeCard('Request changes','Refine the brief with your feedback.'));
+ }
  if(!Object.keys(station.next||{}).length)output.append(routeCard('End of the line','No further station configured'));
  layout.append(input,block,output);host.append(layout);
 }
@@ -84,6 +88,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  host.onscroll=()=>{for(const tip of host.querySelectorAll('.resource-origin:popover-open'))tip.hidePopover();};
  const tabs=document.getElementById('designer-property-tabs');tabs.replaceChildren();
  const definitions=stage?[['overview','Overview'],['execution',c.after.stations[stage].kind==='agent'?'Task & model':c.after.stations[stage].kind==='script'?'Script':'Decision'],...(c.after.stations[stage].kind==='agent'?[['skills','Skills & inputs']]:[]),...(c.after.stations[stage].kind!=='human'?[['resources','Resources']]:[]),['contract','Project & YAML'],['rules','Factory rules']]:[['overview','Overview'],['resources','Resources'],['contract','Project & YAML'],['rules','Rules & access']];
+ if(stage&&c.after.stations[stage].kind!=='human')definitions.splice(-2,0,['sandbox','Sandbox']);
  if(!stage||c.after.stations[stage].kind==='agent')definitions.splice(-2,0,['budget','Budget']);
  const panels=new Map(),buttons=[];
  for(const [id,title] of definitions){
@@ -96,7 +101,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
   blockOverview(panels.get('overview'),c,stage,projects,rows,appendRows);
   if(c.after.stations[stage].kind==='agent'){
    const skills=panels.get('skills');
-   if(c.pending)appendRows(skills,rows.filter(([title])=>['Skills','Project files','Scripts before','Scripts after'].includes(title)));
+   if(c.pending)appendRows(skills,rows.filter(([title])=>['Skills','Project actions','Tool permissions','Project files','Scripts before','Scripts after'].includes(title)));
    execution.append(modelForm);appendRows(execution,rows.filter(([title])=>['Model','Instructions'].includes(title)));
    execution.append(node('p','Instructions extend the built-in station task. You discuss changes in the factory chat.','hint'));
   }else if(c.after.stations[stage].kind==='script')appendScriptProperties(execution,c,stage);
@@ -113,6 +118,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  function activate(id,focus=false){
   active=id;
   for(const b of buttons){const selected=b.dataset.tab===id;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;panels.get(b.dataset.tab).hidden=!selected;if(selected&&focus)b.focus();}
+  if(id==='sandbox'&&!panels.get(id).childElementCount)host.dispatchEvent(new CustomEvent('sandbox-open',{detail:panels.get(id)}));
   if(id==='skills'&&!c.pending)host.dispatchEvent(new CustomEvent('skills-open',{detail:panels.get(id)}));
   if(id==='contract'||id==='budget')host.dispatchEvent(new CustomEvent('contract-open',{detail:panels.get(id)}));
   host.scrollTop=0;

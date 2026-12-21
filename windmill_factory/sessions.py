@@ -4,10 +4,10 @@ import json
 import os
 import time
 
-from windmill_factory import budgets, core, usage
+from windmill_factory import budgets, core, recovery, usage
 
 
-def record(step, run, messages):
+def credentials(step, run):
     project = core.get("projects", run["project_id"]) or {}
     secrets = [
         core.UI_TOKEN,
@@ -19,6 +19,12 @@ def record(step, run, messages):
 
     secrets += [p.get("api_key") for p in run.get("station_providers", {}).values()]
 
+    return [s for s in secrets if s]
+
+
+def record(step, run, messages):
+    secrets = credentials(step, run)
+
     def clean(value):
         value = str(value)
         for secret in secrets:
@@ -26,6 +32,7 @@ def record(step, run, messages):
                 value = value.replace(secret, "[Credentials hidden]")
         return value[:40000]
 
+    protected = run.get("flow", {}).get("stations", {}).get(step["stage"], {}).get("tool_policy")
     events = []
     for message in messages:
         role = message.get("role")
@@ -52,8 +59,8 @@ def record(step, run, messages):
                 events.append(
                     {
                         "role": "tool_call",
-                        "title": "Tool · " + clean(function.get("name", "")),
-                        "text": clean(function.get("arguments", "")),
+                        "title": "Tool · " + clean(function.get("name", "")) if not protected else "Tool request",
+                        "text": clean(function.get("arguments", "")) if not protected else "See tool activity.",
                     }
                 )
         elif role == "tool":
@@ -69,23 +76,29 @@ def record(step, run, messages):
     os.replace(temporary, path)
 
 
-def request(step, run, payload, *, write_workspace=None):
+def request(step, run, payload, *, write_workspace=None, remaining=None):
     messages = payload.get("messages", [])
     record(step, run, messages)
     station = run["flow"]["stations"][step["stage"]]
     seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
     budgets.check(run)
-    response = usage.measure(
-        core.DATA / "jobs" / step["id"] / "usage",
-        provider,
-        run.get("pricing", usage.CATALOG),
-        lambda: core.model_request(
-            payload,
-            {**provider, "timeout": seconds},
-            write_workspace=write_workspace,
-        ),
-    )
+
+    def call(selected):
+        return usage.measure(
+            core.DATA / "jobs" / step["id"] / "usage",
+            selected,
+            run.get("pricing", usage.CATALOG),
+            lambda: core.model_request(
+                payload, {**selected, "_tool_gate": True}
+                if station.get("tool_policy") else selected, write_workspace=write_workspace,
+            ),
+        )
+
+    if remaining:
+        response = recovery.request(step, provider, run["recovery"][step["stage"]], remaining, call)
+    else:
+        response = call({**provider, "timeout": seconds})
     record(step, run, messages + [response["choices"][0]["message"]])
     response["_factory_pause"] = bool(run.get("budgets") and budgets.blocked(run))
     return response

@@ -42,6 +42,16 @@ def test_green_search_and_open_empty_state(factory, tmp_path):
     repo = core.mirror({"id": PROJECT})
     refs = core.git(repo, "show-ref")
 
+    # WHEN the engineer reads the same run through the native action
+    analysis = entry.call("run_engineer", {"run_id": RUN})["data"]
+    assert analysis["current"]["assigned"] == 1
+    assert analysis["current"]["unresolved"] == ["SEARCH-EMPTY"]
+    assert analysis["current"]["total"] == 2
+    assert analysis["current"]["policy_denials"] is None
+    assert analysis["current"]["reported_usd"] is None
+    assert analysis["previous"] is None and "secret_" not in json.dumps(analysis)
+    assert entry.call("run_engineer", {"run_id": "../fixture"})["error"]["status"] == 404
+
     # WHEN the CLI evaluates the same run twice, once against the local model boundary
     first = read(run_cli())
     second = read(run_cli(endpoint, "fixture-evaluator"))
@@ -328,3 +338,48 @@ def test_historical_failure_before_assertion_is_unknown(factory, tmp_path, monke
     assert match["rule"]["evidence"][0]["path"] == "test_search.py"
     assert match["model"]["verdict"] == "unknown" and match["model"]["evidence"] == []
     assert before == json.dumps(boundary.records, sort_keys=True)
+
+
+def test_review_question_rechecks_before_handoff(factory, tmp_path):
+    boundary, endpoint = factory
+    boundary.review_question = {"status": "questions", "questions": ["Which images?"]}
+    run = seed(tmp_path, endpoint, clarify=True)
+    assert run["state"] == "completed"
+    assert run["history"][-4:] == ["fixture-ask", "fixture-verify-after-answer", "fixture-review", "fixture-result"]
+    assert entry.call("run_engineer", {"run_id": RUN})["data"]["current"]["assigned"] == 1
+
+
+def test_engineer_counts_only_same_order_ancestors(factory, tmp_path):
+    boundary, endpoint = factory
+    run = seed(tmp_path, endpoint)
+    records = boundary.records
+    records[store.record_path("runs", RUN)].update(order_id="root", parent_run_id="retry", human_events=[])
+    for key, parent in [("retry", "root"), ("root", "other")]:
+        records[store.record_path("runs", key)] = dict(
+            run, id=key, parent_run_id=parent, order_id="root", stage="review", state="stopped", human_events=[{}]
+        )
+    records[store.record_path("runs", "other")] = dict(run, id="other", order_id="other")
+    report = entry.call("run_engineer", {"run_id": RUN})["data"]
+    assert report["history"] == {"attempts": 3, "stops": {"review": 2}, "decisions": 2, "partial": True}
+    assert report["current"]["marked"] == 1
+    assert "review" in report["findings"][0]
+
+
+def test_channel_engineer_for_stopped_agent(factory, tmp_path):
+    from windmill_factory import channels, requirement_evaluation
+
+    # GIVEN a saved plan and an agent stop before verification
+    boundary, endpoint = factory
+    seed(tmp_path, endpoint)
+    run = boundary.records[store.record_path("runs", RUN)]
+    run.update(state="stopped", stage="implement", history=[], delivery=None,
+               previous={"error_kind": "turn_limit", "summary": "private detail"})
+    run["flow"]["stations"]["implement"] = {"kind": "agent", "agent_turns": 17}
+    before = json.dumps(run)
+    # WHEN a channel requests a diagnosis, THEN it uses the local limit and no raw failure details
+    message = " ".join(channels.stopped_report(run))
+    assert "17 model calls" in message and "private detail" not in message
+    assert "coverage unconfirmed" in message
+    assert json.dumps(run) == before
+    with pytest.raises(requirement_evaluation.ActionError):
+        requirement_evaluation.require_run(RUN)

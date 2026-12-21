@@ -353,3 +353,87 @@ def test_rename_keeps_comments_and_only_changes_one_line():
     renamed = deepcopy(after)
     renamed["stations"]["specify"]["label"] = "yes: #2"
     assert patch_document(result, after, renamed) == result.replace('"Example"', '"yes: #2"')
+
+
+def test_engineer_proposes_both_git_files_without_changing_permissions(workspace):
+    # GIVEN a completed order and a real startup checkout
+    project = core.get("projects", "original")
+    repo = core.mirror(project)
+    sha = project["sha"]
+    run = dict(id="sample", state="completed", project_id="original", factory_id="hall",
+               task="Check groups", created=1, finished=5, flow=core.FLOW, sha=sha,
+               base_sha=sha, spec_path="spec", history=[], messages=[], provider={}, rework=1)
+    workspace.records[store.record_path("runs", "sample")] = run
+    request = dict(run_id="sample", factory_id="hall", improve=True)
+    workspace.proposal.update(patch={
+        "interface_additions": {"actions": {"checks.groups": {"argv": ["make", "groups"]}}},
+        "stations": {"verify": {"checks": ["checks.test", "checks.groups"]}},
+    })
+    # WHEN the agent proposes an interface action and a line edit
+    session = coach.discuss("Check group isolation", **request)
+    proposal = session["proposal"]
+    assert not proposal["error"]
+    assert workspace.context["engineer"]["current"]["duration"] == 4
+    assert "b/factory-interface.yaml" in proposal["diff"] and "b/factory.yaml" in proposal["diff"]
+    assert core.git(repo, "rev-parse", "HEAD") == sha
+    assert coach.for_order(core.get("factories", "hall"), session["id"], proposal["id"])
+    workspace.proposal = {"reply": "Proposed second review.", "line_changes": {"second_review": True}}
+    second = coach.discuss("Add a second review", **request)
+    assert not second["proposal"]["error"]
+    assert "second_review" in second["preview"]["effective_after"]["stations"]
+    workspace.proposal = {"reply": "Removed checks.", "patch": {"stations": {"verify": {"checks": []}}}}
+    blocked = coach.discuss("Remove tests", **request)
+    assert "Keep every existing check" in blocked["proposal"]["error"]
+    # THEN a follow-up cannot bypass restrictions or save an earlier proposal
+    workspace.proposal.update(patch={"stations": {"implement": {"tool_policy": {"shell": "allow"}}}})
+    refused = coach.discuss("Open shell", session_id=session["id"], run_id="sample", factory_id="hall")
+    assert "permissions" in refused["proposal"]["error"]
+    with pytest.raises(ValueError):
+        coach.apply(session["id"], proposal["id"])
+    assert core.git(repo, "rev-parse", "HEAD") == sha
+
+
+@pytest.mark.parametrize("outcome", ["completed", "stopped"])
+def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path, outcome):
+    from test_verification_evidence import Boundaries, local_workspace, project_at
+    from windmill_factory import engineer
+
+    class Agent(Boundaries):
+        def model(self, messages):
+            assert "engineer" in json.loads(messages[1]["content"])
+            return {"role": "assistant", "content": json.dumps({
+                "reply": "Review each scenario.",
+                "patch": {"stations": {"review": {"instructions": "Check every scenario."}}},
+            })}
+
+    with local_workspace(tmp_path, Agent) as (_, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        repo = tmp_path / "source"
+        project = project_at(repo, rework=True)
+        policy = repo / "factory.yaml"
+        policy.write_text(policy.read_text().replace("mode: local", "mode: branch"))
+        sha = commit(repo)
+        # GIVEN a completed order configured for remote delivery
+        factory = project["factory_id"]
+        source = core.start_run(project["id"], "Group isolation", factory)
+        run = core.get("runs", source["id"])
+        assert run["flow"]["publish"]["mode"] == "branch"
+        run.update(state=outcome, tool_grants=["old"])
+        core.put("runs", run["id"], run)
+        proposal = coach.discuss("Check each scenario", run_id=run["id"], factory_id=factory, improve=True)
+        assert not proposal["proposal"]["error"]
+        args = dict(factory_id=factory, coach_session=proposal["id"], proposal_id=proposal["proposal"]["id"])
+        # WHEN the owner tries the reviewed change once
+        with pytest.raises(ValueError, match="original task"):
+            core.start_run(project["id"], "Different task", **args)
+        trial = core.start_run(project["id"], run["task"], **args)
+        saved = core.get("runs", trial["id"])
+        # THEN the trial has fresh gates and no remote handoff
+        assert saved["engineer_source"] == run["id"] and saved["base_sha"] == sha
+        assert saved["approved_sha"] is None and not saved.get("tool_grants")
+        assert saved["flow"]["publish"]["mode"] == "local"
+        assert saved["flow"]["stations"]["review"]["instructions"] == "Check every scenario."
+        saved.update(state="completed", approval_digest="new-plan")
+        core.put("runs", trial["id"], saved)
+        assert engineer.diagnose(trial["id"])["previous"]["id"] == run["id"]
+        assert core.git(repo, "rev-parse", "HEAD") == sha

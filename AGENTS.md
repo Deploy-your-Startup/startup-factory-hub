@@ -9,6 +9,9 @@ Write everything the Hub ships in English: interface, messages, prompts, generat
 documents, docs, code comments and tests. This applies regardless of the conversation
 language. See [ADR 0008](docs/adr/0008-english-hub.md) for the few exceptions.
 
+[ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
+feature orders inform proposals, trials and changes to a production line.
+
 For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,
 worker routing and permissions. Explain gaps requiring custom code.
@@ -34,3 +37,7 @@ before release. Preserve the matte palette and simple line art. Avoid glossy res
   the UI changes. Include projects with different choices, negative cases
   and retries. Use synthetic data. See [local checks](README.md#checks).
 - Work on a branch and open a PR. Keep private runtime files out of Git.
+- For bug fixes, add an end-to-end regression test whenever feasible. Reproduce
+  the failure before the fix and verify the user-visible outcome afterwards.
+  Exercise real service boundaries with production permissions in CI. Document
+  any gap that requires a narrower test.

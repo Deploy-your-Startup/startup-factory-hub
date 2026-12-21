@@ -1,5 +1,11 @@
 [
   {
+    "method": "POST",
+    "path": "/v1/conversations",
+    "action": "conversation",
+    "body": "Conversation"
+  },
+  {
     "method": "GET",
     "path": "/state",
     "action": "state",
@@ -165,6 +171,12 @@
     "method": "POST",
     "path": "/runs/{run_id}/retry",
     "action": "retry_run",
+    "body": null
+  },
+  {
+    "method": "GET",
+    "path": "/runs/{run_id}/engineer",
+    "action": "run_engineer",
     "body": null
   },
   {

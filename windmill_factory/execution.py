@@ -2,9 +2,12 @@
 
 import hashlib
 import json
+import re
 import os
 import time
 import uuid
+
+import httpx
 
 from windmill_factory import (
     budgets,
@@ -14,6 +17,7 @@ from windmill_factory import (
     flow,
     line,
     record_execution,
+    recovery,
     sessions,
     store,
     worker,
@@ -29,6 +33,10 @@ def backend_for(graph):
 
 def mark_stopped(run, reason, **details):
     run.update(state="stopped", stopped=True, error=reason, **details)
+    run.pop("tool_request", None)
+    run.pop("tool_answer", None)
+    if run.get("tool_step"):
+        (core.DATA / "jobs" / run.pop("tool_step") / "tool-resume.json").unlink(missing_ok=True)
     if run.get("workflow_route"):
         from windmill_factory import release_routing
 
@@ -224,12 +232,17 @@ def prepare_gate(run_id, kind, station=None):
         backend = backend_for(graph)
         human_visit = kind == "station"
         if graph.get("engine"):
-            if station != run["cursor"] or kind not in {"station", "questions", "budget"}:
+            if station != run["cursor"] or kind not in {"station", "questions", "budget", "tool"}:
                 raise ValueError("This station does not expect a human decision.")
             if run.get("gate_job_id") not in (None, job_id):
                 raise ValueError("A decision is already open for this station.")
             if kind == "questions" and (run["stage"] != station or run["previous"].get("status") != "questions"):
                 raise ValueError("This station has no open question.")
+        if kind == "tool":
+            if not run.get("tool_request") or run.get("tool_step") != run.get("step"):
+                raise ValueError("No tool request for this step.")
+            if run.get("gate_job_id") == job_id:
+                return {"run_id": run_id, "gate_job_id": job_id}
         if human_visit:
             definition = graph["stations"][station]
             if definition["kind"] != "human":
@@ -263,6 +276,19 @@ def prepare_gate(run_id, kind, station=None):
 
 
 def validate_decision(run, action, digest=None, feedback="", question_id=None, **fields):
+    if run.get("tool_request"):
+        request = run["tool_request"]
+        if (run["state"] != "needs_input" or run.get("gate_kind") != "tool"
+                or not run.get("gate_job_id") or not question_id or question_id != request["id"]
+                or not digest or digest != request["digest"] or run.get("tool_step") != run["step"]):
+            raise ActionError(409, "This tool request is outdated.")
+        if not isinstance(feedback, str) or len(feedback) > 1000:
+            raise ValueError("Tool feedback must be at most 1,000 characters.")
+        if action == "tool_deny" or (
+            request["can_allow"] and (action == "tool_once" or (action == "tool_run" and request["can_remember"]))
+        ):
+            return
+        raise ActionError(409, "This decision is not available for this tool.")
     if run["state"] == "budget_paused" and action == "extend_budget":
         if not question_id or question_id != run.get("gate_job_id"):
             raise ActionError(409, "This budget question is outdated.")
@@ -276,12 +302,22 @@ def validate_decision(run, action, digest=None, feedback="", question_id=None, *
         if action == "revise" and not feedback.strip():
             raise ValueError("Please describe the requested change.")
         return backend.validate_human_input(run, action, digest, feedback)
-    elif run["state"] == "needs_input" and action == "reply":
-        if not feedback.strip():
+    elif run["state"] == "needs_input" and action in {"reply", "request_draft"}:
+        if action == "reply" and not feedback.strip():
             raise ValueError("Please answer the open question.")
         request = core.human_request(run)
         if not request or (question_id and question_id != request["step_id"]):
             raise ActionError(409, "The question has changed. Please open it again.")
+        if action == "request_draft":
+            station = run["flow"]["stations"][request["station"]]
+            if (
+                not question_id or feedback or not request["draft_offer"]
+                or not run["previous"].get("draft_offer") or run.get("draft_requested")
+                or backend_for(run["flow"]) is not feature_execution
+                or station.get("crew") != "pair" or not station.get("draft_action")
+            ):
+                raise ActionError(409, "There is no matching draft offer.")
+            return station["draft_action"]
     else:
         raise ActionError(409, "This decision is not possible for the current revision.")
 
@@ -312,9 +348,12 @@ def decide(run_id, action, **decision):
                 (core.DATA / "jobs" / run["budget_step"] / "budget-resume.json").unlink(missing_ok=True)
             return core.public_run(run)
         validate_decision(run, action, **decision)
-        # Only the authenticated decision script requests a one-use Windmill
-        # signature. The flow independently rechecks the gate and plan digest.
+        if run.get("tool_request") and run.get("tool_submitted") == run["gate_job_id"]:
+            raise ActionError(409, "A decision has already been submitted for this tool.")
         store.resume_gate(run["gate_job_id"], {"action": action, **decision})
+        if run.get("tool_request"):
+            run["tool_submitted"] = run["gate_job_id"]
+            core.put("runs", run_id, run)
         return core.public_run(run)
 
 
@@ -332,13 +371,23 @@ def consume_gate(run_id, decision, gate_job_id):
         validated = validate_decision(run, **decision)
         backend = backend_for(run["flow"])
         action, feedback = decision["action"], decision.get("feedback", "")
-        if action == "extend_budget":
+        if action in {"tool_once", "tool_run", "tool_deny"}:
+            request = run.pop("tool_request")
+            run.pop("tool_submitted", None)
+            run["tool_answer"] = dict(request, action=action, feedback=feedback)
+            if action == "tool_run" and request["digest"] not in run.setdefault("tool_grants", []):
+                run["tool_grants"].append(request["digest"])
+            feedback = run["feedback"]
+        elif action == "extend_budget":
             run["budgets"] = validated
             run.setdefault("budget_history", []).append({"time": time.time(), "changes": decision["budgets"]})
             feedback = run["feedback"]
-        elif action == "reply":
+        elif action in {"reply", "request_draft"}:
             request = core.human_request(run)
-            backend.accept_reply(run, request["station"], feedback)
+            if action == "request_draft":
+                run["draft_requested"] = True
+                feedback = validated
+
             run["messages"].append(
                 {
                     "station": request["station"],
@@ -366,7 +415,7 @@ def consume_gate(run_id, decision, gate_job_id):
         run["human_wait_seconds"] = run.get("human_wait_seconds", 0) + max(
             0, time.time() - run.pop("human_wait_started", time.time())
         )
-        status = "revise" if action == "reply" else action
+        status = "revise" if action in {"reply", "request_draft"} else action
         if run["flow"].get("engine"):
             run["last_gate"] = {"job_id": job_id, "gate_job_id": gate_job_id, "status": status}
         core.put("runs", run_id, run)
@@ -382,6 +431,9 @@ def execute_stage(run_id, stage):
 
 
 def _execute_stage(run_id, stage, job_id):
+    from . import tool_gate
+
+    started = time.monotonic()
     with core.LOCK:
         run = require_flow(run_id)
         if run["state"] == "stopped" or stage not in run["flow"]["stations"]:
@@ -394,14 +446,21 @@ def _execute_stage(run_id, stage, job_id):
         # A budget grant creates a new native job for the same logical step.
         # Its redelivery must still find that step after budget_step was cleared.
         native_job = job_id
-        resuming = run.get("budget_step")
+        retry = run.get("model_step")
+        tool_step = run.get("tool_step")
+        resuming = retry or tool_step or run.get("budget_step")
+        policy_settings = run.get("recovery", {}).get(stage)
+        if retry and not policy_settings:
+            raise ValueError("Recovery policy missing.")
         if run.get("stage_job_id") == native_job:
             if resuming and run["stage"] == stage:
-                return {"run_id": run_id, "status": "budget_pause"}
+                if tool_step:
+                    return {"run_id": run_id, "status": "tool_pause"}
+                return {"run_id": run_id, "status": "model_retry" if retry else "budget_pause"}
             job_id = run["history"][-1]
         elif resuming:
             if run["stage"] != stage or run["state"] != "running" or run["step"] != resuming:
-                raise ValueError("Invalid budget continuation.")
+                raise ValueError("Invalid station continuation.")
             job_id = resuming
         prior = core.get("steps", job_id)
         if prior and (prior["run_id"] != run_id or prior["stage"] != stage):
@@ -447,8 +506,17 @@ def _execute_stage(run_id, stage, job_id):
         run.update(stage=stage, step=job_id, stage_job_id=native_job, state="running")
         if prior:
             step = prior
+        if retry:
+            step["recovery"]["started"] = time.time()
+            recovery.activity(step, "work", model=step["recovery"]["model"], resumed=True)
         if resuming:
-            run.pop("budget_step")
+            if tool_step:
+                if not run.get("tool_answer"):
+                    raise ValueError("This tool request has no answer.")
+                run.pop("tool_step")
+                answer = run.pop("tool_answer")
+            else:
+                run.pop("model_step" if retry else "budget_step")
         if not recorded:
             run["history"].append(job_id)
         core.put("steps", job_id, step)
@@ -456,6 +524,11 @@ def _execute_stage(run_id, stage, job_id):
     work = core.DATA / "jobs" / job_id / "repo"
     work.parent.mkdir(parents=True, exist_ok=True)
     saved = work.parent / "budget-resume.json"
+    tool_path = work.parent / "tool-resume.json"
+    checkpoint_path = work.parent / "model-resume.json"
+    binding = [run_id, job_id, stage, step["input_sha"]]
+    seconds = station.get("step_seconds", graph["limits"]["step_seconds"])
+
     def current():
         latest = require_flow(run_id)
         if latest["state"] != "running" or latest.get("step") != job_id or latest["sha"] != step["input_sha"]:
@@ -463,19 +536,60 @@ def _execute_stage(run_id, stage, job_id):
         return latest
 
     def execute_worker(config, script=None):
-        if resuming:
+        if retry:
+            checkpoint = portfolio_storage.read(checkpoint_path)
+            if (not checkpoint or checkpoint["binding"] != binding or not work.is_dir()
+                    or core.git(work, "rev-parse", "HEAD") != step["input_sha"]):
+                raise ValueError("The model checkpoint is missing or outdated.")
+            config["resume"] = checkpoint["resume"]
+        elif tool_step:
+            checkpoint = portfolio_storage.read(tool_path)
+            if (not checkpoint or checkpoint["binding"] != binding or not work.is_dir()
+                    or checkpoint["request"] != {k: v for k, v in answer.items() if k not in {"feedback", "action"}}
+                    or (backend is feature_execution and core.git(work, "rev-parse", "HEAD") != step["input_sha"])):
+                raise ValueError("The tool checkpoint is missing or outdated.")
+            config["resume"] = checkpoint["resume"]
+            config["tool_answer"] = answer
+            tool_path.unlink()
+        elif resuming:
             config["resume"] = portfolio_storage.read(saved)
             if not config["resume"]:
                 raise ValueError("The saved working state is missing or outdated.")
         try:
+            from .sandbox import policy
+            if station.get("tool_policy"):
+                from .browser_login import secret_values
+                protected = sessions.credentials(step, run) + secret_values()
+                config["tool_sensitive"] = lambda value: any(s in value for s in protected)
+            config["tool_station"] = station
+            config["tool_binding"] = dict(stage=stage, run_id=run_id, sha=step["input_sha"], job_id=job_id)
+            config["tool_record"] = lambda event: tool_gate.record(run_id, job_id, event)
+            config["tool_grants"] = run.get("tool_grants", [])
+            config["sandbox"] = policy(graph.get("sandbox", {}), station.get("sandbox", {}))
             write_workspace = backend.model_write_workspace(run, stage, work)
-            if config.get("access", {}).get("tools") is not None:
+            if (config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None
+                    or station.get("tool_policy")):
                 write_workspace = None
+
+            def request(payload):
+                if not policy_settings:
+                    return sessions.request(step, run, payload, write_workspace=write_workspace)
+                portfolio_storage.save(checkpoint_path, dict(binding=binding, resume=config["resume"]))
+                response = sessions.request(
+                    step, run, payload, write_workspace=write_workspace,
+                    remaining=lambda: seconds - (time.monotonic() - started) - min(20, seconds / 5),
+                )
+                checkpoint_path.unlink(missing_ok=True)
+                return response
+
             result = worker.main(
                 config,
-                lambda payload: sessions.request(step, run, payload, write_workspace=write_workspace),
+                request,
                 script=script,
             )
+        except tool_gate.Pause as pause:
+            portfolio_storage.save(tool_path, dict(binding=binding, request=pause.request, resume=config["resume"]))
+            raise
         except budgets.Pause:
             portfolio_storage.save(saved, config["resume"])
             raise
@@ -485,6 +599,21 @@ def _execute_stage(run_id, stage, job_id):
 
     try:
         return backend.execute(run, step, station, work, prior, resuming, evidence, current, execute_worker)
+    except recovery.Continue:
+        with core.LOCK:
+            latest = current()
+            latest["model_step"] = job_id
+            step["recovery"]["queued"] = time.time()
+            recovery.activity(step, "retry", until=time.time() + 10, **step["recovery"])
+            core.put("steps", job_id, step)
+            core.put("runs", run_id, latest)
+        return {"run_id": run_id, "status": "model_retry"}
+    except tool_gate.Pause as pause:
+        with core.LOCK:
+            latest = current()
+            latest.update(tool_step=job_id, tool_request=pause.request)
+            core.put("runs", run_id, latest)
+        return {"run_id": run_id, "status": "tool_pause"}
     except budgets.Pause:
         with core.LOCK:
             latest = current()
@@ -513,9 +642,21 @@ FAILURES = {
         "The Git revision could not be applied safely.",
         "Compare the last saved commit with the run branch. Do not overwrite any changes.",
     ),
+    "repeat": (
+        "Planning repeated a question already answered for this revision.",
+        "Review the saved answer and use Try again to restart planning with the discussion.",
+    ),
+    "response_timeout": (
+        "The model did not respond before the response limit.",
+        "Check model availability and the response limit before trying again.",
+    ),
+    "capacity": (
+        "The model is at capacity. Automatic recovery has ended.",
+        "Check model availability before trying again.",
+    ),
     "timeout": (
         "The available time has run out.",
-        "Check the station duration and time limit before a new attempt.",
+        "Check the station time limit. Try again starts a new attempt with your previous answers.",
     ),
     "worker": (
         "Windmill lost contact with the worker.",
@@ -541,6 +682,12 @@ FAILURES = {
 
 
 def failure_code(error):
+    if isinstance(error, recovery.Capacity):
+        return "capacity"
+    if isinstance(error, recovery.ResponseTimeout):
+        return "response_timeout"
+    if isinstance(error, feature_execution.RepeatedQuestion):
+        return "repeat"
     text = str(error).lower()
     if "forbidden file change" in text or "forbidden file" in text:
         return "paths"
@@ -567,6 +714,33 @@ def record_failure(step, code):
     core.put("steps", step["id"], step)
 
 
+def native_timeout(run):
+    """The parent flow can lose a child cancellation reason. Never expose raw job text."""
+    if run.get("execution") != "windmill" or not run.get("stage_job_id"):
+        return None
+    try:
+        job_id = str(uuid.UUID(run["stage_job_id"]))
+        job = store.request("GET", store.api("/jobs_u/get/" + job_id), missing=True)
+    except (ValueError, RuntimeError, OSError, httpx.HTTPError):
+        return None
+    if not job or not job.get("canceled"):
+        return None
+    match = re.search(r"exceeded the (\d+)s (?:custom )?timeout", job.get("canceled_reason") or "")
+    return match[1] if match else None
+
+
+def timeout_view(run):
+    if (run.get("failure") or {}).get("code") not in {"flow", "cancel"}:
+        return run
+    seconds = native_timeout(run)
+    if not seconds:
+        return run
+    return {
+        **run, "error": f"Windmill stopped this station after its {seconds}-second time limit.",
+        "failure": {**run["failure"], "code": "timeout", "next": FAILURES["timeout"][1]},
+    }
+
+
 def stop_failed(run, error):
     if run["state"] in {"completed", "stopped"}:
         return
@@ -584,6 +758,12 @@ def stop_failed(run, error):
         run, reason, finished=time.time(),
         failure={"code": code, "next": action, "redeliveries": (step or {}).get("redeliveries", 0)},
     )
+    resolved = timeout_view(run)
+    if resolved is not run:
+        run.update(resolved)
+        if step and step.get("failure_code") == code:
+            step.update(failure_code="timeout", result={"status": "failed", "summary": run["error"]})
+            core.put("steps", step["id"], step)
     core.put("runs", run["id"], run)
 
 

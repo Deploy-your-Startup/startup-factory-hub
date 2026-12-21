@@ -1,8 +1,11 @@
 """Typed domain functions exposed as individual Windmill scripts, without HTTP routing."""
 
+from windmill_factory.channels import Conversation, exchange
 from windmill_factory.errors import ActionError as HTTPException
 
 import os
+import json
+import hashlib
 
 
 import yaml
@@ -139,9 +142,37 @@ def factory_view(factory, link=None, *, mirrored=False):
     }
 
 
-def state(initial: bool = False):
+def state(initial: bool = False, compact: bool = False, revision: str = ""):
     with store.connection_pool():
-        return workspace_state(initial)
+        data = workspace_state(initial)
+    if not compact:
+        return data
+    data["runs"] = [run_summary(run) for run in data["runs"]]
+    digest = hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()
+    if revision == digest:
+        return {"unchanged": True, "revision": digest}
+    return {**data, "revision": digest}
+
+
+def run_summary(run):
+    """Keep the board, order picker, release receipts and review fields."""
+    summary = {k: run[k] for k in (
+        "id", "factory_id", "order_id", "project_id", "task", "created", "state",
+        "stage", "human_request", "release_decision", "delivery", "product_review",
+        "run_inputs", "sha", "attempt", "retry_of", "updated",
+    ) if k in run}
+    # Details can change even after completion, for example on publication.
+    summary["revision"] = hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
+    flow = run["configuration"]["flow"]
+    summary["configuration"] = {"flow": {
+        "purpose": flow.get("purpose"), "line_label": flow.get("line_label"),
+        "routing": bool(flow.get("routing") or flow.get("release_check") or run.get("workflow_route")),
+        "stations": {key: {"label": stage.get("label"), "number": stage.get("number")}
+                     for key, stage in flow.get("stations", {}).items()},
+    }}
+    if run.get("run_inputs"):
+        summary["configuration"]["flow"] = flow
+    return summary
 
 
 def workspace_state(initial):
@@ -383,6 +414,7 @@ def run_station_model(factory_id: str, stage: str, value: RunStationModel):
             current if value.provider_id == current.get("id") else model_registry.require(value.provider_id)
         )
         run["station_providers"][stage] = {**provider, "model": model, "effort": value.effort}
+        run.get("recovery", {}).pop(stage, None)
         run["model_revision"] += 1
         core.put("runs", run_id, run)
         return {"revision": run["model_revision"]}
@@ -513,6 +545,11 @@ def retry_run(run_id: str):
 
 
 def run(run_id: str):
+    with store.connection_pool():
+        return run_detail(run_id)
+
+
+def run_detail(run_id):
     if run_id.startswith("portfolio-"):
         return portfolio_runs.report(run_id.removeprefix("portfolio-"))
     result = core.get("runs", run_id)
@@ -520,8 +557,15 @@ def run(run_id: str):
         raise HTTPException(404)
     from windmill_factory import budgets, usage
 
-    result = execution.reconcile(result)
+    result = execution.timeout_view(execution.reconcile(result))
     steps = core.run_steps(run_id)
+    if steps and (result.get("failure") or {}).get("code") == "timeout" and steps[-1].get("failure_code") in {"flow", "cancel"}:
+        steps[-1] = {**steps[-1], "failure_code": "timeout", "result": {"status": "failed", "summary": result["error"]}}
+    from windmill_factory import recovery
+
+    activity = recovery.view(result)
+    if activity and steps and steps[-1]["state"] == "running" and steps[-1]["id"] == result["step"]:
+        result = {**result, "activity": activity}
     measured = usage.report(core.DATA, result, steps)
     if measured and result.get("budgets"):
         measured["limits"] = budgets.progress(result, measured["calls"])
@@ -538,6 +582,12 @@ def create_run_evaluation(run_id: str):
     from windmill_factory.requirement_evaluation import create_report_for_run
 
     return create_report_for_run(run_id)
+
+
+def run_engineer(run_id: str):
+    from .engineer import diagnose
+
+    return diagnose(run_id)
 
 
 def run_evaluations(run_id: str):
@@ -640,7 +690,8 @@ class FactoryEdit(BaseModel):
     stage: str | None = None
     content: str | None = Field(default=None, max_length=60000)
     revision: str
-    selection: dict[str, list[str]] | None = None
+    sandbox: dict | None = None
+    selection: dict[str, list[str] | dict[str, str]] | None = None
     line: dict[str, StrictBool] | None = None
     additional_checks: list[dict] | None = Field(default=None, max_length=64)
     rework: StrictInt | None = Field(default=None, ge=0, le=10)
@@ -692,7 +743,18 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None)
 
 
 def edited_yaml(value, current, project, factory_id):
-    if value.budget is not None:
+    if value.sandbox is not None:
+        if not factory_id or not value.stage or any(x is not None for x in (
+            value.content, value.selection, value.line, value.rework, value.additional_checks, value.budget
+        )):
+            raise ValueError("Edit sandbox settings for one station at a time.")
+        base = factory_config.editable_flow(current, project, value.stage)
+        target = base["stations"][value.stage]
+        if value.sandbox:
+            target["sandbox"] = value.sandbox
+        else:
+            target.pop("sandbox", None)
+    elif value.budget is not None:
         from windmill_factory import budgets
 
         if not factory_id or any(
@@ -707,11 +769,15 @@ def edited_yaml(value, current, project, factory_id):
             target.pop("budget", None)
     elif value.selection is not None:
         if (not factory_id or not value.stage or not value.selection
-                or set(value.selection) - {"skills", "available_skills", "tools", "inputs", "before", "after"}
+                or any(isinstance(v, dict) != (k == "tool_policy") for k, v in value.selection.items())
+                or set(value.selection) - {"tool_policy", "skills", "available_skills", "tools", "inputs", "before", "after"}
                 or any(x is not None for x in (value.content, value.line, value.rework, value.additional_checks))):
             raise ValueError("Invalid station selection.")
         base = factory_config.editable_flow(current, project, value.stage)
-        base["stations"][value.stage].update(value.selection)
+        target = base["stations"][value.stage]
+        target.update(value.selection)
+        if target.get("tool_policy") == {}:
+            target.pop("tool_policy")
     elif value.line is not None or value.additional_checks is not None:
         if not factory_id or value.stage is not None or value.content is not None:
             raise ValueError("Line options apply to exactly one factory without a simultaneous YAML change.")
@@ -758,6 +824,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None):
 
 
 class CoachRequest(BaseModel):
+    improve: StrictBool = False
     initialize: StrictBool = False
     process_scope: str | None = None
     run_id: str | None = None
@@ -835,7 +902,14 @@ def factory(factory_id: str | None = None):
     return PlainTextResponse(factory_config.read(factory_id)["content"], media_type="text/yaml")
 
 
+class ClaudeLoginInput(BaseModel):
+    attempt_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    ciphertext: str = Field(pattern=r"^[A-Za-z0-9+/]{342}==$")
+
+
 class BrowserLoginStart(BaseModel):
+    terminal_input: ClaudeLoginInput | None = None
+    provider: Literal["codex", "claude"] = "codex"
     account_id: str | None = None
 
 
@@ -844,7 +918,13 @@ class BrowserLoginConnect(BaseModel):
 
 
 def start_browser_login(value: BrowserLoginStart):
-    return browser_login.start(value.account_id)
+    if value.terminal_input:
+        from windmill_factory.claude_login import submit
+
+        if value.provider != "claude" or value.account_id:
+            raise ValueError("Invalid Claude Code input.")
+        return submit(value.terminal_input.attempt_id, value.terminal_input.ciphertext)
+    return browser_login.start(value.account_id, value.provider)
 
 
 def browser_login_status(attempt_id: str):
@@ -950,3 +1030,7 @@ class DeleteOrder(BaseModel):
 
 def delete_order(factory_id: str, order_id: str, value: DeleteOrder):
     return lifecycle.delete_order(factory_id, order_id, value.task)
+
+
+def conversation(value: Conversation):
+    return exchange(value)

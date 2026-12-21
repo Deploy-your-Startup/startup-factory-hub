@@ -62,6 +62,13 @@ export function runStatus(detail){
   const stop=steps.filter(s=>s.stage==='stop').at(-1);
   return {...base,tone:'stopped',title:'Run stopped · '+label(location),message:'This run is not waiting for a chat answer and does not continue automatically.',reason:run.error||stop?.result?.summary||run.previous?.summary||'The run was ended.',finding:issue?.stage===location&&issue.result?.summary!==run.error?issue.result?.summary||'':'',source:location,next:issue?'“Try again” starts the same order from planning. The retry counters start over. The automatic limit applies to this attempt too. Resolve existing blockers or missing write permissions in the factory chat first.':'“Try again” starts the same order from planning. Earlier attempts are kept.'};
  }
+ if(run.state==='running'&&run.activity){
+  const {phase,model,until,resumed,reason}=run.activity;
+  const retry=phase==='retry',queued=retry&&until<=Date.now()/1000;
+  const title=queued?'Continuation queued':retry?(reason==='capacity'?'Model at capacity':'Model response timed out'):phase==='model'?'Waiting for model':'Factory working';
+  const message=retry?'Progress saved. Windmill will continue with '+model+'.':model+(resumed?' · Continuing from saved progress.':'');
+  return {...base,tone:'running',title:title+' · '+label(run.stage),message,until:queued?null:until,countdown:retry?'Retry in':'Response limit in',source:run.stage,next:'No answer from you is needed.'};
+ }
  if(['queued','running'].includes(run.state))return {...base,tone:'running',title:(run.state==='queued'?'Next step queued · ':'Factory working · ')+label(run.stage),message:'No answer from you is needed right now.',next:issue?'The factory continues working on the finding automatically. Only “HUMAN needed” requires an answer.':'New results appear automatically.',finding:issue?.result?.summary||'',source:run.stage};
  if(run.state==='completed'&&run.release_decision?.target==='integration')return {...base,tone:'waiting',title:'Run completed · Integration planned',message:run.release_decision.summary,source:run.stage};
  if(run.state==='completed'&&run.release_decision?.target==='stop')return {...base,tone:'stopped',title:'Run completed · Delivery stopped',message:run.release_decision.summary,source:run.stage};
@@ -76,6 +83,7 @@ export function runStatus(detail){
 export function processStatus(stage,detail,stepId=null){
  const run=detail?.run;
  const base={tone:'neutral',title:'Not visited yet',message:'No visit has been recorded for this process yet.',next:'',source:stage,reason:'',finding:''};
+ if(run?.activity&&stage===run.stage&&(!stepId||run.step===stepId))return runStatus(detail);
  if(run?.state==='budget_paused'&&stage===run.stage)return runStatus(detail);
  if(!run)return {...base,title:'No order yet',message:'There is no run for this process yet.'};
  const visits=detail.steps.filter(s=>s.stage===stage),visit=stepId?visits.find(s=>s.id===stepId):visits.at(-1),request=run.human_request;

@@ -39,12 +39,15 @@ For each station visit, the factory should show inputs, the actual steps, output
 
 A rough idea is enough. The standard line starts with a joint brief.
 The AI reads the project and asks about open decisions one at a time.
-Add to the summary in the conversation or choose **Create specification**.
+Choose an answer to submit it directly, or type your own. At the scope summary,
+choose **Accept** to request the specification or **Request changes** to refine it.
+The action is tied to the open question. Typing the button label is feedback.
+Reload older tabs after updating.
 You decide on the build only after the draft and the optional plan review.
 
 In `workflows.feature.stations.specify` of the project's `factory.yaml`,
 `crew: pair` defines the collaboration. `refinement` describes how the
-conversation is led, `draft_action` names the step to the draft. An empty text
+conversation is led, `draft_action` names the request in the history. An empty text
 skips this confirmation. With `crew: ai` the specification starts directly. Add
 domain requirements under `instructions` and refer to project resources with `inputs`.
 
@@ -112,7 +115,7 @@ flowchart LR
     WM --> Work[Persistent workers for project work]
     Control <--> Data[(Git mirrors, checkouts, sessions and Codex accounts)]
     Work <--> Data
-    Work --> Model[Model provider or Codex CLI]
+    Work --> Model[Model provider, Codex or Claude Code CLI]
     Work --> Git[Git repository]
 ```
 
@@ -140,7 +143,48 @@ Windmill resource of the visit. After an interruption it compares this state
 with the Git mirror. If the branch differs, the takeover stops. Without a saved
 result, the Hub sets the interrupted checkout aside and starts from the saved
 input commit. Model calls and project commands can run again in that case. The
-usage so far is kept. The Hub adds no further automatic retry.
+usage so far is kept.
+
+### Recover a slow or overloaded Codex station
+
+Recovery is opt-in. In the Hub's private data directory, create
+`model-recovery.json` with station keys and exact primary model names. For example:
+
+```json
+{
+  "orders": ["example-order"],
+  "stations": {
+    "specify": {
+      "primary-model": {"fallback": "alternate-model", "response_seconds": 120}
+    }
+  }
+}
+```
+
+Use the original order ID to include its later attempts. Omit `orders` for all
+orders. The Hub snapshots these settings when it creates a feature attempt.
+Omit `fallback` to retry the same model. The response limit defaults to 120
+seconds and accepts 30–600 seconds. A manual station model change disables
+this policy for subsequent visits in that attempt.
+
+On a capacity signal or response timeout, the native Windmill loop waits ten
+seconds and schedules one continuation per visit. A capacity signal also puts
+that account and primary model on cooldown for two minutes for opted-in work.
+A slow response alone does not affect other orders. The worker checks the
+alternate model and thinking level against the same account. Login, quota
+and billing errors do not trigger a switch. Each native job has its normal
+station limit. Usage and budget checks stay with the original visit.
+
+Windmill owns scheduling and human gates. A job retry alone cannot restore
+an agent's conversation. The worker therefore saves the messages and completed
+tool results privately before each model request, then checks the visit and
+input commit before continuing in the same checkout. This only covers controlled
+model interruptions. Worker loss and new attempts follow the Git recovery rules
+above. Keep the data directory private. Checkpoints may contain project files.
+
+The run summary shows the model response limit or retry countdown. Open the
+visit for the initial queue, model calls, retry wait, station time and human
+wait. Station time includes model calls and retry waits.
 
 ### From the Factory Hub to a run
 
@@ -292,6 +336,20 @@ also stay visible on the board.
 Connect a repository, set up model access, describe the order and approve the reviewed plan. Comment windows, Enter to save, Shift+Enter for line breaks, file markers and compact approvals are kept. The approval is checked against the exact plan digest. An outdated plan is not approved.
 
 ChatGPT device code sign-ins run through the Codex CLI in their own Windmill job: prepare the code, copy it to the clipboard, then “Continue to OpenAI”. Waiting, status queries and completion work through separate script calls. Cancelling ends only the corresponding sign-in process. The actual account approval still takes place at OpenAI.
+
+A Claude subscription works through the unmodified Claude Code CLI in the worker image. Under
+**Configuration → Connect provider → Claude subscription**, choose **Continue with Claude**, open
+Anthropic and paste its one-time code into the dialog. Use localhost or HTTPS. The browser encrypts
+the code for the waiting Windmill job before submitting it because Windmill retains job inputs.
+Only that job holds the temporary private key. It sends the code to the CLI through standard input.
+Claude Code keeps the credentials in the shared data directory under `claude/`. If already signed in,
+choose a model directly and select **Use**. The terminal command remains under **Advanced**.
+The Hub never uses the tokens for requests and reads
+them only to redact them from conversations. Claude Code answers
+one step at a time without its own tools, settings or skills, and the Factory executes the requested
+tools with the same permissions and approvals as for other providers. Each Hub owner signs in with
+their own account; see [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance).
+The plan's limits apply. For API billing, connect **Claude / Anthropic** with an API key instead.
 
 Checks run with the tools of the persistent worker. A missing command or a detected execution problem is treated as an environment problem and is not masked by repeated code rework. By default, the Hub opens a draft PR against `main` for GitHub projects after successful completion.
 The GitHub access needs write permission for Contents and Pull requests. The result station
@@ -633,11 +691,11 @@ RAM is set on the worker, for example in `.local/compose.env`:
 ```dotenv
 FACTORY_WORKERS=4
 FACTORY_CONTROLS=2
-FACTORY_WORKER_MEMORY=1g
+FACTORY_WORKER_MEMORY=2g
 FACTORY_CONTROL_MEMORY=512m
 ```
 
-Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults distribute 4 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
+Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults allow up to 8 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
 
 `Worker.Dockerfile` contains Python, Node/npm, Git, Codex, mise, uv and basic build tools. Project-specific services or additional system packages must be added there. Local Git sources must be mounted at the same path for the Compose workers; alternatively, use HTTPS remotes. `HOME` is on the executable persistent volume, not on a `noexec` tmpfs.
 
@@ -670,11 +728,18 @@ npm run test:evidence
 npm run test:browser
 ```
 
+`npm run test:status` checks the rendered rocket during verification retries,
+handoff and rework. It checks button spacing and horizontal overflow in stopped,
+approval and handoff dialogs at 320, 390 and 1440 pixels. Inspect the screenshots
+in `.local/` alongside the [factory design rules](docs/adr/0005-isometric-factory.md).
+CI runs these scenarios with synthetic API responses in Chrome.
+
 `node tests/factory-floor-browser.cjs` also checks the factory overview in CI.
 The test reads the expected lines from a resolved YAML configuration and compares
 names and IDs with the factory floor and cards, and their number with the
-counter. It opens a separate line with the floor hidden and checks the label of
-the standard line in the designer.
+counter. It checks direct question and approval access from the floor, line cards
+and attention list, Back navigation, and explicit editing on desktop and mobile.
+For multiple open orders, the line shows a choice with pending decisions first.
 
 `test:evidence` opens the [check evidence](docs/verification-evidence.md), the
 evaluation and the review comparison in Chromium. The local model and Windmill
@@ -744,7 +809,8 @@ Claude. Sources are the [OpenAI model pages](https://developers.openai.com/api/d
 Prices and exchange rate are versioned manually in the catalog. The standard line
 saves the revision at the start. The API equivalent is an estimate without
 special rates, long-context surcharges, tools or taxes. Reported USD amounts and
-credits appear separately.
+credits appear separately. Calls through Claude Code count against the Claude plan
+and show only the API equivalent.
 
 Tests for these processes are in `tests/native/smoke.py`, `tests/native/login.py`,
 `tests/native/test_station_effort.py`, `tests/native/test_portfolio_review.py`
@@ -838,11 +904,54 @@ model requests. The worker checks the evidence against the delivery commit and i
 the PNGs in scene order in every review call. If hashes differ, the check stops.
 Approvals and publication stay unchanged.
 
+### Maintenance and recovery
+
+For a project dedicated to small fixes, merge the
+[maintenance settings](examples/maintenance/factory.yaml) into its existing feature workflow.
+This skips the extra brief confirmation while retaining clarification, plan approval,
+verification and review. The Hub never guesses permissions from order text.
+The designer shows the draft choices. Visit details show station time, human waiting time
+and decisions across the run. An identical answered clarification on the same input
+revision stops planning safely. **Try again** keeps the discussion in a new attempt.
+After a drafting timeout, an unchanged order with the same base and policy keeps the draft request.
+On a generic flow failure the Hub checks the child job for a native timeout and
+displays the limit without exposing the command.
+
 ### Approvals with Windmill OSS 1.910
 
-The authenticated Hub action checks the decision and requests a native Windmill
-signature for the current waiting step. The UI never receives a signature. When
-resuming, the flow checks the decision and the plan revision again. Windmill's
-separate option for signed-in approvers requires Enterprise in this build. Flows that
-have already started keep their previous graph. If an approval step is blocked there,
-a new attempt is needed.
+The authenticated Hub action validates the decision and checks that the current
+module of the nested flow is waiting for the recorded gate job. It uses Windmill's
+owner resume endpoint. A separate decision job cannot sign another run's gate.
+The UI keeps its scoped token and the flow rechecks the decision and plan revision.
+Existing suspended flows keep their graph and can accept answers after the update.
+
+Run `bash scripts/test-gate-resume.sh` with Docker Compose to exercise a synthetic
+Git project, a local model fixture and both worker pools in a disposable stack.
+The test submits a stale answer, a valid reply and a duplicate through the same
+scoped Windmill actions as the Hub and verifies the independent approval pause.
+
+### Docker Compose for local project stations
+
+Start the local Factory through the CLI. A regular build, check or review can run
+`docker build`, `docker compose up -d`, `docker compose exec` and
+`docker compose down -v` in its checkout. Published ports are reachable from
+that worker. Use build contexts, named volumes and `docker cp`. Host bind mounts
+resolve inside the private engine and cannot see the worker checkout. Run all
+commands that need the same services in one station. A retry or another station
+starts with a fresh engine. No Docker service starts until the first CLI call.
+
+Windmill OSS 1.910.0 routes the existing Bash script to `factory-work`.
+A single container image annotation cannot orchestrate a Compose project.
+The local runner starts a pinned rootless Docker daemon in a privileged outer
+container with the worker's network namespace and a private socket directory.
+The worker stays unprivileged. The runner never mounts the host Docker socket,
+portfolio, checkout or Factory data into the engine. Only use this local
+installation for trusted projects. The outer container requires Docker Desktop
+to permit privileged containers. Each active engine has a 5 GiB ceiling and a
+one-hour lifetime. Budget for concurrent builds. The runner removes the engine
+when the station releases its request. Restricted sandbox commands retain their
+existing policy and do not receive the engine. Model permissions, review write
+rules and publication approvals remain in effect.
+
+Run `FACTORY_TEST_ENGINES=1 bash scripts/test-gate-resume.sh` to test a real
+Windmill order with a local model fixture and Docker Compose.

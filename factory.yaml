@@ -26,6 +26,10 @@ publish:
     $notes
 
     Factory run `$run_id` · $files changed files · verified commit `$sha`
+sandbox:
+  enabled: false
+  image: null
+  network: {mode: unrestricted, allow: [], deny: []}
 limits:
   plan_revisions: 3
   rework: 10
@@ -145,6 +149,7 @@ workflow:
       option: review
       enabled: true
       operation: review_candidate
+      retry: {questions: clarifications}
       required_pass: true
       display: {icon: lens, short: Review, work: scan, parts: [nose]}
     - role: second_review
@@ -152,6 +157,7 @@ workflow:
       enabled: false
       copy: review
       operation: review_candidate
+      retry: {questions: clarifications}
       required_pass: true
       label: Second opinion
       display: {icon: shield, short: 2nd opinion, work: scan, parts: [nose]}

@@ -13,6 +13,9 @@ def wait(attempt_id):
             attempt = login.require(attempt_id)
             if attempt["status"] != "starting":
                 return {"status": attempt["status"]}
+        if attempt.get("provider") == "claude":
+            from windmill_factory import claude_login
+            return claude_login.wait(attempt)
         client = codex_client.Client(attempt["account_id"])
         result = client.request("account/login/start", {"type": "chatgptDeviceCode"})
         url = urlsplit(result["verificationUrl"])
@@ -62,7 +65,9 @@ def wait(attempt_id):
     except Exception as error:
         with core.LOCK:
             attempt = core.get("logins", attempt_id)
-            if attempt and attempt["status"] in {"starting", "waiting"}:
+            if attempt and attempt["status"] in {"starting", "waiting", "verifying"}:
+                attempt.pop("ciphertext", None)
+                attempt.pop("authorization_url", None)
                 attempt.update(
                     status="failed",
                     error=str(error)

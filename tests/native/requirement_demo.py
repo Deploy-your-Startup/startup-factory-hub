@@ -79,6 +79,11 @@ def line_reply(server, context, messages):
             assert check["revision"] == context["candidate_sha"]
         assert check["exit_code"] == 0 and check["report_status"] == "passed"
         assert "output" not in check
+        if getattr(server, "review_question", None):
+            if context["discussion"]:
+                assert context["discussion"][-1]["answer"] == "Inspect the supplied images."
+            else:
+                answer.update(server.review_question)
         if server.rework_once:
             server.rework_once = False
             answer.update(status="revise", summary="Requested another check of this revision.")
@@ -175,6 +180,10 @@ class Boundary(BaseHTTPRequestHandler):
         elif path.startswith("/resources/update_value/"):
             self.server.records[path.removeprefix("/resources/update_value/")] = payload["value"]
             self.send_json({})
+        elif path.startswith("/jobs/run_wait_result/p/f/factory/"):
+            action = path.removeprefix("/jobs/run_wait_result/p/f/factory/")
+            assert action in {"state", "run"}
+            self.send_json(entry.call(action, json.loads(payload["payload"])))
         elif path.startswith("/jobs/run/p/f/factory/"):
             action = path.removeprefix("/jobs/run/p/f/factory/")
             job = str(uuid.uuid4())
@@ -266,7 +275,7 @@ def archive_legacy_output(data, harness):
 
 
 def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
-         workflow=WORKFLOW, interface=INTERFACE, rework_once=False):
+         workflow=WORKFLOW, interface=INTERFACE, rework_once=False, clarify=False):
     """Run the resolved feature graph against a real Git project and a loopback model."""
     source = data / "source"
     source.mkdir()
@@ -323,13 +332,12 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
     previous = os.environ.get("WM_ROOT_FLOW_JOB_ID")
     os.environ["WM_ROOT_FLOW_JOB_ID"] = run["windmill_job_id"]
     try:
-        draft = station("specify", visit="explore", status="questions")
+        station("specify", visit="explore", status="questions")
         decide(
             "specify",
             "questions",
             {
-                "action": "reply",
-                "feedback": draft["questions"][0]["options"][0],
+                "action": "request_draft",
                 "question_id": "fixture-explore",
             },
         )
@@ -345,6 +353,11 @@ def seed(data, endpoint, *, test=TEST, verbose=True, spec=SPEC, legacy=False,
                 station(stage, visit=stage + suffix)
                 stage = flow["stations"][stage]["next"]["pass"]
             station(stage, visit=stage + suffix)
+            if clarify:
+                station("review", visit="ask", status="questions")
+                decide("review", "questions", {"action": "reply", "question_id": "fixture-ask",
+                                              "feedback": "Inspect the supplied images."})
+                station(stage, visit="verify-after-answer")
             reviewing_again = rework_once and attempt == 0
             station("review", visit="review" + suffix, status="revise" if reviewing_again else "pass")
             if reviewing_again:

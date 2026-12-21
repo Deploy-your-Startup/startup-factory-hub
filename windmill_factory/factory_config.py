@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import yaml
 
-from windmill_factory import core, feature_layout as layout, result_routes, write_policy
+from windmill_factory import core, feature_layout as layout, result_routes, tool_policy, write_policy
 
 
 class Conflict(ValueError):
@@ -240,6 +240,8 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
         result["inherit_checks"] = True
     if result.get("role") != "check" and key in (None, result.get("role")):
         result.pop("role", None)
+    if station.get("operation") == "review_candidate":
+        result["next"].pop("questions", None)
     if result["next"].get("pass") == "complete":
         if station.get("role") == "result":
             del result["next"]["pass"]
@@ -249,6 +251,7 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
 
 
 OPTIONS = {
+    "sandbox",
     "provider_id",
     "model",
     "effort",
@@ -256,6 +259,7 @@ OPTIONS = {
     "skills",
     "available_skills",
     "tools",
+    "tool_policy",
     "before",
     "after",
     "crew",
@@ -287,6 +291,7 @@ def validate_flow(value):
             "name",
             "start",
             "limits",
+            "sandbox",
             "stations",
             "project_access",
             "resources",
@@ -414,12 +419,21 @@ def validate_flow(value):
             )
         if not isinstance(station.get("label"), str) or not 1 <= len(station["label"].strip()) <= 100:
             raise ValueError(f"{key}: A short label is required.")
+        from windmill_factory.sandbox import policy
+
+        if "sandbox" in station and station["kind"] == "human":
+            raise ValueError("Human decisions do not run sandbox commands.")
+        policy(value.get("sandbox", {}), station.get("sandbox", {}))
         if "wait_seconds" in station and (
             station["kind"] != "human"
             or type(station["wait_seconds"]) is not int
             or not 60 <= station["wait_seconds"] <= 2592000
         ):
             raise ValueError(f"{key}: wait_seconds is allowed for the approval only, from 60 to 2592000.")
+        if "tool_policy" in station:
+            if station["kind"] != "agent":
+                raise ValueError("tool_policy applies to agent stations only.")
+            tool_policy.validate(station["tool_policy"])
         if "budget" in station:
             if station["kind"] != "agent":
                 raise ValueError("Station budgets apply to AI stations only.")

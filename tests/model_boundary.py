@@ -371,6 +371,8 @@ class Model(BaseHTTPRequestHandler):
                         if "structured" in task
                         else ["Which label?"],
                     }
+                elif context.get("phase") == "explore" and task in {"structured question", "Review a greeting"}:
+                    result["summary"] = "Use Hello as the label."
                 elif task == "Add a greeting":
                     assert '"documents"' in messages[0]["content"]
                     result["documents"] = {
@@ -380,6 +382,13 @@ class Model(BaseHTTPRequestHandler):
                     }
                 else:
                     cmd = f"mkdir -p {spec}/specs/feature; printf 'Feature plan: add a greeting\\n' > {spec}/proposal.md; printf 'GIVEN a visitor WHEN greeting THEN Hello\\n' > {spec}/specs/feature/spec.md; printf 'Implement greeting and run python3 test_app.py\\n' > {spec}/tasks.md"
+            elif stage == "plan_review" and task == "Review a greeting":
+                if context["plan_revision"] == 1:
+                    result.update(status="revise", blockers=["The greeting contradicts the request."],
+                                  findings=["Check long names."])
+                else:
+                    assert context["plan_revision"] == 2
+                    result.update(status="revise", blockers=[], findings=["Try another viewport."])
             elif stage == "implement":
                 if task == "interrupted implementation" and getattr(self.server, "interrupt_build", False):
                     self.server.interrupt_build = False

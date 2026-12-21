@@ -36,6 +36,7 @@ async function exercise(browser, url, evidence, width) {
     await page.goto(url);
     await page.getByRole('button', {name:'Requirement evidence'}).click();
     const baseline = page.getByRole('dialog', {name:'Requirement evidence'});
+    await baseline.getByText(/Other scenarios/).click();
     await baseline.locator('article').filter({hasText:'SEARCH-MATCH'})
       .getByRole('heading', {name:'Evaluation rule · Test assigned'}).waitFor();
     await baseline.locator('article').filter({hasText:'SEARCH-EMPTY'})

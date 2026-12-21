@@ -385,7 +385,7 @@ def main():
     call("decision", run_id=run["id"], value={"action": "approve", "digest": run["approval_digest"]})
     run = until(run["id"], {"completed", "stopped"})
     assert run["state"] == "stopped" and run["rework"] == 0
-    assert run["stage"] == "verify" and "Rework" in run["error"]
+    assert run["stage"] == "verify" and run["error"] == run["flow"]["retry_labels"]["rework"]
     print("PASS zero rework budget stops after failed check", flush=True)
     # Stop while a project command is running; no late commit may be accepted.
     run = call("new_run", value={"factory_id": factory["id"], "task": "slow greeting"})

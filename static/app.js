@@ -1,9 +1,13 @@
+import './dialogs.js';
+import {claudeLogin} from './claude-login.js';
+let stopClaude;
 import {updateProcessSetup} from './process-setup.js';
 import {approveProcessChange} from './process-approval.js';
 import {initSchedules} from './schedules.js';
 import {orderLimits, showOrderLimits, showPause} from './budgets.js';
 import {showUsage} from './run-usage.js';
 import {updateRunView} from './run-view.js';
+import {updateEngineer} from './engineer.js';
 import {updateRequirementReport} from './requirement-report.js';
 import {updateReviewComparison} from './review-comparison.js';
 import {runModel,modelLabel} from './run-model.js';
@@ -15,12 +19,13 @@ import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,showRuns,ent
 import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome,navigatePlot} from './board-navigation.js';
 import {initBrowserLogin,openBrowserLogin} from './browser-login.js';
 import {initRepositoryUi} from './repository-ui.js';
+import {updateProjectRegistryUi} from './project-registry-ui.js';
 import {initConfigurationUi,updateConfigurationUi} from './configuration-ui.js';
 import {initDesignerUi,updateDesignerUi} from './designer-ui.js';
 import {initWorkspaceUi,updateWorkspace,showMonitoring,showFactoryView,showConfigurationView,openNewFactory} from './workspace-ui.js';
 import {initCoachUi,openFactoryCoach,initializeFactoryProcess,openSavedCoach,deleteSavedCoach,isCoachBusy,updateCoachModels} from './coach-ui.js';
 import {stationLabels} from './run-status.js';
-import {initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
+import {focusRun,initProcessUi,updateProcessUi,openProcessMenu,openFactoryEditor,humanIcon} from './process-ui.js';
 import {initExperimentUi,updateExperimentUi,focusExperimentGate,experimentStatus,isExperimentRun} from './product-experiment.js';
 import {renderFactoryView,stationStatus} from './factory-view.js';
 'use strict';
@@ -94,8 +99,9 @@ const setupProvider=$('setup-provider');
 for(const option of $('provider-form').elements.preset.options) setupProvider.add(new Option(option.textContent,option.value));
 function setupProviderSections(){
  const value=setupProvider.value;
- const manual=Boolean(value && value!=='detected' && value!=='chatgpt');
+ const manual=Boolean(value && !['detected','chatgpt','claude'].includes(value));
  $('browser-login').hidden=value!=='chatgpt';
+ $('claude-access').hidden=!['detected','claude'].includes(value);
  $('detected-providers').closest('section').hidden=value!=='detected';
  $('provider-manual').hidden=!manual;
  $('provider-manual').open=manual;
@@ -113,11 +119,12 @@ async function openProvider(id=null,setup=false){
  const value=state?.model_providers?.find(p=>p.id===id);
  if(value){for(const k of ['name','base_url','model','protocol'])form.elements[k].value=value[k]||'';form.elements.preset.value=Object.keys(presets).find(k=>presets[k].base_url===value.base_url&&presets[k].protocol===value.protocol)||'custom';$('provider-advanced').open=true;}
  providerInitialized=true;}
- $('provider-manual').open=!!id&&!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
- $('provider-manual').hidden=$('provider-form').hidden=!!state?.model_providers?.find(p=>p.id===id)?.oauth_id;
+ const saved=state?.model_providers?.find(p=>p.id===id),claude=saved?.protocol==='claude',managed=!!saved?.oauth_id||claude;
+ $('provider-manual').open=!!id&&!managed;
+ $('provider-manual').hidden=$('provider-form').hidden=managed;
  $('setup-provider-label').hidden=!setup;
  $('provider-form').elements.preset.closest('label').hidden=setup;
- $('browser-login').hidden=false;
+ $('browser-login').hidden=claude;
  $('detected-providers').closest('section').hidden=false;
  if(setup){setupProvider.options[0].textContent=state?.provider?'Keep current access or choose another':'Choose access';setupProvider.value='';setupProviderSections();}
  $('provider-dialog').showModal();await openBrowserLogin(state?.model_providers?.find(p=>p.id===id));await scanProviders();
@@ -126,7 +133,19 @@ async function openProvider(id=null,setup=false){
 async function renderDetectedProvider(item,list){
  const card=document.createElement('div');card.className='detected-card';
  const copy=document.createElement('div');copy.append(text('strong',item.name),text('p',item.detail));card.append(copy);list.append(card);
- if(!item.available)return;
+ if(!item.available){
+  if(item.command){
+   const copyButton=text('button','Copy command','quiet');copyButton.type='button';
+   const status=text('p','','hint');status.setAttribute('role','status');
+   copyButton.onclick=async()=>{try{await navigator.clipboard.writeText(item.command);status.textContent='Copied to clipboard';}catch{status.textContent='Automatic copying is not possible. Select and copy the command.';}};
+   if(item.id==='claude-code')stopClaude=claudeLogin(copy,api,scanProviders);
+   const fallback=document.createElement('details');
+   fallback.append(text('summary','Advanced · Sign in from a terminal'),text('code',item.command,'detected-command'),copyButton,status);
+   copy.append(fallback);
+  }
+  return;
+ }
+ if(item.id==='claude-code')stopClaude=claudeLogin(copy,api,scanProviders,true);
  let selectedModel=item.model||'';
  const label=text('label','Model for '+item.name,'detected-model-label');
  const select=document.createElement('select');select.setAttribute('aria-label','Model for '+item.name);select.disabled=true;select.append(new Option('Loading models …',''));label.append(select);copy.append(label);
@@ -159,11 +178,16 @@ async function renderDetectedProvider(item,list){
  }
 }
 async function scanProviders(){
+ if(stopClaude){await stopClaude();stopClaude=null;}
+ const claude=$('claude-provider');claude.replaceChildren();
  const list=$('detected-providers');list.replaceChildren(text('p','Looking for existing access …','hint'));
  try{
   const data=await api('/provider/discover');list.replaceChildren();
   if(!data.connections.length)list.append(text('p','No model access is set up here yet. Connect your provider below.','hint'));
-  await Promise.all(data.connections.map(item=>renderDetectedProvider(item,list)));
+  const found=data.connections.some(item=>item.id==='claude-code');
+  $('claude-access').hidden=!found||(!$('setup-provider-label').hidden&&!['claude','detected'].includes(setupProvider.value));
+  if(!found)claude.append(text('p','Claude Code is unavailable on this worker.','hint'));
+  await Promise.all(data.connections.map(item=>renderDetectedProvider(item,item.id==='claude-code'?claude:list)));
  }catch(e){list.replaceChildren(text('p','The search failed. You can connect a provider manually below.','hint'));$('provider-error').textContent=e.message;}
 }
 function canNavigate(){if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching views.');return false;}return true;}
@@ -182,7 +206,8 @@ function loadSelection(){
  $('start').disabled=true;
  showFactoryView('loading');
  entryStatus(viewMode==='design'?'Loading factory …':'Loading order …');
- return refresh(true);
+ const known=state?.factories.some(f=>f.id===activeFactoryId)&&(!activeId||state.runs.some(r=>r.id===activeId));
+ return refresh(true,known&&!busy);
 }
 async function selectFactory(id,newOrder=false,mode='order'){
  if(isCoachBusy()){toast('The agent is still working. Wait a moment before switching factories.');return;}
@@ -227,12 +252,27 @@ function closeEntry() {
  entry.hidden=true;
 }
 $('entry-retry').onclick=()=>location.reload();
-let refreshing=false;
-async function refresh(force=false){
+let refreshing=false,lastWorkspaceCheck=0;
+const inProgress=run=>['running','queued'].includes(run?.state);
+async function refresh(force=false,reuse=false){
  if(refreshing&&!force)return;refreshing=true;
  const sequence=++refreshSequence;
  try{
- const nextState=await api(state?'/state':'/state?initial=true');if(sequence!==refreshSequence)return;state=nextState;$('auth-wall').hidden=true;
+ const previousRun=JSON.stringify(state?.runs.find(r=>r.id===activeId));
+ const query=new URLSearchParams({compact:'true'});
+ if(!state)query.set('initial','true');
+ if(!force&&state?.revision)query.set('revision',state.revision);
+ if(!reuse){
+  const next=await api('/state?'+query);
+  if(sequence!==refreshSequence)return;
+  lastWorkspaceCheck=Date.now();
+  if(next.unchanged){
+   // Registry sync and monitoring have independent timers.
+   updateProjectRegistryUi();
+   if(!activeId||!inProgress(detail?.run)){updateWorkspace();return;}
+  }else state=next;
+ }
+ $('auth-wall').hidden=true;
  if(!ensureDestination()){activeId='';activeFactoryId='';detail=null;selectedStation='';}
  if(!initialRunChosen){initialRunChosen=true;const stored=state.runs.find(r=>r.id===activeId);if(stored)activeFactoryId=stored.factory_id;else if(!activeFactoryId){activeId=state.runs.find(r=>r.human_request)?.id||'';activeFactoryId=state.runs.find(r=>r.id===activeId)?.factory_id||'';}}
  if(activeId&&!state.runs.some(r=>r.id===activeId))activeId='';
@@ -251,8 +291,16 @@ async function refresh(force=false){
  if(project&&contractError)$('composer-project').textContent+=' · '+contractError;
  $('start').disabled=!project||!!contractError||!!factory?.process_setup?.missing_files?.length||!state.provider||!state.windmill.configured;
  const requestedId=activeId;
- if(requestedId){const next=await api('/runs/'+requestedId);if(sequence!==refreshSequence||activeId!==requestedId)return;detail=next;}
- else detail=null;
+ if(requestedId){
+  const unchanged=!force&&detail?.run.id===requestedId&&!inProgress(selected)&&
+   selected?.state===detail.run.state&&['completed','stopped'].includes(selected.state)&&
+   previousRun===JSON.stringify(selected);
+  if(!unchanged){
+   const next=await api('/runs/'+requestedId);
+   if(sequence!==refreshSequence||activeId!==requestedId)return;
+   detail=next;
+  }
+ }else detail=null;
  if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
  const experiment=experimentContext();
@@ -263,6 +311,7 @@ async function refresh(force=false){
  await renderDetail();updateHomeUi();updateWorkspace();updateConfigurationUi();
  updateSetup();
  updateRunView(detail?.run,selectRun,state.runs);
+ updateEngineer(detail?.run, api);
  updateRequirementReport(detail?.run, api);
  updateReviewComparison(detail?.run, api);
  showUsage(detail);
@@ -392,7 +441,7 @@ initHomeUi({startLineOrder:async value=>{const result=await api("/line-orders",v
  openPortfolioView:plot=>{if(plot)visit(plotHref(plot));closeEntry();viewMode='portfolio';showFactoryView(viewMode);window.scrollTo({top:0,behavior:'instant'});},
  openOrder,
  openExperiment:async id=>{if(canNavigate()){await selectFactory(id,true,'experiment');$('order-title').focus();}},
- startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
+ startPortfolioOrder:(portfolio_project,order_key)=>api('/runs',{portfolio_project,order_key}),newFactory:openNewFactory,openRun:async id=>{await selectRun(id);window.scrollTo({top:0,behavior:'instant'});focusRun(id);},openDesigner:async id=>{await selectFactory(id,false,'design');window.scrollTo({top:0,behavior:'instant'});}});
 $('designer-home').onclick=openHome;
 $('designer-new-order').onclick=()=>openOrder(activeFactoryId);
 document.querySelector('.wordmark').onclick=event=>{if(event.button||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();openHome();};
@@ -413,7 +462,6 @@ config().then(settings => {
  if(token || localAccess) {
   entryStatus(viewMode==='home'?'Loading Factory Hub …':'Loading data …');
   refresh(true).then(async () => {
-    refreshVisible();
     if(state && new URLSearchParams(location.search).get('setup')==='model') await openProvider(null,true);
     await checkHealth();
   });
@@ -421,8 +469,13 @@ config().then(settings => {
 }).catch(() => {entryStatus('The connection to the Factory Hub could not be established.',true);});
 // Background tabs otherwise enqueue full workspace snapshots on every tick.
 function refreshVisible(){
- if(!document.hidden&&!main.hidden&&(token||localAccess)&&!busy)refresh();
+ if(document.hidden||main.hidden||!(token||localAccess)||busy)return;
+ const active=state?.runs.some(inProgress)||inProgress(detail?.run)||
+  state?.portfolio?.halls?.some(hall=>['running','queued'].includes(hall.receipt?.outcome));
+ // Keep live board updates responsive. Back off on idle detail and settings screens.
+ if(state?.revision&&!active&&viewMode!=='home'&&viewMode!=='monitoring'&&Date.now()-lastWorkspaceCheck<15000)return;
+ refresh();
 }
-document.addEventListener('visibilitychange',refreshVisible);
+document.addEventListener('visibilitychange',()=>{lastWorkspaceCheck=0;refreshVisible();});
 setInterval(refreshVisible,5000);
 setInterval(()=>{if(!document.hidden)checkHealth();},30000);

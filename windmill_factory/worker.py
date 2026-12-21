@@ -1,14 +1,22 @@
 """Agent and check execution directly inside a persistent Windmill worker."""
 
+from contextvars import ContextVar
 import json
 import subprocess
 import sys
 import os
 import signal
+import shutil
+from contextlib import contextmanager
+from pathlib import Path
+import tempfile
+import uuid
 
 from windmill_factory import verification
 
 
+ENGINE = ContextVar("engine", default=None)
+SANDBOX = ContextVar("sandbox", default=None)
 WORKDIR = None
 TIMEOUT = 120
 CHILDREN = set()
@@ -24,15 +32,20 @@ def clean_children():
 
 
 def shell(command, timeout=None):
+    if settings := SANDBOX.get():
+        from .sandbox import run
+        return run(WORKDIR, command, settings, timeout or TIMEOUT)
     # Never pass the worker's Windmill job token or injected secrets to project commands.
     env = {
         k: v
         for k, v in os.environ.items()
         if k
         not in {"DATABASE_URL", "E2E_DATABASE_URL", "PRODUCTION", "PGPASSWORD", "GITHUB_TOKEN", "GH_TOKEN"}
-        and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_"))
+        and not k.startswith(("WM_", "FACTORY_", "OPENAI_", "ANTHROPIC_", "CLAUDE_"))
     }
     env.update(MISE_TRUSTED_CONFIG_PATHS=str(WORKDIR), GIT_TERMINAL_PROMPT="0")
+    if engine := ENGINE.get():
+        env.update(DOCKER_HOST=engine[0], JOB_ENGINE_REQUEST=engine[1])
     process = subprocess.Popen(
         command,
         shell=isinstance(command, str),
@@ -64,7 +77,39 @@ def run_action(key, action, revision=None):
     return verification.run_action(WORKDIR, key, action, shell, revision)
 
 
+@contextmanager
+def job_engine():
+    """Only materialize the private daemon on the first Docker CLI invocation."""
+    root = Path("/run/factory-engines")
+    if SANDBOX.get() or not root.is_dir():
+        yield
+        return
+    queue = Path(os.environ["FACTORY_DATA"]) / "sandbox-queue"
+    queue.mkdir(exist_ok=True, mode=0o700)
+    with tempfile.TemporaryDirectory(dir=queue, prefix="engine-") as task:
+        directory = root / uuid.uuid4().hex
+        directory.mkdir(mode=0o700)
+        os.chown(directory, 1000, 1000)
+        token = ENGINE.set(("unix://" + str(directory / "docker.sock"), task))
+        try:
+            yield
+        finally:
+            ENGINE.reset(token)
+            # Removing the request releases the host lease, also after command timeouts.
+            shutil.rmtree(directory, ignore_errors=True)
+
+
 def main(config, model_request, *, script=None):
+    settings = config.get("sandbox", {})
+    token = SANDBOX.set(settings if settings.get("enabled") else None)
+    try:
+        with job_engine():
+            return run_station(config, model_request, script)
+    finally:
+        SANDBOX.reset(token)
+
+
+def run_station(config, model_request, script):
     global WORKDIR, TIMEOUT
     WORKDIR = config["workdir"]
     TIMEOUT = config["command_timeout"]
@@ -177,6 +222,11 @@ def execute_agent(config, model_request):
     ]
     from .harness import Runtime
 
+    if ENGINE.get() and config.get("access", {}).get("tools") is None:
+        tools[0]["function"]["description"] += (
+            " Docker Compose is available on demand for this station. Use docker build and named volumes."
+            " Run the application and exercise relevant browser flows when checking UI changes."
+        )
     runtime = Runtime(config, shell)
     if runtime.packages:
         if not config.get("resume"):
@@ -200,7 +250,9 @@ def execute_agent(config, model_request):
     ]
     resume = config.get("resume", {})
     messages = resume.get("messages", messages)
+    from . import tool_gate
     pending = resume.get("pending")
+    offset = resume.get("tool_offset", 0)
     for turn in range(resume.get("turn", 0), config["max_turns"]):
         if pending is None:
             config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
@@ -218,7 +270,8 @@ def execute_agent(config, model_request):
                 raise Pause()
         else:
             message, pending = pending, None
-        messages.append(message)
+        if not offset:
+            messages.append(message)
         calls = message.get("tool_calls") or []
         if not calls:
             content = message.get("content") or ""
@@ -253,15 +306,31 @@ def execute_agent(config, model_request):
             if runtime.access:
                 result["harness_events"] = runtime.events
             return result
-        for call in calls:
+        if offset and not 0 < offset <= len(calls):
+            raise ValueError("Invalid pending tool position.")
+        for index, call in enumerate(calls):
+            if offset and index < offset - 1:
+                continue
             name = call["function"]["name"]
             args = json.loads(call["function"]["arguments"])
-            if name == "shell" and runtime.access.get("tools") is None and not runtime.missing():
+            try:
+                refused = tool_gate.check(config, runtime, name, args)
+            except tool_gate.Pause:
+                config["resume"].update(messages=messages, turn=turn, pending=message,
+                                        tool_offset=index + 1, harness_events=runtime.events.copy())
+                raise
+            if refused is not None:
+                result = refused
+            elif (name == "shell" and runtime.access.get("tools") is None and not runtime.missing()
+                  and "tools" not in config.get("tool_station", {})):
                 result = shell(args["command"])
                 print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
             else:
                 result = runtime.invoke(name, args)
+            if note := config.pop("tool_feedback", ""):
+                result = {**result, "feedback": note}
             messages.append({"role": "tool", "tool_call_id": call["id"], "content": json.dumps(result)})
+        offset = 0
     return {
         "status": "failed",
         "error_kind": "turn_limit",

@@ -220,7 +220,7 @@ const state = {
     assert.ok(Math.abs((await avatar.boundingBox()).x-edge)<2);
     for (let i=0;i<steps;i++) await board.press('ArrowLeft');
     assert.ok(Math.abs((await avatar.boundingBox()).x-zoomed.x)<2);
-    await button('Open run').click();
+    await button('Review plan').click();
     await page.locator('#order-title').filter({hasText:'Choose colors'}).waitFor();
     assert.equal(new URL(page.url()).search,'?run=approve');
     state.runs[0].state='completed';

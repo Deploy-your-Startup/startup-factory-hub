@@ -5,6 +5,7 @@ from contextvars import ContextVar
 import copy
 import fcntl
 import hashlib
+import json
 import os
 import re
 import threading
@@ -136,24 +137,36 @@ def put(table, key, value):
     _cache[(table, key)] = copy.deepcopy(value)
 
 
+def resource_keys(table, match=None):
+    prefix = record_path(table, "placeholder").removesuffix("placeholder")
+    # Windmill OSS 1.910 applies JSON containment to the stored value. The
+    # list response contains metadata only. Read values of matching rows.
+    query = "/resources/list?per_page=100&path_start=" + quote(prefix, safe="")
+    if match:
+        query += "&value=" + quote(json.dumps(match), safe="")
+    page = 1
+    while True:
+        rows = request("GET", api(query + "&page=" + str(page)))
+        for row in rows:
+            if row["path"].startswith(prefix):
+                yield row["path"][len(prefix):]
+        if len(rows) < 100:
+            break
+        page += 1
+
+
+def steps_for_run(run_id):
+    if "steps" in _listed:
+        return all_items("steps")
+    # A partial lookup must never mark the whole table as loaded.
+    return [step for key in resource_keys("steps", {"run_id": run_id})
+            if (step := get("steps", key)) is not None]
+
+
 def items_by_key(table):
     if table not in _listed:
-        prefix = record_path(table, "placeholder").removesuffix("placeholder")
-        page = 1
-        while True:
-            rows = request(
-                "GET",
-                api(
-                    "/resources/list?per_page=100&page=" + str(page) + "&path_start=" + quote(prefix, safe="")
-                ),
-            )
-            for row in rows:
-                if row["path"].startswith(prefix):
-                    key = row["path"][len(prefix) :]
-                    get(table, key)
-            if len(rows) < 100:
-                break
-            page += 1
+        for key in resource_keys(table):
+            get(table, key)
         _listed.add(table)
     return {
         key: copy.deepcopy(value) for (kind, key), value in _cache.items() if kind == table and value is not None
@@ -210,15 +223,17 @@ def delete_project(key):
 
 
 def resume_gate(job_id, decision):
-    """Use Windmill OSS signed resume without exposing the capability in errors."""
+    """Resume only the nested flow currently waiting for this exact step."""
     import uuid
 
     gate = str(uuid.UUID(job_id))
-    # Exactly one event per gate. Stable resume IDs make duplicate submissions idempotent.
-    signature = request("GET", api(f"/jobs/job_signature/{gate}/1"))
-    if not isinstance(signature, str) or not re.fullmatch("[a-f0-9]{64}", signature):
-        raise RuntimeError("Windmill did not return a valid signature.")
-    try:
-        request("POST", api(f"/jobs_u/resume/{gate}/1/{signature}"), decision)
-    except (RuntimeError, httpx.HTTPError):
-        raise RuntimeError("Windmill could not accept the decision.") from None
+    step = request("GET", api(f"/jobs_u/get/{gate}"))
+    parent = str(uuid.UUID(step["parent_job"]))
+    flow = request("GET", api(f"/jobs_u/get/{parent}"))
+    status = flow.get("flow_status") or {}
+    modules = status.get("modules", [])
+    index = status.get("step", -1)
+    waiting = modules[index] if 0 <= index < len(modules) else {}
+    if waiting.get("type") != "WaitingForEvents" or waiting.get("job") != gate:
+        raise ValueError("This question is no longer waiting for a decision.")
+    request("POST", api(f"/jobs/flow/resume/{parent}"), decision)

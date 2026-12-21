@@ -21,6 +21,24 @@ const server=http.createServer((req,res)=>{
  const target=path.resolve(root,file);if(!target.startsWith(root+'/static/')){res.writeHead(404);res.end();return;}
  try{res.setHeader('Content-Type',({'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[path.extname(target)]||'application/octet-stream');res.end(fs.readFileSync(target));}catch{res.writeHead(404);res.end();}
 });
+async function checkProcessLayout(page,state){
+ const menu=page.locator('#process-menu');
+ const original=page.viewportSize();
+ for(const width of [1440,390,320]){
+  await page.setViewportSize({width,height:width===1440?1100:740});
+  await menu.screenshot({path:path.join(root,'.local',state+'-'+width+'.png')});
+  const buttons=await menu.locator('button:visible').evaluateAll(nodes=>nodes.map(node=>{
+   const {left,right,top,bottom}=node.getBoundingClientRect();
+   return {id:node.id||node.ariaLabel,left,right,top,bottom};
+  }));
+  for(const [i,a] of buttons.entries())for(const b of buttons.slice(i+1)){
+   assert.ok(Math.max(a.left-b.right,b.left-a.right,a.top-b.bottom,b.top-a.bottom)>=8,
+    state+' '+width+'px: '+a.id+' too close to '+b.id);
+  }
+  assert.ok(await menu.evaluate(el=>el.scrollWidth<=el.clientWidth),'Horizontal overflow at '+width);
+ }
+ await page.setViewportSize(original);
+}
 (async()=>{
  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
  const browser=await chromium.launch({headless:true,executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
@@ -40,7 +58,10 @@ const server=http.createServer((req,res)=>{
    return route.fulfill({json:{revision:1}});
   }
   if(url.pathname==='/api/model-providers/p/models')return route.fulfill({json:{provider_id:'p',provider_name:'Test',models:['first','second'],efforts:{second:['low','high']}}});
-  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.draft_offer){
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.kind==='tool'){
+   detail.answer=route.request().postDataJSON();return route.fulfill({json:{}});
+  }
+  if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.human_request?.kind==='questions'){
    draftReply=route.request().postDataJSON();return route.fulfill({json:{}});
   }
   if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.state==='budget_paused'){
@@ -65,6 +86,32 @@ const server=http.createServer((req,res)=>{
  });
  await page.addInitScript(id=>{sessionStorage.setItem('factory-windmill-token','presentation-test');sessionStorage.setItem('factory-run',id);sessionStorage.setItem('factory-view','order');},runId);
  await page.goto('http://127.0.0.1:'+server.address().port+'/');
+ // A retry is automatic and its countdown must advance between API polls.
+ detail.run.state='running';
+ detail.run.activity={phase:'retry',reason:'capacity',until:Date.now()/1000+60,model:'fixture-two'};
+ await page.reload();
+ await page.locator('#run-summary-title').filter({hasText:'Model at capacity'}).waitFor();
+ const timer=page.locator('#run-summary-title [role=timer]');
+ await page.setViewportSize({width:390,height:844});
+ await timer.waitFor();
+ if(await page.locator("#drawer-close").isVisible())await page.locator("#drawer-close").click();
+ for(const width of [390,360,340,320]){
+  await page.setViewportSize({width,height:844});
+  const layout=await timer.evaluate(el=>{
+   const rect=el.getBoundingClientRect();
+   return {fragments:el.getClientRects().length,visible:document.elementFromPoint(rect.x+5,rect.y+5)===el,
+    fits:rect.right<=innerWidth};
+  });
+  assert.deepEqual(layout,{fragments:1,visible:true,fits:true},'Retry countdown at '+width);
+ }
+ await page.setViewportSize({width:390,height:844});
+ const initial=await timer.textContent();
+ assert.match(initial,/Retry in [0-9]+ s/);
+ await page.waitForFunction(t=>document.querySelector('#run-summary-title [role=timer]')?.textContent!==t,initial);
+ assert.match(await page.locator('#run-notice-copy').textContent(),/fixture-two/);
+ assert.ok(await timer.evaluate(el=>el.getBoundingClientRect().right<=innerWidth));
+ await page.setViewportSize({width:1440,height:1100});
+ delete detail.run.activity;
  // GIVEN a paused run WHEN raising a ceiling THEN send the current gate and absolute amount.
  detail.run.state='budget_paused';detail.run.gate_job_id='budget-gate';
  detail.usage.limits=[{scope:'run',key:'max_tokens',spent:100,limit:90,reached:true}];
@@ -143,7 +190,16 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Limit for plan revisions'));
  assert.ok(await page.locator('#process-human').isHidden());
  // GIVEN a legacy run WHEN editing the factory default THEN the historical visit stays unchanged.
+ await checkProcessLayout(page,'stopped');
+ assert.match(await page.locator('#visit-in').innerText(),/Input revision/);
+ assert.match(await page.locator('#visit-out').innerText(),/Configured routes/);
+ assert.equal(await page.locator('#visit-out .taken-route').count(),0);
+ // WHEN a pointer leaves the dialog during a drag, THEN it stays open.
+ await page.locator('#process-title').hover();
+ await page.mouse.down();await page.mouse.move(1,1);await page.mouse.up();
+ assert.ok(await page.locator('#process-menu').isVisible());
  const legacyMenu=page.locator('#process-menu');
+ await legacyMenu.getByRole('tab',{name:'Settings'}).click();
  await legacyMenu.getByRole('button',{name:'Change default'}).click();
  const legacyThinking=legacyMenu.getByLabel('Thinking');
  await legacyThinking.waitFor();
@@ -174,8 +230,41 @@ const server=http.createServer((req,res)=>{
  assert.ok((await page.locator('#process-status').innerText()).includes('Completed'));
  assert.ok((await page.locator('#process-status').innerText()).includes('Plan created.'));
  await page.getByRole('button',{name:'Close process menu'}).click();
- // GIVEN a line without delivery WHEN it finishes THEN no output or push is offered.
  const savedRun=detail.run;
+ const savedSteps=detail.steps;
+ // GIVEN a retry from an unchanged candidate WHEN verification resumes
+ // THEN the hull exists without claiming another visit to Build.
+ detail.run={...savedRun,state:'running',stage:'verify',resume_verify:true,approved_sha:'a'.repeat(40)};
+ detail.steps=[];
+ const pallet=page.locator('#factory-hall [data-pallet]');
+ await page.locator('#stations [data-station="verify"][data-state="running"]').waitFor();
+ const paintedParts=()=>pallet.locator('.rocket .part').evaluateAll(parts=>parts
+  .filter(part=>getComputedStyle(part).opacity==='1' && [...part.children].every(shape=>getComputedStyle(shape).fill!=='none'))
+  .map(part=>part.classList[1]).sort());
+ const hull=['part-base','part-core','part-top'];
+ assert.deepEqual(await paintedParts(),hull);
+ assert.equal(await page.locator('#stations [data-station="implement"]').getAttribute('data-state'),'pending');
+
+ // WHEN the handoff completes THEN every piece is painted and actions have space.
+ detail.steps=['verify','review','result'].map((stage,i)=>step(String(i+3),stage,'pass','Ready.'));
+ detail.run={...detail.run,state:'completed',stage:'result',branch:'feat/'+ 'candidate'.repeat(18),
+  delivery:{sha:'b'.repeat(40)},pr_url:'https://example.org/pull/1'};
+ await page.locator('#stations [data-station="result"][data-state="passed"]').waitFor();
+ assert.deepEqual(await paintedParts(),[...hull,'part-fins','part-nose'].sort());
+ await page.locator('#factory-hall').screenshot({path:path.join(root,'.local/handoff-hall.png')});
+
+ await page.locator('#factory-hall a[aria-label="Handoff"]').click();
+ const handoffMenu=page.locator('#process-menu');
+ await handoffMenu.getByRole('button',{name:'View result'}).waitFor();
+ await checkProcessLayout(page,'handoff');
+ await page.getByRole('button',{name:'Close process menu'}).click();
+ // WHEN rework invalidates the candidate THEN old parts cannot survive.
+ detail.steps=[step('7','rework','pass','Rebuild.')];
+ detail.run={...detail.run,state:'running',stage:'implement',delivery:null,pr_url:null};
+ await page.locator('#stations [data-station="implement"][data-state="running"]').waitFor();
+ assert.deepEqual(await paintedParts(),[]);
+ detail.steps=savedSteps;
+ // GIVEN a line without delivery WHEN it finishes THEN no output or push is offered.
  const noDelivery=structuredClone(flow);
  noDelivery.publish.mode='none';
  delete noDelivery.stations.result;
@@ -203,7 +292,7 @@ const server=http.createServer((req,res)=>{
  assert.equal(await page.locator('#factory-hall a[aria-label="Specify feature"] .lamp').evaluate(e=>getComputedStyle(e).fill),await activeList.evaluate(e=>getComputedStyle(e,'::before').backgroundColor));
  await activeList.click();
  const menu=page.locator('#process-menu'), status=menu.getByRole('status');
- assert.equal(await menu.getByRole('heading').innerText(),'Specify feature');
+ assert.equal(await menu.getByRole('heading',{level:2}).innerText(),'Specify feature');
  assert.match(await menu.locator('#process-skills').innerText(),/Grilling, guide · Codex/);
  assert.equal(await status.locator('strong').innerText(),'Visit 1 · Working');
  assert.match(await status.innerText(),/New output appears in the history\./);
@@ -214,6 +303,7 @@ const server=http.createServer((req,res)=>{
  for(const name of [/View process/,/Adjust with agent/])assert.ok(await menu.getByRole('button',{name}).isVisible());
  // GIVEN a running visit WHEN editing its next visit THEN the active settings remain visible.
  assert.match(await activeList.innerText(),/first · Thinking low/);
+ await menu.getByRole('tab',{name:'Settings'}).click();
  await menu.getByRole('button',{name:'Change',exact:true}).click();
  await menu.getByLabel('Model',{exact:true}).selectOption({label:'second'});
  assert.equal(await menu.getByLabel('Thinking').locator('option').count(),3);
@@ -228,13 +318,14 @@ const server=http.createServer((req,res)=>{
  assert.ok(await page.locator('#factory-hall .tool-inspect').isVisible());
  assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'tool-lens');
  await page.emulateMedia({reducedMotion:'reduce'});assert.equal(await page.locator('#factory-hall .tool-inspect .lens').evaluate(e=>getComputedStyle(e).animationName),'none');await page.emulateMedia({reducedMotion:'no-preference'});
+ await require('./tool-access.cjs').decisions(page,detail);
  // GIVEN a rough idea WHEN the owner requests a draft THEN only the pinned question is answered.
  detail.run={...detail.run,state:'needs_input',stage:'specify',human_request:{kind:'questions',station:'specify',step_id:'1',draft_offer:true,questions:[{question:'Does the order fit?',context:'Change the mobile view only.',options:['Draft ticket']}]}};
  await page.locator('#human-attention').filter({hasText:'Does the order fit?'}).waitFor();
  await page.locator('#attention-open').click();
- await page.getByRole('button',{name:'Draft ticket',exact:true}).click();
+ await page.getByRole('button',{name:'Accept',exact:true}).click();
  await page.locator('#process-chat').waitFor({state:'hidden'});
- assert.deepEqual(draftReply,{action:'reply',feedback:'Draft ticket',question_id:'1'});
+ assert.deepEqual(draftReply,{action:'request_draft',question_id:'1'});
  // Only an actual persisted question enables human interaction, and it remains amber.
  detail.run={...detail.run,state:'needs_input',stage:'plan_review',human_request:{kind:'questions',station:'plan_review',step_id:'2',questions:[{question:'Which flow?',context:'Please choose the entry point.',options:['Sign-in','Registration']}]}};
  await page.locator('#human-attention').filter({hasText:'Which flow?'}).waitFor();
@@ -251,8 +342,15 @@ const server=http.createServer((req,res)=>{
  await hall.click();assert.ok(await page.locator('#process-status').isHidden());
  const humanCard=page.locator('#process-human');assert.ok(await humanCard.isVisible());assert.ok((await humanCard.innerText()).includes('Which flow?'));assert.ok((await humanCard.innerText()).includes('Answer question →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
  await humanCard.focus();await page.keyboard.press('Enter');assert.ok(await page.locator('#process-menu').isHidden());assert.ok(await page.locator('#chat-answer-form').isVisible());assert.ok(await page.locator('#chat-events').isVisible());
- assert.ok((await page.locator('#chat-request').innerText()).includes('Please choose the entry point.'));await page.locator('#chat-request').getByRole('button',{name:'Sign-in',exact:true}).click();assert.equal(await page.locator('#chat-answer').inputValue(),'Sign-in');
- await page.getByRole('button',{name:'Close chat'}).click();
+ // WHEN dismissing outside with a draft, THEN cancelling keeps the exact answer.
+ await page.locator('#chat-answer').fill('Draft reply');
+ const prompt=page.waitForEvent('dialog').then(dialog=>dialog.dismiss());
+ await page.mouse.click(1,1);
+ await prompt;
+ assert.equal(await page.locator('#chat-answer').inputValue(),'Draft reply');
+ await page.locator('#chat-answer').fill('');
+ assert.ok((await page.locator('#chat-request').innerText()).includes('Please choose the entry point.'));await page.locator('#chat-request').getByRole('button',{name:'Sign-in',exact:true}).click();await page.locator('#process-chat').waitFor({state:'hidden'});
+ assert.deepEqual(draftReply,{action:'reply',feedback:'Sign-in',question_id:'2'});
  // Other stations retain their static status while a question is pending elsewhere.
  assert.equal(await page.locator('#factory-hall a[aria-label="Specify feature"] .hands > *').count(),2);
  await page.locator('#factory-hall a[aria-label="Specify feature"]').click();assert.ok(await page.locator('#process-human').isHidden());assert.ok(await page.locator('#process-status').isVisible());await page.getByRole('button',{name:'Close process menu'}).click();
@@ -261,7 +359,7 @@ const server=http.createServer((req,res)=>{
  await page.locator('#attention-open').filter({hasText:'Review plan'}).waitFor();
  await page.locator('#factory-hall a[aria-label="Approval"]').click();
  assert.ok(await page.locator('#process-status').isHidden());assert.ok((await humanCard.innerText()).includes('Approval needed'));assert.ok((await humanCard.innerText()).includes('Review plan →'));assert.equal(await page.locator('#process-menu .run-status-copy:visible').count(),1);
- for(const width of [1440,390,320]){await page.setViewportSize({width,height:1100});assert.ok(await page.locator('#process-menu').evaluate(e=>e.scrollWidth<=e.clientWidth),'Status card fits '+width);await page.locator('#process-menu').screenshot({path:path.join(root,'.local/process-status-action-'+width+'.png')});}await page.setViewportSize({width:1440,height:1100});
+ await checkProcessLayout(page,'process-status-action');
  assert.ok(await page.locator('#process-stop').isVisible());
  await page.locator('#process-view').click();assert.ok(await page.locator('#chat-approval').isHidden());
  await page.getByRole('button',{name:'Close chat'}).click();
@@ -334,6 +432,20 @@ const server=http.createServer((req,res)=>{
  await page.locator('#factory-hall .ff-line').focus();await page.keyboard.press('Enter');await page.locator('#factory-runs').waitFor();await page.locator('#runs-designer').click();await page.locator('#designer-title').filter({hasText:'GeldSpur'}).waitFor();
  // GIVEN an AI station WHEN saving a default THEN preserve the revision and target.
  await page.locator('#designer-hall [data-station="implement"]').click();
+ await require('./tool-access.cjs').editor(page,()=>savedBudget);
+ // GIVEN default isolation WHEN selecting restricted HTTPS THEN the Git proposal targets this station only.
+ await page.getByRole('tab',{name:'Sandbox',exact:true}).click();
+ const sandbox=page.locator('#property-panel-sandbox');
+ assert.equal(await sandbox.getByLabel('Isolation').inputValue(),'inherit');
+ assert.ok(await sandbox.getByLabel('Network').isDisabled());
+ await sandbox.getByLabel('Isolation').selectOption('on');
+ await sandbox.getByLabel('Network').selectOption('restricted');
+ await sandbox.getByLabel('Allowed domains').fill('example.com');
+ await sandbox.getByRole('button',{name:'Save sandbox'}).click();
+ await page.getByRole('button',{name:'Approve and save in Git',exact:true}).click();
+ await page.getByText('Sandbox settings saved for new orders.').waitFor();
+ assert.equal(savedBudget.stage,'implement');
+ assert.deepEqual(savedBudget.sandbox,{enabled:true,network:{mode:'restricted',allow:['example.com']}});
  await page.getByRole('tab',{name:'Budget',exact:true}).click();
  await page.getByLabel('Station budget · euros').fill('4.25');
  await page.getByRole('button',{name:'Save budget'}).click();
@@ -385,10 +497,14 @@ const server=http.createServer((req,res)=>{
  await plot.waitFor();
  assert.equal(page.url(),boardUrl);
  await page.goForward();
- await report.waitFor();
+ // Wait for the restored report to finish loading before dismissing it.
+ // Its asynchronous response may still be updating the board on a slower runner.
+ await report.locator('#report-title').filter({hasText:'One order'}).waitFor();
  assert.equal(new URL(page.url()).searchParams.get('lauf'),'test-job');
  await page.keyboard.press('Escape');
  await page.waitForURL(boardUrl);
+ await report.waitFor({state:'hidden'});
+ await plot.waitFor();
  const runningReceipt=portfolioHall.receipt;
  portfolioHall.receipt=null;
  await page.locator('#home-campus [data-project="Beispielbetrieb"][data-state="pending"]').waitFor();

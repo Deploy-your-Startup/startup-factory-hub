@@ -86,7 +86,7 @@ async function exercise(browser, linked) {
   assert.ok(await filter('interrupted').isHidden(), 'An old attempt is not a new interruption');
   await filter('all').click();
   const overview = page.locator('#factory-runs');
-  const entry = id => overview.locator('a[href="?run='+id+'"]');
+  const entry = id => overview.locator('.run-link[href="?run='+id+'"]');
   const zoom = () => page.locator('#home-zoom-level').innerText();
   await page.locator('#home-zoom-in').click();
   const level = await zoom(), position = await plot.boundingBox();
@@ -95,13 +95,17 @@ async function exercise(browser, linked) {
   await overview.waitFor();
   const url = page.url();
   assert.equal(new URL(url).search,'?fabrik=f0&view=runs');
-  assert.equal(await overview.locator('a[href^="?run="]').count(),4);
+  assert.equal(await overview.locator('.run-link[href^="?run="]').count(),4);
   const lines=overview.getByRole('navigation',{name:'Production lines'});
-  assert.equal(await lines.getByRole('link').count(),linked?2:1);
+  assert.equal(await lines.getByRole('link').count(),linked?1:0);
   assert.equal(await lines.locator('#runs-designer .hall-svg[aria-hidden=true] .cell-t').count(),Object.keys(flow.stations).length);
   if (linked) assert.equal(await lines.locator('#runs-hall .hall-svg[aria-hidden=true] .cell-t').count(),1);
   assert.equal(await lines.locator('svg a').count(),0);
-  assert.equal(await lines.getByRole('link',{name:/Standard line/}).getAttribute('href'),'?fabrik=f0&view=design');
+  await lines.getByRole('button',{name:/Standard line/}).click();
+  const choices=page.locator('#floor-detail .floor-order');
+  assert.equal(await choices.count(),2);
+  assert.match(await choices.first().innerText(),/Review plan/);
+  await page.keyboard.press('Escape');
   assert.doesNotMatch(await overview.innerText(),/\b(Halls?|Fabriken)\b/);
   assert.match(await overview.innerText(),/4 runs · 2 open/);
   assert.match(await entry('parallel').innerText(),/Implement frontend/);
@@ -121,8 +125,14 @@ async function exercise(browser, linked) {
 
   // GIVEN a slow run request, WHEN its loading screen appears, THEN the
   // footer stays at the bottom instead of jumping up below the spinner.
+  const navigation=[];
+  const track=request=>navigation.push(new URL(request.url()).pathname);
+  page.on('request',track);
   await entry('parallel').click();
   await page.getByText('Loading order …', {exact:true}).waitFor();
+  await page.waitForFunction(()=>!document.getElementById('factory-entry').hidden);
+  page.off('request',track);
+  assert.ok(!navigation.some(path=>path.endsWith('/f/factory/state')), 'Known orders reuse the loaded board');
   const loadingFooter = await footer.boundingBox();
   assert.ok(Math.abs(loadingFooter.y + loadingFooter.height - page.viewportSize().height) <= 1,
     'Footer must reach the bottom of the loading screen');
@@ -171,7 +181,7 @@ async function exercise(browser, linked) {
   await page.locator('#home-list').getByRole('link',{name:/Atelier/}).click();
   await entry('old').waitFor();
   assert.ok(await entry('approval').isVisible());
-  assert.equal(await overview.locator('a[href^="?run="]').count(),2);
+  assert.equal(await overview.locator('.run-link[href^="?run="]').count(),2);
 
   if (linked) {
     // GIVEN a factory with two lines but no jobs, WHEN it opens, THEN the
@@ -208,7 +218,7 @@ async function exercise(browser, linked) {
     assert.equal(new URL(page.url()).search,'?fabrik=Atelier&linie=portfolio&view=runs');
     await page.reload();
     await lines.waitFor();
-    assert.equal(await lines.getByRole('link').count(),2);
+    assert.equal(await lines.locator('.production-line').count(),2);
 
     // One native order and one portfolio receipt also require a choice.
     state.runs = runs.filter(r => r.id === 'parallel');
@@ -217,9 +227,9 @@ async function exercise(browser, linked) {
     await plot.tap();
     await entry('parallel').waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=f0&view=runs');
-    assert.ok(await overview.locator('a[href="?lauf=archive"]').isVisible());
+    assert.ok(await overview.locator('.run-link[href="?lauf=archive"]').isVisible());
     assert.match(await entry('parallel').innerText(),/Standard line/);
-    assert.match(await overview.locator('a[href="?lauf=archive"]').innerText(),/Portfolio line/);
+    assert.match(await overview.locator('.run-link[href="?lauf=archive"]').innerText(),/Portfolio line/);
     // The same portfolio destination offers the current standard run on
     // both direct navigation and browser history restoration.
     await portfolioLine.tap();
@@ -263,9 +273,9 @@ async function exercise(browser, linked) {
     await page.getByRole('button',{name:'View runs',exact:true}).click();
     await overview.waitFor();
     assert.equal(new URL(page.url()).search,'?fabrik=Satzerei&linie=portfolio&view=runs');
-    assert.equal(await overview.locator('a[href^="?lauf="]').count(),2);
-    assert.match(await overview.locator('a[href="?lauf=recent"]').innerText(),/Check font/);
-    await overview.locator('a[href="?lauf=archive"]').click();
+    assert.equal(await overview.locator('.run-link[href^="?lauf="]').count(),2);
+    assert.match(await overview.locator('.run-link[href="?lauf=recent"]').innerText(),/Check font/);
+    await overview.locator('.run-link[href="?lauf=archive"]').click();
     await page.locator('#portfolio-report[open] #report-title').filter({hasText:archived.title}).waitFor();
     assert.equal(new URL(page.url()).search,'?lauf=archive');
     await page.keyboard.press('Escape');

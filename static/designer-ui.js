@@ -1,4 +1,5 @@
 import {initDesignerPanels,updateDesignerPanels} from './designer-panels.js';
+import {sandboxForm} from './station-sandbox.js';
 import {lifecycleButtons} from './factory-lifecycle.js';
 import {designLimits} from './budgets.js';
 import {openSkills,skillName} from './station-skills.js';
@@ -49,7 +50,7 @@ function stationRows(c,stage){
  const kind={agent:'KI-Agent',script:'Script',human:'Human'};
  const model=s=>(s.model?s.model+' · '+(hooks.getContext().state.model_providers?.find(p=>p.id===s.provider_id)?.name||'Saved access'):'Workspace default')+' · Thinking '+(s.effort===undefined?'medium':s.effort||'Model default');
  const transitions=s=>Object.fromEntries(Object.entries(s.next||{}).map(([outcome,to])=>[outcome,c.after.stations[to]?.label||to]));
- return [['Label',old.label,next.label],['Position',old.number,next.number],['Execution',old.crew==='pair'?'Human + AI':kind[old.kind]||old.kind,next.crew==='pair'?'Human + AI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Station budget',old.budget,next.budget],['Model',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Packages on demand',old.available_skills||[],next.available_skills||[]],['Project actions',old.tools??'Standard',next.tools??'Standard'],['Project files',old.inputs||[],next.inputs||[]],['Scripts before',old.before||[],next.before||[]],['Scripts after',old.after||[],next.after||[]],['Instructions',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Transitions',transitions(old),transitions(next)]];
+ return [['Label',old.label,next.label],['Position',old.number,next.number],['Execution',old.crew==='pair'?'Human + AI':kind[old.kind]||old.kind,next.crew==='pair'?'Human + AI':kind[next.kind]||next.kind],...(next.kind==='agent'?[['Station budget',old.budget,next.budget],['Model',model(old),model(next)],['Skills',(old.skills||[]).map(skillName),(next.skills||[]).map(skillName)],['Packages on demand',old.available_skills||[],next.available_skills||[]],['Project actions',old.tools??'Standard',next.tools??'Standard'],['Tool permissions',old.tool_policy||{},next.tool_policy||{}],['Project files',old.inputs||[],next.inputs||[]],['Scripts before',old.before||[],next.before||[]],['Scripts after',old.after||[],next.after||[]],['Instructions',old.instructions||'',next.instructions||'']]:[]),...(next.kind!=='human'?resourceRows(c.before,c.after,hooks.getContext().state.runner_resources,stage):[]),['Transitions',transitions(old),transitions(next)]];
 }
 function display(value){if(value===null||value===undefined||value==='')return 'Not set';if(typeof value==='object')return Object.keys(value).length?JSON.stringify(value,null,2):'No additional entries';return String(value);}
 function appendRows(host,rows){
@@ -221,6 +222,7 @@ export function initDesignerUi(value){
  initDesignerPanels(()=>setConversation(true));
  closeLinkedLines=initLinkedLines(value);
  hooks=value;syncLineEditor=initLineEditor(value);initStationModelUi({...value,equal,pending:()=>comparison().pending});initResourceEditor({...value,pending:()=>comparison().pending});setZoom=bindHallZoom('designer',value=>{$('designer-hall').style.width=value+'%';});$('designer-overview').onclick=()=>{$('designer-factory-tab').click();setConversation(false);};$('designer-open-conversation').onclick=()=>setConversation(true);
+ $('designer-properties-values').addEventListener('sandbox-open',event=>sandboxForm(event.detail,comparison(),propertiesStage,hooks));
  $('designer-properties-values').addEventListener('skills-open',event=>{
   const stage=propertiesStage,owner=factoryId;
   openSkills(event.detail,comparison(),stage,{...hooks,refresh:async()=>{

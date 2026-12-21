@@ -67,6 +67,8 @@ class Boundaries(BaseHTTPRequestHandler):
 
     def do_GET(self):
         url = urlsplit(self.path)
+        if "/jobs_u/get/" in url.path and hasattr(self.server, "cancel_reason"):
+            return self.reply({"canceled": True, "canceled_reason": self.server.cancel_reason})
         records = self.server.records
         if url.path.endswith("/resources/list"):
             prefix = parse_qs(url.query)["path_start"][0]
@@ -173,7 +175,7 @@ def connect_project(path, name, files, allowed_paths):
     return core.save_project({"name": name, "source": str(path), "allowed_paths": allowed_paths})
 
 
-def project_at(path, *, rework=False):
+def project_at(path, *, rework=False, plan_review=False):
     failed_route = "" if rework else "    stations: {verify: {on: {failed: {to: stop}}}}\n"
     return connect_project(
         path,
@@ -183,7 +185,7 @@ def project_at(path, *, rework=False):
             "check.py": CHECK,
             "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
             "factory.yaml": (
-                "version: 1\nextends: hub\nworkflows:\n  feature:\n    line: {plan_review: false}\n"
+                "version: 1\nextends: hub\nworkflows:\n  feature:\n    line: {plan_review: false}\n".replace("false", str(plan_review).lower())
                 + failed_route
                 + "    publish: {mode: local}\n"
             ),
@@ -192,7 +194,7 @@ def project_at(path, *, rework=False):
     )
 
 
-def approve_order(run, env):
+def approve_order(run, env, *, review=False):
     rid = run["id"]
     env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
 
@@ -214,8 +216,7 @@ def approve_order(run, env):
     execution.consume_gate(
         rid,
         {
-            "action": "reply",
-            "feedback": draft["questions"][0]["options"][0],
+            "action": "request_draft",
             "question_id": core.get("runs", rid)["step"],
         },
         gate["gate_job_id"],
@@ -223,6 +224,11 @@ def approve_order(run, env):
     advance("specify")
     assert station("specify")["status"] == "pass"
     env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+    if review:
+        assert station("plan_review")["status"] == "revise"
+        assert station("specify")["status"] == "pass"
+        assert station("plan_review")["status"] == "pass"
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
     gate = execution.prepare_gate(rid, "station", "approval")
     execution.consume_gate(rid, {"action": "approve", "digest": gate["digest"]}, gate["gate_job_id"])
     advance("approval")
@@ -278,6 +284,84 @@ def local_workspace(root, handler=Boundaries):
             server.shutdown()
             thread.join()
             store.invalidate()
+
+
+class RepeatingModel(Boundaries):
+    def model(self, messages):
+        result = {"status": "questions", "questions": ["Which view?"], "summary": "Choose a view."}
+        return {"role": "assistant", "content": json.dumps(result)}
+
+
+def test_repeated_clarification(tmp_path):
+    # GIVEN an answered question WHEN the same model repeats it THEN there is no second pause.
+    with local_workspace(tmp_path, RepeatingModel) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "repo")
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        assert execution.execute_stage(rid, "specify")["status"] == "questions"
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        gate = execution.prepare_gate(rid, "questions", "specify")
+        execution.consume_gate(rid, {"action": "reply", "feedback": "Home", "question_id": step}, gate["gate_job_id"])
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        execution.checkpoint(rid, "advance", "specify")
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        with pytest.raises(ValueError, match="Repeated clarification"):
+            execution.execute_stage(rid, "specify")
+        execution.fail_run(rid)
+        assert actions.run(rid)["run"]["failure"]["code"] == "repeat"
+
+
+def test_draft_retry(tmp_path):
+    # GIVEN an accepted brief WHEN drafting times out THEN only an unchanged order resumes drafting.
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "repo")
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        assert execution.execute_stage(rid, "specify")["draft_offer"]
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        gate = execution.prepare_gate(rid, "questions", "specify")
+        execution.consume_gate(rid, {"action": "request_draft", "question_id": step}, gate["gate_job_id"])
+        execution.fail_run(rid, "timeout")
+        resumed = core.retry_run(rid)
+        assert resumed["draft_requested"] and not resumed.get("approved_sha")
+        env.setenv("WM_ROOT_FLOW_JOB_ID", resumed["windmill_job_id"])
+        execution.fail_run(resumed["id"], "timeout")
+        changed = core.retry_run(resumed["id"], revised_task="Change search")
+        assert not changed.get("draft_requested") and not changed.get("approved_sha")
+
+
+def test_timeout_and_maintenance(tmp_path):
+    # GIVEN maintenance settings WHEN scope is clear THEN the first visit drafts directly.
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        example = Path(__file__).parents[2] / "examples/maintenance/factory.yaml"
+        project = connect_project(tmp_path / "repo", "Maintenance", {
+            "factory.yaml": example.read_text(),
+            "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, -V]}\n",
+        }, ["case.txt"])
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        assert execution.execute_stage(rid, "specify")["status"] == "pass"
+        assert not core.get("runs", rid).get("approved_sha")
+        # GIVEN a generic failed flow WHEN its child reports a timeout THEN preserve history and redact details.
+        run = core.get("runs", rid)
+        execution.stop_failed(run, "unknown")
+        assert actions.run(rid)["run"]["failure"]["code"] == "flow"
+        server.cancel_reason = "private-command exceeded the 900s custom timeout set on the script or flow step"
+        detail = actions.run(rid)["run"]
+        assert detail["failure"]["code"] == "timeout" and "900" in detail["error"]
+        assert "private-command" not in json.dumps(detail)
+        assert core.get("runs", rid)["failure"]["code"] == "flow"
 
 
 def scenarios(root):
@@ -449,6 +533,92 @@ def test_split_reviews_and_repair_receive_only_current_evidence(tmp_path):
         assert revisions[1] == delivered["candidate_sha"]
 
 
+def test_model_recovery_keeps_one_checkout_and_one_tool_result(tmp_path):
+    from windmill_factory import codex_client, recovery
+
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", dict(
+            name="Fixture", model="primary", protocol="codex", oauth_id="fixture", base_url=url,
+        ))
+        project = project_at(tmp_path / "repo")
+        policy = {"stations": {"specify": {"primary": {"fallback": "backup", "response_seconds": 60}}}}
+        (core.DATA / "model-recovery.json").write_text(json.dumps(policy))
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"])
+        rid = run["id"]
+        env.setenv("WM_ROOT_FLOW_JOB_ID", run["windmill_job_id"])
+        step = str(uuid.uuid4())
+        env.setenv("WM_JOB_ID", step)
+        calls = []
+
+        def request(payload, provider, **kwargs):
+            calls.append(provider["model"])
+            assert provider["timeout"] <= 60 and provider["oauth_id"] == "fixture"
+            if len(calls) == 1:
+                message = {"role": "assistant", "tool_calls": [{
+                    "id": "probe", "function": {"name": "shell", "arguments": json.dumps({
+                        "command": "echo probe >> .git/probes && cat .git/probes"
+                    })},
+                }]}
+            else:
+                last = payload["messages"][-1]
+                assert last["tool_call_id"] == "probe" and json.loads(last["content"])["output"] == "probe\n"
+                if len(calls) == 2:
+                    raise recovery.Capacity("private provider details")
+                message = {"role": "assistant", "content": json.dumps({"status": "pass", "summary": "Ready"})}
+            return {"choices": [{"message": message}]}
+
+        env.setattr(core, "model_request", request)
+        env.setattr(codex_client, "models", lambda provider, **kwargs: ["backup"])
+        assert execution.execute_stage(rid, "specify")["status"] == "model_retry"
+        assert execution.execute_stage(rid, "specify")["status"] == "model_retry"
+        detail = actions.run(rid)
+        assert detail["run"]["activity"]["reason"] == "capacity"
+        assert "private provider details" not in json.dumps(detail)
+        folder = core.DATA / "jobs" / step
+        assert (folder / "model-resume.json").stat().st_mode & 0o777 == 0o600
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        assert execution.execute_stage(rid, "specify")["draft_offer"]
+        assert calls == ["primary", "primary", "backup"]
+        assert (folder / "repo/.git/probes").read_text() == "probe\n"
+        assert not (folder / "model-resume.json").exists()
+        assert core.get("runs", rid)["history"] == [step]
+        assert not core.get("runs", rid).get("approved_sha")
+
+
+def test_capacity_is_bounded_and_account_scoped(tmp_path, monkeypatch):
+    from windmill_factory import recovery
+
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    assert recovery.capacity({"additionalDetails": "The model is at capacity"})
+    assert not recovery.capacity({"message": "billing quota exceeded"})
+    provider = dict(protocol="codex", model="a", oauth_id="one")
+    policy = dict(primary="a", fallback="a", response_seconds=60)
+    step = {"id": "step"}
+
+    def full(_):
+        raise recovery.Capacity("busy")
+
+    with pytest.raises(recovery.Continue):
+        recovery.request(step, provider, policy, lambda: 10, full)
+    with pytest.raises(recovery.Capacity):
+        recovery.request(step, provider, policy, lambda: 10, full)
+    with pytest.raises(recovery.Continue):
+        recovery.request({"id": "other"}, provider, policy, lambda: 10, lambda _: pytest.fail())
+    other = {**provider, "oauth_id": "two"}
+    assert recovery.request({"id": "second"}, other, policy, lambda: 5, lambda p: p["timeout"]) == 5
+    def denied(_):
+        raise ValueError("auth")
+
+    with pytest.raises(ValueError, match="auth"):
+        recovery.request({"id": "third"}, other, policy, lambda: 10, denied)
+
+    expired = {"id": "fourth"}
+    with pytest.raises(recovery.Continue):
+        recovery.request(expired, other, policy, lambda: 0, lambda _: pytest.fail())
+    assert expired["recovery"]["reason"] == "timeout"
+    assert not recovery.cooldown(other).exists()
+
+
 if __name__ == "__main__":
     import tempfile
 
@@ -458,3 +628,33 @@ if __name__ == "__main__":
     data = scenarios(workspace)
     (output / "verification.json").write_text(json.dumps(data, ensure_ascii=False, indent=2))
     print(output / "verification.json")
+
+
+class PlanReviewer(Boundaries):
+    def model(self, messages):
+        context = json.loads(messages[1]["content"])
+        if context["station"] == "plan_review":
+            first = context["plan_revision"] == 1
+            result = {
+                "status": "revise",
+                "blockers": ["Missing empty state"] if first else [],
+                "findings": ["Try narrow screens"] if first else ["Check long labels"],
+                "summary": "Review of search",
+            }
+            return {"role": "assistant", "content": json.dumps(result)}
+        if context["station"] == "implement":
+            self.server.advice = context["plan_advice"]
+        return super().model(messages)
+
+
+def test_plan_advice_reaches_builder_after_approval(tmp_path):
+    # GIVEN a blocker and suggestions, WHEN only advice remains after revision,
+    # THEN the owner approves the corrected plan and both notes reach implementation.
+    with local_workspace(tmp_path, PlanReviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        project = project_at(tmp_path / "project", plan_review=True)
+        run = core.start_run(project["id"], "Explain empty results", project["factory_id"])
+        station = approve_order(run, env, review=True)
+        server.mode = "pass"
+        assert station("implement")["status"] == "pass"
+        assert server.advice == ["Try narrow screens", "Check long labels"]

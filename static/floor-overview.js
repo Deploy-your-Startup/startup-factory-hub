@@ -1,3 +1,4 @@
+import {isOpen,runAction} from './run-actions.js';
 import {renderFloor} from './factory-floor.js';
 import {outcomeLabel} from './release-routes.js';
 import {navigatePlot} from './board-navigation.js';
@@ -11,7 +12,6 @@ const labels = new Map(Object.entries({
 }));
 const outcome = key => labels.get(key) || outcomeLabel(key);
 const terminal = new Map([['stop','Stop'],['complete','Completion']]);
-const isOpen = entry => !entry.previous && ['waiting','running','queued'].includes(entry.status);
 
 function stations(graph, entries, portfolio) {
   const scene=portfolio ? portfolioScene(graph) : standardScene(graph);
@@ -123,7 +123,7 @@ function action(text,fn) {
 }
 
 let previous, selected;
-export function showFloor(model, identity) {
+export function showFloor(model, identity, targets) {
   const host=$('floor-scene'), panel=$('floor-detail'), wrapper=$('floor-wrap');
   const lookup = new Map(model.lines.map(line=>[line.id,line]));
   model.identity=identity;
@@ -156,12 +156,29 @@ export function showFloor(model, identity) {
     header.append(el('span',station?line.label:'Production line','eyebrow'),close);
     const title=el('h3',station?.label || line.label);
     panel.replaceChildren(header,title);
-    if (line.id.startsWith('workflow:') && !station) {
-      panel.append(el('code',line.id.slice(9)));
+    const current=line.items.filter(item=>item.stageId===key && isOpen(item));
+    const active=current.length ? current : line.items.filter(isOpen);
+    const recent=active.length ? active : line.items.slice(0,3);
+    if (recent.length) panel.append(el('h4',current.length?'At this station':active.length?'Open runs on this line':'Recent runs on this line'));
+    for (const item of recent) {
+      if (!item.runId && !item.job) continue;
+      const button=action('',()=>navigatePlot(item));
+      button.classList.add('floor-order');
+      button.dataset.state=item.status;
+      button.append(el('small',item.statusLabel),el('strong',item.title || 'Order'));
+      if (item.question && isOpen(item)) button.append(el('span',item.question));
+      button.append(el('b',runAction(item)+' →'));
+      panel.append(button);
     }
-    if (station?.paths) panel.append(el('code',station.paths.join(', ')));
+    const routing=el('details','');
+    routing.open=!recent.length;
+    routing.append(el('summary',station?'Routing & transitions':'Stations'));
+    if (line.id.startsWith('workflow:') && !station) {
+      routing.append(el('code',line.id.slice(9)));
+    }
+    if (station?.paths) routing.append(el('code',station.paths.join(', ')));
     if (station?.destination && lookup.has(station.destination) && !Object.values(station.next).includes(station.destination)) {
-      panel.append(action('→ '+lookup.get(station.destination).label,()=>select(station.destination)));
+      routing.append(action('→ '+lookup.get(station.destination).label,()=>select(station.destination)));
     }
     const list=el('div','','floor-detail-list');
     const steps = station ? Object.entries(station.next).map(([result,to])=>[outcome(result),to]) :
@@ -175,23 +192,24 @@ export function showFloor(model, identity) {
       row.append(el('span',label),control);
       list.append(row);
     }
-    panel.append(list);
-    const current=line.items.filter(item=>item.stageId===key && isOpen(item));
-    const active=current.length ? current : line.items.filter(isOpen);
-    const recent=active.length ? active : line.items.slice(0,3);
-    if (recent.length) panel.append(el('h4',current.length?'At this station':active.length?'Open runs on this line':'Recent runs on this line'));
-    for (const item of recent) {
-      if (!item.runId && !item.job) continue;
-      const button=action(item.title+' · '+item.statusLabel,()=>navigatePlot(item));
-      button.classList.add('floor-order');
-      panel.append(button);
-    }
-    panel.append(action(line.id.startsWith('workflow:')?'Open designer →':'Open line →',()=>$(line.link).click()));
+    routing.append(list);
+    panel.append(routing);
+    const target=targets[id] || targets.feature;
+    const label=id==='ideas'?'Open workshop':id==='experiment'?'Open experiment':'Edit line';
+    if (target) panel.append(action(label,target.open));
     panel.hidden=false;
     if (focus) { panel.scrollTop=0; close.focus({preventScroll:true}); }
   }
   panel.onkeydown=e=>{if(e.key==='Escape') panel.querySelector('button')?.click();};
-  renderFloor(host,model,select);
+  renderFloor(host,model,(id,key)=>{
+    const matches=lookup.get(id).items.filter(item=>isOpen(item) && (!key || item.stageId===key));
+    if (matches.length===1) {
+      selected=[id,key];
+      panel.hidden=true;
+      return navigatePlot(matches[0]);
+    }
+    select(id,key);
+  });
   if (selected) select(...selected,false);
   else mark();
   const toggle=$('floor-toggle');
@@ -202,7 +220,11 @@ export function showFloor(model, identity) {
   }
   toggle.onclick=()=>toggleFloor($('floor-map').hidden);
   if (changed) toggleFloor(true);
-  $('floor-history').onclick=()=>{ $('runs-content').focus(); $('runs-content').scrollIntoView({block:'start'}); };
+  $('floor-history').onclick=()=>{
+    const destination=$('runs-content').querySelector('.run-link') ? $('runs-content') : $('runs-attention').querySelector('.run-link');
+    destination?.focus();
+    destination?.scrollIntoView({block:'start'});
+  };
   return id=>{
     toggleFloor(true);
     select(id);

@@ -17,6 +17,10 @@ BUILDERS = {"build", "build_followup"}
 CHECKS = {"check_candidate", "verify_candidate"}
 
 
+class RepeatedQuestion(ValueError):
+    """An identical clarification already has an answer on this input commit."""
+
+
 def operation_for(graph, key):
     station = graph["stations"][key]
     if "operation" in station:
@@ -66,13 +70,6 @@ def apply_decision(run, action, feedback):
         "revise": "Plan returned for revision: " + feedback,
         "reject": "Plan rejected.",
     }[action]
-
-
-def accept_reply(run, station, feedback):
-    if run["previous"].get("draft_offer"):
-        draft_action = run["flow"]["stations"][station].get("draft_action")
-        if feedback.strip() == draft_action:
-            run["draft_requested"] = True
 
 
 def model_write_workspace(run, stage, work):
@@ -127,6 +124,21 @@ def start_station(run):
         return resume.get("implementation") or station_for(graph, "build")
     return graph["start"]
 
+
+
+def review_plan_result(result):
+    """Keep ambiguous legacy revisions blocking. Only explicit advice can move to approval."""
+    if result["status"] not in {"pass", "revise"} or "blockers" not in result:
+        return
+    blockers = result["blockers"]
+    advice = result.get("findings", [])
+    for items in (blockers, advice):
+        if not isinstance(items, list) or not all(isinstance(item, str) and item.strip() for item in items):
+            raise ValueError("Plan review needs lists of concrete blockers and suggestions.")
+    if blockers:
+        result["status"] = "revise"
+    elif advice and result["status"] == "revise":
+        result.update(status="pass", summary="Plan ready for approval. Suggestions passed to implementation.")
 
 
 def relay_feedback(config):
@@ -288,7 +300,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             "answers": [m["text"] for m in run["messages"] if m.get("role") == "user"],
         },
     }
+    if operation == "review_plan":
+        config["context"]["plan_revision"] = run["revision"]
+    if operation == "draft_plan" and run["previous"].get("blockers"):
+        config["prompt"] += "\nCorrect context.previous.blockers. Keep optional findings out of required scope."
     if operation in BUILDERS:
+        if run.get("plan_advice"):
+            config["context"]["plan_advice"] = run["plan_advice"]
+            config["prompt"] += "\nConsider context.plan_advice as optional suggestions within the approved scope."
         from windmill_factory import visual_scenes
 
         visual_scenes.configure(config)
@@ -345,6 +364,16 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             )
         # Give both reviewers fresh checks rather than the previous reviewer's verdict.
         config["context"]["previous"] = evidence
+        questions = set()
+        for transition in reversed(run.get("transitions", [])):
+            if transition["source"] == stage and transition["outcome"] == "questions":
+                questions.add(transition["visit_id"])
+            if transition["outcome"] not in {"pass", "questions"}:
+                break
+        config["context"]["discussion"] = [
+            {"questions": m["questions"], "answer": m["text"]}
+            for m in run["messages"] if m.get("question_id") in questions and m["station"] == stage
+        ]
         if evidence.get("delivery"):
             config["context"]["candidate_sha"] = evidence["delivery"]["sha"]
             config["prompt"] += (
@@ -389,6 +418,8 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         ))
     else:
         result = execute_worker(config, SCRIPT_OPERATIONS.get(operation))
+    if operation == "review_plan":
+        review_plan_result(result)
     if operation in CHECKS:
         result["verification_sha"] = config["verification_sha"]
         if candidate and operation == "verify_candidate" and result["status"] == "pass":
@@ -418,6 +449,14 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     line.validate_result(station, result)
     if station.get("crew") == "pair" and result["status"] == "questions":
         result["questions"] = result["questions"][:1]
+        if not result.get("draft_offer"):
+            for message in reversed(run["messages"]):
+                if message.get("station") != stage or not message.get("question_id"):
+                    continue
+                previous = core.get("steps", message["question_id"])
+                if (previous and previous.get("output_sha") == step["input_sha"]
+                        and (previous.get("result") or {}).get("questions") == result["questions"]):
+                    raise RepeatedQuestion("Repeated clarification for the same revision.")
         result.pop("documents", None)
     if operation == "draft_plan" and result["status"] == "pass" and "documents" in result:
         save_plan_documents(work, run["spec_path"], result.pop("documents"))
@@ -506,6 +545,8 @@ def finish(latest, step, evidence):
         step = {**step, "state": "completed", "result": result, "output_sha": sha, "finished": time.time()}
         del step["pending"]
         core.put("steps", job_id, step)
+    if operation == "review_plan" and result["status"] in {"pass", "revise"} and "blockers" in result:
+        latest["plan_advice"] = list(dict.fromkeys(latest.get("plan_advice", []) + result.get("findings", [])))
     latest.update(sha=sha, previous=result)
     latest["messages"].append({"station": stage, "text": result.get("summary", ""), "time": time.time()})
     if operation == "draft_plan" and result["status"] != "questions":
@@ -531,7 +572,7 @@ def finish(latest, step, evidence):
 
 
 def on_complete(run, step):
-    if run["state"] != "completed":
+    if run["state"] != "completed" or run.get("engineer_source"):
         return
     if run.get("delivery") and (
         "workflow_route" in run or result_routes.configured(run["flow"])

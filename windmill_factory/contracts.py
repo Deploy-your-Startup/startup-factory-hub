@@ -7,7 +7,7 @@ import shlex
 import subprocess
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes
+from windmill_factory import core, factory_config, feature_layout as layout, local_skills, result_routes, tool_policy
 
 INTERFACE = "factory-interface.yaml"
 LEGACY_INTERFACE = "startup-interface.yaml"
@@ -151,6 +151,11 @@ against the answers and request revision if necessary. Preserve the station outp
 def merge_options(target, settings):
     # A token override must not silently remove an inherited cost ceiling.
     for key, value in settings.items():
+        if key == "tool_policy":
+            rules = tool_policy.combine(target.get(key, {}), value)
+            if rules:
+                target[key] = rules
+            continue
         if key == "budget":
             value = target.get("budget", {}) | mapping(value, "budget")
         target[key] = value
@@ -168,7 +173,7 @@ def overlay(raw, base):
         if value.get("extends") != "hub" or "feature" not in lines:
             raise ValueError("factory.yaml needs extends: hub and workflows.feature.")
         line = mapping(lines["feature"], "feature")
-        if set(line) - {"acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
+        if set(line) - {"sandbox", "acceptance", "stations", "inactive_stations", "limits", "line", "publish"} - result_routes.KEYS:
             raise ValueError("Unknown workflow setting in workflows.feature.")
         workflows = {key: item for key, item in lines.items() if key not in {"feature", "discovery"}}
         if "line" in line:
@@ -177,6 +182,9 @@ def overlay(raw, base):
             flow = layout.configure(flow, options, template)
         if "publish" in line:
             flow["publish"] = flow.get("publish", {}) | mapping(line["publish"], "publish")
+        if "sandbox" in line:
+            from .sandbox import policy
+            flow["sandbox"] = policy(flow.get("sandbox", {}), line["sandbox"])
         if "acceptance" in line:
             flow["acceptance"] = line["acceptance"]
         merge_options(flow["limits"], mapping(line.get("limits", {}), "limits"))
@@ -280,7 +288,7 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         flow = layout.configure(flow, base["line"], defaults)
     flow.pop("inactive_stations", None)
     canonical = layout.topology(defaults, layout.choices(base.get("line", {})))
-    for field in ("name", "acceptance", "project_access", "resources"):
+    for field in ("name", "acceptance", "project_access", "resources", "sandbox"):
         if field in base and base[field] != defaults.get(field):
             flow[field] = base[field]
     for key, limit in base["limits"].items():
@@ -346,6 +354,9 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
         for key in station.get("before", []) + station.get("after", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: missing script {key}.")
+        for key in station.get("tool_policy", {}):
+            if key.startswith(("scripts.", "checks.")) and key not in station.get("tools", []):
+                raise ValueError(f"{stage}: tool_policy refers to an unavailable action {key}.")
         for key in station.get("tools", []):
             if key not in harness["actions"]:
                 raise ValueError(f"{stage}: missing tool {key}.")

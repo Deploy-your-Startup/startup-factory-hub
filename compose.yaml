@@ -41,7 +41,10 @@ services:
   worker:
     <<: *worker
     scale: ${FACTORY_WORKERS:-4}
-    mem_limit: ${FACTORY_WORKER_MEMORY:-1g}
+    volumes:
+      - ${FACTORY_DATA_DIR:?Run scripts/start-compose.py}:/factory-data
+      - /run/factory-engines
+    mem_limit: ${FACTORY_WORKER_MEMORY:-2g}
     environment:
       MODE: worker
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/windmill

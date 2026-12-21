@@ -106,3 +106,38 @@ as **supported**. Save `revision` and `approved_revision` for each run and match
 optional `counts.model` counts `supported`, `open` and `unknown`. The field `contradiction`
 is kept in the format for saved reports and existing evaluations. `example: true` marks
 synthetic data. The local search run does not measure how meaningful a real model is.
+
+## Factory Engineer
+
+Open **Factory Engineer** on a completed or stopped feature order. A stopped order in a connected conversation offers the same action in its thread. The channel returns selected findings and a scenario count without model calls. For a turn limit, review saved changes and compare a trial at the same limit. Use the Hub for proposals, trials and adoption. Requirement evaluations still need a completed order.
+
+The local analysis reads the
+approved plan and test receipts again without starting an agent. It lists unresolved
+scenario IDs and measured rework, waiting, human decisions and model usage. Reported
+and estimated costs are separate. Missing or partial totals remain unknown. Tool
+denials count dispatch decisions under a tool policy. They are separate from human
+decisions, which already include owner responses. New runs keep totals beyond the
+last 200 events. Older runs with a full event buffer have unknown totals.
+
+The previous attempt appears only for a completed predecessor in the same factory,
+project and order with matching task, Git base, approved plan digest, entry point
+and evaluable evidence. Check the models, revision and configuration fingerprints.
+Several variables can differ. Use **View saved comparisons** for independent behavior
+results from a controlled trial when available.
+
+**Prepare agent request** opens an editable draft. Sending it uses the selected
+model and may cost money. The agent can refine instructions, add named actions for
+existing project commands in factory-interface.yaml, append checks in factory.yaml
+or enable a second review. It cannot implement missing scripts in this mode.
+The Hub validates process files in a temporary Git checkout without executing
+the proposed commands. Review the exact commands and their effects before
+authorizing a trial or applying the diff. An Engineer trial starts a fresh order for the same task and Git base.
+It needs fresh plan approval, may use paid models and uses the project's worker
+permissions. Remote delivery and automatic follow-up are off. Its report compares
+the original run separately, even if plans or scenario sets differ.
+Applying a proposal writes the reviewed files to the configured project branch.
+A changed base requires a new proposal. Existing attempts remain unchanged.
+
+Coverage includes tests/native/test_coach_contracts.py (both files, failed
+permission changes and stale proposals), tests/native/tool_gate_live.py (real
+Windmill decisions) and tests/requirement-report-browser.cjs (mobile and desktop).

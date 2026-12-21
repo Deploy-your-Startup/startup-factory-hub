@@ -37,12 +37,20 @@ async function main() {
     await page.screenshot({path: path.join(output, 'run.png'), fullPage: true});
     await visited.click();
     const menu = page.locator('#process-menu');
+    // GIVEN a custom check, WHEN selecting the earlier visit, THEN follow its recorded edge.
+    await menu.getByText('Taken · Successful', {exact:true}).waitFor();
+    await menu.locator('#visit-choice').selectOption({index:0});
+    await menu.getByText('Taken · Failed', {exact:true}).waitFor();
+    assert.match(await menu.locator('#visit-in').innerText(), /Input revision/);
+    assert.match(await menu.locator('#visit-out').innerText(), /checks.empty_state/);
+    await menu.getByRole('tab', {name:'Settings'}).click();
+    assert.ok(await menu.locator('#run-model').isHidden());
     await menu.getByRole('button', {name: /View process/}).click();
     const visits = page.locator('#chat-visit-select');
     await visits.waitFor();
     assert.match(await visits.locator('option').first().textContent(), /Visit 1 · Failed/);
     assert.match(await visits.locator('option').last().textContent(), /Visit 2 · Passed|Visit 2 · Done/);
-    await visits.selectOption({index: 0});
+    assert.equal(await visits.evaluate(el => el.selectedIndex), 0);
     const proof = page.locator('#chat-verification');
     await proof.getByRole('heading', {name:'checks.empty_state'}).waitFor();
     await proof.getByText('The check command failed.').waitFor();

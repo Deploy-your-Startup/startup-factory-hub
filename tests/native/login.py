@@ -35,8 +35,13 @@ def main():
         + ' "$@"\n'
     )
     binary.chmod(0o700)
-    operations = ["device_login_wait", "browser_login_models", "connect_browser_login"]
+    operations = ["device_login_wait", "browser_login_models", "connect_browser_login", "execute_stage"]
     previous = []
+    server, _, project, _, _ = smoke.connected_factory("Recovery probe")
+    server.shutdown()
+    pinned = store.get("settings", "native_scripts")
+    policy = data / "model-recovery.json"
+    assert not policy.exists()
     try:
         for operation in operations:
             path = "f/factory/" + operation
@@ -57,6 +62,11 @@ def main():
                 {k: script[k] for k in ("path", "summary", "description", "language", "schema", "tag")}
                 | {"content": content, "parent_hash": script["hash"]},
             )
+
+        latest = store.request("GET", store.api("/scripts/get/p/f/factory/execute_stage"))
+        store.put("settings", "native_scripts", {
+            "hashes": {**pinned["hashes"], "f/factory/execute_stage": latest["hash"]}
+        })
 
         def wait_for(attempt, status):
             for _ in range(60):
@@ -82,7 +92,24 @@ def main():
         from windmill_factory import browser_login, core, execution, sessions, worker
         from unittest.mock import patch
 
-        saved_run = core.get("runs", (data / "last-test-run").read_text())
+        call("default_provider", provider_id=result["id"])
+        control_state({"login": "success", "recovery": True})
+        policy.write_text(json.dumps({
+            "stations": {"specify": {"fixture-one": {"fallback": "fixture-two"}}}
+        }))
+        recovered = call("new_run", value={"project_id": project["id"], "task": "Check continuation"})
+        rid = recovered["id"]
+        final = smoke.until(rid, {"needs_input", "stopped"})
+        assert final["state"] == "needs_input", final.get("error")
+        detail = call("run", run_id=rid)
+        assert [c["model"] for c in detail["usage"]["calls"]] == ["fixture-one", "fixture-two"]
+        assert len(detail["steps"]) == 1 and not final.get("approved_sha")
+        retry = detail["steps"][0]["recovery"]
+        assert retry["started"] - retry["queued"] >= 9
+        assert "fixture-access-secret" not in json.dumps(detail)
+        call("decision", run_id=rid, value={"action": "stop"})
+        print("PASS native model cooldown, bounded continuation and human gate", flush=True)
+        saved_run = core.get("runs", rid)
         provider = browser_login.provider_for(authorized["account_id"], models["models"][0])
         with (
             tempfile.TemporaryDirectory(dir=data / "jobs") as scratch,
@@ -145,6 +172,8 @@ def main():
         assert (data / "codex" / authorized["account_id"] / "auth.json").exists()
         print("PASS cancellation closes Codex and preserves connected account", flush=True)
     finally:
+        policy.unlink(missing_ok=True)
+        store.put("settings", "native_scripts", pinned)
         for script in previous:
             current = store.request("GET", store.api("/scripts/get/p/" + script["path"]))
             store.request(

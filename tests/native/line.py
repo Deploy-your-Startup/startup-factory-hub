@@ -117,7 +117,7 @@ def exercise(factory_id, revision):
     offer = until(run_id, {"needs_input", "stopped"})
     assert offer["previous"]["draft_offer"] and not offer.get("approved_sha")
     assert offer["previous"]["questions"][0]["options"] == ["Draft ticket"]
-    call("decision", run_id=run_id, value={"action": "reply", "feedback": "Draft ticket"})
+    call("decision", run_id=run_id, value={"action": "request_draft", "question_id": offer["step"]})
     pending = until(run_id, {"awaiting_approval", "stopped"})
     assert pending["state"] == "awaiting_approval"
     assert [s["stage"] for s in call("run", run_id=run_id)["steps"]] == ["specify", "specify", "approval"]

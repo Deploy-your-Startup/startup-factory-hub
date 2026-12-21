@@ -52,12 +52,12 @@ const root = path.resolve(__dirname, '../..');
         const overview = page.locator('#factory-runs');
         await overview.waitFor();
         assert.equal(await overview.locator('#runs-title').innerText(), name);
-        const standard = overview.getByRole('link', {name: /^Standard line/});
+        const standard = overview.locator('#runs-edit');
         const experiment = overview.getByRole('link', {name: /^Product experiment/});
         const portfolio = overview.getByRole('link', {name: /^Portfolio line/});
         const research = overview.getByRole('link', {name: /^Idea development/});
         const offersResearch = await research.isVisible();
-        const lines = await overview.locator('#production-lines a:visible strong').allTextContents();
+        const lines = await overview.locator('#production-lines .production-line:visible strong').allTextContents();
         assert.deepEqual(lines.sort(), [
           offersResearch ? 'Idea development' : 'Portfolio line', 'Product experiment', 'Standard line',
         ].sort());
@@ -149,6 +149,9 @@ const root = path.resolve(__dirname, '../..');
       assert.equal(measured.total, measured.input + measured.output);
       assert.ok(measured.total > 0);
       await page.goto((process.env.FACTORY_LIVE_URL || 'http://127.0.0.1:8787') + '/?lauf=' + job);
+      await page.locator('#report-stations button').first().waitFor();
+      assert.ok(await page.locator('#report-metrics').isHidden());
+      await page.getByText('Usage and run details').click();
       await page.locator('#report-metrics strong').first().waitFor();
       assert.equal(await page.locator('#report-metrics strong').first().textContent(), new Intl.NumberFormat('en-GB').format(measured.total));
       assert.ok((await page.locator('#report-stations').innerText()).includes(receipt.assessment.model));

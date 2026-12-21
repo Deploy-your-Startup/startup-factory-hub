@@ -326,6 +326,7 @@ def start_run(
     schedule_id=None,
     scheduled_model="",
     scheduled_provider="",
+    conversation=None,
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
@@ -431,6 +432,7 @@ def start_run(
             factory_id=factory["id"],
             order_id=run_id,
             metrics_version=1,
+            tool_counts={},
             pricing=usage.CATALOG,
             human_events=[],
             human_wait_seconds=0,
@@ -440,6 +442,18 @@ def start_run(
             stopped=False,
             published=False,
         )
+        if coach_session:
+            session = coach.read(coach_session)
+            if session.get("improve"):
+                from . import engineer
+
+                engineer.bind_trial(run, session["run_id"])
+        if flow.get("engine"):
+            from windmill_factory import recovery
+
+            policy = recovery.snapshot(selected, factories.order_id(retry_source) if retry_source else run_id)
+            if policy:
+                run["recovery"] = policy
         if experiment_source:
             run["experiment_source"] = experiment_source
         if run_inputs:
@@ -487,12 +501,24 @@ def start_run(
                 messages=inherited,
             )
             if not run_inputs:
+                # A timed-out draft may resume its phase, never its implementation approval.
+                if (
+                    retry_source.get("draft_requested")
+                    and (retry_source.get("failure") or {}).get("code") == "timeout"
+                    and retry_source["stage"] == station_for(retry_source["flow"], "draft_plan")
+                    and not retry_source.get("approved_sha")
+                    and approval_configuration(flow) == approval_configuration(retry_source["flow"])
+                    and all(run[key] == retry_source.get(key) for key in ("base_sha", "project_id", "task", "project_paths"))
+                ):
+                    run["draft_requested"] = True
                 recover_verified_candidate(run, retry_source)
                 if not run.get("resume_verify"):
                     recover_approved_plan(run, retry_source)
         put("runs", run_id, run)
         from windmill_factory import execution
 
+        if conversation:
+            put("conversations", conversation, {"run": run_id})
         execution.start_flow(run)
         return public_run(run)
 
@@ -503,6 +529,8 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
         source = get("runs", run_id)
         if not source:
             raise ValueError("Order not found.")
+        if source.get("engineer_source"):
+            raise ValueError("Repeat a Factory Engineer trial from its reviewed proposal.")
         if source["flow"].get("storage") == "records":
             raise ValueError("Start a new attempt from the original order.")
         factory_id = factories.for_run(source)
@@ -530,7 +558,9 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
 def public_run(run):
     from windmill_factory import model_registry
 
-    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing")} | {
+    return {k: v for k, v in run.items() if k not in ("provider", "flow", "station_providers", "pricing",
+                                                        "tool_answer", "tool_grants", "tool_submitted")
+            and (k != "tool_request" or run["state"] == "needs_input")} | {
         "factory_id": factories.for_run(run),
         "order_id": factories.order_id(run),
         "human_request": human_request(run),
@@ -575,6 +605,9 @@ def human_request(run):
         }
     if run["state"] != "needs_input":
         return None
+    if run.get("tool_request"):
+        return dict(station=run["stage"], kind="tool", step_id=run["step"], questions=[],
+                    summary="Review tool request")
     # Feedback notifications keep only a summary; the actual question belongs to its source visit.
     source = next(
         (s for s in reversed(run_steps(run["id"])) if (s.get("result") or {}).get("status") == "questions"),
@@ -617,7 +650,7 @@ def human_request(run):
 
 
 def run_steps(run_id):
-    return sorted([s for s in all_items("steps") if s["run_id"] == run_id], key=lambda s: s["created"])
+    return sorted([s for s in store.steps_for_run(run_id) if s["run_id"] == run_id], key=lambda s: s["created"])
 
 
 def public_step(step):

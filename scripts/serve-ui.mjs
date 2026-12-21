@@ -1,3 +1,4 @@
+import {exchange} from "./channel-api.mjs";
 // Static files + transparent Windmill reverse proxy. No application state or job routing.
 import http from 'node:http';
 import https from 'node:https';
@@ -13,6 +14,11 @@ const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map(host => host 
 const actions = JSON.parse(await readFile(path.join(root,'windmill/actions.json'),'utf8'));
 const jobsBase = '/api/w/' + encodeURIComponent(workspace);
 const jobStarts = new Set(actions.map(({action}) => jobsBase + '/jobs/run/p/f/factory/' + action));
+// Only bounded reads may wait on the local proxy. Keep writes asynchronous.
+for (const name of ['state','run']) {
+  if (actions.some(route => route.action === name && route.method === 'GET'))
+    jobStarts.add(jobsBase + '/jobs/run_wait_result/p/f/factory/' + name);
+}
 const mime = {'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.mjs':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.png':'image/png','.json':'application/json'};
 const server = http.createServer(async (req,res) => {
   const pathname = new URL(req.url, 'http://localhost').pathname;
@@ -20,6 +26,7 @@ const server = http.createServer(async (req,res) => {
   res.setHeader('Referrer-Policy','same-origin');
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
+  if (pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
   if (pathname.startsWith('/api/')) {
     const headers = {...req.headers,host:upstream.host};
     if (req.headers['x-factory-local'] === '1') {

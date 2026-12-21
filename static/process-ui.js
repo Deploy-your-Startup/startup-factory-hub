@@ -1,3 +1,5 @@
+import {renderOverview,resetOverview,pinnedVisit} from './visit-overview.js';
+import {toolDecision,toolHistory} from './tool-access.js';
 import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
@@ -50,6 +52,10 @@ function showRevisionComment(){
  $('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');
  $('chat-revision-comment').hidden=false;$('chat-feedback').focus();
 }
+function updateCountdown(target){
+ const seconds=Math.max(0,Math.ceil(Number(target.dataset.until)-Date.now()/1000));
+ target.textContent=(target.closest('summary')?' · ':'')+(seconds?target.dataset.label+' '+seconds+' s':'Checking for progress…');
+}
 function renderStatus(id,status,stage){
  const box=$(id);box.hidden=!status;if(!status){box.replaceChildren();delete box.dataset.signature;return;}
  const textTag=box.tagName==='BUTTON'?'span':'p';
@@ -59,6 +65,11 @@ function renderStatus(id,status,stage){
   $('run-summary-title').textContent=title;
   box.replaceChildren(node(textTag,status.message));
  }else box.replaceChildren(node('strong',title),node(textTag,status.message));
+ if(status.until){
+  const timer=node(id==='run-notice-copy'?'span':textTag,'');
+  timer.dataset.until=status.until;timer.dataset.label=status.countdown;
+  timer.setAttribute('role','timer');(id==='run-notice-copy'?$('run-summary-title'):box).append(timer);updateCountdown(timer);
+ }
  if(status.reason)box.append(node(textTag,'Reason for stopping: '+status.reason));
  if(status.finding)box.append(node(textTag,'Latest finding: '+status.finding));
  if(status.next)box.append(node(textTag,status.next,'status-next'));
@@ -84,9 +95,12 @@ export function updateProcessUi(){
 
  const status=runStatus(context().detail);if(status&&context().detail?.experiment&&status.tone==='stopped')status.next='';$('run-notice').hidden=!status||!!pending();$('run-notice').dataset.tone=status?.tone||'';renderStatus('run-notice-copy',status);
  if($('process-menu').open){
-  const {detail,viewMode}=context(),run=detail?.run,request=pending(),needs=request?.station===menuStage,status=processStatus(menuStage,context().detail);
+  const {detail,viewMode}=context(),run=detail?.run,request=pending(),visit=renderOverview(detail,menuStage,label);
+  const historical=!!pinnedVisit() && visit!==detail.steps.filter(s=>s.stage===menuStage).at(-1);
+  const needs=!historical&&request?.station===menuStage,status=processStatus(menuStage,detail,historical?visit.id:null);
+  if (historical && !retry?.newer) $('process-retry').textContent='Start a new order attempt';
   renderStatus('process-status',needs?null:status);
-  renderStatus('process-human',needs?{...status,next:request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
+  renderStatus('process-human',needs?{...status,next:request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':request.kind==='decision'?'Open decision →':'Answer question →'}:null,menuStage);
   renderRunModel(hooks,menuStage);
   const station=run?.configuration?.flow?.stations?.[menuStage];
   $('process-skills').hidden=station?.kind!=='agent';
@@ -107,27 +121,71 @@ export function updateProcessUi(){
  }
  if(chat&&$('process-chat').open)renderVisit();
  const request=pending();$('human-attention').hidden=!request||!!context().detail?.experiment;
- if(request){$('attention-title').textContent='HUMAN needed · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='approval'?'Review plan →':'Answer question →';}
- if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!currentApproval(chat);
+ if(request){$('attention-title').textContent='HUMAN needed · '+label(request.station);$('attention-question').textContent=questionText(request);$('attention-open').textContent=request.kind==='tool'?'Review tool →':request.kind==='approval'?'Review plan →':'Answer question →';}
+ if(chat&&$('process-chat').open){const same=context().detail?.run.id===chat.runId;chat.checkTool?.(same?run.tool_request:null);const canReply=same&&chat.human&&request?.kind==='questions'&&request.step_id===chat.stepId;$('chat-answer-form').hidden=!canReply;$('chat-approval').hidden=!currentApproval(chat);
  if(same&&chat.human&&request?.kind==='approval'&&chat.stage===request.station&&!currentApproval(chat)){
   $('chat-error').textContent='The plan has changed. Close this dialog and open the current approval.';
  }
  for(const id of ['chat-approve','chat-revise','chat-revise-options','chat-revise-send','chat-revise-with-comment','chat-revise-now','chat-revise-cancel','chat-feedback'])$(id).disabled=processBusy;renderReviewDrafts();}
 }
 export async function openProcessMenu(stage){
- resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
+ resetOverview(updateProcessUi);resetRunModel();menuStage=stage;$('process-action-error').textContent='';await hooks.selectStation(stage);$('process-title').textContent=label(stage);updateProcessUi();$('process-menu').showModal();updateProcessUi();
+}
+async function sendAnswer(decision){
+ const target=chat;
+ if(!target||$('chat-reply').disabled||$('chat-answer-form').hidden)return;
+ const controls=[$('chat-reply'),...$('chat-request').querySelectorAll('button')];
+ controls.forEach(button=>button.disabled=true);
+ $('chat-error').textContent='';
+ try{
+  await hooks.api('/runs/'+target.runId+'/decision',{...decision,question_id:target.stepId});
+  if(chat===target){$('chat-answer').value='';$('process-chat').close();}
+  answerDrafts.delete(answerKey(target));
+  await hooks.refresh();
+  hooks.toast(decision.action==='request_draft'?'Specification requested.':'Answer accepted. Planning continues.');
+ }catch(error){if(chat===target)$('chat-error').textContent=error.message;}
+ finally{controls.forEach(button=>button.disabled=false);}
 }
 function renderQuestions(request,editable){
+ $('chat-reply').textContent=request?.draft_offer?'Request changes →':'Send answer →';
+ $('chat-answer').placeholder=request?.draft_offer?'Describe a change to the proposed scope.':'Describe your decision, or what is still unclear.';
+
  const box=$('chat-request');box.replaceChildren();box.hidden=!request;if(!request)return;
+ if(request.kind==='tool'){
+  const target=chat,tool=context().detail.run.tool_request;
+  if(!tool){box.append(node('p','Waiting for tool details. Reopen this decision.'));return;}
+  target.checkTool=toolDecision(box,tool,editable,async decision=>{
+   await hooks.api('/runs/'+target.runId+'/decision',decision);
+   if(chat===target)$('process-chat').close();
+   await hooks.refresh();
+   hooks.toast('Tool decision saved.');
+  });
+  return;
+ }
  if(request.kind!=='approval')box.append(node('strong','HUMAN needed · Your decision'));
- for(const q of request.questions||[]){box.append(node('h3',q.question));if(q.context)box.append(node('p',q.context));if(editable&&q.options?.length){const options=node('div','','answer-options');for(const option of q.options){const b=node('button',option);b.type='button';b.onclick=()=>{
+ for(const q of request.questions||[]){
+  box.append(node('h3',q.question));
+  if(q.context)box.append(node('p',q.context));
+  if(!editable)continue;
   if(request.draft_offer){
-   if($('chat-reply').disabled)return;
-   $('chat-answer').value=option;
-   $('chat-answer-form').requestSubmit();
-   return;
+   const accept=node('button','Accept','primary');
+   accept.type='button';
+   accept.onclick=()=>sendAnswer({action:'request_draft'});
+   box.append(accept,node('p','Accept creates the specification. You review the plan before implementation.','hint'));
+  }else if(q.options?.length){
+   const options=node('div','','answer-options');
+   for(const option of new Set(q.options)){
+    const b=node('button',option);b.type='button';
+    b.onclick=()=>{
+     if(request.questions.length===1)return sendAnswer({action:'reply',feedback:option});
+     $('chat-answer').value=($('chat-answer').value+'\n'+q.question+' '+option).trim();
+     $('chat-answer').focus();
+    };
+    options.append(b);
+   }
+   box.append(options);
   }
-  $('chat-answer').value=request.questions.length===1?option:($('chat-answer').value+'\n'+q.question+' '+option).trim();$('chat-answer').focus();};options.append(b);}box.append(options);}}
+ }
  if(request.plan_context){const details=node('details','','plan-context');details.open=true;details.append(node('summary','Context from the plan'),node('p',request.plan_context));box.append(details);}
  if(request.findings?.length){const details=node('details','');details.append(node('summary','Important context'));const list=node('ul','');for(const finding of request.findings)if(typeof finding==='string')list.append(node('li',finding));details.append(list);box.append(details);}
  box.hidden=!box.children.length;
@@ -151,7 +209,22 @@ function renderVisit(){
  const duration=visit.started?Math.max(0,(visit.finished||Date.now()/1000)-visit.started):null;
  const model=visit.model_settings||runModel(detail.run,chat.stage);
  const record=detail.run.configuration?.flow?.storage==='records';
- const facts=[['Visit',(visits.indexOf(visit)+1)+' of '+visits.length],[record?'Input revision':'Input commit',visit.input_sha?.slice(0,12)||'—'],[record?'Output revision':'Output commit',visit.output_sha?.slice(0,12)||'Not created yet'],['Duration',duration===null?'Not recorded':Math.round(duration)+' s'],['Model',model?.model||'No model call'],...(model?[['Thinking',model.effort||'Model default']]:[]),['Tokens / cost','Not recorded']];
+ const facts=[['Visit',(visits.indexOf(visit)+1)+' of '+visits.length],[record?'Input revision':'Input commit',visit.input_sha?.slice(0,12)||'—'],[record?'Output revision':'Output commit',visit.output_sha?.slice(0,12)||'Not created yet'],['Duration',duration===null?'Not recorded':Math.round(duration)+' s'],['Model',model?.model||'No model call'],...(model?[['Thinking',model.effort||'Model default']]:[])];
+ const run=detail.run;
+ if(run.metrics_version===1){
+  const now=run.finished||Date.now()/1000;
+  const waiting=(run.human_wait_seconds||0)+(run.human_wait_started?Math.max(0,now-run.human_wait_started):0);
+  const worked=detail.steps.filter(s=>s.started&&run.configuration.flow.stations[s.stage]?.kind!=='human')
+   .reduce((sum,s)=>sum+Math.max(0,(s.finished||now)-s.started),0);
+  const elapsed=seconds=>Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m '+Math.floor(seconds%60)+'s';
+  const calls=detail.usage?.calls||[];
+  const modelTime=calls.reduce((sum,c)=>sum+(c.seconds??(c.state==='pending'&&c.started?Math.max(0,now-c.started):0)),0);
+  const retryTime=detail.steps.reduce((sum,s)=>sum+(s.recovery?.queued?Math.max(0,(s.recovery.started||now)-s.recovery.queued):0),0);
+  const first=detail.steps.find(s=>s.started);
+  const queue=Math.max(0,(first?.started||now)-run.created);
+  if(visit.recovery)facts.push(['Recovery model',visit.recovery.model],['Reason',visit.recovery.reason==='capacity'?'Model at capacity':'Response timeout']);
+  facts.push(['Run · initial queue',elapsed(queue)],['Run · model calls',elapsed(modelTime)],['Run · retry wait',elapsed(retryTime)],['Run · station time (including waits)',elapsed(worked)],['Run · human wait',elapsed(waiting)],['Run · decisions',String(run.human_events?.length||0)]);
+ }
  const resources=visit.resources||detail.run.configuration.station_resources?.[chat.stage];if(resources&&detail.run.execution!=='windmill')facts.push(['Historical RAM limit',resources.memory_mb+' MiB'],['Temporary storage (part of RAM)',resources.tmp_mb+' MiB']);
  for(const event of visit.result?.harness_events||[]){
   const label={activate_skill:'Package activated',read_skill_file:'Package file',run_action:'Project action',read_project_input:'Project file'}[event.tool]||event.tool;
@@ -212,14 +285,27 @@ async function loadSession(){
   events.scrollTop=atBottom?events.scrollHeight:oldScroll;
  }catch(e){if(chat===target)$('chat-error').textContent=e.message;}finally{polling=false;}
 }
-export async function openProcessChat(stage,human=false){
+export function focusRun(id) {
+ const {detail,viewMode}=context();
+ if (viewMode!=='order' || detail?.run.id!==id) return;
+ const request=pending();
+ if (request && detail.experiment) return hooks.focusExperimentGate();
+ if (request) return openProcessChat(request.station,true);
+ $('run-details').open=['completed','stopped'].includes(detail.run.state);
+}
+
+export async function openProcessChat(stage,human=false,visitId=null){
  if($('process-menu').open)$('process-menu').close();
  const {detail}=context(),request=detail?.run.human_request;
  const steps=detail?.steps.filter(s=>s.stage===stage)||[];
- const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.at(-1);
- chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:true};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('chat-evidence').open=verificationVisit(detail?.run,step);chatSignature='';
+ const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.find(s=>s.id===visitId)||steps.at(-1);
+ chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:!visitId};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('visit-technical').open=false;$('chat-evidence').open=!!step&&!human;chatSignature='';
  $('chat-title').textContent=label(stage);$('chat-mode').textContent=human?'HUMAN NEEDED · CLARIFY TOGETHER':'VIEW PROCESS · READ ONLY';$('chat-error').textContent='';$('chat-answer').value=answerDrafts.get(answerKey(chat))||'';
  renderQuestions(request?.station===stage?request:null,human);
+ $('process-chat').querySelector('.tool-history')?.remove();
+ toolHistory($('chat-request').parentElement,detail?.run.tool_events,stage);
+ const historyBox=$('process-chat').querySelector('.tool-history');
+ if(historyBox)$('chat-request').after(historyBox);
  $('process-chat').toggleAttribute('data-records',detail?.run.configuration?.flow?.storage==='records');
  $('chat-context').textContent=detail?'Your order: '+detail.run.task:'Connect your project and start a run.';
  const history=$('chat-history');history.replaceChildren();
@@ -227,7 +313,9 @@ export async function openProcessChat(stage,human=false){
  if(detail?.run.feedback&&!detail.run.messages.some(m=>m.role==='user'&&m.text===detail.run.feedback)){const e=node('article','','chat-message user');e.append(node('b','Latest saved feedback'),node('p',detail.run.feedback));history.append(e);}
  $('chat-earlier').hidden=!history.children.length;
  const links=$('chat-plan-links');links.replaceChildren();if(detail?.run.spec_path&&!request?.draft_offer)for(const [file,title] of [['proposal.md','Open plan'],['tasks.md','Open tasks'],['specs/feature/spec.md','Open scenarios']]){const b=node('button',title,'quiet');b.type='button';b.dataset.path=detail.run.spec_path+'/'+file;b.onclick=async()=>{try{await openReviewFile(chat,b.dataset.path,title);}catch(e){$('chat-error').textContent=e.message;}};links.append(b);}
- $('chat-events').replaceChildren(node('p','Loading history …','hint'));$('process-chat').showModal();updateProcessUi();await loadSession();
+ $('chat-events').replaceChildren(node('p','Loading history …','hint'));$('process-chat').showModal();updateProcessUi();
+ if (human && request?.kind==='questions' && !$('chat-answer-form').hidden) $('chat-answer').focus();
+ await loadSession();
 }
 async function loadConfig(){
  const id=editorFactoryId,generation=++editorGeneration;
@@ -256,7 +344,7 @@ export function initProcessUi(value){
   $('process-menu').close();
   hooks.focusExperimentGate();
  };
- $('process-view').onclick=()=>openProcessChat(menuStage,false);$('process-coach').onclick=()=>openCoach(menuStage);
+ $('process-view').onclick=()=>openProcessChat(menuStage,false,pinnedVisit());$('process-coach').onclick=()=>openCoach(menuStage);
  $('chat-approve').onclick=()=>approvePlan('approve');$('chat-revise').onclick=()=>approvePlan('revise');
  window.addEventListener('review-draft-change',renderReviewDrafts);
  $('chat-revise-options').onclick=()=>{const menu=$('chat-revise-menu');menu.hidden=!menu.hidden;$('chat-revise-options').setAttribute('aria-expanded',String(!menu.hidden));};
@@ -273,8 +361,9 @@ export function initProcessUi(value){
  $('chat-files').onclick=loadFiles;
  $('process-chat').addEventListener('close',()=>{if(chat?.human)answerDrafts.set(answerKey(chat),$('chat-answer').value);chat=null;});
  $('factory-edit-content').addEventListener('input',()=>{$('factory-reload').dataset.confirm='';if(draft)configDrafts.set(editorFactoryId,{saved:draft,content:$('factory-edit-content').value});});
- $('chat-answer-form').onsubmit=async e=>{e.preventDefault();const target=chat;if(!target)return;$('chat-reply').disabled=true;$('chat-error').textContent='';try{await hooks.api('/runs/'+target.runId+'/decision',{action:'reply',feedback:$('chat-answer').value,question_id:target.stepId});$('chat-answer').value='';$('process-chat').close();await hooks.refresh();hooks.toast('Answer accepted. Planning continues.');}catch(error){$('chat-error').textContent=error.message;}finally{$('chat-reply').disabled=false;}};
+ $('chat-answer-form').onsubmit=e=>{e.preventDefault();return sendAnswer({action:'reply',feedback:$('chat-answer').value});};
  $('factory-edit-form').onsubmit=async e=>{e.preventDefault();const id=editorFactoryId,generation=editorGeneration;$('factory-save').disabled=true;$('factory-edit-error').textContent='';try{if(!draft)throw new Error('Load the saved configuration first.');const content=$('factory-edit-content').value;const saved=await hooks.api(configUrl(id),{content,revision:draft.revision});configDrafts.set(id,{saved,content:generation===editorGeneration?$('factory-edit-content').value:content});if(generation===editorGeneration){draft=saved;$('factory-edit-result').textContent='Saved for new attempts in this factory. Existing orders stay unchanged.';}await hooks.refresh();}catch(error){if(generation===editorGeneration)$('factory-edit-error').textContent=error.message;}finally{if(generation===editorGeneration)$('factory-save').disabled=false;}};
  $('factory-reload').onclick=async()=>{if(draft&&$('factory-edit-content').value!==draft.content){$('factory-edit-error').textContent='Your draft contains changes. Copy it first if you want to keep it. Click once more to load the saved version.';if($('factory-reload').dataset.confirm!=='true'){$('factory-reload').dataset.confirm='true';return;}}try{await loadConfig();$('factory-edit-error').textContent='';$('factory-reload').dataset.confirm='';}catch(e){$('factory-edit-error').textContent=e.message;}};
+ setInterval(()=>document.querySelectorAll('[role="timer"][data-until]').forEach(updateCountdown),1000);
  setInterval(loadSession,2500);
 }

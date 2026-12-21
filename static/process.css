@@ -27,7 +27,14 @@
 #factory-hall .hall-station[data-state='running'] .lamp{fill:var(--status-working)}
 #factory-hall .hall-station[data-state='passed'] .lamp{fill:var(--status-done)}
 
-#selected-process{font-size:11px;padding:8px 10px}#process-publish,#process-stop{width:100%;margin-top:16px}#chat-approval{border-top:1px solid var(--border);padding-top:16px}#chat-approval p{font-size:12px;color:var(--muted)}#chat-feedback{margin:8px 0 16px}#chat-visits{display:flex;align-items:center;gap:14px;margin:16px 0}#chat-visits label{flex-shrink:0;font-size:12px}#chat-visit-select{font-size:12px}#chat-evidence{margin:16px 0;padding:14px;border:1px solid var(--border);border-radius:8px}#chat-evidence>summary{cursor:pointer;font-size:12px;color:var(--accent)}#chat-evidence h3{font-size:15px}#chat-result-summary{font-size:12px;line-height:1.8;white-space:pre-wrap}#chat-visit-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-size:11px}#chat-visit-facts dt{color:var(--muted);margin-bottom:5px}#chat-visit-facts dd{overflow-wrap:anywhere}#chat-files-list{max-height:240px;overflow:auto;margin:12px 0}#chat-files-list button{white-space:normal;overflow-wrap:anywhere;text-align:left;width:100%;font-size:11px;margin:4px 0}
+#selected-process{font-size:11px;padding:8px 10px}
+.process-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.process-actions:has(>button:not([hidden])){margin-top:16px}
+.process-actions button,.process-choice span,.process-menu .dialog-head h2{overflow-wrap:anywhere;white-space:normal}
+.process-menu .dialog-head button{flex:none}
+#process-branch{margin:0;overflow-wrap:anywhere}
+#process-branch:empty{display:none}
+#chat-approval{border-top:1px solid var(--border);padding-top:16px}#chat-approval p{font-size:12px;color:var(--muted)}#chat-feedback{margin:8px 0 16px}#chat-visits{display:flex;align-items:center;gap:14px;margin:16px 0}#chat-visits label{flex-shrink:0;font-size:12px}#chat-visit-select{font-size:12px}#chat-evidence{margin:16px 0;padding:14px;border:1px solid var(--border);border-radius:8px}#chat-evidence>summary{cursor:pointer;font-size:12px;color:var(--accent)}#chat-evidence h3{font-size:15px}#chat-result-summary{font-size:12px;line-height:1.8;white-space:pre-wrap}#chat-visit-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;font-size:11px}#chat-visit-facts dt{color:var(--muted);margin-bottom:5px}#chat-visit-facts dd{overflow-wrap:anywhere}#chat-files-list{max-height:240px;overflow:auto;margin:12px 0}#chat-files-list button{white-space:normal;overflow-wrap:anywhere;text-align:left;width:100%;font-size:11px;margin:4px 0}
 
 .has-comments::after{content:'';display:inline-block;width:7px;height:7px;flex-shrink:0;margin-left:8px;border-radius:50%;background:#ff9e43;box-shadow:0 0 8px #ff9e4399,0 0 2px #ff9e43;vertical-align:middle}
 .comment-notice{margin:8px 0 16px;padding:10px 12px;border:1px solid #9a622e;border-radius:8px;background:#ff9e430b;color:#ffc18a;font-size:12px;line-height:1.6}
@@ -65,3 +72,9 @@
 .process-setup-walker svg{display:block;width:100%;height:100%}
 @media(prefers-reduced-motion:no-preference){.process-setup-walker{animation:setup-walk 6s linear infinite}}
 @keyframes setup-walk{from{left:0;transform:translateX(0)}to{left:100%;transform:translateX(-100%)}}
+
+
+.tool-preview,.tool-history code{display:block;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:isolate;padding:12px;background:#1a1b1d;border-radius:8px;line-height:1.55;font-size:13px}
+.tool-history{margin:12px 0;overflow-wrap:anywhere}.tool-history summary{cursor:pointer;font-weight:600}.tool-history article{margin-top:12px}
+.tool-options{display:flex;flex-wrap:wrap;gap:12px;justify-content:flex-end;margin-top:12px}.tool-options button{white-space:normal;max-width:100%}
+.chat-request:has(.tool-preview){overflow-wrap:anywhere;min-width:0}.chat-request textarea{width:100%;margin-top:6px}

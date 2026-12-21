@@ -1,3 +1,4 @@
 httpx==0.29.0
 PyYAML==6.0.4
 pydantic==2.14.4
+cryptography==51.0.1

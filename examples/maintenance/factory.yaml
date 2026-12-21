@@ -1,0 +1,13 @@
+version: 1
+extends: hub
+workflows:
+  feature:
+    stations:
+      specify:
+        crew: pair
+        draft_action: ""
+        refinement: >-
+          Draft a maintenance ticket directly from the requested change and repository evidence.
+          Keep the requested file scope. Verify existing changes before proposing edits.
+          Ask only about an unresolved product choice. Include observable acceptance scenarios,
+          a verification task and exclusions. Never authorize implementation.

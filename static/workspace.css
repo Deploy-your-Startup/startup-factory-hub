@@ -73,7 +73,7 @@
 .order-link small{font-size:9px}.drawer-order{margin-top:3px;margin-bottom:3px}
 .drawer-attempts{padding:4px 8px}.drawer-attempts button{padding:7px 8px;margin-top:3px}
 
-#process-retry{margin-top:18px}#chat-coach{margin:0 0 16px;font-size:12px}
+#chat-coach{margin:0 0 16px;font-size:12px}
 .drawer-chats>summary{cursor:pointer;padding:7px 4px;margin:6px 10px 3px;display:list-item;list-style-position:inside}
 .drawer-chat{display:flex;flex-direction:column;gap:3px;text-align:left;width:calc(100% - 24px);margin:3px 0 3px 24px;padding:8px;background:transparent;border:0;border-left:2px solid #a7c7e230;border-radius:0;font-size:11px}
 .drawer-chat:hover{background:#a7c7e211}.drawer-chat>span{display:block;width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}.drawer-chat small,.drawer-chat time{font-size:9px;color:var(--muted)}.drawer-chat-empty{font-size:11px;color:var(--muted);padding:0 12px 0 24px;line-height:1.6}

@@ -117,7 +117,7 @@ export function renderFactoryView({state,detail,flow=detail?.run.configuration?.
  put('line-rounds',flow.limits.rework===0?'Off':flow.limits.rework===1?'1 round':flow.limits.rework+' rounds');
  const scene=standardScene(flow,detail);
  const liveStage=stoppedAt(detail)||run?.human_request?.station||run?.stage||flow.start;
- const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
+ const hs=JSON.stringify([flow,detail?.steps.map(s=>[s.id,s.state,s.result?.status]),run?.state,run?.approved_sha,run?.resume_verify,run?.human_request,run?.transitions?.length,liveStage,stage,name]);
  if(hs!==lastHall){
   lastHall=hs;const focus=$('factory-hall').contains(document.activeElement)?document.activeElement?.dataset.station:null;
   renderProcessFloor($('factory-hall'),flow,name,stage,(id)=>id?onStation(id):onFactory(),detail);
@@ -133,7 +133,11 @@ export function renderProcessFloor(container,flow,name,selected,onStation,detail
   status:detail?stationStatus(s.id,detail):'idle',active:!!run&&['running','queued','awaiting_approval','needs_input','budget_paused'].includes(run.state)&&s.id===(run.human_request?.station||run.stage)}));
  const requirements=new Map();
  for(const s of scene.stations.values())for(const part of s.display.parts||[]){if(!requirements.has(part))requirements.set(part,[]);requirements.get(part).push(s.id);}
- const parts=[...requirements].filter(([,ids])=>ids.every(id=>stationStatus(id,detail)==='passed')).map(([part])=>part);
+ const inherited=run?.resume_verify&&!detail.steps.some(step=>
+  (flow.stations[step.stage]?.role||step.stage)==='rework');
+ const assembled=id=>stationStatus(id,detail)==='passed'||
+  (inherited&&['implement','frontend'].includes(flow.stations[id].role||id));
+ const parts=[...requirements].filter(([,ids])=>ids.every(assembled)).map(([part])=>part);
  renderFloor(container,{focusStation:selected||flow.start,identity:container.id+':'+name+':'+(run?.id||'configuration'),lines:[{id:'feature',label:flow.line_label||'Standard line',start:flow.start,stations,travelled:[...scene.travelled],parts,live:!!run,liveStage:stoppedAt(detail)||run?.human_request?.station||run?.stage,working:run?.state==='running',stopped:run?.state==='stopped',active:stations.some(s=>s.active)?1:0}],edges:[]},(_,id)=>onStation(id||null));
  for(const control of container.querySelectorAll('[data-station]')){
   control.dataset.label=flow.stations[control.dataset.station].label;
