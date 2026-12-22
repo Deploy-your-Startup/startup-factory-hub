@@ -844,6 +844,13 @@ The database image and the previous state are stored locally under `.local/befor
 
 See [private planning files and directories](docs/adr/0010-station-inputs-and-outputs.md#private-planning-inputs-across-an-approval) for a brief without OpenSpec, explicit inputs and private storage.
 
+## Archive a stopped order
+
+In the factory overview, choose **Archive order** next to a stopped order or delivery.
+All attempts and their evidence stay in **History**. Archiving leaves the run state
+unchanged. A new attempt can appear above the map again.
+
+
 ## Checks
 
 ```sh
