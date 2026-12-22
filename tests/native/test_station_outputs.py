@@ -165,6 +165,100 @@ actions:
         assert station("result")["candidate_sha"] == checked["checks"][0]["revision"]
 
 
+def test_resumed_checks_receive_the_builds_named_values(tmp_path, monkeypatch):
+    # GIVEN two check stations between the producer and the reviewer.
+    lint = """      lint:
+        kind: script
+        role: check
+        inputs: [implement.scenario_tests]
+        outputs: {scenario_tests: object, findings: array}
+        checks: [checks.lint]
+        on: {pass: verify, failed: stop}
+"""
+    playbook = (
+        LINE.replace("on: {pass: verify, failed: stop}", "on: {pass: lint, failed: stop}")
+        .replace("inputs: [implement.scenario_tests]", "inputs: [lint.scenario_tests]")
+        .replace("      verify:\n", lint + "      verify:\n").replace("rework: 3", "rework: 1")
+        .replace("questions: verify", "questions: lint")
+    )
+    with local_workspace(tmp_path, Reviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        server.builds, server.reviews, server.mode = [], [], "pass"
+        project = connect_project(tmp_path / "project", "Resumed outputs", {
+            ".gitignore": "junit.xml\n",
+            "check.py": CHECK,
+            "validate.py": f"import json\nprint(json.dumps([{FINDING!r}]))\n",
+            "review.md": "Review repair policy.",
+            "check.md": "Check repair policy.",
+            "factory-interface.yaml": """version: 1
+resources:
+  repair.review: {path: review.md}
+  repair.check: {path: check.md}
+actions:
+  checks.lint: {argv: [python3, -c, 'pass']}
+  checks.test: {argv: [python3, check.py], report: junit.xml}
+  scripts.validate: {argv: [python3, validate.py]}
+""",
+            "factory.yaml": playbook,
+        }, ["case.txt"])
+        run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
+        station = approve_order(run, env)
+
+        def attempt(source):
+            retry = core.retry_run(source)
+            assert core.get("runs", retry["id"])["cursor"] == "lint"
+            env.setenv("WM_ROOT_FLOW_JOB_ID", retry["windmill_job_id"])
+
+            def visit(stage):
+                env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+                result = execution.execute_stage(retry["id"], stage)
+                if result["status"] != "questions":
+                    env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+                    execution.checkpoint(retry["id"], "advance", stage)
+                return result
+
+            return retry["id"], visit
+
+        for stage in ("implement", "lint", "verify"):
+            assert station(stage)["status"] == "pass"
+        assert station("review")["status"] == "revise"
+        station("rework")
+        server.mode = "pass-repaired"
+        for stage in ("implement", "lint", "verify"):
+            assert station(stage)["status"] == "pass"
+        # The second review asks a question, so stop here as an exhausted order does.
+        stopped = {**core.get("runs", run["id"]), "state": "stopped", "error": "Limit for rework reached."}
+        core.put("runs", run["id"], stopped)
+
+        # WHEN the resumed attempt is cut off in its first check THEN the next one still resumes.
+        cut_off, visit = attempt(run["id"])
+        with monkeypatch.context() as broken:
+            def unavailable(*args, **kwargs):
+                raise RuntimeError("worker unavailable")
+
+            broken.setattr(station_outputs, "check", unavailable)
+            with pytest.raises(RuntimeError, match="unavailable"):
+                visit("lint")
+        core.put("runs", cut_off, {**core.get("runs", cut_off), "state": "stopped", "error": "Station failed."})
+        rid, visit = attempt(cut_off)
+
+        # THEN the checks forward the mapping of the build that made this code.
+        assert visit("lint")["status"] == "pass"
+        assert visit("verify")["outputs"]["scenario_tests"]["EMPTY"]["name"] == "pass-repaired"
+        assert visit("review")["status"] == "questions"
+        assert server.reviews[-1]["verify.scenario_tests"]["EMPTY"]["name"] == "pass-repaired"
+        assert len(server.builds) == 2
+
+        # A question repeats the checks with the same mapping, although this attempt never built.
+        gate = execution.prepare_gate(rid, "questions", "review")
+        execution.consume_gate(rid, {
+            "action": "reply", "question_id": core.get("runs", rid)["step"], "feedback": "Empty state",
+        }, gate["gate_job_id"])
+        env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+        execution.checkpoint(rid, "advance", "review")
+        assert visit("lint")["outputs"]["scenario_tests"]["EMPTY"]["name"] == "pass-repaired"
+
+
 def test_ambiguous_or_unconnected_input():
     stations = {
         "build": {"kind": "agent", "outputs": {"mapping": "object"}, "next": {"pass": "review"}},

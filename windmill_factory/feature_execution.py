@@ -224,7 +224,7 @@ def check_input(run, stage, work, candidate):
     producer = core.get("steps", binding["step"])
     if (
         not producer
-        or producer["run_id"] != run["id"]
+        or (producer["run_id"] != run["id"] and producer["id"] != run.get("resume_entry"))
         or producer["state"] != "completed"
         or producer["result"].get("status") != "pass"
         or producer["result"].get("output_station") != producer["stage"]
@@ -672,10 +672,13 @@ def finish(latest, step, evidence):
         and latest["previous"].get("output_station")
         and latest["previous"].get("outputs")
     ):
+        # A resumed attempt starts at its checks. Their producer belongs to an earlier attempt.
+        resumed = len(latest["history"]) == 1
+        producer = latest["resume_entry"] if resumed else latest["history"][-2]
         latest["check_input"] = {
             "stage": stage,
-            "step": latest["history"][-2],
-            "revision": step["input_sha"],
+            "step": producer,
+            "revision": core.get("steps", producer)["output_sha"] if resumed else step["input_sha"],
             "candidate": result["verification_sha"],
         }
     latest.update(sha=sha, previous=result)

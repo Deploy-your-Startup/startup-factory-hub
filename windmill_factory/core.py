@@ -302,6 +302,33 @@ def verification_interrupted(source, step):
     )
 
 
+def check_entry(source, start):
+    """The step that entered the first check after the last build, also across resumed attempts."""
+    from windmill_factory.feature_execution import BUILDERS, operation_for
+
+    while source:
+        visits = [get("steps", step_id) for step_id in source["history"]]
+        for index in reversed(range(len(visits))):
+            if operation_for(source["flow"], visits[index]["stage"]) in BUILDERS:
+                following = visits[index + 1:]
+                entry = next((i for i, visit in enumerate(following) if visit["stage"] == start), None)
+                return visits[index + entry] if entry is not None else None
+        source = get("runs", source["parent_run_id"]) if source.get("resume_verify") else None
+
+
+def resumed_verification(source, step):
+    """A resumed attempt stopped for technical reasons before it could repeat its verification."""
+    return (
+        source.get("resume_verify")
+        and source.get("prior_verification")
+        and step.get("state") == "failed"
+        and not (step.get("result") or {}).get("checks")
+        and all(
+            (get("steps", step_id).get("result") or {}).get("status") == "pass" for step_id in source["history"][:-1]
+        )
+    )
+
+
 def recover_verified_candidate(run, source):
     """Repeat checks and review on unchanged code. Publication is resolved for the new attempt."""
     if (
@@ -320,15 +347,19 @@ def recover_verified_candidate(run, source):
     digest = source.get("approval_digest")
     if approval["digest"] != digest or plan_digest({**source, "sha": source["approved_sha"]}) != digest:
         return
-    from windmill_factory.feature_execution import station_for
+    from windmill_factory.feature_execution import start_station, station_for
 
     verify = station_for(source["flow"], "verify_candidate")
+    evidence_run = source["id"]
     for step_id in reversed(source["history"]):
         step = get("steps", step_id)
         if step["stage"] == verify:
             break
     else:
-        return
+        if not source["history"] or not resumed_verification(source, get("steps", source["history"][-1])):
+            return
+        evidence_run, step_id = (source["prior_verification"][key] for key in ("run_id", "step_id"))
+        step = get("steps", step_id)
     result = step.get("result") or {}
     interrupted = verification_interrupted(source, step)
     if not interrupted and (
@@ -354,9 +385,13 @@ def recover_verified_candidate(run, source):
         spec_path=source["spec_path"],
         **{k: source[k] for k in ("brief", "plan_snapshot", "artifact_store") if k in source},
     )
+    # The checks forward the build's named values, which this attempt does not produce again.
+    entry = check_entry(source, start_station(run))
+    if entry and entry["state"] == "completed" and entry["result"].get("output_station"):
+        run.update(previous=entry["result"], resume_entry=entry["id"])
     # Interrupted checks proved nothing. The new attempt runs them all, and review sees no earlier evidence.
     if not interrupted:
-        run["prior_verification"] = {"run_id": source["id"], "step_id": step_id, "sha": step["input_sha"]}
+        run["prior_verification"] = {"run_id": evidence_run, "step_id": step_id, "sha": step["input_sha"]}
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
