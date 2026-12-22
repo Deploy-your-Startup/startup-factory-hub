@@ -569,6 +569,20 @@ def start_linked_line(factory_id: str, value: LinkedLineStart):
     return linked_lines.start(factory_id, value.run_ids)
 
 
+def archive_order(run_id: str):
+    with core.LOCK:
+        run = core.get("runs", run_id)
+        if not run:
+            raise ValueError("Order not found.")
+        held = run["state"] == "completed" and (run.get("release_decision") or {}).get("target") == "stop"
+        if run["state"] != "stopped" and not held:
+            raise ValueError("Only stopped orders and deliveries can be archived.")
+        # Scope the flag to this attempt so even a concurrent retry stays visible.
+        if not run.get("archived"):
+            core.put("runs", run_id, run | {"archived": True})
+        return {"id": run_id, "archived": True}
+
+
 def retry_run(run_id: str):
     return core.retry_run(run_id)
 

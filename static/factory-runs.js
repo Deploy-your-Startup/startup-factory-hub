@@ -39,12 +39,12 @@ export function nativeEntries(factory, runs) {
     const lineLabel = run.configuration?.flow?.line_label || (!experiment && !linked ? 'Standard line' : null);
     const first = run.human_request?.questions?.[0];
     const question = typeof first==='string' ? first : first?.question || run.human_request?.summary;
-    return {question,runId:run.id, workflow:runLine(run), experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
+    return {question,archived:run.archived && status==="interrupted",runId:run.id, workflow:runLine(run), experiment, linked, lineLabel, order:run.order_id || run.id, title:run.task, created:run.created*1000 || 0,
       status, statusLabel:experiment&&run.human_request?'Decision needed':statusLabel, stageId:run.stage, stage:stage?.label || run.stage};
   }).sort(newest);
   for (const entry of entries) {
     const attempts = orders.get(entry.order) || [];
-    entry.previous = attempts.length > 0;
+    entry.previous = attempts.length > 0 || Boolean(entry.archived);
     attempts.push(entry);
     orders.set(entry.order,attempts);
   }
@@ -91,7 +91,7 @@ function runLink(entry, multipleLines) {
   link.dataset.state = entry.status;
   const copy = node('span','run-copy');
   copy.append(node('strong','',entry.title || 'Order'));
-  const details = [entry.linked ? entry.lineLabel || 'Integration line' : multipleLines && (entry.lineLabel || 'Portfolio line'),entry.attempt && 'Attempt '+entry.attempt,
+  const details = [entry.archived && 'Archived',entry.linked ? entry.lineLabel || 'Integration line' : multipleLines && (entry.lineLabel || 'Portfolio line'),entry.attempt && 'Attempt '+entry.attempt,
     entry.stage !== entry.statusLabel && entry.stage,
     entry.created && date.format(entry.created), (entry.runId || entry.job).slice(0,8)];
   copy.append(node('small','',details.filter(Boolean).join(' · ')));
@@ -104,6 +104,26 @@ function runLink(entry, multipleLines) {
     navigatePlot(entry);
   };
   return link;
+}
+
+function runRow(entry, multipleLines, hooks) {
+  const link = runLink(entry,multipleLines);
+  if (!entry.runId || group(entry)!==1) return link;
+  const row = node('div','stopped-order');
+  const archive = node('button','quiet','Archive order');
+  archive.type = 'button';
+  archive.onclick = async () => {
+    archive.disabled = true;
+    try {
+      await hooks.archiveOrder(entry.runId);
+      hooks.toast('Order archived. All attempts are in History.');
+    } catch (error) {
+      hooks.toast(error.message);
+      archive.disabled = false;
+    }
+  };
+  row.append(link,archive);
+  return row;
 }
 
 function lineCard(line, settings, explore) {
@@ -198,7 +218,7 @@ export function renderRunOverview(plot, hooks, entering = false) {
       const section = node('section','run-group');
       const heading = node('h2','',title);
       heading.append(node('span','',String(entries.length)));
-      section.append(heading,...entries.map(entry=>runLink(entry,multipleLines)));
+      section.append(heading,...entries.map(entry=>runRow(entry,multipleLines,hooks)));
       if (index < 2) $('runs-attention').append(section);
       else sections.push(section);
     });
