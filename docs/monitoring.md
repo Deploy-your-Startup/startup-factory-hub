@@ -41,6 +41,13 @@ and first-try results.
 The report ends when the line completes. Merge, deployment, rollback and use by real
 people are missing. Cost per merged change therefore cannot be stated yet.
 
+## Database size
+
+The board reads `state` and `run` every few seconds. Windmill stores each result with its
+job, so the installer marks both scripts with `delete_after_use`. The reader gets the answer
+and Windmill then clears it. `delete_after_secs` has no effect in the source build. Readers
+that poll a job, such as a Hub with token sign-in, still leave their answers in the database.
+
 ## Why these figures
 
 - [Compound engineering](https://every.to/guides/compound-engineering) feeds each

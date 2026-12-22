@@ -109,6 +109,9 @@ operations = sorted(
     {item["action"] for item in actions}
     | {"review_lines", "scheduled_start", "execute_stage", "checkpoint", "prepare_gate", "consume_gate", "fail_run", "device_login_wait"}
 )
+# The board polls these reads and waits for the answer. Windmill would keep every answer, up to 1 MB each.
+# Only delete_after_use works here: the source build never processes delete_after_secs.
+discarded = {"state", "run"}
 hashes = {}
 args.data.mkdir(parents=True, exist_ok=True, mode=0o700)
 identity = args.data / "identity-key"
@@ -190,10 +193,15 @@ for operation in operations:
         }
         else "factory-control",
         "timeout": 3600 if operation in {"scheduled_start", "line_order", "discovery", "execute_stage", "device_login_wait", "coach_message"} else 300,
+        "delete_after_use": operation in discarded,
     }
     if old:
         body["parent_hash"] = old["hash"]
-        if old.get("content") == content and old.get("tag") == body["tag"]:
+        if (
+            old.get("content") == content
+            and old.get("tag") == body["tag"]
+            and bool(old.get("delete_after_use")) == body["delete_after_use"]
+        ):
             hashes[path] = old["hash"]
             continue
     store.request("POST", store.api("/scripts/create"), body)
