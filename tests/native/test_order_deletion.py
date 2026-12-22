@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from windmill_factory import core, entry, store
+from windmill_factory import actions, core, entry, store
 from test_process_files import ProcessServices
 
 
@@ -107,3 +107,27 @@ def test_pending_delivery_check_cannot_be_deleted(records):
     run('run1', 'completed', flow={'routing': {'start': 'handoff'}})
     assert 'delivery check' in delete()['error']['detail']
     assert len(core.all_items('runs')) == 1
+
+
+def test_archive_keeps_attempts_and_evidence_and_does_not_hide_retries(records):
+    # GIVEN a stopped order and a held delivery
+    run('run1', flow={}, provider={})
+    run('run2', 'completed', order_id='other', release_decision={'target': 'stop'})
+    # WHEN archived through the native action, including a repeated request
+    for rid in ('run1', 'run1', 'run2'):
+        entry.call('archive_order', {'run_id': rid})
+    run('run3')
+    store.invalidate()
+    # THEN history and evidence survive and the new attempt remains visible
+    assert actions.run_summary(core.public_run(core.get('runs', 'run1')))['archived']
+    assert core.get('runs', 'run2')['archived']
+    assert core.get('steps', 'step-run1')['run_id'] == 'run1'
+    assert not core.get('runs', 'run3').get('archived')
+
+
+@pytest.mark.parametrize('state', ['running', 'awaiting_approval', 'completed'])
+def test_cannot_archive_active_or_successful_orders(records, state):
+    run('run1', state)
+    result = entry.call('archive_order', {'run_id': 'run1'})
+    assert 'Only stopped' in result['error']['detail']
+    assert not core.get('runs', 'run1').get('archived')

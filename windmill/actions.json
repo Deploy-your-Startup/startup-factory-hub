@@ -169,6 +169,12 @@
   },
   {
     "method": "POST",
+    "path": "/runs/{run_id}/archive",
+    "action": "archive_order",
+    "body": null
+  },
+  {
+    "method": "POST",
     "path": "/runs/{run_id}/retry",
     "action": "retry_run",
     "body": null

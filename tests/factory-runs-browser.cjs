@@ -50,6 +50,10 @@ async function exercise(browser, linked) {
   const pendingRun = new Promise(resolve => { releaseRun = resolve; });
   await fixture.install(page, async route => {
     const request = route.request(), url = new URL(request.url());
+    if (request.method()==='POST' && url.pathname==='/api/runs/approval/archive') {
+      state.runs.find(r=>r.id==='approval').archived=true;
+      return route.fulfill({json:{id:'approval',archived:true}});
+    }
     if (request.method() !== 'GET') {
       errors.push('Unexpected write: '+url.pathname);
       return route.abort();
@@ -182,6 +186,22 @@ async function exercise(browser, linked) {
   await entry('old').waitFor();
   assert.ok(await entry('approval').isVisible());
   assert.equal(await overview.locator('.run-link[href^="?run="]').count(),2);
+
+  // GIVEN a stopped latest attempt, WHEN archived, THEN both attempts remain in History.
+  state.runs = state.runs.map(r=>({...r,state:'stopped'}));
+  await page.reload();
+  const archive = overview.getByRole('button',{name:'Archive order'});
+  await archive.waitFor();
+  assert.equal(await archive.count(),1);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await archive.click();
+  const history = overview.locator('#runs-content .run-link');
+  await history.filter({hasText:'Archived'}).waitFor();
+  await page.reload();
+  await history.filter({hasText:'Archived'}).waitFor();
+  assert.equal(await history.count(),2);
+  assert.equal(await overview.locator('#runs-attention .run-link').count(),0);
+  assert.ok(await entry('approval').isVisible());
 
   if (linked) {
     // GIVEN a factory with two lines but no jobs, WHEN it opens, THEN the
