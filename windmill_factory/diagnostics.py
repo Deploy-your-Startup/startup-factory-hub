@@ -6,7 +6,9 @@ import time
 
 from .monitoring import elapsed
 
-TOOLS = {"shell", "activate_skill", "read_skill_file", "run_action"}
+TOOLS = {"shell", "activate_skill", "read_skill_file", "run_action",
+         # Tools of native agent sessions.
+         "edit", "view_image", "web_search", "Read", "Write", "Edit", "Glob", "Grep", "Task", "WebFetch", "WebSearch"}
 
 
 def record(directory, name, started, result, protected=False):

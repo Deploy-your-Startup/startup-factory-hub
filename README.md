@@ -10,6 +10,7 @@ rework and completion.
 [Delivery per startup · ADR 0003](docs/adr/0003-startup-delivery.md) ·
 [Engine and Open Factory Spec · ADR 0004](docs/adr/0004-factory-engine.md) ·
 [English throughout · ADR 0008](docs/adr/0008-english-hub.md) ·
+[Native agent sessions · ADR 0014](docs/adr/0014-native-agent-sessions.md) ·
 [Import a portfolio and open production lines](docs/portfolio-pilot.md) ·
 [AI chooses images for a PR](docs/visual-scenes.md) ·
 [Monitoring and line improvement](docs/monitoring.md)
@@ -1145,6 +1146,34 @@ rules and publication approvals remain in effect.
 
 Run `FACTORY_TEST_ENGINES=1 bash scripts/test-gate-resume.sh` to test a real
 Windmill order with a local model fixture and Docker Compose.
+
+### Native Claude Code and Codex sessions
+
+By default an agent station works with the Hub's own `shell` tool. Add a harness to give it a
+full session of the CLI that fits its model: file tools, image viewing and applications that stay open
+while the agent tests them in a browser. It is off until a project opts in.
+
+```yaml
+implement:
+  harness: {type: auto}      # auto, claude-code or codex
+  runner: {memory_mb: 4096}  # optional, 1024 to 16384
+```
+
+Choose the model and thinking level as usual. Claude Code needs a Claude or Anthropic access, Codex a
+ChatGPT or OpenAI access. The designer shows the session under **Task & model** and the order
+shows its messages, commands and viewed images live.
+
+Each visit gets a new container from the worker image. It holds the checkout and one login, and it
+has no Factory data or Docker socket. The project installs its dependencies there. Downloads stay in a
+Docker volume `factory-cache-…` per project, which you can delete at any time. Remove `tools`, `tool_policy`
+and an active `sandbox` from the station first. Plan memory for parallel orders: each session may use
+its full `memory_mb`. A custom `runner.image` must extend the worker image and be available locally.
+
+Check the terms of your model access before you run a subscription unattended. See
+[ADR 0014 · Native agent sessions](docs/adr/0014-native-agent-sessions.md) for limits and reasons.
+
+Run `FACTORY_TEST_SESSIONS=1 bash scripts/test-gate-resume.sh` for a Windmill order with both real CLIs
+and a scripted model. No account is used.
 
 ### Run diagnostics
 

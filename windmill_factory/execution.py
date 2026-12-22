@@ -645,6 +645,14 @@ def _execute_stage(run_id, stage, job_id):
             config["tool_record"] = lambda event: tool_gate.record(run_id, job_id, event)
             config["tool_grants"] = run.get("tool_grants", [])
             config["sandbox"] = policy(graph.get("sandbox", {}), station.get("sandbox", {}))
+            if station.get("harness"):
+                from . import agent_session
+
+                agent_session.validate(station, graph)
+                config["native_session"] = lambda settings, runtime: agent_session.execute(
+                    settings, runtime, step=step, run=run, station=station,
+                    seconds=seconds - (time.monotonic() - started),
+                )
             write_workspace = backend.model_write_workspace(run, stage, work)
             if (order_runner.enabled() or config["sandbox"]["enabled"] or config.get("access", {}).get("tools") is not None
                     or station.get("tool_policy")):

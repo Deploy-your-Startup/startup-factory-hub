@@ -3,12 +3,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .local
+# Task folders belong to the root user of the worker. Docker Desktop maps them to the local user.
+host=(env)
+if [[ "$(uname)" == Linux && "$(id -u)" != 0 ]]; then host=(sudo); fi
 FACTORY_DATA_DIR=$(mktemp -d "$PWD/.local/gate.XXXXXXXX")
 export FACTORY_DATA_DIR
 export POSTGRES_PASSWORD=synthetic FACTORY_WORKERS=1 FACTORY_CONTROLS=1
 compose=(docker compose -p "gate-$$" -f compose.yaml -f tests/native/gate.compose.yaml)
 cleanup() {
-  if [[ -n "${runner:-}" ]]; then kill "$runner" || true; fi
+  if [[ -n "${runner:-}" ]]; then "${host[@]}" kill "$runner" || true; fi
+  if [[ -n "${model:-}" ]]; then docker rm -f -v "$model" || true; fi
   "${compose[@]}" exec -T worker chown -R "$(id -u):$(id -g)" /factory-data || true
   "${compose[@]}" down -v --rmi local
   rm -rf "$FACTORY_DATA_DIR"
@@ -28,11 +32,22 @@ worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" tests/native/tool_gate_live.py
 
 # Run separately when Docker supports isolated IPv6 bridges and outbound HTTPS.
-if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 || "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then
-  python3 -I scripts/sandbox-runner.py "$FACTORY_DATA_DIR/sandbox-queue" "$("${compose[@]}" images -q worker | head -1)" --workers "$("${compose[@]}" ps -q worker)" &
+if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 || "${FACTORY_TEST_ENGINES:-0}" == 1 || "${FACTORY_TEST_SESSIONS:-0}" == 1 ]]; then
+  "${host[@]}" python3 -I scripts/sandbox-runner.py "$FACTORY_DATA_DIR/sandbox-queue" "$("${compose[@]}" images -q worker | head -1)" --workers "$("${compose[@]}" ps -q worker)" &
   runner=$!
   if [[ "${FACTORY_TEST_SANDBOX:-0}" == 1 ]]; then "${worker[@]}" tests/native/sandbox_order.py; fi
   if [[ "${FACTORY_TEST_ENGINES:-0}" == 1 ]]; then "${worker[@]}" tests/native/engine_order.py; fi
+  if [[ "${FACTORY_TEST_SESSIONS:-0}" == 1 ]]; then
+    # Session containers use the default bridge. Give the scripted model and this worker a place on it.
+    container=$("${compose[@]}" ps -q worker)
+    model=$(docker create --entrypoint python3 "$("${compose[@]}" images -q worker | head -1)" -I /tmp/model.py)
+    docker cp tests/native/session_model.py "$model:/tmp/model.py"
+    docker start "$model"
+    address=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$model")
+    docker network connect bridge "$container"
+    "${worker[@]}" tests/native/session_order.py "http://$address:8080/v1"
+    docker network disconnect bridge "$container"
+  fi
 fi
 
 # A new work container has no access to the first worker's scratch directory.

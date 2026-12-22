@@ -260,6 +260,8 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
 
 OPTIONS = {
     "sandbox",
+    "harness",
+    "runner",
     "provider_id",
     "model",
     "effort",
@@ -478,6 +480,12 @@ def validate_flow(value):
         if "sandbox" in station and station["kind"] == "human":
             raise ValueError("Human decisions do not run sandbox commands.")
         policy(value.get("sandbox", {}), station.get("sandbox", {}))
+        from windmill_factory import agent_session
+
+        try:
+            agent_session.validate({**station, "role": role}, value)
+        except ValueError as error:
+            raise ValueError(f"{key}: {error}") from None
         if "wait_seconds" in station and (
             station["kind"] != "human"
             or type(station["wait_seconds"]) is not int

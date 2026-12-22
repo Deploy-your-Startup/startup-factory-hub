@@ -22,8 +22,8 @@ def credentials(step, run):
     return [s for s in secrets if s]
 
 
-def record(step, run, messages):
-    secrets = credentials(step, run)
+def record(step, run, messages, secrets=None):
+    secrets = secrets or credentials(step, run)
 
     def clean(value):
         value = str(value)

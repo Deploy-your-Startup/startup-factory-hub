@@ -440,6 +440,11 @@ def run_station_model(factory_id: str, stage: str, value: RunStationModel):
         provider = (
             current if value.provider_id == current.get("id") else model_registry.require(value.provider_id)
         )
+        station = run["flow"]["stations"][stage]
+        if station.get("harness"):
+            from windmill_factory import agent_session
+
+            agent_session.harness_for(station, provider)
         run["station_providers"][stage] = {**provider, "model": model, "effort": value.effort}
         run.get("recovery", {}).pop(stage, None)
         run["model_revision"] += 1
