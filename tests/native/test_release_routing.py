@@ -1,10 +1,12 @@
 """Verify release routes with real Git delivery evidence and local Windmill jobs."""
 
 import json
+from types import SimpleNamespace
 
+import httpx
 from test_linked_lines import LinkedBoundaries, completed, project_with_provider
 from test_verification_evidence import local_workspace, run_checks
-from windmill_factory import core, linked_lines, release_routing
+from windmill_factory import core, linked_lines, publication, release_routing
 
 
 class RoutingBoundary(LinkedBoundaries):
@@ -222,3 +224,45 @@ def test_release_action_fails_closed(tmp_path):
     (root / "request").write_text('{"deadline":0}')
     preview_service.dispatch(root, 0)
     assert json.loads((root / "result").read_text()) == {"pass": False}
+
+
+def test_closed_pull_request_no_longer_blocks_a_replacement(tmp_path):
+    with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
+        project = project_for_routing(tmp_path, server, url)
+        old = completed(project, env, server, "one")
+        replacement = completed(project, env, server, "two")
+        with core.LOCK:
+            run = core.get("runs", old["id"])
+            run["pr_url"] = "https://github.com/org/repo/pull/7"
+            core.put("runs", run["id"], run)
+        read, github_project = core.get, {"source": "https://github.com/org/repo.git", "git_token": "fixture"}
+        env.setattr(core, "get", lambda table, key: (
+            read(table, key) | github_project if table == "projects" else read(table, key)
+        ))
+        answer = {}
+
+        def github(request):
+            assert (request.method, request.url.path) == ("GET", "/repos/org/repo/pulls/7")
+            pull = {"state": "closed", "merged": False, "draft": True, "head": {"sha": old["delivery"]["sha"]}}
+            return httpx.Response(answer.get("status", 200), json=pull | answer.get("pull", {}))
+
+        client = httpx.Client
+        # Only the GitHub lookup is stubbed. Windmill records keep using the local boundary.
+        env.setattr(publication, "httpx", SimpleNamespace(
+            HTTPError=httpx.HTTPError,
+            Client=lambda **kw: client(**kw | {"transport": httpx.MockTransport(github)}),
+        ))
+
+        # GIVEN an open, merged, changed or unreadable PR THEN its result still counts as a conflict.
+        for answer in (
+            {"pull": {"state": "open"}}, {"pull": {"merged": True}},
+            {"pull": {"head": {"sha": "0" * 40}}}, {"status": 403},
+        ):
+            held = decide(replacement, conflict="stop")
+            assert (held["outcome"], held["target"], held["partners"]) == ("conflict", "stop", [old["id"]])
+
+        # WHEN the owner closed the PR without merging THEN the replacement is delivered on its own.
+        answer = {}
+        clean = decide(replacement)
+        assert (clean["outcome"], clean["target"], clean["partners"]) == ("clean", "complete", [])
+        assert server.integration_requests == []
