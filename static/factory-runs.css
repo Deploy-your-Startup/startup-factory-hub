@@ -22,6 +22,11 @@
 .run-group {margin-top:24px}
 .run-group h2 {display:flex; align-items:center; gap:10px; font-size:17px; letter-spacing:-.025em; margin:0 0 10px}
 .run-group h2 span {font:12px ui-monospace,monospace; color:var(--muted)}
+.stopped-order {display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:12px; margin-bottom:8px}
+@media(max-width:850px) {
+  .stopped-order {grid-template-columns:1fr; gap:6px; margin-bottom:16px}
+  .stopped-order button {justify-self:end; min-height:40px}
+}
 .run-link {
   display:grid; grid-template-columns:minmax(0,1fr) max-content 20px; align-items:center; gap:16px;
   padding:18px 20px; background:var(--panel); color:var(--text); border:1px solid var(--border);
