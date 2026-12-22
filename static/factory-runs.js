@@ -110,7 +110,22 @@ function runRow(entry, multipleLines, hooks) {
   const link = runLink(entry,multipleLines);
   if (!entry.runId || group(entry)!==1) return link;
   const row = node('div','stopped-order');
+  const more = node('button','quiet order-more','•••');
+  more.type = 'button';
+  more.setAttribute('aria-label','Order actions');
+  const menu = node('div','stopped-order-menu');
+  menu.popover = 'auto';
+  more.popoverTargetElement = menu;
+  if (!CSS.supports('anchor-scope: --order-more')) {
+    menu.onbeforetoggle = event => {
+      if (event.newState!=='open') return;
+      const rect = more.getBoundingClientRect();
+      menu.style.right = document.documentElement.clientWidth-rect.right+'px';
+      menu.style.top = Math.min(rect.bottom,window.innerHeight-60)+'px';
+    };
+  }
   const archive = node('button','quiet','Archive order');
+  archive.autofocus = true;
   archive.type = 'button';
   archive.onclick = async () => {
     archive.disabled = true;
@@ -122,7 +137,8 @@ function runRow(entry, multipleLines, hooks) {
       archive.disabled = false;
     }
   };
-  row.append(link,archive);
+  menu.append(archive);
+  row.append(link,more,menu);
   return row;
 }
 
