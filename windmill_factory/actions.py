@@ -186,7 +186,7 @@ def run_summary(run):
     summary = {k: run[k] for k in (
         "id", "factory_id", "order_id", "project_id", "task", "created", "state",
         "stage", "human_request", "release_decision", "delivery", "product_review",
-        "run_inputs", "sha", "attempt", "retry_of", "updated",
+        "run_inputs", "sha", "attempt", "retry_of", "updated", "archived",
     ) if k in run}
     # Details can change even after completion, for example on publication.
     summary["revision"] = hashlib.sha256(json.dumps(run, sort_keys=True).encode()).hexdigest()
