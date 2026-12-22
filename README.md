@@ -176,6 +176,11 @@ alternate model and thinking level against the same account. Login, quota
 and billing errors do not trigger a switch. Each native job has its normal
 station limit. Usage and budget checks stay with the original visit.
 
+Independently of this setting, the Hub repeats a Codex request up to two times
+when the connection breaks before the response has changed any file. Limits,
+sign-in errors and other answers from the provider are not repeated. All calls
+share the station's time limit and appear separately in the usage.
+
 Windmill owns scheduling and human gates. A job retry alone cannot restore
 an agent's conversation. The worker therefore saves the messages and completed
 tool results privately before each model request, then checks the visit and

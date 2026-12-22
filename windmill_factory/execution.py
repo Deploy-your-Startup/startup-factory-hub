@@ -729,6 +729,10 @@ FAILURES = {
         "The model is at capacity. Automatic recovery has ended.",
         "Check model availability before trying again.",
     ),
+    "connection": (
+        "The connection to the model was interrupted repeatedly.",
+        "Check the network connection of the Factory workers, then use Try again.",
+    ),
     "timeout": (
         "The available time has run out.",
         "Check the station time limit. Try again starts a new attempt with your previous answers.",
@@ -761,6 +765,8 @@ def failure_code(error):
         return "capacity"
     if isinstance(error, recovery.ResponseTimeout):
         return "response_timeout"
+    if isinstance(error, recovery.ConnectionLost):
+        return "connection"
     if isinstance(error, feature_execution.RepeatedQuestion):
         return "repeat"
     text = str(error).lower()

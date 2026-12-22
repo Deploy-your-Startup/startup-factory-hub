@@ -287,7 +287,7 @@ def completion(provider, payload, *, write_workspace=None):
             },
         )["turn"]["id"]
         usage = None
-        deadline, content = time.monotonic() + provider.get("timeout", 180), []
+        deadline, content, acted = time.monotonic() + provider.get("timeout", 180), [], False
         while True:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
@@ -343,14 +343,20 @@ def completion(provider, payload, *, write_workspace=None):
                 raise recovery.Capacity("Model at capacity.")
             if method == "item/completed" and params.get("turnId") == turn:
                 item = params.get("item", {})
+                acted |= item.get("type") not in ("agentMessage", "reasoning", "userMessage")
                 if item.get("type") == "agentMessage" and item.get("text"):
                     content.append(item["text"])
             if method == "turn/completed" and params.get("turn", {}).get("id") == turn:
                 if recovery.capacity(params["turn"].get("error")):
                     raise recovery.Capacity("Model at capacity.")
+                if not acted and recovery.connection(params["turn"].get("error")):
+                    lost = recovery.ConnectionLost("The connection to the model was interrupted.")
+                    lost.kind = recovery.error_kind(params["turn"].get("error"))
+                    raise lost
                 if params["turn"].get("status") != "completed" or not content:
-                    raise ValueError(
-                        "Codex could not complete the model response. Please try again."
+                    raise recovery.TurnFailed(
+                        "Codex could not complete the model response. Please try again.",
+                        params["turn"].get("error"),
                     )
                 return {
                     "model": resolved, "usage": usage or trailing_usage(client, thread, turn, deadline),

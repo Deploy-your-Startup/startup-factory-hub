@@ -167,6 +167,21 @@ for line in sys.stdin:
                 "threadId": "fixture-thread", "turnId": "fixture-turn", "willRetry": True,
                 "error": {"codexErrorInfo": "serverOverloaded", "message": "fixture-access-secret"},
             }})
+        elif state.get("disconnects", 0) > 0:
+            control.write_text(json.dumps({**state, "disconnects": state["disconnects"] - 1}))
+            if state.get("edited"):
+                send({"method": "item/completed", "params": {
+                    "threadId": "fixture-thread", "turnId": "fixture-turn",
+                    "item": {"type": "fileChange"},
+                }})
+            send({"method": "turn/completed", "params": {
+                "threadId": "fixture-thread",
+                "turn": {"id": "fixture-turn", "status": "failed", "error": {
+                    "message": "fixture-access-secret",
+                    "codexErrorInfo": {"responseStreamConnectionFailed": {
+                        "httpStatusCode": state.get("http_status")}},
+                }},
+            }})
         elif state.get("turn") == "failed":
             send(
                 {
