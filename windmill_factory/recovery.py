@@ -58,7 +58,10 @@ def capacity(error):
     )
 
 
-CONNECTION_ERRORS = {"httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected"}
+CONNECTION_ERRORS = {
+    "httpConnectionFailed", "responseStreamConnectionFailed", "responseStreamDisconnected",
+    "responseTooManyFailedAttempts",
+}
 CONNECTION_WAITS = (2, 8)
 
 
@@ -81,8 +84,10 @@ class TurnFailed(ValueError):
 
 
 def connection(error):
-    """Only typed transport failures qualify. An HTTP status in the 4xx range is an answer, not an outage."""
+    """Only typed transport and server failures qualify. An HTTP status in the 4xx range is an answer, not an outage."""
     info = error.get("codexErrorInfo") if isinstance(error, dict) else None
+    if info == "internalServerError":
+        return True
     if not isinstance(info, dict) or len(info) != 1:
         return False
     kind, detail = next(iter(info.items()))
