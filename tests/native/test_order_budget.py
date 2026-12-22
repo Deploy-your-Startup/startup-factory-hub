@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from test_verification_evidence import Boundaries, local_workspace, project_at
+from test_verification_evidence import Boundaries, approve_order, local_workspace, project_at
 from windmill_factory import budgets, codex_client, codex_limits, core, entry, execution, factory_config, spending
 
 
@@ -158,6 +158,47 @@ def test_restart_limit_needs_a_separate_decision(tmp_path):
         run = entry.call("retry_run", {"run_id": run["id"]})["data"]
         orders.stop(run)
         assert entry.call("retry_run", {"run_id": run["id"]})["error"]["status"] == 428
+
+
+def test_continuation_at_the_checks_counts_like_any_restart(tmp_path):
+    # GIVEN a built commit whose checks were cut off WHEN the retry resumes there THEN it keeps no fresh budget.
+    with local_workspace(tmp_path) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo", "model": "fixture"})
+        project = project_at(tmp_path / "repo")
+        run = core.start_run(project["id"], "Maintain search", project["factory_id"],
+                             budget_overrides={budgets.ORDER: {"max_restarts": 1}})
+        server.mode = "pass"
+        assert approve_order(run, env)("implement")["status"] == "pass"
+        used = budgets.progress(core.get("runs", run["id"]), [])[0]["spent"]
+        assert used > 0
+
+        def cut_off(attempt):
+            env.setenv("WM_ROOT_FLOW_JOB_ID", attempt["windmill_job_id"])
+            env.setenv("WM_JOB_ID", str(uuid.uuid4()))
+            with interrupted_checks(env), pytest.raises(ValueError):
+                execution.execute_stage(attempt["id"], "verify")
+            execution.fail_run(attempt["id"], "timeout")
+
+        cut_off(run)
+        resumed = core.retry_run(run["id"])
+        assert resumed["resume_verify"] and "prior_verification" not in resumed
+        assert budgets.progress(core.get("runs", resumed["id"]), [])[0]["spent"] == used
+        env.setenv("WM_ROOT_FLOW_JOB_ID", resumed["windmill_job_id"])
+        execution.fail_run(resumed["id"], "timeout")
+        assert entry.call("retry_run", {"run_id": resumed["id"]})["error"]["status"] == 428
+
+
+@contextmanager
+def interrupted_checks(env):
+    """End the checks before they report anything, like a station time limit."""
+    from windmill_factory import feature_execution
+
+    def timeout(*_, **__):
+        raise ValueError("timed out")
+
+    with env.context() as patch:
+        patch.setattr(feature_execution, "execute", timeout)
+        yield
 
 
 def test_restart_limit_comes_from_the_order_start(tmp_path):
