@@ -43,7 +43,10 @@ SERVERS = {
 VISUAL = (
     "\nFor every change people can see: start the application, use the affected flow in a real browser with "
     "synthetic data, take screenshots at desktop and phone width and open them with your image tool. {next} "
-    "Never claim to have seen something you did not open."
+    "Never claim to have seen something you did not open.\n"
+    "Chromium is already installed at /usr/bin/chromium. For your own checks do not download a browser. Use Node with "
+    "require('/usr/local/lib/node_modules/playwright-core').chromium.launch({{executablePath: '/usr/bin/chromium'}}). "
+    "Run the project's own browser tests with the browser version the project pins."
 )
 BUILD = VISUAL.format(next=(
     "Fix what looks or behaves wrong, then look again. Keep screenshots outside the repository unless the "

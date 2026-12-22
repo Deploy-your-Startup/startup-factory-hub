@@ -2,7 +2,8 @@ FROM docker:29.3.0-dind-rootless@sha256:7b90623a6a8d610e766d0dda84f20c7fbafeefe6
 FROM node:26.15.0-bookworm-slim AS node_tools
 ARG CODEX_VERSION=0.167.0
 ARG CLAUDE_CODE_VERSION=2.1.311
-RUN npm install --global @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}
+ARG PLAYWRIGHT_VERSION=1.66.0
+RUN npm install --global @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} playwright-core@${PLAYWRIGHT_VERSION}
 FROM ghcr.io/astral-sh/uv:0.13.16 AS uv_tools
 FROM windmill-base
 COPY --from=engine_tools /usr/local/bin/docker /usr/local/libexec/docker-cli
@@ -13,7 +14,7 @@ USER root
 RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl ca-certificates build-essential python3 python3-venv \
     postgresql libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
     libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
-    libpango-1.0-0 libcairo2 fonts-liberation && rm -rf /var/lib/apt/lists/*
+    libpango-1.0-0 libcairo2 fonts-liberation fonts-noto-color-emoji chromium && rm -rf /var/lib/apt/lists/*
 COPY --from=node_tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_tools /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && ln -sf /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex && ln -sf /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude && claude --version

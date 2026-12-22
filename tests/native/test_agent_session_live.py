@@ -123,7 +123,7 @@ def test_session_builds_keeps_processes_and_sees_its_screenshot(hub, model, kind
     # AND the container has the unprivileged user, the history and no Factory data
     output = json.loads((work.parent / "session.json").read_text())["events"]
     seen = "\n".join(e["text"] for e in output if e["role"] == "tool")
-    assert "built" in seen and "[image]" in seen
+    assert "BROWSER built" in seen and "[image]" in seen
     # The model saw this output. Codex omits it from its own events while the server runs.
     assert "/factory-data': No such file" in text and "1000\\n" in text
     assert "synthetic-model-key" not in json.dumps(output)

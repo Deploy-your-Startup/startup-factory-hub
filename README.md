@@ -1164,7 +1164,8 @@ ChatGPT or OpenAI access. The designer shows the session under **Task & model** 
 shows its messages, commands and viewed images live.
 
 Each visit gets a new container from the worker image. It holds the checkout and one login, and it
-has no Factory data or Docker socket. The project installs its dependencies there. Downloads stay in a
+has no Factory data or Docker socket. Chromium and Playwright are ready for the agent's own checks. The project
+installs its other dependencies there, including a browser version its tests pin. Downloads stay in a
 Docker volume `factory-cache-…` per project, which you can delete at any time. Remove `tools`, `tool_policy`
 and an active `sandbox` from the station first. Plan memory for parallel orders: each session may use
 its full `memory_mb`. A custom `runner.image` must extend the worker image and be available locally.

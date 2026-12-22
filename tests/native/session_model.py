@@ -9,13 +9,23 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 SHOT = "/tmp/shot.png"
-PNG = ("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+# The call the session prompt recommends. It needs no download.
+LOOK = f"""node -e "
+const {{chromium}} = require('/usr/local/lib/node_modules/playwright-core');
+(async () => {{
+  const browser = await chromium.launch({{executablePath: '/usr/bin/chromium'}});
+  const page = await browser.newPage({{viewport: {{width: 360, height: 640}}}});
+  await page.goto('http://127.0.0.1:8123/feature.txt');
+  console.log('BROWSER', await page.innerText('body'));
+  await page.screenshot({{path: '{SHOT}'}});
+  await browser.close();
+}})();" """
 FIRST = (
     "echo built > feature.txt; rm old.txt; mkdir -p node_modules && echo dep > node_modules/dep; "
     "id -u; ls -d /factory-data /var/run/docker.sock; git log --oneline | wc -l; "
 )
 SERVER = "python3 -m http.server 8123 >/dev/null 2>&1"
-SECOND = f"curl -fsS http://127.0.0.1:8123/feature.txt && echo {PNG} | base64 -d > {SHOT}"
+SECOND = "curl -fsS http://127.0.0.1:8123/feature.txt && " + LOOK
 SEARCH = """cat > search.py <<'PYTHON'
 def search(query):
     matches = [entry for entry in ("Apple", "Pear") if query.lower() in entry.lower()]
@@ -124,7 +134,7 @@ class Model(BaseHTTPRequestHandler):
                 name, arguments = "view_image", {"path": value}
             elif "exec_command" in names:
                 value += SERVER if kind == "server" else ""
-                name, arguments = "exec_command", {"cmd": value, "yield_time_ms": 30000 if value == PAUSE else 3000}
+                name, arguments = "exec_command", {"cmd": value, "yield_time_ms": 3000 if kind == "server" else 30000}
             else:
                 name, arguments = "shell_command", {"command": value}
             item = {"type": "function_call", "id": f"fc_{number}", "call_id": f"call_{len(results)}",
