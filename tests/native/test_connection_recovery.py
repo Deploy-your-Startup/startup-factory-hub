@@ -59,6 +59,7 @@ def test_dropped_connections_are_repeated_and_every_call_is_recorded(order):
     assert [c["state"] for c in calls()] == ["failed", "failed", "done"]
     assert [c.get("failure") for c in calls()] == ["connection", "connection", None]
     assert [c.get("retry_reason") for c in calls()] == [None, "connection", "connection"]
+    assert calls()[0]["failure_kind"] == "responseStreamConnectionFailed"
 
 
 def test_a_lasting_outage_stops_after_three_calls_with_a_clear_reason(order):
@@ -70,17 +71,18 @@ def test_a_lasting_outage_stops_after_three_calls_with_a_clear_reason(order):
     assert "fixture-access-secret" not in str(lost.value)
 
 
-@pytest.mark.parametrize("state", [
-    {"disconnects": 1, "http_status": 401},
-    {"disconnects": 1, "http_status": 429},
-    {"disconnects": 1, "edited": True},
-    {"turn": "failed"},
+@pytest.mark.parametrize("state,kind", [
+    ({"disconnects": 1, "http_status": 401}, "responseStreamConnectionFailed 401"),
+    ({"disconnects": 1, "http_status": 429}, "responseStreamConnectionFailed 429"),
+    ({"disconnects": 1, "edited": True}, "responseStreamConnectionFailed"),
+    ({"turn": "failed"}, "unknown"),
 ])
-def test_answers_limits_and_started_edits_are_never_repeated(order, state):
+def test_answers_limits_and_started_edits_are_never_repeated(order, state, kind):
     ask, calls = order
     with pytest.raises(ValueError, match="could not complete the model response"):
         ask(**state)
-    assert [c["failure"] for c in calls()] == ["provider"]
+    assert [(c["failure"], c["failure_kind"]) for c in calls()] == [("provider", kind)]
+    assert "fixture-access-secret" not in json.dumps(calls())
 
 
 def test_repeats_stay_within_the_station_time(monkeypatch):

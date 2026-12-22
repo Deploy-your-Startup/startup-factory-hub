@@ -126,6 +126,8 @@ def measure(directory, provider, catalog, request, *, retry=None):
         elif isinstance(error, (TimeoutError, recovery.ResponseTimeout)):
             reason = "timeout"
         entry.update(state="failed", failure=reason)
+        if kind := getattr(error, "kind", None):
+            entry["failure_kind"] = kind
         raise
     else:
         # These adapters start an ephemeral thread or a non-persistent CLI per completion.

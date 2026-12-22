@@ -350,10 +350,13 @@ def completion(provider, payload, *, write_workspace=None):
                 if recovery.capacity(params["turn"].get("error")):
                     raise recovery.Capacity("Model at capacity.")
                 if not acted and recovery.connection(params["turn"].get("error")):
-                    raise recovery.ConnectionLost("The connection to the model was interrupted.")
+                    lost = recovery.ConnectionLost("The connection to the model was interrupted.")
+                    lost.kind = recovery.error_kind(params["turn"].get("error"))
+                    raise lost
                 if params["turn"].get("status") != "completed" or not content:
-                    raise ValueError(
-                        "Codex could not complete the model response. Please try again."
+                    raise recovery.TurnFailed(
+                        "Codex could not complete the model response. Please try again.",
+                        params["turn"].get("error"),
                     )
                 return {
                     "model": resolved, "usage": usage or trailing_usage(client, thread, turn, deadline),
