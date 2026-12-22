@@ -86,6 +86,7 @@ def definition(run=None):
         from windmill_factory.legacy_flow import definition as legacy_definition
 
         return legacy_definition(run)
+    from windmill_factory import budgets
     from windmill_factory.line import validate_graph
 
     graph = validate_graph(run["flow"])
@@ -96,9 +97,8 @@ def definition(run=None):
             modules = gate(key, "station", key)
         else:
             modules = [stage(key)]
-            budgets = run.get("budgets", {})
             if station["kind"] == "agent" and (
-                "run" in budgets or key in budgets or key in run.get("recovery", {}) or station.get("tool_policy")
+                budgets.metered(run, key) or key in run.get("recovery", {}) or station.get("tool_policy")
             ):
                 modules = budget_loop(*modules, prefix=prefix, station=key, tools=bool(station.get("tool_policy")))
             if "questions" in station["outcomes"] and station.get("ask_human", True):
@@ -206,7 +206,7 @@ def budget_loop(module, prefix=None, station=None, *, tools=False):
 def for_run(run):
     value = definition(run)
     # Pin every referenced script for reproducible attempts, even if scripts are updated later.
-    from windmill_factory import store
+    from windmill_factory import budgets, store
 
     hashes = (store.get("settings", "native_scripts") or {}).get("hashes", {})
 
@@ -224,7 +224,7 @@ def for_run(run):
                 stage_key = source_station(module["id"])
                 candidate = run["flow"]["stations"].get(stage_key, {})
                 if candidate.get("kind") == "agent" and (
-                    "run" in run.get("budgets", {}) or stage_key in run.get("budgets", {}) or candidate.get("tool_policy")
+                    budgets.metered(run, stage_key) or candidate.get("tool_policy")
                 ):
                     expanded.extend(budget_loop(module, tools=bool(candidate.get("tool_policy"))))
                     continue

@@ -4,7 +4,7 @@ import time
 import uuid
 from contextlib import contextmanager
 
-from . import coach, core, factories, local_catalog, portfolio_runs, registry_git, store
+from . import coach, core, factories, local_catalog, portfolio_runs, registry_git, spending, store
 from .catalog_edit import identity
 from .portfolio_storage import read
 
@@ -233,4 +233,6 @@ def delete_order(factory_id, order_id, task):
                 store.delete("steps", step["id"])
         for run in runs:
             store.delete("runs", run["id"])
+        # The daily project usage stays. Deleting an order must not free its share.
+        spending.order_file(order_id).unlink(missing_ok=True)
         return {"deleted": order_id, "run_ids": sorted(run_ids)}

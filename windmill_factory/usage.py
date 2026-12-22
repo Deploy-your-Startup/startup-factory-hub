@@ -102,7 +102,7 @@ def write(path, data):
     os.replace(temporary, path)
 
 
-def measure(directory, provider, catalog, request, *, retry=None):
+def measure(directory, provider, catalog, request, *, retry=None, record=None):
     path = directory / (uuid.uuid4().hex + ".json")
     protocol = provider.get("protocol", "openai")
     entry = dict(
@@ -113,6 +113,8 @@ def measure(directory, provider, catalog, request, *, retry=None):
         entry["retry_reason"] = retry
     directory.mkdir(parents=True, exist_ok=True)
     write(path, entry)
+    if record:
+        record(entry)
     started = time.monotonic()
     try:
         response = request()
@@ -142,6 +144,8 @@ def measure(directory, provider, catalog, request, *, retry=None):
     finally:
         entry.update(seconds=round(time.monotonic() - started, 3))
         write(path, entry)
+        if record:
+            record(entry)
 
 
 def summary(calls, catalog):

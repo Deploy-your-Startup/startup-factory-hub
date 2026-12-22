@@ -11,6 +11,7 @@ from urllib.parse import urlparse
 from pathlib import Path
 import yaml
 from windmill_factory import store, factories, plan_artifacts, artifact_store
+from windmill_factory.errors import ActionError
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.environ.get("FACTORY_DATA", ROOT / ".local")).resolve()
@@ -189,6 +190,7 @@ def public_project(value):
 
 def approval_configuration(flow):
     # Normalize historical snapshots while retaining the effective execution authority.
+    from windmill_factory import budgets
     from windmill_factory.feature_execution import operation_for
     from windmill_factory.line import grants_approval, is_legacy_feature
 
@@ -203,7 +205,7 @@ def approval_configuration(flow):
             for name, station in flow["stations"].items()
         },
         "limits": {
-            k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds", "budget"}
+            k: v for k, v in flow["limits"].items() if k not in {"agent_turns", "step_seconds", "budget"} | budgets.SETTINGS
         },
     }
 
@@ -438,9 +440,13 @@ def start_run(
                 k: {**account, "model": scheduled_model or account["model"], "effort": v.get("effort", "medium")}
                 for k, v in selected.items()
             }
+        grants = (retry_source or {}).get("budget_grants", {})
+        shared, max_restarts = budgets.shared(flow, budget_overrides, grants)
         run = dict(
             id=run_id,
-            budgets=budgets.configured(flow, budget_overrides),
+            budgets=budgets.configured(flow, budgets.split(budget_overrides)[0]) | shared,
+            budget_grants=grants,
+            max_restarts=max_restarts,
             budget_overrides=budget_overrides,
             project_id=project_id,
             task=task.strip(),
@@ -572,6 +578,34 @@ def workflow_of(run):
     return (run.get("flow") or {}).get("workflow_id", "feature")
 
 
+def order_attempts(source):
+    factory_id, order_id = factories.for_run(source), factories.order_id(source)
+    return sorted(
+        (
+            r
+            for r in all_items("runs")
+            if factories.for_run(r) == factory_id and factories.order_id(r) == order_id
+        ),
+        key=lambda r: (r["created"], r["id"]),
+    )
+
+
+def allow_restart(run_id):
+    """Record the owner's decision for exactly one attempt beyond the restart limit."""
+    with LOCK:
+        source = get("runs", run_id)
+        if not source:
+            raise ValueError("Order not found.")
+        attempts = order_attempts(source)
+        if attempts[-1]["id"] != run_id or source["state"] in ("queued", "running"):
+            raise ActionError(409, "This order has changed. Open its latest attempt.")
+        if source.get("restart_grant") != len(attempts):
+            source["restart_grant"] = len(attempts)
+            source["restart_granted"] = {"time": time.time(), "job_id": os.environ.get("WM_JOB_ID")}
+            put("runs", run_id, source)
+        return public_run(source)
+
+
 def retry_run(run_id, *, allow_waiting=False, revised_task=None):
     """One successor per latest attempt; repeated clicks open it instead of creating duplicates."""
     with LOCK:
@@ -583,13 +617,8 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
         if source["flow"].get("storage") == "records":
             raise ValueError("Start a new attempt from the original order.")
         factory_id = factories.for_run(source)
-        order_id = factories.order_id(source)
-        attempts = [
-            r
-            for r in all_items("runs")
-            if factories.for_run(r) == factory_id and factories.order_id(r) == order_id
-        ]
-        latest = max(attempts, key=lambda r: (r["created"], r["id"]))
+        attempts = order_attempts(source)
+        latest = attempts[-1]
         if latest["id"] != source["id"]:
             if revised_task:
                 raise ValueError("A newer attempt already exists.")
@@ -601,6 +630,16 @@ def retry_run(run_id, *, allow_waiting=False, revised_task=None):
             r["state"] in ("queued", "running") for r in attempts
         ):
             raise ValueError("This order is still active. End the current attempt first.")
+        from windmill_factory import budgets, spending
+
+        restarts = len(attempts) - 1
+        if restarts >= source.get("max_restarts", budgets.MAX_RESTARTS) and source.get("restart_grant") != len(attempts):
+            raise ActionError(
+                428,
+                f"This order was already restarted {restarts} times. Only the owner can allow another attempt "
+                "in the Factory Hub. Agents and scripts must stop here and ask the owner.",
+            )
+        spending.adopt(attempts)
         return start_run(source["project_id"], revised_task or source["task"], factory_id, retry_source=source)
 
 

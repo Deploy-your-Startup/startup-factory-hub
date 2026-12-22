@@ -17,4 +17,4 @@ completion to prevent replays. Recover delivery by reading the same thread again
 The Hub maps the capability to one native Windmill action on factory-control. Existing scripts
 own workflow execution, questions, gate validation and resume. The selected factory's feature
 line defines its stations, outcomes and documents. The client never supplies a transition or
-a repository. Tool grants, budget changes and oversized reviews stay in the Hub.
+a repository. Tool grants, budget changes, restarts beyond the limit and oversized reviews stay in the Hub.

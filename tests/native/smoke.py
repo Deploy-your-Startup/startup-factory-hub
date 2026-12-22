@@ -130,6 +130,37 @@ def connected_factory(name="Native smoke", *, feature_options="", station_option
     return server, factory, project, repo, git
 
 
+def order_budget(factory_id):
+    """The real flow pauses a retry for usage of the attempt before it."""
+    order = {"factory_id": factory_id, "task": "ordinary greeting"}
+    first = call("new_run", value={**order, "budgets": {"whole-order": {"max_tokens": 150}}})
+    first = until(first["id"], {"budget_paused", "stopped"})
+    assert first["state"] == "budget_paused", first.get("error")
+    call("decision", run_id=first["id"], value={"action": "stop", "question_id": first["gate_job_id"]})
+    second = until(call("retry_run", run_id=first["id"])["id"], {"budget_paused", "stopped", "awaiting_approval"})
+    assert second["state"] == "budget_paused", second.get("error")
+    usage = call("run", run_id=second["id"])["usage"]
+    assert usage["calls"] == []
+    limit = next(row for row in usage["limits"] if row["scope"] == "whole-order")
+    assert limit["reached"] and limit["spent"] >= 150
+    grant = {"whole-order": {"max_tokens": 1_000_000}}
+    call("decision", run_id=second["id"],
+         value={"action": "extend_budget", "question_id": second["gate_job_id"], "budgets": grant})
+    second = until(second["id"], {"awaiting_approval", "stopped"})
+    assert second["state"] == "awaiting_approval", second.get("error")
+    call("decision", run_id=second["id"], value={"action": "stop"})
+    third = call("retry_run", run_id=second["id"])
+    assert third["budgets"]["whole-order"] == grant["whole-order"]
+    call("decision", run_id=third["id"], value={"action": "stop"})
+    for _ in range(2):
+        assert call("retry_run", run_id=third["id"], allow_error=True)["error"]["status"] == 428
+    call("allow_restart", run_id=third["id"], value={"owner_confirmed": True})
+    fourth = call("retry_run", run_id=third["id"])
+    assert fourth["id"] != third["id"]
+    call("decision", run_id=fourth["id"], value={"action": "stop"})
+    print("PASS order budget and restart limit carry over attempts", flush=True)
+
+
 def main():
     server, factory, project, repo, git = connected_factory()
     # GIVEN a registered project WHEN editing one station THEN invalid action IDs are refused,
@@ -184,7 +215,9 @@ def main():
     denied = httpx.get(url, headers={"Authorization": "Bearer " + ui_token}, trust_env=False)
     assert denied.status_code in (401, 403)
     measured = call("run", run_id=run["id"])["usage"]
-    assert measured["summary"]["total"] == 100 and len(measured["limits"]) == 3
+    assert measured["summary"]["total"] == 100 and len(measured["limits"]) == 5
+    order_usage = next(r for r in measured["limits"] if r["scope"] == "whole-order")
+    assert order_usage["spent"] == 100 and not order_usage["reached"]
     decision = dict(
         action="extend_budget",
         question_id=paused["gate_job_id"],
@@ -266,6 +299,7 @@ def main():
     assert git("diff", "--name-only", run["base_sha"], run["branch"]) == "app.py"
     assert git("show", "main:app.py").endswith('return "Before"')
     print("PASS native approval → implementation → verify → result → publish", flush=True)
+    order_budget(factory["id"])
     # GIVEN an unchanged, verified candidate WHEN retrying after a failed review
     # THEN native Windmill reruns verification and independent review without rewriting code.
     pending = call("new_run", value={"factory_id": factory["id"], "task": "interrupted review"})

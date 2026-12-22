@@ -935,10 +935,12 @@ and `tests/status-browser.cjs`. Real billing is not part of the tests.
 ## Budgets and pauses in the standard line
 
 In the designer, open the factory or an AI station and choose **Budget**. You can
-limit tokens, euros or both. Empty fields inherit the defaults. Without a default
-there is no limit. Under **Budgets for this run** you can change individual
-values for a new order. A repetition starts with new counters and the original
-order settings. Approvals during a pause apply only to the current attempt.
+limit tokens, euros or both per attempt. Empty fields inherit the defaults. Without a
+default there is no attempt limit. Under **Budgets for this run** you can change
+individual values for a new order. A repetition starts these attempt counters again
+with the original order settings. Approvals for them apply only to the current attempt.
+The [limits for the whole order](#limits-for-the-whole-order-and-the-project) stay in
+place across repetitions.
 
 Example for a startup's `factory.yaml`, with freely chosen amounts
 
@@ -976,10 +978,64 @@ explicitly lift this limit for the rest of the run or end the run. Plan approval
 stay separate. Old runs, the designer chat and standalone Sprowi jobs keep their
 previous rules.
 
+### Limits for the whole order and the project
+
+These limits apply to every new attempt, also without any configuration:
+
+| Limit | Default | Counts |
+|---|---|---|
+| Whole order | 20 million tokens | All attempts of the order |
+| Project | 40 million tokens in 24 hours | All orders of the project, so a follow-up order gets no fresh budget |
+| Restarts | 2 per order | Every new attempt, also after a product review or a factory change |
+| Codex weekly limit | 80 percent | Usage of the ChatGPT account, also outside the Hub |
+
+The token defaults come from measured orders. One full implementation step used 2.7 to
+5.7 million tokens. 20 million leave room for planning, reviews and rework. At the
+measured mix this is about 20 USD. An unattended night once used 92 million tokens in
+one order, its integration and two follow-up orders. The project limit stops that after
+40 million. A larger `budget.max_tokens` in an existing configuration raises the
+order default to the same value and the project default to twice that value.
+
+```yaml
+version: 1
+# Fragment of the project workflow
+workflows:
+  feature:
+    limits:
+      order_budget: {max_tokens: 30000000, max_cost: 25, max_restarts: 1}
+      daily_budget: {max_tokens: 60000000}
+      codex_weekly_percent: 90
+```
+
+`max_tokens: null` removes a default token limit. An order start can set its own order
+budget and number of restarts. It can only lower the project limit. There is no default
+in euros because models without a known price could not be checked.
+
+A reached limit uses the same pause as the other budgets. Raising it applies to this
+order and its later attempts. Other orders keep the configured project limit. The Hub
+counts a call without reported usage as 60,000 tokens and 0.06 USD, the average of the
+measured calls. Calls rejected because a model is at capacity count as zero. The
+usage is stored under `spending/` in the private runtime. Deleting an order keeps its
+share of the project limit. Factory conversations, experiments and standalone Sprowi
+jobs do not count.
+
+After the last automatic restart, a repeated retry is refused. **Try again** then asks
+the owner to allow one more attempt. Each decision allows exactly one.
+
+**An agent must never call `allow_restart` or `extend_budget` for the owner.** The Hub
+cannot check this. The browser and local tools share one access, so a program that
+deliberately sends the owner decision is accepted. The refused retry names the
+rule in its error message, and the Hub stores time and job of the decision.
+
+The Hub reads the Codex weekly limit from the account at most every five minutes. This
+costs no model call. If Codex reports no weekly window or cannot be read, the last value
+applies until its week ends. Without any value, this limit does not pause.
+
 The tests in `tests/native/smoke.py` check several pauses of the same run,
 outdated decisions and completion up to the checked Git result.
 `tests/status-browser.cjs` checks the budget fields, saving in the designer and
 the approval. `tests/native/test_contracts.py` checks the Git contracts.
+`tests/native/test_order_budget.py` checks the limits across attempts and orders.
 
 ## Product vision
 

@@ -162,8 +162,8 @@ def merge_options(target, settings):
             if rules:
                 target[key] = rules
             continue
-        if key == "budget":
-            value = target.get("budget", {}) | mapping(value, "budget")
+        if key in ("budget", "order_budget", "daily_budget"):
+            value = target.get(key, {}) | mapping(value, key)
         target[key] = value
 
 

@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-from windmill_factory import budgets, core, recovery, usage
+from windmill_factory import budgets, core, recovery, spending, usage
 
 
 def credentials(step, run):
@@ -94,6 +94,7 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
                 if station.get("tool_policy") else selected, write_workspace=write_workspace,
             ),
             retry=(step.get("recovery") or {}).get("reason"),
+            record=lambda entry: spending.record(run, entry),
         )
 
     if remaining:

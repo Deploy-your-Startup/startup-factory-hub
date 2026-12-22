@@ -10,7 +10,7 @@ const fs=require('node:fs');
    await page.route('http://review.test/**',r=>{
     const name=new URL(r.request().url()).pathname;
     if(name==='/')return r.fulfill({contentType:'text/html',body:'<link rel="stylesheet" href="/product-review.css"><button id="process-product">Review</button>'});
-    const file=['/product-review.js','/run-status.js','/product-review.css'].includes(name);
+    const file=['/product-review.js','/budgets.js','/run-usage.js','/run-diagnostics.js','/run-status.js','/product-review.css'].includes(name);
     return file?r.fulfill({contentType:name.endsWith('css')?'text/css':'text/javascript',body:fs.readFileSync('static'+name)}):r.abort();
    });
    await page.goto('http://review.test/');

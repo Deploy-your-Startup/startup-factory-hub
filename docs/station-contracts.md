@@ -293,6 +293,16 @@ the same resolved line. After a change, a running attempt keeps its stations,
 display names and transitions. During rework, the new candidate passes through
 both check stations again.
 
+### Limits beyond one attempt
+
+`limits.budget` and a station's `budget` apply to one attempt. `limits.order_budget`,
+`limits.daily_budget` and `limits.codex_weekly_percent` are optional and outlive it. The
+Hub resolves them once per attempt into `run.budgets` under `whole-order`, `project-day`
+and `codex-week`. These names contain a hyphen, so no station ID can match them. The
+retry copies granted extensions from `run.budget_grants`. All scopes pause through the
+same `extend_budget` decision. A changed limit does not invalidate an approved plan. See
+[the defaults and the owner decision](../README.md#limits-for-the-whole-order-and-the-project).
+
 ### Entry point for further lines
 
 The resolved structure contains `start`, `limits` and `stations` ordered by ID.

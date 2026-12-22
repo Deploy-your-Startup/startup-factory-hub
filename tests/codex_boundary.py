@@ -92,6 +92,9 @@ for line in sys.stdin:
             if auth.exists()
             else None,
         }
+    elif method == "account/rateLimits/read":
+        window = {"usedPercent": 12, "windowDurationMins": 10080, "resetsAt": int(time.time()) + 3600}
+        result = {"rateLimits": {"limitId": "codex", "primary": window, "secondary": None}}
     elif method == "model/list":
         assert params["includeHidden"] is False
         result = (
