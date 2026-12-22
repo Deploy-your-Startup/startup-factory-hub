@@ -114,6 +114,12 @@ function setupProviderSections(){
 }
 setupProvider.onchange=setupProviderSections;
 async function openProvider(id=null,setup=false){
+ const settings=await config();
+ if(settings.managed){
+  if(document.getElementById('private-login'))return;
+  const {privateLogin}=await import('./private-login.js');
+  return privateLogin(token,settings.deviceLogin);
+ }
  id=typeof id==='string'?id:'';
  $('provider-error').textContent='';const form=$('provider-form');
  if(!providerInitialized||form.dataset.editId!==id){form.reset();providerPreset('openai');form.dataset.editId=id;$('provider-models').replaceChildren();$('provider-result').textContent='';

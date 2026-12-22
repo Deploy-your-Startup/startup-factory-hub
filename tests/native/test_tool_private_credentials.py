@@ -136,3 +136,87 @@ def test_private_ui_refuses_secrets_before_queue(tmp_path):
                     client.post(operation, json={"payload": json.dumps({"value": value})}).status_code == 403
                 )
             assert client.post("state", json={"payload": "{}"}).status_code == 502
+
+
+def test_device_owner_and_cleanup(tmp_path):
+    # GIVEN a real private Hub and sign-in service with a synthetic Codex executable.
+    with socket.socket() as a, socket.socket() as b:
+        a.bind(("127.0.0.1", 0))
+        b.bind(("127.0.0.1", 0))
+        port, device = a.getsockname()[1], b.getsockname()[1]
+    binary = tmp_path / "bin" / "codex"
+    binary.parent.mkdir()
+    binary.write_text("""#!/usr/bin/env python3
+import json, sys, os
+from pathlib import Path
+for line in sys.stdin:
+    call = json.loads(line)
+    if 'id' not in call:
+        continue
+    method = call['method']
+    result = {}
+    if method == 'account/login/start':
+        assert call['params'] == {'type':'chatgptDeviceCode'}
+        result = dict(loginId='fixture', verificationUrl='https://auth.openai.com/codex/device',
+                      userCode='FAKE-1234')
+    if method == 'account/read':
+        result = dict(account=dict(type='chatgpt', email='private@example.invalid'))
+    print(json.dumps(dict(id=call['id'], result=result)),flush=True)
+    if method == 'account/login/start':
+        import time
+        time.sleep(0.3)
+        Path(os.environ['CODEX_HOME'],'auth.json').write_text('fake-secret')
+        print(json.dumps(dict(method='account/login/completed',params=dict(loginId='fixture',success=True))),flush=True)
+""")
+    binary.chmod(0o700)
+    key = secrets.token_hex(32)
+    keyfile = tmp_path / "key"
+    keyfile.write_text(key)
+    config = tmp_path / "server.json"
+    config.write_text(
+        json.dumps(
+            dict(owner=hashlib.sha256(b"owner").hexdigest(), key=key, endpoint=f"http://127.0.0.1:{device}")
+        )
+    )
+    origin = f"http://127.0.0.1:{port}"
+    with (
+        process(
+            [sys.executable, "scripts/device-session.py"],
+            device,
+            FACTORY_DATA=str(tmp_path),
+            DEVICE_KEY_FILE=str(keyfile),
+            DEVICE_PORT=str(device),
+            PYTHONPATH=str(ROOT),
+            PATH=str(binary.parent) + os.pathsep + os.environ["PATH"],
+        ),
+        process(
+            ["node", "scripts/serve-ui.mjs"],
+            port,
+            PORT=str(port),
+            FACTORY_PRIVATE_CREDENTIALS="1",
+            FACTORY_DEVICE_FILE=str(config),
+            HOST="127.0.0.1",
+        ),
+        httpx.Client(
+            base_url=origin + "/private/device/",
+            trust_env=False,
+            headers={"Authorization": "Bearer owner", "Origin": origin, "Sec-Fetch-Site": "same-origin"},
+        ) as client,
+    ):
+        # WHEN the browser starts a session THEN only the configured owner can read the code.
+        assert client.post("start", headers={"Origin": "https://example.invalid"}).status_code == 403
+        assert client.post("start", headers={"Authorization": "Bearer fake"}).status_code == 403
+        assert client.post("start?x").status_code == 404
+        assert client.post("start").json() == {"status": "waiting", "code": "FAKE-1234"}
+        assert client.post("status", headers={"Authorization": "Bearer fake"}).status_code == 403
+        for _ in range(30):
+            response = client.post("status")
+            if response.json()["status"] == "verified":
+                break
+            time.sleep(0.1)
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"status": "verified"}
+        assert list(tmp_path.glob("codex/*/auth.json"))
+        # WHEN disconnected THEN the session directory and credentials are gone.
+        assert client.post("disconnect").json() == {"status": "idle"}
+        assert not list(tmp_path.glob("codex/*"))
