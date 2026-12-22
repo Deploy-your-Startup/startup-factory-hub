@@ -722,6 +722,10 @@ processing continues at the caller's `completed` output. The limit of 64
 stations includes all resolved calls. After an asynchronous integration, only
 completion or stop is possible.
 
+`git_merge` compares results that are still up for delivery. If GitHub confirms that a
+conflicting result's PR was closed without merging, that result no longer counts as a
+conflict. A failed lookup, a reopened PR or a changed revision keeps the conflict.
+
 #### Turn an experiment into an order
 
 Add the following entry under `workflows`, on the same level as `feature`.
