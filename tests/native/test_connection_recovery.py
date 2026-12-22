@@ -62,6 +62,17 @@ def test_dropped_connections_are_repeated_and_every_call_is_recorded(order):
     assert calls()[0]["failure_kind"] == "responseStreamConnectionFailed"
 
 
+@pytest.mark.parametrize("info,kind", [
+    ("internalServerError", "internalServerError"),
+    ({"responseTooManyFailedAttempts": {"httpStatusCode": 503}}, "responseTooManyFailedAttempts 503"),
+])
+def test_server_failures_are_repeated(order, info, kind):
+    ask, calls = order
+    assert ask(disconnects=1, error_info=info)["choices"][0]["message"]["content"] == "OK"
+    assert [c["state"] for c in calls()] == ["failed", "done"]
+    assert calls()[0]["failure_kind"] == kind
+
+
 def test_a_lasting_outage_stops_after_three_calls_with_a_clear_reason(order):
     ask, calls = order
     with pytest.raises(recovery.ConnectionLost) as lost:
@@ -74,6 +85,9 @@ def test_a_lasting_outage_stops_after_three_calls_with_a_clear_reason(order):
 @pytest.mark.parametrize("state,kind", [
     ({"disconnects": 1, "http_status": 401}, "responseStreamConnectionFailed 401"),
     ({"disconnects": 1, "http_status": 429}, "responseStreamConnectionFailed 429"),
+    ({"disconnects": 1, "error_info": {"responseTooManyFailedAttempts": {"httpStatusCode": 429}}},
+     "responseTooManyFailedAttempts 429"),
+    ({"disconnects": 1, "error_info": "usageLimitExceeded"}, "usageLimitExceeded"),
     ({"disconnects": 1, "edited": True}, "responseStreamConnectionFailed"),
     ({"turn": "failed"}, "unknown"),
 ])

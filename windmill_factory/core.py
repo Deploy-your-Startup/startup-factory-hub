@@ -587,6 +587,10 @@ def start_run(
                     recover_verified_candidate(run, retry_source)
                     if not run.get("resume_verify"):
                         recover_approved_plan(run, retry_source)
+        if flow.get("storage") != "records":
+            # Stations clone the mirror. From a shallow mirror Git copies only commits that a branch
+            # reaches, and a fetch by itself leaves the new source commit unreferenced.
+            git(mirror(project), "update-ref", "refs/heads/sources/" + run["sha"], run["sha"])
         put("runs", run_id, run)
         from windmill_factory import execution
 

@@ -30,7 +30,7 @@ jobs:
             tests/native/test_release_check.py tests/native/test_release_routing.py tests/native/test_manual_routes.py tests/native/test_station_routing.py tests/native/test_station_outputs.py tests/native/test_plan_artifacts.py tests/native/test_project_graph.py \
             tests/native/test_source_integration.py tests/native/test_named_workflows.py tests/native/test_experiment_handoff.py \
             tests/native/test_requirement_evaluation.py tests/native/test_review_comparison.py tests/native/test_claude_code.py tests/native/test_tool_*.py \
-            tests/native/test_project_lines.py tests/native/test_owner_language.py tests/native/test_scenario_tests.py tests/native/test_factory_insights.py tests/native/test_connection_recovery.py
+            tests/native/test_project_lines.py tests/native/test_owner_language.py tests/native/test_scenario_tests.py tests/native/test_factory_insights.py tests/native/test_connection_recovery.py tests/native/test_advanced_source.py
           node --test sprowi/*.test.mjs
       - name: Compare configured lines with the floor, cards and designer in Chrome
         run: |

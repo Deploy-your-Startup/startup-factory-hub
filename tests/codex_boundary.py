@@ -178,7 +178,7 @@ for line in sys.stdin:
                 "threadId": "fixture-thread",
                 "turn": {"id": "fixture-turn", "status": "failed", "error": {
                     "message": "fixture-access-secret",
-                    "codexErrorInfo": {"responseStreamConnectionFailed": {
+                    "codexErrorInfo": state.get("error_info") or {"responseStreamConnectionFailed": {
                         "httpStatusCode": state.get("http_status")}},
                 }},
             }})
