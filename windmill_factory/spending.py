@@ -11,8 +11,9 @@ import time
 from windmill_factory import core
 
 WINDOW = 86400
-# A call without reported usage counts like an average measured call: 92M tokens and
-# 92 USD in 1,590 calls. Otherwise a silent provider would never reach a limit.
+# An unfinished or successful call without reported usage counts like an average measured
+# call: 92M tokens and 92 USD in 1,590 calls. Otherwise a silent provider would never
+# reach a limit.
 RESERVE = {"total": 60_000, "api_usd": 0.06}
 
 
@@ -59,10 +60,10 @@ def record(run, entry):
     """Store one measured call for its order and its project."""
     if not run.get("project_id"):
         return
-    line = {k: entry[k] for k in ("id", "started", "total", "api_usd", "reported_usd") if k in entry}
-    if "total" not in line:
-        # A model at capacity rejects the request before it does any work.
-        line.update({"total": 0, "api_usd": 0} if entry.get("failure") == "capacity" else RESERVE)
+    line = {k: entry[k] for k in ("id", "started", "total", "api_usd", "reported_usd", "state") if k in entry}
+    # A failed call stays unmeasured. The repeat and restart caps bound such calls.
+    if "total" not in line and entry.get("state") != "failed":
+        line.update(RESERVE)
     append(order_file(order_id(run)), line)
     append(day_file(run["project_id"], entry["started"]), line)
 

@@ -75,8 +75,14 @@ def command(args, cwd=None, timeout=120, env=None):
     return p.stdout.strip()
 
 
+# Local copies are slow on a busy host. The station's own limit still ends work that hangs.
+LOCAL_GIT_SECONDS = 600
+
+
 def git(path, *args):
-    return command(["git", "-c", "safe.directory=" + str(path), "-C", str(path), *args])
+    return command(
+        ["git", "-c", "safe.directory=" + str(path), "-C", str(path), *args], timeout=LOCAL_GIT_SECONDS
+    )
 
 
 def mirror(project):
@@ -278,6 +284,26 @@ def recover_approved_plan(run, source):
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 
+def verification_interrupted(source, step):
+    """The checks never reported a result for a commit that its build station had completed."""
+    from windmill_factory.feature_execution import BUILDERS, operation_for
+
+    if (
+        step.get("state") != "failed"
+        or step.get("failure_code") not in {"timeout", "worker"}
+        or (step.get("result") or {}).get("checks")
+        or source["history"][-1] != step["id"]
+        or len(source["history"]) < 2
+    ):
+        return False
+    build = get("steps", source["history"][-2])
+    return (
+        operation_for(source["flow"], build["stage"]) in BUILDERS
+        and (build.get("result") or {}).get("status") == "pass"
+        and build.get("output_sha") == step["input_sha"] == source["sha"]
+    )
+
+
 def recover_verified_candidate(run, source):
     """Repeat checks and review on unchanged code. Publication is resolved for the new attempt."""
     if (
@@ -306,7 +332,8 @@ def recover_verified_candidate(run, source):
     else:
         return
     result = step.get("result") or {}
-    if (
+    interrupted = verification_interrupted(source, step)
+    if not interrupted and (
         result.get("status") != "pass"
         or not result.get("checks")
         or any(check.get("exit_code") != 0 for check in result["checks"])
@@ -328,8 +355,10 @@ def recover_verified_candidate(run, source):
         approval_digest=digest,
         spec_path=source["spec_path"],
         **{k: source[k] for k in ("brief", "plan_snapshot", "artifact_store") if k in source},
-        prior_verification={"run_id": source["id"], "step_id": step_id, "sha": step["input_sha"]},
     )
+    # Interrupted checks proved nothing. The new attempt runs them all, and review sees no earlier evidence.
+    if not interrupted:
+        run["prior_verification"] = {"run_id": source["id"], "step_id": step_id, "sha": step["input_sha"]}
     run["messages"].append({**approval, "inherited_from": source["id"]})
 
 

@@ -260,6 +260,17 @@ def apply_review(run, effect, choice):
             raise ValueError("GitHub could not confirm the action. Check status and permissions.") from error
 
 
+def withdrawn(run):
+    """Whether GitHub confirms that this exact delivery's PR was closed without merging."""
+    if not run.get("pr_url"):
+        return False
+    try:
+        return _request_action(run, "status") == "Closed"
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        # Without a clear answer the result stays a conflict partner.
+        return False
+
+
 def _request_action(run, effect):
     project = core.get("projects", run["project_id"])
     repo = github_repo(project)

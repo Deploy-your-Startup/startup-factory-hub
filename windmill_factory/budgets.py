@@ -148,7 +148,9 @@ def progress(run, calls, limits=None):
                 divisor = Decimal(str(run["pricing"]["usd_per_eur"]))
             total = sum((Decimal(str(n)) for n in values if n is not None), Decimal(0))
             cap = Decimal(str(budget[key])) * divisor
-            missing = any(v is None for v in values)
+            # A failed call often has no usage. One dropped connection must not count as a reached limit.
+            unmeasured = sum(v is None and c.get("state") == "failed" for v, c in zip(values, selected))
+            missing = any(v is None and c.get("state") != "failed" for v, c in zip(values, selected))
             rows.append(
                 dict(
                     scope=scope,
@@ -156,6 +158,7 @@ def progress(run, calls, limits=None):
                     limit=budget[key],
                     spent=float(total / divisor),
                     missing=missing,
+                    unmeasured=unmeasured,
                     reached=missing or total >= cap,
                     warning=total * 100 >= cap * budget.get("warn_at_percent", 80),
                 )

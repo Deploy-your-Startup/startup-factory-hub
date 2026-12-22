@@ -137,7 +137,7 @@ async function checkProcessLayout(page,state){
  budgetGrant=null;detail.run.state='budget_paused';detail.run.gate_job_id='order-gate';
  detail.usage.limits=[
   {scope:'whole-order',key:'max_tokens',spent:20100000,limit:20000000,reached:true},
-  {scope:'project-day',key:'max_tokens',spent:31000000,limit:40000000,warning:true},
+  {scope:'project-day',key:'max_tokens',spent:31000000,limit:40000000,warning:true,unmeasured:2},
   {scope:'codex-week',key:'max_percent',spent:86,limit:80,reached:true},
  ];
  await page.reload();
@@ -146,7 +146,7 @@ async function checkProcessLayout(page,state){
  assert.match(await page.locator('#budget-pause').textContent(),/20,100,000 tokens of 20,000,000 tokens/);
  assert.match(await page.locator('#run-usage summary').first().textContent(),/Whole order 20,100,000 tokens of 20,000,000 tokens/);
  await page.locator('#run-usage summary').first().click();
- assert.match(await page.locator('#run-usage .budget-meter').nth(1).textContent(),/This project · last 24 hours · 31,000,000 tokens \/ 40,000,000/);
+ assert.match(await page.locator('#run-usage .budget-meter').nth(1).textContent(),/This project · last 24 hours · 31,000,000 tokens \/ 40,000,000 tokens · 2 failed calls unmeasured/);
  fs.mkdirSync(path.join(root,'.local'),{recursive:true});
  for(const width of [320,1440]){
   await page.setViewportSize({width,height:1100});

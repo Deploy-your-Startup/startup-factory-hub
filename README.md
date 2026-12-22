@@ -176,6 +176,11 @@ alternate model and thinking level against the same account. Login, quota
 and billing errors do not trigger a switch. Each native job has its normal
 station limit. Usage and budget checks stay with the original visit.
 
+Independently of this setting, the Hub repeats a Codex request up to two times
+when the connection breaks before the response has changed any file. Limits,
+sign-in errors and other answers from the provider are not repeated. All calls
+share the station's time limit and appear separately in the usage.
+
 Windmill owns scheduling and human gates. A job retry alone cannot restore
 an agent's conversation. The worker therefore saves the messages and completed
 tool results privately before each model request, then checks the visit and
@@ -722,6 +727,10 @@ processing continues at the caller's `completed` output. The limit of 64
 stations includes all resolved calls. After an asynchronous integration, only
 completion or stop is possible.
 
+`git_merge` compares results that are still up for delivery. If GitHub confirms that a
+conflicting result's PR was closed without merging, that result no longer counts as a
+conflict. A failed lookup, a reopened PR or a changed revision keeps the conflict.
+
 #### Turn an experiment into an order
 
 Add the following entry under `workflows`, on the same level as `feature`.
@@ -965,8 +974,10 @@ The euro amount is based on the API equivalent of the call or, if no price is
 available, on the reported USD cost. The rate stays fixed for the attempt. The
 display warns from 80 percent by default. Repeated visits to the same station are
 counted together. For each run, Windmill executes the standard line's model calls
-one after another. The Hub checks the limits before and after each call. **A
-single call can exceed the budget.** The provider's billing may differ.
+one after another. The Hub checks the limits before and after each call, including
+each repeat after a lost connection. **A single call can exceed the budget.** The
+provider's billing may differ. A failed call without usage does not reach a limit. The
+display lists such calls as unmeasured. The limits for repeats and restarts bound them.
 
 As soon as a limit is reached, the run waits for up to 30 days under **Your
 turn**. The worker frees its slot. The checkout, conversation, model response
@@ -1013,11 +1024,10 @@ in euros because models without a known price could not be checked.
 
 A reached limit uses the same pause as the other budgets. Raising it applies to this
 order and its later attempts. Other orders keep the configured project limit. The Hub
-counts a call without reported usage as 60,000 tokens and 0.06 USD, the average of the
-measured calls. Calls rejected because a model is at capacity count as zero. The
-usage is stored under `spending/` in the private runtime. Deleting an order keeps its
-share of the project limit. Factory conversations, experiments and standalone Sprowi
-jobs do not count.
+counts an unfinished or successful call without reported usage as 60,000 tokens and
+0.06 USD, the average of the measured calls. The usage is stored under `spending/` in
+the private runtime. Deleting an order keeps its share of the project limit. Factory
+conversations, experiments and standalone Sprowi jobs do not count.
 
 After the last automatic restart, a repeated retry is refused. **Try again** then asks
 the owner to allow one more attempt. Each decision allows exactly one.

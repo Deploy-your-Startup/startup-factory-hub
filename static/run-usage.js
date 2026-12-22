@@ -43,7 +43,7 @@ export function showUsage(detail) {
     meter.max = row.limit;
     meter.value = row.spent;
     item.dataset.tone = row.reached ? 'limit' : row.warning ? 'warning' : 'normal';
-    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · incomplete':''),meter);
+    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · incomplete':'')+(row.unmeasured?' · '+row.unmeasured+' failed calls unmeasured':''),meter);
     body.append(item);
   }
   const order = usage.limits?.find(row=>row.scope==='whole-order');

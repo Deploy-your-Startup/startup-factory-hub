@@ -82,9 +82,10 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
     station = run["flow"]["stations"][step["stage"]]
     seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
-    budgets.check(run)
 
-    def call(selected):
+    def send(selected, repeated):
+        # A repeated request is a paid request. Other orders may have used the shared limits meanwhile.
+        budgets.check(run)
         return usage.measure(
             core.DATA / "jobs" / step["id"] / "usage",
             selected,
@@ -93,8 +94,13 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
                 payload, {**selected, "_tool_gate": True}
                 if station.get("tool_policy") else selected, write_workspace=write_workspace,
             ),
-            retry=(step.get("recovery") or {}).get("reason"),
+            retry="connection" if repeated else (step.get("recovery") or {}).get("reason"),
             record=lambda entry: spending.record(run, entry),
+        )
+
+    def call(selected):
+        return recovery.reconnect(
+            selected["timeout"], lambda left, repeated: send({**selected, "timeout": left}, repeated)
         )
 
     if remaining:

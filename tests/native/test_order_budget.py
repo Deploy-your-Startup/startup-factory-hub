@@ -208,6 +208,7 @@ def test_ledger_counts_unfinished_and_unmeasured_calls(tmp_path, monkeypatch):
     assert tokens["spent"] == 60_000 and cost["spent"] == 0.06 and not tokens["missing"]
     spending.record(run, {**call, "state": "done", "total": 10, "api_usd": 0.5})
     spending.record(run, {**call, "id": "two", "state": "failed", "failure": "capacity"})
+    assert budgets.progress(run, [], limits)[0]["unmeasured"] == 1
     with spending.order_file("order").open("a") as handle:
         handle.write('{"id": "cut')
     spending.record(run, {**call, "id": "three", "state": "done", "total": 5, "api_usd": 0.25})

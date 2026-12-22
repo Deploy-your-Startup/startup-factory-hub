@@ -2,7 +2,7 @@
 
 import subprocess
 
-from windmill_factory import core, factories, linked_lines, release_check, result_routes
+from windmill_factory import core, factories, linked_lines, publication, release_check, result_routes
 
 
 MISSING_PROOF = "Valid check evidence is missing for this result."
@@ -101,6 +101,9 @@ def compare_results(repo, source, latest, scope, head, consumed):
                 "Valid check evidence is missing for another result on the same target revision."
             )
         paths = release_check.compare(repo, source["base_sha"], source, snapshot)
+        # Only a conflict justifies asking GitHub. A closed PR no longer competes for delivery.
+        if paths and publication.withdrawn(other):
+            continue
         checked.append(snapshot["run_id"])
         if paths:
             conflicts.append((snapshot, paths))
