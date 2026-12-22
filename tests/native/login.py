@@ -106,6 +106,8 @@ def main():
         first, second = detail["usage"]["calls"]
         assert first["failure"] == second["retry_reason"] == "capacity"
         assert second["requested_model"] == second["reported_model"] == "fixture-two"
+        week = next(row for row in detail["usage"]["limits"] if row["scope"] == "codex-week")
+        assert week["spent"] == 12 and not week["reached"]
         assert len(detail["steps"]) == 1 and not final.get("approved_sha")
         retry = detail["steps"][0]["recovery"]
         assert retry["started"] - retry["queued"] >= 9

@@ -3,11 +3,13 @@
 import json
 import shlex
 import sys
+import time
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
-from windmill_factory import browser_login, codex_client, core, execution, recovery, sessions
+from windmill_factory import browser_login, budgets, codex_client, core, execution, recovery, sessions, spending
 
 BOUNDARY = Path(__file__).resolve().parents[1] / "codex_boundary.py"
 ACCOUNT = "a" * 32
@@ -35,7 +37,7 @@ def order(tmp_path, monkeypatch):
     provider = {"protocol": "codex", "model": "fixture-one", "oauth_id": ACCOUNT,
                 "base_url": codex_client.RESOURCE}
     run = {
-        "project_id": "p", "provider": provider,
+        "id": "order", "stage": "specify", "history": [], "project_id": "p", "provider": provider,
         "flow": {"limits": {"step_seconds": SECONDS}, "stations": {"specify": {}}},
     }
 
@@ -49,6 +51,7 @@ def order(tmp_path, monkeypatch):
         found = [json.loads(p.read_text()) for p in (tmp_path / "jobs/step/usage").glob("*.json")]
         return sorted(found, key=lambda c: c["started"])
 
+    ask.run = run
     return ask, calls
 
 
@@ -96,3 +99,36 @@ def test_repeats_stay_within_the_station_time(monkeypatch):
     with pytest.raises(recovery.ConnectionLost):
         recovery.reconnect(3, lost)
     assert limits == [3]
+
+
+def test_a_repeat_stops_when_another_order_reaches_the_project_limit(order, monkeypatch):
+    # GIVEN room for the first request WHEN another order uses the rest during the wait THEN nothing is repeated.
+    ask, calls = order
+    ask.run["budgets"] = {budgets.DAY: {"max_tokens": 1000}}
+
+    def wait(_):
+        spending.record({"id": "other", "project_id": "p"},
+                        {"id": "other-call", "started": time.time(), "state": "done", "total": 1000})
+
+    monkeypatch.setattr(recovery, "time", SimpleNamespace(monotonic=time.monotonic, time=time.time, sleep=wait))
+    with pytest.raises(budgets.Pause):
+        ask(disconnects=2)
+    assert len(calls()) == 1
+
+
+def test_failed_calls_without_usage_do_not_reach_a_limit(order):
+    # GIVEN limits in every scope WHEN an outage ends the station THEN the calls stay visible but reach nothing.
+    ask, calls = order
+    ask.run["pricing"] = {"usd_per_eur": 1}
+    amounts = {"max_tokens": 100, "max_cost": 1}
+    limits = {"run": amounts, "specify": amounts, budgets.ORDER: amounts, budgets.DAY: amounts}
+    ask.run["budgets"] = {budgets.ORDER: amounts, budgets.DAY: amounts}
+    with pytest.raises(recovery.ConnectionLost):
+        ask(disconnects=9)
+    seen = [{**c, "stage": "specify"} for c in calls()]
+    rows = budgets.progress(ask.run, seen, limits)
+    assert len(rows) == 8
+    assert all((r["spent"], r["unmeasured"], r["missing"], r["reached"]) == (0, 3, False, False) for r in rows)
+    # A successful call without usage or price stays strict for attempt limits.
+    seen.append({"stage": "specify", "state": "done"})
+    assert all(r["missing"] and r["reached"] for r in budgets.progress(ask.run, seen, {"run": amounts}))

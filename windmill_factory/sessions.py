@@ -4,7 +4,7 @@ import json
 import os
 import time
 
-from windmill_factory import budgets, core, recovery, usage
+from windmill_factory import budgets, core, recovery, spending, usage
 
 
 def credentials(step, run):
@@ -82,9 +82,10 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
     station = run["flow"]["stations"][step["stage"]]
     seconds = station.get("step_seconds", run["flow"]["limits"]["step_seconds"])
     provider = run.get("station_providers", {}).get(step["stage"], run["provider"])
-    budgets.check(run)
 
     def send(selected, repeated):
+        # A repeated request is a paid request. Other orders may have used the shared limits meanwhile.
+        budgets.check(run)
         return usage.measure(
             core.DATA / "jobs" / step["id"] / "usage",
             selected,
@@ -94,6 +95,7 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
                 if station.get("tool_policy") else selected, write_workspace=write_workspace,
             ),
             retry="connection" if repeated else (step.get("recovery") or {}).get("reason"),
+            record=lambda entry: spending.record(run, entry),
         )
 
     def call(selected):

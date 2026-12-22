@@ -1,3 +1,4 @@
+import {limitAmount, limitTitle} from './budgets.js';
 import {diagnostics} from './run-diagnostics.js';
 const number = new Intl.NumberFormat('en-GB');
 export function money(value, currency = 'EUR') {
@@ -34,17 +35,19 @@ export function showUsage(detail) {
     ') · Subscription and actual billing may differ. Partial means that some data is missing.';
   body.append(note);
   for(const row of usage.limits||[]){
-    const title = row.scope === 'run' ? 'Entire run' : detail.run.configuration.flow.stations[row.scope].label;
-    const format = row.key === 'max_cost' ? value => money(value) : value => number.format(value)+' tokens';
+    const title = limitTitle(row.scope,detail.run.configuration.flow);
+    const format = value => limitAmount(row.key,value);
     const item = document.createElement('label');
     item.className = 'budget-meter';
     const meter = document.createElement('progress');
     meter.max = row.limit;
     meter.value = row.spent;
     item.dataset.tone = row.reached ? 'limit' : row.warning ? 'warning' : 'normal';
-    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · incomplete':''),meter);
+    item.append(title+' · '+format(row.spent)+' / '+format(row.limit)+(row.missing?' · incomplete':'')+(row.unmeasured?' · '+row.unmeasured+' failed calls unmeasured':''),meter);
     body.append(item);
   }
+  const order = usage.limits?.find(row=>row.scope==='whole-order');
+  if(order) panel.querySelector('summary').textContent += ' · Whole order '+limitAmount(order.key,order.spent)+' of '+limitAmount(order.key,order.limit);
   if(usage.limits?.some(r=>r.warning||r.reached)) panel.querySelector('summary').textContent += ' · Check budget';
   for (const [stage, row] of Object.entries(usage.stations)) {
     const group = document.createElement('details');

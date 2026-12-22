@@ -70,6 +70,9 @@ body.line-fullscreen main {margin:0; max-width:none; padding:0 16px}
 #order-budget summary {cursor:pointer; font-weight:600; color:var(--accent); font-size:14px}
 .budget-fields {display:grid; grid-template-columns:minmax(0,2fr) repeat(2,minmax(0,1fr)); gap:12px; align-items:center; padding:10px 0; border-top:1px solid var(--border); font-size:14px}
 .budget-fields strong {overflow-wrap:anywhere}
+.budget-fields[data-scope=whole-order] strong {grid-row:span 2}
+.restart-approval {max-width:min(32rem,92vw); overflow-wrap:anywhere}
+.restart-approval button {margin:4px 8px 4px 0}
 .budget-fields input, #budget-pause input {min-width:0; width:100%; margin-top:5px}
 #budget-pause {padding:16px; border:1px solid var(--accent); border-radius:12px; margin-block:12px}
 #budget-pause label {display:block; margin-block:12px; max-width:32rem; font-size:14px}
@@ -81,7 +84,7 @@ body.line-fullscreen main {margin:0; max-width:none; padding:0 16px}
 .budget-meter[data-tone=limit] {accent-color:var(--r)}
 @media(max-width:700px) {
   .budget-fields {grid-template-columns:repeat(2,minmax(0,1fr))}
-  .budget-fields strong {grid-column:1/-1}
+  .budget-fields[data-scope] strong {grid-column:1/-1; grid-row:auto}
 }
 .run-diagnostics {line-height:1.45; font-variant-numeric:tabular-nums}
 .run-diagnostics ol {padding-left:24px; max-height:34dvh; overflow:auto; margin:6px 0}

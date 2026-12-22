@@ -1,3 +1,4 @@
+import {withRestartApproval} from './budgets.js';
 import {releasePending} from './run-status.js';
 
 const node=(tag,text,cls)=>{
@@ -106,7 +107,8 @@ export function initProductReview({api,getContext,refresh}) {
             if(choice==='revise'&&!feedback.value.trim()){feedback.focus();return}
             controls.hidden=true;confirm.disabled=true;
             try {
-              const saved=await api(base,{action:choice,digest:d.sha,feedback:feedback.value});
+              const send=()=>api(base,{action:choice,digest:d.sha,feedback:feedback.value});
+              const saved=await withRestartApproval(api,run.id,send);
               if(current===generation){run.product_review=saved;detail.replaceChildren(node('strong',verdict[saved.choice]));}
               await refresh();
             } catch(error) {

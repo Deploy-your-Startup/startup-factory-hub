@@ -1,3 +1,4 @@
+import {withRestartApproval} from './budgets.js';
 import {configHref} from './factory-lines.js';
 import {renderOverview,resetOverview,pinnedVisit} from './visit-overview.js';
 import {toolDecision,toolHistory} from './tool-access.js';
@@ -84,7 +85,7 @@ function retryTarget(){
 async function retryOrder(){
  const run=context().detail?.run;if(processBusy||!run)return;
  processBusy=true;updateProcessUi();
- try{const next=await hooks.api('/runs/'+run.id+'/retry',{});if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast(run.run_inputs?.length?'Opened a new integration attempt with the same results.':next.resume_verify?'Approval carried over. The unchanged revision is being checked again.':next.resume_implementation?'Approval carried over. Implementation continues.':'Attempt opened. The new plan needs your approval.');}
+ try{const next=await withRestartApproval(hooks.api,run.id,()=>hooks.api('/runs/'+run.id+'/retry',{}));if($('process-menu').open)$('process-menu').close();await hooks.selectRun(next.id);hooks.toast(run.run_inputs?.length?'Opened a new integration attempt with the same results.':next.resume_verify?'Approval carried over. The unchanged revision is being checked again.':next.resume_implementation?'Approval carried over. Implementation continues.':'Attempt opened. The new plan needs your approval.');}
  catch(e){hooks.toast(e.message);$('process-action-error').textContent=e.message;}
  finally{processBusy=false;updateProcessUi();}
 }

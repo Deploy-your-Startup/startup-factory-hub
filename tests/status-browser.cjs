@@ -7,7 +7,7 @@ const root=path.resolve(__dirname,'..');
 const flow=JSON.parse(execFileSync(path.join(root,'.venv/bin/python'),['-c','import json,yaml; print(json.dumps(yaml.safe_load(open("windmill_factory/legacy-v1.yaml"))))'],{cwd:root,encoding:'utf8'}));
 const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/startup',branch:'refs/heads/main',base:'a'.repeat(40),diff:'+ reviewed process change',files:{'factory.yaml':'version: 1'}};
 const runId='status-fixture';
-let budgetGrant=null, savedBudget=null;
+let budgetGrant=null, savedBudget=null, restart=null;
 let savedModel=null,draftReply=null;
 let adviser=null, portfolio=null, connected=false;
 const step=(id,stage,status,summary)=>({id,stage,state:'completed',created:Number(id),result:{status,summary},input_sha:'a'.repeat(40),output_sha:'b'.repeat(40)});
@@ -67,6 +67,15 @@ async function checkProcessLayout(page,state){
   if(url.pathname==='/api/runs/'+runId+'/decision'&&detail.run.state==='budget_paused'){
    budgetGrant=route.request().postDataJSON();detail.run.state='running';return route.fulfill({json:{}});
   }
+  if(restart&&url.pathname==='/api/runs/'+runId+'/retry'){
+   restart.push('retry');
+   if(!restart.includes('allow'))return route.fulfill({status:428,json:{detail:'This order was already restarted 2 times.'}});
+   return route.fulfill({json:detail.run});
+  }
+  if(restart&&url.pathname==='/api/runs/'+runId+'/allow-restart'){
+   assert.deepEqual(route.request().postDataJSON(),{owner_confirmed:true});
+   restart.push('allow');return route.fulfill({json:detail.run});
+  }
   if(url.pathname==='/api/factory/config'&&route.request().method()==='POST'){
    if(route.request().postDataJSON().preview)return route.fulfill({json:{process_change:processChange}});
    savedBudget=route.request().postDataJSON();return route.fulfill({json:{}});
@@ -124,7 +133,48 @@ async function checkProcessLayout(page,state){
  await page.getByRole('button',{name:'Approve budget and continue'}).click();
  await page.locator('#budget-pause').waitFor({state:'hidden'});
  assert.deepEqual(budgetGrant,{action:'extend_budget',question_id:'budget-gate',budgets:{run:{max_tokens:200}}});
- detail.run.state='stopped';delete detail.usage.limits;
+ // GIVEN usage from earlier attempts and other orders WHEN paused THEN show and extend the shared limits.
+ budgetGrant=null;detail.run.state='budget_paused';detail.run.gate_job_id='order-gate';
+ detail.usage.limits=[
+  {scope:'whole-order',key:'max_tokens',spent:20100000,limit:20000000,reached:true},
+  {scope:'project-day',key:'max_tokens',spent:31000000,limit:40000000,warning:true,unmeasured:2},
+  {scope:'codex-week',key:'max_percent',spent:86,limit:80,reached:true},
+ ];
+ await page.reload();
+ await page.getByLabel('Whole order · all attempts · New limit in tokens').fill('30000000');
+ await page.getByLabel('Codex weekly limit · New limit in percent').fill('95');
+ assert.match(await page.locator('#budget-pause').textContent(),/20,100,000 tokens of 20,000,000 tokens/);
+ assert.match(await page.locator('#run-usage summary').first().textContent(),/Whole order 20,100,000 tokens of 20,000,000 tokens/);
+ await page.locator('#run-usage summary').first().click();
+ assert.match(await page.locator('#run-usage .budget-meter').nth(1).textContent(),/This project · last 24 hours · 31,000,000 tokens \/ 40,000,000 tokens · 2 failed calls unmeasured/);
+ fs.mkdirSync(path.join(root,'.local'),{recursive:true});
+ for(const width of [320,1440]){
+  await page.setViewportSize({width,height:1100});
+  if(await page.locator('#drawer-close').isVisible())await page.locator('#drawer-close').click();
+  assert.ok(await page.locator('#budget-pause').evaluate(el=>el.scrollWidth<=el.clientWidth),'Budget overflow at '+width);
+  await page.locator('#budget-pause').screenshot({path:path.join(root,'.local','order-budget-'+width+'.png')});
+ }
+ await page.locator('#run-usage').screenshot({path:path.join(root,'.local','order-usage.png')});
+ await page.getByRole('button',{name:'Approve budget and continue'}).click();
+ await page.locator('#budget-pause').waitFor({state:'hidden'});
+ assert.deepEqual(budgetGrant.budgets,{'whole-order':{max_tokens:30000000},'codex-week':{max_percent:95}});
+ // GIVEN the restart limit WHEN retrying THEN only the owner's separate decision starts an attempt.
+ detail.run.state='stopped';delete detail.usage.limits;restart=[];
+ await page.reload();
+ await page.locator('#retry-order').click();
+ const approval=page.getByRole('dialog',{name:'Allow another attempt'});
+ await approval.getByText('already restarted 2 times').waitFor();
+ await approval.screenshot({path:path.join(root,'.local','restart-approval.png')});
+ await approval.getByRole('button',{name:'Cancel'}).click();
+ await approval.waitFor({state:'detached'});
+ assert.deepEqual(restart,['retry']);
+ await page.locator('#retry-order').click();
+ await approval.getByRole('button',{name:'Allow one more attempt'}).click();
+ await approval.waitFor({state:'detached'});
+ await page.locator('.toast, #toast').filter({hasText:'Attempt opened'}).waitFor();
+ assert.deepEqual(restart,['retry','retry','allow','retry']);
+ restart=null;
+ await page.goto('http://127.0.0.1:'+server.address().port+'/');
  detail.diagnostics=[{stage:'specify',step:'1',seconds:120,queue:1,started:5,turns_limit:2,
    outcome:'failed',reason:'turn_limit',tools:{source:'timed',events:[{tool:'shell',started:8,seconds:4,exit:127}]}}];
  Object.assign(detail.usage.calls[0],{step:'1',started:5,seconds:2,state:'done'});
@@ -420,10 +470,13 @@ async function checkProcessLayout(page,state){
  assert.ok(await page.locator('#run-notice').isHidden());
  assert.ok(await page.locator('#retry-order').isHidden());
  await page.locator('#order-budget summary').click();
+ await page.getByLabel('Whole order · all attempts · Tokens',{exact:true}).fill('9000000');
+ await page.getByLabel('Whole order · all attempts · Restarts',{exact:true}).fill('1');
+ await page.locator('#order-budget').screenshot({path:path.join(root,'.local','order-start-budget.png')});
  await page.getByLabel('Entire run · Tokens',{exact:true}).fill('50000');
  await page.getByLabel('Implement · euros',{exact:true}).fill('2.5');
  assert.deepEqual(await page.evaluate(async()=> (await import('/static/budgets.js')).orderLimits()),
-    {run:{max_tokens:50000},implement:{max_cost:2.5}});
+    {'whole-order':{max_tokens:9000000,max_restarts:1},run:{max_tokens:50000},implement:{max_cost:2.5}});
  if(!await page.locator('#workspace-drawer').evaluate(e=>e.open))await page.locator('#drawer-toggle').click();
  await page.locator('[data-order-id="'+runId+'"]').click();
  await page.locator('#run-notice').filter({hasText:'Run stopped'}).waitFor();

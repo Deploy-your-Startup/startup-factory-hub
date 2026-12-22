@@ -328,7 +328,10 @@ def prepare_gate(run_id, kind, station=None):
             human_wait_started=time.time(),
         )
         if kind == "budget":
-            if not run.get("budget_step") or not budgets.blocked(run):
+            # The daily or weekly limit can become free again before this gate opens.
+            if not run.get("budget_step") or not (
+                budgets.blocked(run) or {budgets.DAY, budgets.WEEK} & run["budgets"].keys()
+            ):
                 raise ValueError("No open budget decision.")
             run["state"] = "budget_paused"
         if kind in {"approval", "decision"}:
@@ -346,7 +349,7 @@ def prepare_gate(run_id, kind, station=None):
         return {"run_id": run_id, "gate_job_id": job_id, "digest": run.get("gate_digest")}
 
 
-def validate_decision(run, action, digest=None, feedback="", question_id=None, **fields):
+def validate_decision(run, action, digest=None, feedback="", question_id=None, *, recheck=False, **fields):
     if run.get("tool_request"):
         request = run["tool_request"]
         if (run["state"] != "needs_input" or run.get("gate_kind") != "tool"
@@ -363,7 +366,7 @@ def validate_decision(run, action, digest=None, feedback="", question_id=None, *
     if run["state"] == "budget_paused" and action == "extend_budget":
         if not question_id or question_id != run.get("gate_job_id"):
             raise ActionError(409, "This budget question is outdated.")
-        return budgets.extend(run, fields.get("budgets"))
+        return budgets.extend(run, fields.get("budgets"), recheck=recheck)
     if run["state"] == "awaiting_approval" and action in {"approve", "revise", "reject"}:
         if run["flow"].get("engine") and action not in run["flow"]["stations"][run["stage"]]["outcomes"]:
             raise ActionError(409, "This decision is not possible for this station.")
@@ -439,7 +442,7 @@ def consume_gate(run_id, decision, gate_job_id):
             raise ActionError(409, "This decision has already been processed.")
         if not isinstance(decision, dict):
             raise ValueError("Invalid decision.")
-        validated = validate_decision(run, **decision)
+        validated = validate_decision(run, **{**decision, "recheck": True})
         backend = backend_for(run["flow"])
         action, feedback = decision["action"], decision.get("feedback", "")
         if action in {"tool_once", "tool_run", "tool_deny"}:
@@ -451,6 +454,7 @@ def consume_gate(run_id, decision, gate_job_id):
             feedback = run["feedback"]
         elif action == "extend_budget":
             run["budgets"] = validated
+            budgets.grant(run, decision["budgets"])
             run.setdefault("budget_history", []).append({"time": time.time(), "changes": decision["budgets"]})
             feedback = run["feedback"]
         elif action in {"reply", "request_draft"}:

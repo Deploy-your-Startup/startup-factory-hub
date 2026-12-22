@@ -587,6 +587,16 @@ def retry_run(run_id: str):
     return core.retry_run(run_id)
 
 
+class RestartApproval(BaseModel):
+    model_config = {"extra": "forbid"}
+    owner_confirmed: Literal[True]
+
+
+def allow_restart(run_id: str, value: RestartApproval):
+    """Separate from the retry, so repeating the retry never passes the restart limit."""
+    return core.allow_restart(run_id)
+
+
 def run(run_id: str):
     with store.connection_pool():
         return run_detail(run_id)

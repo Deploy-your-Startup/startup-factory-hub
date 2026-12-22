@@ -180,6 +180,12 @@
     "body": null
   },
   {
+    "method": "POST",
+    "path": "/runs/{run_id}/allow-restart",
+    "action": "allow_restart",
+    "body": "RestartApproval"
+  },
+  {
     "method": "GET",
     "path": "/runs/{run_id}/engineer",
     "action": "run_engineer",

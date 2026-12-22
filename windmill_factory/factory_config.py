@@ -370,9 +370,10 @@ def validate_flow(value):
     }
     from windmill_factory import budgets
 
-    if not isinstance(limits, dict) or set(limits) - {"budget"} != set(ranges):
+    if not isinstance(limits, dict) or set(limits) - {"budget"} - budgets.SETTINGS != set(ranges):
         raise ValueError("The four execution limits must be kept.")
     budgets.validate(limits.get("budget", {}))
+    budgets.validate_shared(limits)
     for key, (low, high) in ranges.items():
         if type(limits[key]) is not int or not low <= limits[key] <= high:
             raise ValueError(f"{key} must be a whole number between {low} and {high} sein.")

@@ -11,6 +11,7 @@ import uuid
 import yaml
 
 from windmill_factory import (
+    budgets,
     contracts,
     feature_layout,
     core,
@@ -551,7 +552,7 @@ def patch_settings(value, patch, project_id):
     fields = contracts.mapping(patch, "patch")
     if set(fields) - {"language", "limits", "stations", "interface_additions"}:
         raise ValueError("Unknown change to the line.")
-    if "budget" in contracts.mapping(fields.get("limits", {}), "limits"):
+    if (budgets.SETTINGS | {"budget"}) & contracts.mapping(fields.get("limits", {}), "limits").keys():
         raise ValueError("Please set budgets directly in the designer.")
     if "language" in fields:
         value["language"] = fields["language"]

@@ -2,6 +2,49 @@ import {money} from './run-usage.js';
 
 const $ = id => document.getElementById(id);
 const units = {max_tokens:'Tokens', max_cost:'euros'};
+const shared = {
+  'whole-order':'Whole order · all attempts',
+  'project-day':'This project · last 24 hours',
+  'codex-week':'Codex weekly limit',
+};
+
+export function limitTitle(scope, flow) {
+  return shared[scope] || (scope === 'run' ? 'Entire run' : flow.stations[scope].label);
+}
+
+export function limitAmount(key, value) {
+  if (key === 'max_cost') return money(value);
+  return key === 'max_percent' ? value+' %' : value.toLocaleString('en-GB')+' tokens';
+}
+
+export async function withRestartApproval(api, runId, start) {
+  try {
+    return await start();
+  } catch (error) {
+    if (error.status !== 428) throw error;
+    if (!await askOwner(error.message)) throw new Error('No new attempt was started.');
+    await api('/runs/'+runId+'/allow-restart',{owner_confirmed:true});
+    return start();
+  }
+}
+
+function askOwner(message) {
+  const dialog = node('dialog','','restart-approval');
+  dialog.setAttribute('aria-label','Allow another attempt');
+  const allow = node('button','Allow one more attempt','primary');
+  const cancel = node('button','Cancel','quiet');
+  allow.type = cancel.type = 'button';
+  dialog.append(node('h2','Allow another attempt?'),node('p',message),
+    node('p','Earlier usage still counts. This decision applies to one attempt.','hint'),allow,cancel);
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    allow.onclick = () => dialog.close('allow');
+    cancel.onclick = () => dialog.close();
+    dialog.onclose = () => { dialog.remove(); resolve(dialog.returnValue === 'allow'); };
+    dialog.showModal();
+    cancel.focus();
+  });
+}
 function node(tag, text = '', cls = '') {
   const item = document.createElement(tag);
   item.textContent = text;
@@ -13,7 +56,7 @@ function amount(key) {
   const input = node('input');
   input.type = 'number';
   input.min = key === 'max_cost' ? '0.000001' : '1';
-  input.max = key === 'max_cost' ? '1000000000' : '1000000000000';
+  input.max = {max_cost:'1000000000',max_percent:'100'}[key] || '1000000000000';
   input.step = key === 'max_cost' ? 'any' : '1';
   input.inputMode = key === 'max_cost' ? 'decimal' : 'numeric';
   input.dataset.key = key;
@@ -28,8 +71,19 @@ function fields(scope, title, defaults, editing = false) {
     const label = node('label',unit);
     const input = amount(key);
     input.setAttribute('aria-label',title+' · '+unit);
-    input.placeholder = editing ? 'Inherit' : String(defaults?.[key] ?? 'No limit');
+    input.placeholder = editing ? 'Inherit' : String(defaults?.[key] ??
+      (scope === 'whole-order' && key === 'max_tokens' ? 'Factory default' : 'No limit'));
     if (editing) input.value = defaults?.[key] ?? '';
+    label.append(input);
+    row.append(label);
+  }
+  if (scope === 'whole-order') {
+    const label = node('label','Restarts');
+    const input = amount('max_restarts');
+    input.min = '0';
+    input.max = '10';
+    input.setAttribute('aria-label',title+' · Restarts');
+    input.placeholder = String(defaults?.max_restarts ?? 'Factory default');
     label.append(input);
     row.append(label);
   }
@@ -42,7 +96,7 @@ function values(row) {
 }
 
 export function showOrderLimits(owner, flow, panel = $('order-budget')) {
-  const scopes = [['run','Entire run',flow.limits?.budget]];
+  const scopes = [['whole-order',shared['whole-order'],flow.limits?.order_budget],['run','Entire run',flow.limits?.budget]];
   for (const [key,s] of Object.entries(flow.stations)) {
     if (s.kind === 'agent') scopes.push([key,s.label,s.budget]);
   }
@@ -95,24 +149,26 @@ export function showPause(detail, api, refresh) {
     form.replaceChildren();
     return;
   }
-  if (form.dataset.gate === run.gate_job_id) return;
-  form.dataset.gate = run.gate_job_id;
   const limits = detail.usage.limits.filter(row=>row.reached);
+  // Daily and weekly usage also changes while this decision is open.
+  const signature = JSON.stringify([run.gate_job_id,limits.map(row=>[row.scope,row.key,row.missing])]);
+  if (form.dataset.gate === signature) return;
+  form.dataset.gate = signature;
   form.replaceChildren(node('strong','Run paused · Budget approval needed'),
-    node('p','Previous calls still count. New limits apply to this run only.','hint'));
+    node('p','Previous calls still count. Order, project and Codex limits you raise here also apply to later attempts of this order. Other new limits apply to this run only.','hint'));
+  if (!limits.length) form.append(node('p','All limits have room again. You can continue without a change.'));
   const inputs = [];
   for (const row of limits) {
-    const title = row.scope === 'run' ? 'Entire run' : run.configuration.flow.stations[row.scope].label;
-    const fmt = row.key === 'max_cost' ? n=>money(n) : n=>n.toLocaleString('en-GB')+' tokens';
-    const label = node('label',title+' · '+fmt(row.spent)+' of '+fmt(row.limit));
+    const title = limitTitle(row.scope,run.configuration.flow);
+    const label = node('label',title+' · '+limitAmount(row.key,row.spent)+' of '+limitAmount(row.key,row.limit));
     const input = amount(row.key);
     input.required = true;
     if (row.missing) {
       input.type = 'checkbox';
       label.append(input,' Measurement incomplete. Lift this limit for the rest of the run.');
     } else {
-      input.placeholder = 'New limit in '+units[row.key];
-      input.setAttribute('aria-label',title+' · New limit in '+units[row.key]);
+      input.placeholder = 'New limit in '+(units[row.key]||'percent');
+      input.setAttribute('aria-label',title+' · New limit in '+(units[row.key]||'percent'));
       input.oninput = () => input.setCustomValidity(input.valueAsNumber <= row.spent ? 'Please approve more than has been used.' : '');
       label.append(input);
     }

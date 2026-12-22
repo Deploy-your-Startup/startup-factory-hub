@@ -1,5 +1,5 @@
 import {FEATURE,chooseLine,runLine} from './factory-lines.js';
-import {orderLimits,showOrderLimits} from './budgets.js';
+import {orderLimits,showOrderLimits,withRestartApproval} from './budgets.js';
 import {renderCoachHall} from './coach-hall.js';
 import {initCoachModels,updateCoachModels,renderCoachModels,coachModelRequest} from './coach-models.js';
 export {updateCoachModels} from './coach-models.js';
@@ -191,7 +191,7 @@ export function initCoachUi(value){
   catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };
  $('coach-retry').onclick=async()=>{if(busy||!session)return;busy=true;$('coach-error').textContent='';render();
-  try{const run=await hooks.api('/factory/coach/'+session.id+'/retry',{});session.retry_run_id=run.id;await hooks.selectRun(run.id);$('factory-coach').close();hooks.toast('New planning attempt started. Implementation waits for your plan approval again.');}
+  try{const run=await withRestartApproval(hooks.api,session.run_id,()=>hooks.api('/factory/coach/'+session.id+'/retry',{}));session.retry_run_id=run.id;await hooks.selectRun(run.id);$('factory-coach').close();hooks.toast('New planning attempt started. Implementation waits for your plan approval again.');}
   catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };
  $('coach-new').onclick=()=>{if(busy)return;saveDraft();sessionStorage.setItem(key(),'');session=null;initializing=false;$('coach-input').value=drafts.get(draftKey())||'';$('coach-error').textContent='';render();};

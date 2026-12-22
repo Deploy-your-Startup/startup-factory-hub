@@ -44,6 +44,8 @@ function globalRows(c){
   ...Object.entries(limitNames).map(([key,title])=>[title,c.before.limits[key],c.after.limits[key]]),
   ...resourceRows(c.before,c.after,hooks.getContext().state.runner_resources),
   ['Run budget',c.before.limits.budget,c.after.limits.budget],
+  ['Order budget',c.before.limits.order_budget??'Factory default',c.after.limits.order_budget??'Factory default'],
+  ['Daily project budget',c.before.limits.daily_budget??'Factory default',c.after.limits.daily_budget??'Factory default'],
   ['Additional write permissions',c.before.project_access||{},c.after.project_access||{}],
  ];
 }
