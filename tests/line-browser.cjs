@@ -25,6 +25,7 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     id:'studio', name:'Studio', project_id:'atlas', configuration:raw,
     effective:graph({split_build:true}), commands:['npm run check'], contract_error:null
   };
+  Object.assign(factory.effective.stations.frontend,{harness:{type:'auto'},runner:{memory_mb:6144}});
   const blank = {id:'new',name:'Werkstatt',project_id:null,configuration:raw,effective:raw};
   const state = {
     factories:[factory,blank],factory:raw,stations:raw.stations,runs:[],chats:[],
@@ -156,6 +157,9 @@ const processChange={digest:'fixture-digest',scope:'startup',source:'/fixture/st
     await page.locator('#station-model-choice:enabled').waitFor();
     assert.equal(await page.locator('#station-model-choice').inputValue(),JSON.stringify([null,'portable-model']));
     assert.match(await page.locator('#station-model-choice').textContent(),/review-model/);
+    // GIVEN a native session on this station WHEN opening it THEN its tools and container are visible.
+    const session=page.locator('#property-panel-execution .property-card',{hasText:'Agent session'});
+    assert.match(await session.textContent(),/Claude Code or Codex.*own container.*6144 MB/);
     // Select a local and project skill, then remove both on mobile.
     await page.locator('#property-tab-overview').click();
     await button('Choose skills →').click();

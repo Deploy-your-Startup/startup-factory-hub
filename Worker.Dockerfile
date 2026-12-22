@@ -21,6 +21,8 @@ ARG TARGETARCH
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 RUN set -eu; arch="${TARGETARCH:-$(uname -m)}"; case "$arch" in arm64|aarch64) misearch=arm64;; amd64|x86_64) misearch=x64;; *) exit 1;; esac; \
     curl -fsSL "https://github.com/jdx/mise/releases/download/v2026.11.14/mise-v2026.11.14-linux-${misearch}.tar.gz" | tar -xz --strip-components=2 -C /usr/local/bin mise/bin/mise
+# Native agent sessions run in their own container as this user. See scripts/agent_sessions.py.
+RUN /usr/sbin/useradd --uid 1000 --create-home --shell /bin/bash agent && install -d -o agent -g agent /cache /workspace /session
 WORKDIR /opt/factory
 COPY requirements.txt ./
 ENV UV_PYTHON_INSTALL_DIR=/opt/python

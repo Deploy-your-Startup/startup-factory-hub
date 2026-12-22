@@ -22,6 +22,9 @@ by the [station tests](tests/native/test_station_outputs.py).
 A startup can declare several lines. Never assume the name `feature`. Read
 [ADR 0011 · Several lines per startup](docs/adr/0011-project-lines.md) before selecting a workflow.
 
+Before changing how agent stations run, read
+[ADR 0014 · Native agent sessions](docs/adr/0014-native-agent-sessions.md).
+
 For skills, actions and comparisons read the [runtime guide](docs/project-harness.md) and follow [ADR 0007](docs/adr/0007-project-harness.md).
 Prefer native Windmill features verified for the deployed build, edition,
 worker routing and permissions. Explain gaps requiring custom code.

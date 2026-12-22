@@ -102,7 +102,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
   if(c.after.stations[stage].kind==='agent'){
    const skills=panels.get('skills');
    if(c.pending)appendRows(skills,rows.filter(([title])=>['Skills','Project actions','Tool permissions','Project files','Scripts before','Scripts after'].includes(title)));
-   execution.append(modelForm);appendRows(execution,rows.filter(([title])=>['Model','Instructions'].includes(title)));
+   execution.append(modelForm);appendRows(execution,rows.filter(([title])=>['Model','Agent session','Instructions'].includes(title)));
    execution.append(node('p','Instructions extend the built-in station task. You discuss changes in the factory chat.','hint'));
   }else if(c.after.stations[stage].kind==='script')appendScriptProperties(execution,c,stage);
   else{execution.append(node('p','Approval happens on the individual order. Here you see the configured decisions.','hint'));appendRows(execution,rows.filter(([title])=>title==='Transitions'));}

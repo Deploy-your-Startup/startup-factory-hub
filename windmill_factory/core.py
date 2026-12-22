@@ -262,7 +262,7 @@ def recover_approved_plan(run, source):
         return
     result = step["result"]
     exhausted = (
-        result.get("error_kind") == "turn_limit" or result.get("summary") == "Agent turn limit reached."
+        result.get("error_kind") in ("turn_limit", "timeout") or result.get("summary") == "Agent turn limit reached."
     )
     # Only completed steps have an output commit checked against the write policy.
     candidate = step["output_sha"] if exhausted and step.get("output_sha") else step["input_sha"]
@@ -504,6 +504,9 @@ def start_run(
                 k: {**account, "model": scheduled_model or account["model"], "effort": v.get("effort", "medium")}
                 for k, v in selected.items()
             }
+        from windmill_factory import agent_session
+
+        agent_session.check(flow, selected)
         grants = (retry_source or {}).get("budget_grants", {})
         shared, max_restarts = budgets.shared(flow, budget_overrides, grants)
         run = dict(

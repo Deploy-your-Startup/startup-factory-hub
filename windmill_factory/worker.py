@@ -212,6 +212,36 @@ def execute_actions(config):
     }
 
 
+def agent_result(result):
+    """Accept only the model's own fields. Evidence always comes from the Factory."""
+    if not isinstance(result, dict):
+        raise ValueError("Model returned an invalid status")
+    for field in (
+        "harness_events", "checks", "hooks", "verification_sha", "verification_block", "delivery",
+        "candidate_sha", "branch", "error_kind",
+    ):
+        result.pop(field, None)
+    if result.get("status") not in ("pass", "failed", "revise", "questions"):
+        raise ValueError("Model returned an invalid status")
+    if result["status"] == "questions":
+        questions = result.get("questions")
+        if (
+            not isinstance(questions, list)
+            or not questions
+            or not all(
+                (isinstance(q, str) and q.strip())
+                or (
+                    isinstance(q, dict)
+                    and isinstance(q.get("question"), str)
+                    and q["question"].strip()
+                )
+                for q in questions
+            )
+        ):
+            raise ValueError("The station did not provide a specific question.")
+    return result
+
+
 def execute_agent(config, model_request):
     tools = [
         {
@@ -247,8 +277,15 @@ def execute_agent(config, model_request):
         if runtime.missing():
             raise ValueError("A mandatory package was not activated in the saved revision.")
         config["prompt"] += ("\nThe harness already activated context.active_packages. Follow their instructions "
-                             "within the station policy and JSON format. Call activate_skill only for optional "
-                             "packages. Use read_skill_file for references and run_action for permitted scripts.")
+                             "within the station policy and JSON format.")
+        if not config.get("native_session"):
+            config["prompt"] += (" Call activate_skill only for optional packages. Use read_skill_file "
+                                 "for references and run_action for permitted scripts.")
+    if native := config.get("native_session"):
+        result = native(config, runtime)
+        if runtime.access:
+            result["harness_events"] = runtime.events
+        return result
     if runtime.access.get("tools") is not None:
         config["prompt"] = config["prompt"].replace("You have a shell tool in an isolated checkout.", "")
         config["prompt"] += "\nNo free shell. Use only declared tools. Project actions have fixed arguments."
@@ -285,32 +322,7 @@ def execute_agent(config, model_request):
             content = message.get("content") or ""
             if content.startswith("```"):
                 content = "\n".join(content.splitlines()[1:-1])
-            result = json.loads(content)
-            if not isinstance(result, dict):
-                raise ValueError("Model returned an invalid status")
-            for field in (
-                "harness_events", "checks", "hooks", "verification_sha", "verification_block", "delivery",
-                "candidate_sha", "branch", "error_kind",
-            ):
-                result.pop(field, None)
-            if result.get("status") not in ("pass", "failed", "revise", "questions"):
-                raise ValueError("Model returned an invalid status")
-            if result["status"] == "questions":
-                questions = result.get("questions")
-                if (
-                    not isinstance(questions, list)
-                    or not questions
-                    or not all(
-                        (isinstance(q, str) and q.strip())
-                        or (
-                            isinstance(q, dict)
-                            and isinstance(q.get("question"), str)
-                            and q["question"].strip()
-                        )
-                        for q in questions
-                    )
-                ):
-                    raise ValueError("The station did not provide a specific question.")
+            result = agent_result(json.loads(content))
             if runtime.access:
                 result["harness_events"] = runtime.events
             return result

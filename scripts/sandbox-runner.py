@@ -15,6 +15,7 @@ import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_sessions  # noqa: E402
 import job_engines  # noqa: E402
 from windmill_factory.sandbox import policy  # noqa: E402
 
@@ -23,7 +24,7 @@ def docker(*args, **kwargs):
     return subprocess.run(
         ["docker", *args],
         check=True,
-        timeout=60,
+        timeout=kwargs.pop("timeout", 60),
         stderr=subprocess.DEVNULL,
         stdout=kwargs.pop("stdout", subprocess.PIPE),
         **kwargs,
@@ -186,6 +187,7 @@ def main():
     with (
         concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool,
         concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(workers))) as engines,
+        concurrent.futures.ThreadPoolExecutor(max_workers=max(1, len(workers))) as sessions,
     ):
         while True:
             if args.generation:
@@ -199,7 +201,7 @@ def main():
             with file_at(root, "heartbeat", "a") as heartbeat:
                 os.utime(heartbeat.fileno())
             for key in os.listdir(root):
-                if not re.fullmatch("(task|engine)-[a-z0-9_]{8}", key):
+                if not re.fullmatch("(task|engine|session)-[a-z0-9_]{8}", key):
                     continue
                 try:
                     task = os.open(key, os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=root)
@@ -213,6 +215,8 @@ def main():
                     continue
                 if key.startswith("engine-"):
                     engines.submit(job_engines.serve, task, workers, docker, remove, file_at)
+                elif key.startswith("session-"):
+                    sessions.submit(agent_sessions.serve, task, args.image, docker, remove, file_at)
                 else:
                     pool.submit(process, task, args.image)
             time.sleep(0.2)

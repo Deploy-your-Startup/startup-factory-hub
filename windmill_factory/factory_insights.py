@@ -39,6 +39,8 @@ def stop_reason(run):
     previous = run.get("previous") or {}
     if previous.get("error_kind") == "turn_limit":
         return "turn_limit"
+    if previous.get("error_kind") == "timeout":
+        return "timeout"
     code = (run.get("failure") or {}).get("code")
     if code:
         return code
