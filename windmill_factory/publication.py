@@ -9,7 +9,7 @@ import yaml
 
 import httpx
 
-from windmill_factory import core, pr_copy, result_routes
+from windmill_factory import core, delivery, pr_copy, result_routes
 
 DIFF_LIMIT = 60000
 TEMPLATES = (".github/PULL_REQUEST_TEMPLATE.md", ".github/pull_request_template.md", "PULL_REQUEST_TEMPLATE.md")
@@ -266,6 +266,7 @@ def publish(run_id, *, automatic=False):
                     core.put("runs", run_id, run)
                     return core.public_run(run)
             if not run["published"]:
+                delivery.checked_revision(core.mirror(project), run["delivery"])
                 core.command(
                     [
                         "git",

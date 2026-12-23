@@ -618,6 +618,13 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             candidate_sha=evidence["delivery"]["sha"],
             acceptance=acceptance,
         )
+        if publishing and result["status"] == "pass":
+            message = delivery.subject(result["title"], run["flow"]["publish"]["commit_prefix"])
+            result.update(
+                verified_sha=result["candidate_sha"],
+                candidate_sha=delivery.retitle(core.mirror(project), result["candidate_sha"], message),
+            )
+            handoff_delivery(core.mirror(project), evidence["delivery"], station, result)
         patch = core.git(
             work,
             "diff",
@@ -705,7 +712,7 @@ def finish(latest, step, evidence):
         latest["branch"] = result["branch"]
         returned = (latest.get("delivery") or {}).get("sha") if latest.get("replaces") else None
         latest["delivery"] = (
-            handoff_delivery(evidence["delivery"], latest["flow"]["stations"][stage], result)
+            handoff_delivery(mirror, evidence["delivery"], latest["flow"]["stations"][stage], result)
             if operation == "handoff" else dict(evidence["delivery"])
         )
         branch_ref = "refs/heads/" + latest["branch"]
@@ -721,15 +728,20 @@ def finish(latest, step, evidence):
     return line.stage_response(latest, step)
 
 
-def handoff_delivery(verified, station, result):
-    """Only the recorded PR author can replace copy on a verified delivery."""
-    delivery = dict(verified)
+def handoff_delivery(repo, verified, station, result):
+    """Only the recorded PR author can replace copy on a verified delivery. The checked content stays."""
+    delivered = dict(verified)
     if station.get("kind") == "agent":
         from .publication import validate_copy
 
         validate_copy(result)
-        delivery.update(title=result["title"], summary=result["summary"])
-    return delivery
+        delivered.update(title=result["title"], summary=result["summary"])
+        # Results saved by an earlier Hub deliver the checked commit itself.
+        if "verified_sha" in result:
+            delivered.update(sha=result["candidate_sha"], verified_sha=result["verified_sha"])
+    if delivery.checked_revision(repo, delivered) != verified["sha"] or result["candidate_sha"] != delivered["sha"]:
+        raise ValueError("The delivered commit does not belong to the checked commit.")
+    return delivered
 
 
 def on_complete(run, step):

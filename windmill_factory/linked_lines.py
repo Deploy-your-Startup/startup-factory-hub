@@ -5,7 +5,7 @@ import re
 import time
 import uuid
 
-from windmill_factory import core, factories, feature_execution, result_routes
+from windmill_factory import core, delivery, factories, feature_execution, result_routes
 from windmill_factory.errors import ActionError
 
 
@@ -92,10 +92,10 @@ def source_input(run, factory, project):
             stage,
             allow_historical_candidate=True,
         )
-        expected = feature_execution.handoff_delivery(evidence["delivery"], graph["stations"][stage], result)
+        repo = core.mirror(project)
+        expected = feature_execution.handoff_delivery(repo, evidence["delivery"], graph["stations"][stage], result)
         if expected != delivered:
             return None
-        repo = core.mirror(project)
         ref = "refs/heads/" + run["branch"]
         if core.git(repo, "rev-parse", "--verify", ref + "^{commit}") != sha:
             return None
@@ -104,7 +104,9 @@ def source_input(run, factory, project):
     except (IndexError, KeyError, TypeError, RuntimeError, ValueError):
         return None
     title = " ".join((delivered.get("title") or run["task"]).split())[:100]
-    return {"run_id": run["id"], "sha": sha, "base_sha": base, "title": title}
+    source = {"run_id": run["id"], "sha": sha, "base_sha": base, "title": title}
+    # Two titles on the same checked commit are still one result.
+    return source | ({"verified_sha": delivered["verified_sha"]} if "verified_sha" in delivered else {})
 
 
 def selectable(run):
@@ -125,7 +127,7 @@ def public(factory, project, saved):
         ordered = sorted(core.all_items("runs"), key=lambda run: (run["created"], run["id"]), reverse=True)
         for run in ordered:
             if selectable(run) and (source := source_input(run, factory, project)):
-                eligible.append({key: value for key, value in source.items() if key != "base_sha"})
+                eligible.append({key: value for key, value in source.items() if key not in ("base_sha", "verified_sha")})
     return {
         **{
             key: saved[key]
@@ -195,7 +197,7 @@ def validated_inputs(run_ids, factory, project):
         if source is None:
             raise ActionError(409, SOURCE_INVALID)
         inputs.append(source)
-    if len({source["sha"] for source in inputs}) != len(inputs):
+    if len({delivery.proof(source) for source in inputs}) != len(inputs):
         raise ValueError("Choose runs with different delivery commits.")
     return inputs
 
@@ -294,8 +296,8 @@ def on_completed(run):
             if not source or (completed.get("finished") or 0) < current["automatic_since"]:
                 return
             seen = current["seen"]
-            if source["run_id"] not in seen and source["sha"] not in seen.values():
-                seen[source["run_id"]] = source["sha"]
+            if source["run_id"] not in seen and delivery.proof(source) not in seen.values():
+                seen[source["run_id"]] = delivery.proof(source)
                 current["pending"].append(source["run_id"])
                 core.put(TABLE, factory_id, current)
             while len(current["pending"]) >= MINIMUM:

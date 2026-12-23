@@ -68,7 +68,10 @@ delete existing project files wholesale on the basis of a directory name such as
 
 The Hub checks the final diff against the permitted paths and runs the mandatory
 project checks on the revision to be delivered. Only the checked commit may be
-pushed. This also applies to manual publication. These guarantees are part of
+pushed. When an agent writes the pull request, the Hub pushes a copy of that commit
+with the written title as its message. Tree, parent, author, committer and dates must
+be identical, otherwise nothing is delivered. The record keeps the checked commit as
+`verified_sha`. This also applies to manual publication. These guarantees are part of
 creating the branch and need no additional AI station. Leaving out publication
 does not bypass any project check.
 

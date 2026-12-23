@@ -507,6 +507,10 @@ from the template, unticked. `title_types` requires a title such as
 `feat(ABC-1): add search`. The author gets each problem back and can correct it.
 Text that still breaks a rule stops the line without a PR.
 
+The delivered commit carries the same title. `commit_prefix` is added only when the
+title names no type itself. Everything else in the commit stays as checked, and the
+order records the checked commit as `verified_sha`.
+
 `ci_failed` is optional and needs `ci`. When all listed workflows have finished
 and at least one failed, the names of the failed jobs and steps go to that
 station. The line then builds, checks and reviews again and updates the same PR.

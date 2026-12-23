@@ -2,7 +2,7 @@
 
 import subprocess
 
-from windmill_factory import core, factories, linked_lines, publication, release_check, result_routes
+from windmill_factory import core, delivery as deliveries, factories, linked_lines, publication, release_check, result_routes
 
 
 MISSING_PROOF = "Valid check evidence is missing for this result."
@@ -74,7 +74,7 @@ def compare_results(repo, source, latest, scope, head, consumed):
     """Check each current, unconsumed result once per distinct delivery commit."""
     factory, project, target = scope
     consumed_ids = {item["run_id"] for item in consumed}
-    seen = {source["sha"], *(item["sha"] for item in consumed)}
+    seen = {deliveries.proof(item) for item in (source, *consumed)}
     checked, conflicts = [], []
     for other in latest:
         delivery = other.get("delivery")
@@ -90,10 +90,11 @@ def compare_results(repo, source, latest, scope, head, consumed):
         sha = delivery.get("sha") if isinstance(delivery, dict) else None
         if not isinstance(sha, str) or not linked_lines.COMMIT.fullmatch(sha):
             raise ValueError("A delivery commit for the same target revision is invalid.")
-        if sha in seen:
+        checked_sha = deliveries.proof(delivery)
+        if checked_sha in seen:
             continue
         if landed(repo, sha, head):
-            seen.add(sha)
+            seen.add(checked_sha)
             continue
         snapshot = linked_lines.source_input(other, factory, project)
         if snapshot is None:
@@ -107,7 +108,7 @@ def compare_results(repo, source, latest, scope, head, consumed):
         checked.append(snapshot["run_id"])
         if paths:
             conflicts.append((snapshot, paths))
-        seen.add(sha)
+        seen.add(checked_sha)
     return checked, conflicts
 
 
@@ -134,7 +135,7 @@ class Delivery:
             default=None,
         )
         if not self.existing and any(
-            source["run_id"] == item["run_id"] or source["sha"] == item["sha"] for item in consumed
+            source["run_id"] == item["run_id"] or deliveries.proof(source) == deliveries.proof(item) for item in consumed
         ):
             raise ValueError("This result is already used in an integration run.")
         self.factory, self.project = factory, project
@@ -142,17 +143,17 @@ class Delivery:
         self.target = run["flow"]["publish"]["target"]
         # A duplicate branch must not turn a held result into an eligible delivery.
         held = {
-            item["delivery"]["sha"] for item in latest.values()
+            deliveries.proof(item["delivery"]) for item in latest.values()
             if item.get("state") == "completed" and item.get("delivery")
             and item.get("base_sha") == source["base_sha"]
             and item["flow"].get("publish", {}).get("target") == self.target
             and item["flow"].get("routing") and item.get("release_decision", {}).get("target") != "complete"
         }
-        if not self.existing and source["sha"] in held:
+        if not self.existing and deliveries.proof(source) in held:
             raise ValueError("Delivery has already been held for this delivery commit.")
         self.latest = [
             item for item in latest.values()
-            if not isinstance(item.get("delivery"), dict) or item["delivery"].get("sha") not in held
+            if not isinstance(item.get("delivery"), dict) or deliveries.proof(item["delivery"]) not in held
         ]
         self.consumed = consumed
         self.conflicts = []
