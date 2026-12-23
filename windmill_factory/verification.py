@@ -54,8 +54,25 @@ def file_info(path):
         return None
 
 
+def pytest_subtests(root, suites, cases):
+    """Pytest counts every subtest, but lists only the test that contains them.
+
+    Its report never says how many subtests passed, so the surplus stays unexplained. Accept it only
+    from pytest and only when every other counter is declared. The caller rejects declared failures.
+    """
+    if root.tag != "testsuites" or root.get("name") != "pytest tests" or list(root) != suites or len(suites) != 1:
+        return False
+    stated = [suites[0].get(name, "") for name in ("tests", "failures", "errors", "skipped")]
+    if not cases or not all(re.fullmatch(r"[0-9]+", value) for value in stated):
+        return False
+    # Each skipped subtest adds its own element to the containing test.
+    return int(stated[0]) > len(cases) and int(stated[3]) == sum(len(case.findall("skipped")) for case in cases)
+
+
 def consistent_counts(root, suites, cases, skipped):
     """Some runners omit counters. Check each declared counter against its descendants."""
+    if pytest_subtests(root, suites, cases):
+        return True
     totals = {}
     containers = suites if root.tag == "testsuite" else [root, *suites]
     for container in reversed(containers):

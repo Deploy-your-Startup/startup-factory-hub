@@ -6,7 +6,9 @@ The mandatory check saves its evidence in `step.result.checks`. Every entry name
 the agreed JUnit report. `report_path` is the relative contract path; `report` contains, where readable, the
 number of test cases and of skipped cases. Command arguments, console output, test names and XML texts are
 not stored here. Declared numbers of all tests and of skipped tests must match the test cases contained,
-including in nested suites. For JUnit test cases with valid Python source coordinates, `scenario_sources` can
+including in nested suites. Pytest counts each subtest but lists only the test that contains it. The Hub
+accepts this surplus from a pytest report that declares its failures, errors and skipped tests. `report`
+then counts the listed tests. The report does not show which subtests passed. For JUnit test cases with valid Python source coordinates, `scenario_sources` can
 additionally contain the relative Git path, the source line and a digest of the test name. The scorer checks
 them against the Git commit actually checked before linking them.
 

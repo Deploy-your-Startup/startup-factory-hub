@@ -2,6 +2,7 @@
 
 import json
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -161,3 +162,53 @@ def test_complete_order_reports_the_declared_test(factory, tmp_path, body, verdi
         assert proof["revision"] == run["delivery"]["sha"] and match["model"]["verdict"] == "supported"
     else:
         assert "path" not in proof
+
+
+SUBTESTS = """import unittest
+
+class Artwork(unittest.TestCase):
+    def test_sources(self):
+        for source in range(3):
+            with self.subTest(source=source):
+                BODY
+
+def test_plain():
+    pass
+"""
+
+
+@pytest.mark.parametrize(("body", "expected", "counts"), [
+    ("self.assertLess(source, 3)", "passed", {"tests": 2, "skipped": 0}),
+    ("if source: self.skipTest('offline')", "passed", {"tests": 2, "skipped": 1}),
+    ("self.assertNotEqual(source, 1)", "failed", {"tests": 2, "skipped": 0}),
+])
+def test_real_pytest_subtests(tmp_path, body, expected, counts):
+    # GIVEN pytest counts each subtest but lists only the test that contains them
+    (tmp_path / "pytest.ini").write_text("[pytest]\n")
+    (tmp_path / "test_artwork.py").write_text(SUBTESTS.replace("BODY", body))
+    report = tmp_path / "junit.xml"
+    subprocess.run([sys.executable, "-m", "pytest", "-q", "--junitxml=junit.xml"], cwd=tmp_path, capture_output=True)
+    assert 'tests="5"' in report.read_text() or expected == "failed"
+    # THEN the report is readable, and a failed subtest still fails it
+    assert verification.junit(report, 0)[:2] == (expected, counts)
+
+
+CASE = '<testcase name="one"/>'
+
+
+@pytest.mark.parametrize(("report", "expected"), [
+    # Counters that hide an unlisted failure, error or skipped test.
+    (f'<testsuites name="pytest tests"><testsuite tests="3" failures="1" errors="0" skipped="0">{CASE}</testsuite></testsuites>', "failed"),
+    (f'<testsuites name="pytest tests"><testsuite tests="3" failures="0" errors="1" skipped="0">{CASE}</testsuite></testsuites>', "failed"),
+    (f'<testsuites name="pytest tests"><testsuite tests="3" failures="0" errors="0" skipped="1">{CASE}</testsuite></testsuites>', "invalid"),
+    # Fewer declared than listed, no listed test, or no failure counters at all.
+    (f'<testsuites name="pytest tests"><testsuite tests="1" failures="0" errors="0" skipped="0">{CASE}{CASE}</testsuite></testsuites>', "invalid"),
+    ('<testsuites name="pytest tests"><testsuite tests="3" failures="0" errors="0" skipped="0"/></testsuites>', "invalid"),
+    (f'<testsuites name="pytest tests"><testsuite tests="3" skipped="0">{CASE}</testsuite></testsuites>', "invalid"),
+    # Other runners list every test they count.
+    (f'<testsuites name="jest tests"><testsuite tests="3" failures="0" errors="0" skipped="0">{CASE}</testsuite></testsuites>', "invalid"),
+])
+def test_inconsistent_reports_stay_rejected(tmp_path, report, expected):
+    path = tmp_path / "junit.xml"
+    path.write_text(report)
+    assert verification.junit(path, 0)[0] == expected

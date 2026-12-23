@@ -183,8 +183,15 @@ def check(config, result, shell):
         result.update(status="failed", summary=f"Output validator {key} failed.")
         return
     findings = clean["findings"]
-    if isinstance(result.get("findings"), list):
-        findings.extend(item for item in result["findings"] if item not in findings)
+    remarks = result["findings"] if isinstance(result.get("findings"), list) else []
+    # A pass with an explicitly empty output may carry plain notes. Anything structured contradicts it.
+    if (
+        result["status"] == "pass"
+        and not (findings or extra or problems)
+        and all(isinstance(item, str) for item in remarks)
+    ):
+        return
+    findings.extend(item for item in remarks if item not in findings)
     findings.extend(extra)
     findings.extend(
         {"rule": "outputs", "file": "result.json", "problem": text, "fix": "Return the declared output type."}
