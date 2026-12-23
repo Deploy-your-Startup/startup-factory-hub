@@ -43,6 +43,7 @@ from windmill_factory import (
     lifecycle,
     integration_line,
     linked_lines,
+    publication,
 )
 
 
@@ -584,8 +585,9 @@ def archive_order(run_id: str):
         if not run:
             raise ValueError("Order not found.")
         held = run["state"] == "completed" and (run.get("release_decision") or {}).get("target") == "stop"
-        if run["state"] != "stopped" and not held:
-            raise ValueError("Only stopped orders and deliveries can be archived.")
+        # GitHub has to confirm that the owner discarded this exact pull request.
+        if run["state"] != "stopped" and not held and not (run["state"] == "completed" and publication.withdrawn(run)):
+            raise ValueError("Only stopped orders and deliveries or closed pull requests can be archived.")
         # Scope the flag to this attempt so even a concurrent retry stays visible.
         if not run.get("archived"):
             core.put("runs", run_id, run | {"archived": True})
@@ -901,6 +903,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None, workf
 class CoachRequest(BaseModel):
     line_review: StrictBool = False
     improve: StrictBool = False
+    conversation_review: StrictBool = False
     initialize: StrictBool = False
     process_scope: str | None = None
     run_id: str | None = None

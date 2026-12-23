@@ -44,11 +44,13 @@ def retain(root, harness, checks):
     return None
 
 
-def evidence_repo():
+def evidence_repo(project=""):
+    """A project can keep its images with its own organization instead of the portfolio's storage."""
     settings = core.DATA / "review-evidence.json"
     if not settings.is_file():
         raise ValueError("No private evidence repository is set up.")
-    repo = json.loads(settings.read_text())["evidence_repo"]
+    stored = json.loads(settings.read_text())
+    repo = stored.get("projects", {}).get(project.lower()) or stored.get("evidence_repo")
     if not isinstance(repo, str) or not re.fullmatch(r"[a-zA-Z0-9][\w.-]*/[a-zA-Z0-9][\w.-]*", repo, re.ASCII):
         raise ValueError("Invalid evidence repository.")
     return repo
@@ -88,7 +90,7 @@ def attach(client, headers, repo, pr, run):
     spec, images = bundle
     if spec is None:
         return
-    target = evidence_repo()
+    target = evidence_repo(repo)
     if target.lower() == repo.lower():
         raise ValueError("The image storage must be separate from the project.")
     sha = run["delivery"]["sha"]
