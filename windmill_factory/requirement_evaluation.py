@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from windmill_factory import core, line, scenario_tests, store
+from windmill_factory import core, delivery, line, scenario_tests, store
 from windmill_factory.errors import ActionError
 from windmill_factory.verification import (
     MAX_SCENARIO_LOCATIONS, SCENARIO_ID, require_passing, valid_counts, valid_test_path,
@@ -241,7 +241,8 @@ def verification(run, repo):
     verify = visits[-1]
     if line.role(graph, verify["stage"]) != "verify":
         raise ValueError("The final check is missing for this run.")
-    delivered = sha((run.get("delivery") or {}).get("sha"))
+    # The checks prove the commit they ran on. A delivery may add only another message to it.
+    delivered = sha(delivery.checked_revision(repo, run["delivery"])) if run.get("delivery") else None
     final_check = verify["result"]
     final_checked = sha((final_check.get("delivery") or {}).get("sha"))
     final_sha = sha(run.get("sha"))
@@ -721,7 +722,7 @@ def evaluate(run, endpoint=None, model=None):
     request = model_client(endpoint, model) if endpoint else None
     project = record("projects", run["project_id"])
     repo = core.mirror({"id": run["project_id"]}) if project else None
-    revision = sha((run.get("delivery") or {}).get("sha")) or sha(run.get("sha"))
+    revision = sha(delivery.proof(run.get("delivery") or {})) or sha(run.get("sha"))
     step, complete, visits, diff_files = None, False, [], None
     markers, cases, sources = {}, [], []
     evidence_issue = None

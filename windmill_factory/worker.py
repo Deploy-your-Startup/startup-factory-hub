@@ -218,7 +218,7 @@ def agent_result(result):
         raise ValueError("Model returned an invalid status")
     for field in (
         "harness_events", "checks", "hooks", "verification_sha", "verification_block", "delivery",
-        "candidate_sha", "branch", "error_kind",
+        "candidate_sha", "verified_sha", "branch", "error_kind",
     ):
         result.pop(field, None)
     if result.get("status") not in ("pass", "failed", "revise", "questions"):

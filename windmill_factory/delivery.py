@@ -2,6 +2,7 @@
 
 import fnmatch
 import os
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -62,6 +63,42 @@ def prepare(work, run, project):
     checkout = Path(work).parent / "candidate"
     core.git(work, "worktree", "add", "--detach", str(checkout), sha)
     return checkout, {"sha": sha, "title": title, "summary": summary, "files": len(names)}
+
+
+def subject(title, prefix):
+    """The written title as commit subject. A title that already names its type keeps it."""
+    title = " ".join(title.split())
+    # GitHub skips every workflow when a commit message contains one of these markers.
+    title = re.sub(r"\[(skip ci|ci skip|no ci|skip actions|actions skip)\]", r"\1", title, flags=re.I)
+    typed = re.match(r"[a-z][a-z0-9-]*(?:\([^()]+\))?!?: \S", title) or title.lower().startswith(prefix.lower())
+    return title if typed else prefix + title
+
+
+def header(repo, sha):
+    """Tree, parents, author, committer and dates exactly as Git stores them. Everything but the message."""
+    return core.git(repo, "--no-replace-objects", "cat-file", "commit", sha).partition("\n\n")[0]
+
+
+def retitle(repo, sha, message):
+    """Copy the checked commit with another message. Repeating this yields the same commit."""
+    return subprocess.run(
+        ["git", "-c", "safe.directory=" + str(repo), "-C", str(repo), "hash-object", "-t", "commit", "-w", "--stdin"],
+        input=f"{header(repo, sha)}\n\n{message}\n".encode(), stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        timeout=core.LOCAL_GIT_SECONDS, check=True,
+    ).stdout.decode().strip()
+
+
+def proof(delivered):
+    """The commit the checks ran on. A retitled delivery records it separately."""
+    return delivered.get("verified_sha") or delivered.get("sha")
+
+
+def checked_revision(repo, delivered):
+    """Return the checked commit after confirming that the delivered one differs from it in its message only."""
+    checked = proof(delivered)
+    if checked != delivered["sha"] and header(repo, checked) != header(repo, delivered["sha"]):
+        raise ValueError("The delivered commit differs from the checked commit.")
+    return checked
 
 
 def verified_visit(run, visit, *, allow_historical_candidate=False):

@@ -4,6 +4,7 @@ import json
 from types import SimpleNamespace
 
 import httpx
+import pytest
 from test_linked_lines import LinkedBoundaries, completed, project_with_provider
 from test_verification_evidence import local_workspace, run_checks
 from windmill_factory import core, linked_lines, publication, release_routing
@@ -12,6 +13,10 @@ from windmill_factory import core, linked_lines, publication, release_routing
 class RoutingBoundary(LinkedBoundaries):
     def model(self, messages):
         context = json.loads(messages[1]["content"])
+        if context["station"] == "result":
+            self.server.titles += 1
+            return {"role": "assistant", "content": json.dumps(
+                {"status": "pass", "title": f"Edit number {self.server.titles}", "summary": "An edit."})}
         if (
             self.server.mode == "independent"
             and context["station"] == "implement"
@@ -56,19 +61,26 @@ def decide(source, *, clean="complete", conflict="integration"):
         return release_routing.decide(run)
 
 
-def test_clean_comparison_and_exact_conflict_launch_with_replay(tmp_path):
+@pytest.mark.parametrize("author", ["script", "agent"])
+def test_clean_comparison_and_exact_conflict_launch_with_replay(tmp_path, author):
     with local_workspace(tmp_path, RoutingBoundary) as (env, server, url):
         project = project_for_routing(tmp_path, server, url)
         scope = {"project_id": project["id"], "factory_id": project["factory_id"]}
         first = core.start_run(task="First", **scope)
         duplicate = core.start_run(task="Duplicate", **scope)
+        server.titles = 0
         with core.LOCK:
-            saved = core.get("runs", duplicate["id"])
-            saved["created"] = first["created"]
-            core.put("runs", saved["id"], saved)
+            for order in (first, duplicate):
+                saved = core.get("runs", order["id"])
+                saved["created"] = first["created"]
+                saved["flow"]["stations"]["result"]["kind"] = author
+                core.put("runs", saved["id"], saved)
         first = run_checks(first, "one", server, env)["run"]
         duplicate = run_checks(duplicate, "one", server, env)["run"]
-        assert first["delivery"]["sha"] == duplicate["delivery"]["sha"]
+        # Different titles must not hide that both deliver the same checked commit.
+        assert (first["delivery"]["sha"] == duplicate["delivery"]["sha"]) == (author == "script")
+        proofs = [run["delivery"].get("verified_sha", run["delivery"]["sha"]) for run in (first, duplicate)]
+        assert proofs[0] == proofs[1]
         second = completed(project, env, server, "two")
         independent = completed(project, env, server, "independent")
         assert not linked_lines.read(project["factory_id"])["enabled"]

@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 from requirement_demo import INTERFACE, PROJECT, RUN, TEST, WORKFLOW, environment, local_boundary, run_cli, seed
-from windmill_factory import core, entry, store, worker
+from windmill_factory import core, delivery, entry, store, worker
 
 
 @pytest.fixture
@@ -132,6 +132,22 @@ def test_invented_worker_source_and_stale_candidate(factory, tmp_path):
     report = read(run_cli())
     assert report["counts"]["rule"]["unknown"] == 2
     assert report["facts"]["checks"] == []
+
+
+def test_retitled_delivery_keeps_the_evidence_of_the_checked_commit(factory, tmp_path):
+    # GIVEN the pull request author's title became the message of the delivered commit
+    _, endpoint = factory
+    run = seed(tmp_path, endpoint, legacy=True)
+    repo, checked = core.mirror({"id": PROJECT}), run["delivery"]["sha"]
+    titled = delivery.retitle(repo, checked, "feat: explain the empty state")
+    core.put("runs", RUN, {**run, "delivery": run["delivery"] | {"sha": titled, "verified_sha": checked}})
+    # WHEN evaluating THEN the scenario evidence still refers to the commit the checks ran on
+    report = read(run_cli())
+    assert titled != checked == report["revision"] and report["counts"]["rule"]["linked"] == 1
+    # AND a delivered commit with other content has no evidence
+    core.put("runs", RUN, {**run, "delivery": run["delivery"] | {"sha": run["base_sha"], "verified_sha": checked}})
+    report = read(run_cli())
+    assert report["counts"]["rule"]["unknown"] == 2 and "checked commit" in report["facts"]["evidence_issue"]
 
 
 def test_unfinished_and_unapproved_runs(factory, tmp_path):
