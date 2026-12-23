@@ -12,7 +12,7 @@ from pathlib import Path, PurePosixPath
 from . import scenario_tests
 
 MAX_REPORT_BYTES = 8 * 1024 * 1024
-SCENARIO_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
+SCENARIO_ID = re.compile(scenario_tests.ID)
 ENVIRONMENT_ERROR = re.compile(r"Permission denied \(os error 13\)|mounted.*noexec|mise.*not found", re.I)
 MAX_SCENARIO_LOCATIONS = 256
 TEST_PATH = re.compile(r"[A-Za-z0-9_.\-/]{1,256}\.py")

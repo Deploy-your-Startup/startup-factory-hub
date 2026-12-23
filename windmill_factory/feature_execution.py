@@ -527,11 +527,15 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         if publishing and result["status"] == "pass":
             from . import publication
 
-            publication.validate_copy(result)
+            result = publication.finish_copy(result, config)
     if operation == "review_plan":
         review_plan_result(result)
     if operation in CHECKS:
         result["verification_sha"] = config["verification_sha"]
+        if station.get("require_scenarios") and result["status"] == "pass":
+            from . import requirement_evaluation, scenario_tests
+
+            scenario_tests.require(result, *requirement_evaluation.approved_scenarios(run, core.mirror(project)))
         if candidate and operation == "verify_candidate" and result["status"] == "pass":
             try:
                 delivery.record(work, checkout, candidate, job_id, result, harness)
@@ -699,6 +703,7 @@ def finish(latest, step, evidence):
                   "candidate_sha": evidence["delivery"]["sha"]}
     if (local or operation == "handoff") and result["status"] == "pass":
         latest["branch"] = result["branch"]
+        returned = (latest.get("delivery") or {}).get("sha") if latest.get("replaces") else None
         latest["delivery"] = (
             handoff_delivery(evidence["delivery"], latest["flow"]["stations"][stage], result)
             if operation == "handoff" else dict(evidence["delivery"])
@@ -706,9 +711,9 @@ def finish(latest, step, evidence):
         branch_ref = "refs/heads/" + latest["branch"]
         existing = core.git(mirror, "for-each-ref", "--format=%(objectname)", branch_ref)
         if existing != result["candidate_sha"]:
-            if existing:
+            if existing and existing != returned:
                 raise ValueError("Unexpected Git revision in the result.")
-            core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], "")
+            core.git(mirror, "update-ref", branch_ref, result["candidate_sha"], existing)
         if not latest["flow"].get("engine"):
             latest.update(state="completed", step=None, finished=time.time())
     core.put("runs", run_id, latest)
@@ -749,9 +754,10 @@ def on_complete(run, step):
             core.put("runs", run["id"], run)
         if run["release_decision"]["target"] != "complete":
             return
-    elif run.get("delivery"):
+    elif run.get("delivery") and "ci_failed" not in run["flow"]["stations"][step["stage"]]["next"]:
         from windmill_factory import linked_lines
 
+        # A line that repairs red CI hands over once CI has settled.
         linked_lines.on_completed(run)
     if (
         operation_for(run["flow"], step["stage"]) == "handoff"

@@ -260,6 +260,7 @@ def editable_station(station, key=None, graph=None, *, inherited=False):
 
 OPTIONS = {
     "sandbox",
+    "require_scenarios",
     "harness",
     "runner",
     "provider_id",
@@ -529,6 +530,8 @@ def validate_flow(value):
                 raise ValueError(f"{key}: {field} needs unique IDs on an agent station.")
             if "skills.grilling" in items and role not in ("specify", "plan_review"):
                 raise ValueError("Grill me needs a planning station that can ask questions.")
+        if "require_scenarios" in station and (role != "verify" or type(station["require_scenarios"]) is not bool):
+            raise ValueError(f"{key}: require_scenarios needs the final check station and true or false.")
         for field in ("setup", "checks", "inputs"):
             if field not in station:
                 continue

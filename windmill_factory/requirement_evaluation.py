@@ -29,6 +29,7 @@ SPEC = "specs/feature/spec.md"
 SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 KEY = re.compile(r"[A-Za-z0-9_-]+")
 HEADING = re.compile(r"^#{3,6}\s+Scenario:\s+(.+?)\s*$", re.I)
+COMMENT_ID = re.compile(r"\s*<!--\s*id:\s*(\S+)\s*-->\s*")
 EXPLICIT_SCENARIO = re.compile(r"(\S+)\s+[—–-]\s+(.+)")
 SUMMARY = re.compile(r"(?m)^(?:collecting \.\.\. )?collected (\d+) items?[^\S\n]*$")
 CASE = re.compile(r"(?m)^([a-zA-Z0-9_./-]+\.py)::(\S+) (PASSED|FAILED|SKIPPED|XFAIL|XPASS|ERROR)\s+\[")
@@ -50,6 +51,10 @@ def location(revision, path, line):
     return {"revision": revision, "path": path, "line": line}
 
 
+def valid_id(value):
+    return bool(SCENARIO_ID.fullmatch(value)) and len(value) <= scenario_tests.MAX_ID
+
+
 def scenarios(text, revision, path):
     lines = text.splitlines()
     heading_lines = []
@@ -66,8 +71,11 @@ def scenarios(text, revision, path):
             heading_lines.append((index, heading[1]))
     for (index, label), (end, _) in zip(heading_lines, heading_lines[1:] + [(len(lines), "")]):
         explicit = EXPLICIT_SCENARIO.fullmatch(label)
-        if explicit and not SCENARIO_ID.fullmatch(explicit[1]):
+        if explicit and not valid_id(explicit[1]):
             explicit = None
+        commented = next((COMMENT_ID.fullmatch(line) for line in lines[index + 1 : end] if line.strip()), None)
+        if explicit is None and commented and valid_id(commented[1]):
+            explicit = re.fullmatch(r"(\S+) (.+)", commented[1] + " " + label)
         identifier = explicit[1] if explicit else f"L{index + 1}"
         yield {
             "id": identifier,
@@ -75,7 +83,7 @@ def scenarios(text, revision, path):
             "plan": location(revision, path, index + 1),
             "criteria": "\n".join(lines[index + 1 : end])[:2400],
             "explicit": bool(explicit),
-            "test": "test_scenario_" + re.sub(r"[.-]", "_", identifier.lower()) if explicit else None,
+            "test": "test_scenario_" + re.sub(r"[./-]", "_", identifier.lower()) if explicit else None,
         }
 
 
@@ -365,7 +373,7 @@ def structured_inventory(run, checks, revision, step, station):
             not safe_path(report)
             or not valid_counts(check.get("report"))
             or not isinstance(ids, list)
-            or not all(isinstance(item, str) and SCENARIO_ID.fullmatch(item) for item in ids)
+            or not all(isinstance(item, str) and valid_id(item) for item in ids)
             or len(ids) != len(set(ids))
         ):
             raise ValueError("A test report contains invalid scenario IDs or an invalid path.")

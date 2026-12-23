@@ -6,7 +6,9 @@ from collections import Counter
 
 FIELDS = {"files", "scenario", "assertion"}
 PATTERN = re.compile(r"(?!/)[A-Za-z0-9_.*/-]{1,256}")
-ID = r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}"
+# Specifications nest IDs as capability/requirement/scenario.
+ID = r"[A-Za-z0-9][A-Za-z0-9_.-]*(?:/[A-Za-z0-9_.-]+){0,7}"
+MAX_ID = 160
 MAX_FILES = 20
 MAX_BYTES = 200_000
 
@@ -27,7 +29,7 @@ def validate(value):
     scenario = value["scenario"]
     before, _, after = scenario.partition("{id}") if text(scenario) else ("", "", "")
     # Delimiters on both sides keep SEARCH from matching SEARCH-EMPTY.
-    if "{id}" in after or not before or not after or re.search(r"[A-Za-z0-9_.-]", before[-1] + after[0]):
+    if "{id}" in after or not before or not after or re.search(r"[A-Za-z0-9_./-]", before[-1] + after[0]):
         raise ValueError('tests.scenario needs {id} between two delimiters, for example "[{id}]".')
     if not text(value["assertion"]):
         raise ValueError('tests.assertion needs the text that starts an assertion, for example "expect(".')
@@ -41,7 +43,7 @@ def executed(spec, cases):
     found = {
         (identifier, case.get("classname"), case.get("name"))
         for case in cases if case.find("skipped") is None
-        for identifier in pattern.findall(case.get("name") or "")
+        for identifier in pattern.findall(case.get("name") or "") if len(identifier) <= MAX_ID
     }
     return dict(sorted(Counter(identifier for identifier, _, _ in found).items()))
 
@@ -104,3 +106,26 @@ def prompt(harness, stations):
         f'test that covers it, on the line that opens the test, once per test. Test files: {", ".join(spec["files"])}.'
         for key, spec in specs.items()
     )
+
+
+def require(result, planned, problem=None):
+    """Every approved scenario needs an executed, passing test. No agent takes part in this comparison."""
+    explicit = [row for row in planned if row["explicit"]]
+    if problem or not explicit:
+        # Rework cannot change an approved plan.
+        result.update(status="failed", error_kind="environment",
+                      summary=problem or "The approved plan names no scenario IDs, so their tests cannot be found.")
+        return
+    proven = {identifier for check in result["checks"] for identifier in check.get("scenario_ids", [])}
+    missing = [row for row in explicit if row["id"] not in proven]
+    if not missing:
+        return
+    findings = [{
+        "rule": "scenario-test", "file": row["plan"]["path"].rsplit("/", 1)[-1],
+        "problem": f"No passing test names the approved scenario {row['id']}.",
+        "fix": "Cover the scenario with a test that runs in these checks and carries this exact ID.",
+    } for row in missing]
+    result.update(status="failed", findings=findings,
+                  summary=f"{len(missing)} of {len(explicit)} approved scenarios have no passing test.")
+    if "findings" in result.get("outputs", {}):
+        result["outputs"] = {"findings": findings}

@@ -48,6 +48,7 @@ def summarize(rows):
     outcomes = Counter()
     limits = defaultdict(set)
     completed = clean = 0
+    red_ci = set()
     for row in rows:
         run = row["run"]
         if not eligible(run):
@@ -59,6 +60,9 @@ def summarize(rows):
             successes.add(order)
             completed += 1
             clean += run.get("rework") == 0
+        if run.get("ci_failures"):
+            outcomes["ci_failures"] += len(run["ci_failures"])
+            red_ci.add(order)
         for step in row["steps"]:
             stage = step["stage"]
             role = stations.get(stage, {}).get("role", stage)
@@ -90,6 +94,9 @@ def summarize(rows):
         rules.append("repair")
         findings.append(f'{outcomes["review_revisions"]} review revisions and {outcomes["failed_checks"]} failed '
                         f'checks across {len(repair)} orders. Check acceptance cases before handoff.')
+    if len(red_ci) >= 2:
+        findings.append(f'{outcomes["ci_failures"]} red GitHub CI results after passing checks and reviews across '
+                        f'{len(red_ci)} orders. Add the missing checks to this line.')
     for limit, affected in limits.items():
         if len(affected) >= 2:
             findings.append(f'{len(affected)} orders reached the implementation limit of {limit} calls. '
