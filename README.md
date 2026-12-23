@@ -140,8 +140,8 @@ secrets: the files go to the model of each station.
 
 Every agent station can open the original files, including later attempts of the order.
 Up to eight PNG, JPEG, WebP or GIF images of at most 4 MB each are also shown directly to
-stations with Factory tools. An agent reads other formats with the programs in its environment and
-names each file it could not read. Attachments never enter the repository or the pull
+stations with Factory tools. An agent reads PDF, Office, archive, audio and video files with the programs in
+the worker image and names each file it could not read. Speech is not transcribed. Attachments never enter the repository or the pull
 request by themselves. Deleting the order deletes its files.
 
 Uploads need the passwordless local Hub. A remote or managed installation does not

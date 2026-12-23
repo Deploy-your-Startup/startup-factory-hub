@@ -242,6 +242,34 @@ def agent_result(result):
     return result
 
 
+MAX_VIEWED = 8
+
+
+def view_image(config, path):
+    """Show one local image to the model from its next request on. The latest images replace older ones."""
+    from .attachments import MAX_SHOWN_BYTES, image_type
+
+    if not isinstance(path, str) or not path:
+        return {"error": "Give the path of one image."}
+    file = Path(WORKDIR, path)
+    try:
+        if not file.is_file():
+            return {"error": "This file does not exist."}
+        if file.stat().st_size > MAX_SHOWN_BYTES:
+            return {"error": f"Images can have at most {MAX_SHOWN_BYTES // 1024 ** 2} MB. Create a smaller copy."}
+        data = file.read_bytes()
+    except (OSError, ValueError):
+        return {"error": "This file could not be read."}
+    if not image_type(data):
+        return {"error": "Only PNG, JPEG, WebP and GIF can be shown. Convert the file first."}
+    viewed = config.setdefault("viewed_images", {})
+    viewed.pop(path, None)
+    viewed[path] = data
+    while len(viewed) > MAX_VIEWED:
+        viewed.pop(next(iter(viewed)))
+    return {"shown": path, "note": f"The image is part of the next message. The last {MAX_VIEWED} images stay visible."}
+
+
 def execute_agent(config, model_request):
     tools = [
         {
@@ -266,6 +294,24 @@ def execute_agent(config, model_request):
             " Run the application and exercise relevant browser flows when checking UI changes."
         )
     runtime = Runtime(config, shell)
+    station_tools = config.get("tool_station", {})
+    # A sandboxed command has its own files. A tool policy approves shell commands and declared actions only.
+    can_view = (runtime.access.get("tools") is None and not SANDBOX.get() and not order_runner.enabled()
+                and not station_tools.get("tool_policy") and "tools" not in station_tools)
+    if can_view:
+        tools.append({
+            "type": "function",
+            "function": {
+                "name": "view_image",
+                "description": "Look at a local PNG, JPEG, WebP or GIF, for example a screenshot or a rendered page.",
+                "parameters": {
+                    "type": "object",
+                    "properties": {"path": {"type": "string"}},
+                    "required": ["path"],
+                    "additionalProperties": False,
+                },
+            },
+        })
     if runtime.packages:
         if not config.get("resume"):
             config["context"]["active_packages"] = [
@@ -298,14 +344,17 @@ def execute_agent(config, model_request):
     from . import tool_gate
     pending = resume.get("pending")
     offset = resume.get("tool_offset", 0)
+    for path in resume.get("viewed", []) if can_view else []:
+        view_image(config, path)
     for turn in range(resume.get("turn", 0), config["max_turns"]):
         if pending is None:
-            config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []))
+            config["resume"] = dict(messages=messages, turn=turn, before=config["context"].get("before", []),
+                                    viewed=list(config.get("viewed_images", {})))
             if runtime.access:
                 config["resume"]["harness_events"] = runtime.events.copy()
             payload = {"messages": messages, "tools": runtime.tools(tools)}
-            if config.get("review_images"):
-                payload["review_images"] = config["review_images"]
+            if images := {**(config.get("review_images") or {}), **config.get("viewed_images", {})}:
+                payload["review_images"] = images
             response = model_request(payload)
             message = response["choices"][0]["message"]
             if response.get("_factory_pause"):
@@ -350,6 +399,8 @@ def execute_agent(config, model_request):
                   and "tools" not in config.get("tool_station", {})):
                 result = shell(args["command"])
                 print(json.dumps({"turn": turn + 1, "tool": "shell", **result}), file=sys.stderr, flush=True)
+            elif name == "view_image" and can_view and not runtime.missing():
+                result = view_image(config, args.get("path"))
             else:
                 result = runtime.invoke(name, args)
             if config.get("tool_timing") and refused is None:
