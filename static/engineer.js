@@ -1,4 +1,4 @@
-import {openEngineer, openLineReview} from './coach-ui.js';
+import {openConversationReview, openEngineer, openLineReview} from './coach-ui.js';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('engineer');
@@ -142,6 +142,16 @@ function render(run, {current, previous, findings, trial, history, order, versio
     openEngineer(run, findings);
   };
   diagnosis.append(node('p', 'Review the request before sending. Model usage may incur costs. Git changes require approval.'), draft);
+  const conversation = node('article', '');
+  const review = node('button', 'Review conversation →');
+  review.onclick = () => {
+    dialog.close();
+    openConversationReview(run);
+  };
+  conversation.append(node('h3', 'Conversation'),
+    node('p', 'An agent reads the questions, answers and recorded sessions of this run and checks them against ' +
+      'fixed rules. Every confirmed problem shows its exact passage. Model usage may incur costs. ' +
+      'You choose the model before sending.'), review);
   if (line) {
     const section = node('article', '');
     section.append(node('h3', 'Across project orders'),
@@ -173,7 +183,7 @@ function render(run, {current, previous, findings, trial, history, order, versio
     }
     body.append(section);
   }
-  body.append(diagnosis);
+  body.append(diagnosis, conversation);
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
     body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),

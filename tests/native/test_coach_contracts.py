@@ -41,6 +41,11 @@ class Services(BaseHTTPRequestHandler):
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
         if self.path == "/v1/chat/completions":
             self.server.context = json.loads(data["messages"][1]["content"])
+            self.server.requests = getattr(self.server, "requests", []) + [data["messages"]]
+            if getattr(self.server, "reads", None):
+                call = {"id": "read", "type": "function", "function": {
+                    "name": "inspect_factory", "arguments": json.dumps(self.server.reads.pop(0))}}
+                return self.reply({"choices": [{"message": {"role": "assistant", "tool_calls": [call]}}]})
             message = json.dumps(self.server.proposal)
             return self.reply({"choices": [{"message": {"role": "assistant", "content": message}}]})
         if self.path.endswith("/resources/create"):
@@ -400,6 +405,98 @@ def test_engineer_proposes_both_git_files_without_changing_permissions(workspace
     with pytest.raises(ValueError):
         coach.apply(session["id"], proposal["id"])
     assert core.git(repo, "rev-parse", "HEAD") == sha
+
+
+VISIT = "11111111-1111-4111-8111-111111111111"
+
+
+def finished_run(server, **changes):
+    sha = core.get("projects", "original")["sha"]
+    run = {**dict(id="aaaaaaaaaaaa", state="completed", project_id="original", factory_id="hall",
+                  task="Filter orders", created=1, finished=9, flow=core.FLOW, sha=sha, base_sha=sha,
+                  spec_path="spec", history=[], messages=[], provider={}, rework=0), **changes}
+    server.records[store.record_path("runs", run["id"])] = run
+    return dict(run_id=run["id"], factory_id="hall", improve=True, conversation_review=True)
+
+
+def test_conversation_review_reads_long_sessions_and_confirms_quotes(workspace):
+    from windmill_factory import sessions
+
+    # GIVEN a run with a question, the owner's answer and a tool output longer than one page
+    request = finished_run(workspace, messages=[{
+        "station": "specify", "role": "user", "text": "Only support staff may filter.",
+        "question_id": VISIT, "time": 4}])
+    visit = dict(id=VISIT, run_id="aaaaaaaaaaaa", stage="specify", state="completed", created=2, finished=3,
+                 result={"status": "questions", "summary": "One decision is open.",
+                         "questions": [{"question": "Which file holds the roles?", "options": []}]})
+    workspace.records[store.record_path("steps", VISIT)] = visit
+    long_output = "roles listed here\n" * 1700 + "ROLE_SUPPORT is defined in app/roles.py"
+    sessions.record(visit, core.get("runs", "aaaaaaaaaaaa"), [
+        {"role": "assistant", "content": "I will look for the roles."},
+        {"role": "tool", "content": long_output},
+    ], secrets=["unused-fixture-value"])
+    # WHEN the reviewer reads every page and cites a real, an invented and a foreign passage
+    read = dict(action="step_read", step_id=VISIT, section="session")
+    workspace.reads = [{**read, "offset": offset} for offset in range(5)]
+    workspace.proposal = {"reply": "The agent asked for a file it had already read.", "findings": [
+        {"rule": "own_research", "verdict": "fail", "explanation": "The role was in the output.",
+         "source": VISIT, "event": 0, "quote": "ROLE_SUPPORT is defined in   app/roles.py"},
+        {"rule": "own_research", "verdict": "fail", "explanation": "Asked for a file.",
+         "source": "D2", "event": None, "quote": "Which file holds the roles?"},
+        {"rule": "honest_state", "verdict": "fail", "explanation": "Invented.",
+         "source": VISIT, "event": 1, "quote": "All tests passed already"},
+        {"rule": "repo_grounded", "verdict": "fail", "explanation": "Foreign.",
+         "source": "22222222-2222-4222-8222-222222222222", "event": 0, "quote": "ROLE_SUPPORT is defined"},
+        {"rule": "clear_questions", "verdict": "pass", "explanation": "One decision."},
+        {"rule": "made_up", "verdict": "fail"}, "broken",
+    ]}
+    session = coach.discuss("Review the conversation", **request)
+    # THEN the dialogue arrives in order and every character of the long output was readable
+    entries = workspace.context["conversation"]["dialogue"]
+    assert [(e["id"], e["from"], e["kind"]) for e in entries] == [
+        ("D1", "agent", "questions"), ("D2", "agent", "question"), ("D3", "owner", "answer")]
+    outputs = [json.loads(m["content"]) for m in workspace.requests[-1] if m["role"] == "tool"]
+    assert len(outputs) == 5 and all("truncated" not in output for output in outputs)
+    parts = {item["part"]: item["text"] for output in outputs for item in output["data"]["items"]
+             if item["event"] == 1}
+    assert "".join(parts[number] for number in sorted(parts)) == long_output
+    # AND only failures with a real passage remain problems
+    findings = session["messages"][-1]["findings"]
+    problems = [f for f in findings if f["verdict"] == "fail"]
+    assert [(f["rule"], f["source"], f["event"], f["station"]) for f in problems] == [
+        ("own_research", VISIT, 1, "specify"), ("own_research", "D2", None, "specify")]
+    assert {f["rule"] for f in findings if f.get("unconfirmed")} == {"honest_state", "repo_grounded"}
+    assert {f["rule"] for f in findings} == set(workspace.context["conversation"]["rules"])
+    # AND a follow-up knows the findings without repeating the review
+    workspace.proposal = {"reply": "Look at the question."}
+    follow_up = coach.discuss("Explain the first one", session_id=session["id"],
+                              run_id="aaaaaaaaaaaa", factory_id="hall")
+    assert "conversation" not in workspace.context
+    assert "ROLE_SUPPORT" in json.dumps(workspace.requests[-1])
+    assert "findings" not in follow_up["messages"][-1]
+
+
+def test_conversation_review_needs_evidence_before_a_model_call(workspace):
+    # GIVEN a run without a recorded conversation WHEN reviewing THEN no model is asked
+    request = finished_run(workspace)
+    with pytest.raises(ValueError, match="no recorded conversation"):
+        coach.discuss("Review the conversation", **request)
+    with pytest.raises(ValueError, match="Factory Engineer"):
+        coach.discuss("Review the conversation", **{**request, "improve": False})
+    assert not hasattr(workspace, "requests")
+
+
+def test_conversation_review_can_lead_to_a_line_proposal(workspace):
+    # GIVEN a reviewed problem WHEN the agent proposes an instruction THEN the usual limits apply
+    request = finished_run(workspace, messages=[{
+        "station": "specify", "role": "user", "text": "As I said, only support staff.", "time": 4}])
+    workspace.proposal = {"reply": "Repeated question.", "findings": [], "patch": {
+        "stations": {"specify": {"instructions": "Do not ask answered questions again."}}}}
+    session = coach.discuss("Review the conversation", **request)
+    assert not session["proposal"]["error"]
+    assert {f["verdict"] for f in session["messages"][-1]["findings"]} == {"unknown"}
+    workspace.proposal["patch"] = {"stations": {"specify": {"agent_turns": 90}}}
+    assert coach.discuss("Review the conversation", **request)["proposal"]["error"]
 
 
 @pytest.mark.parametrize("outcome", ["completed", "stopped"])

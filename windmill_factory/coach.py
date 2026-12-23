@@ -20,6 +20,7 @@ from windmill_factory import (
     factories,
     model_registry,
     coach_context,
+    conversation_review as conversations,
 )
 
 SYSTEM = """You are the Startup Factory configuration adviser. Respond in {language}, concretely and briefly.
@@ -587,6 +588,7 @@ def discuss(
     initialize=False,
     improve=False,
     workflow=None,
+    conversation_review=False,
 ):
     with core.LOCK:
         process_scope = process_scope or "startup"
@@ -623,12 +625,16 @@ def discuss(
                         or session.get("run_id") != run_id or factory["project_id"] != run["project_id"]
                         or (session_id and not session.get("improve"))):
             raise ValueError("Start a separate improvement for the selected run and its original project.")
+        if conversation_review and not improve:
+            raise ValueError("Review a conversation in Factory Engineer for a completed or stopped run.")
         if initialize:
             if not factory_id or run_id or stage or not config.get("missing_files"):
                 raise ValueError("Initialization needs a connected startup with missing process files.")
         before = factory_config.parse(config["content"])
         original = json.dumps(session, sort_keys=True)
-        messages = [{"role": m["role"], "content": m["content"]} for m in session["messages"][-12:]] + [
+        messages = [{"role": m["role"], "content": m["content"] + (
+            "\n\nChecked findings: " + json.dumps(m["findings"], ensure_ascii=False) if m.get("findings") else "")}
+            for m in session["messages"][-12:]] + [
             {"role": "user", "content": scrub(message)}
         ]
         if run:
@@ -637,6 +643,8 @@ def discuss(
                 from . import engineer
 
                 supplied_context["engineer"] = engineer.diagnose(run_id)
+            if conversation_review:
+                supplied_context["conversation"], quotable = conversations.collect(run)
         else:
             project = core.get("projects", factory["project_id"]) if factory["project_id"] else None
             documents = {}
@@ -703,7 +711,9 @@ def discuss(
         )
     payload = {
         "messages": [
-            {"role": "system", "content": SYSTEM.replace("{language}", editable.get("language", "English"), 1)},
+            {"role": "system", "content": SYSTEM.replace(
+                "{language}", editable.get("language", "English"), 1)
+                + (conversations.PROMPT if conversation_review else "")},
             {
                 "role": "user",
                 "content": scrub(
@@ -800,9 +810,10 @@ def discuss(
         raise ValueError(
             "The agent did not provide a readable configuration proposal. Please try again."
         ) from None
+    findings = conversations.check(answer.get("findings"), quotable, scrub) if conversation_review else None
     return finish_proposal(answer, run, factory, config, editable, session, provider, identity, sources,
                            message, initialize, improve, process_scope, session_id, original,
-                           supplied_context["additional_checks"], details.get("effective", editable))
+                           supplied_context["additional_checks"], details.get("effective", editable), findings)
 
 
 def review_line(run_id, factory_id):
@@ -827,7 +838,8 @@ def review_line(run_id, factory_id):
 
 
 def finish_proposal(answer, run, factory, config, editable, session, provider, identity, sources,
-                    message, initialize, improve, process_scope, session_id, original, existing_checks, effective_before):
+                    message, initialize, improve, process_scope, session_id, original, existing_checks, effective_before,
+                    findings=None):
     from . import engineer
 
     scope = session.get("scope", "process")
@@ -986,6 +998,7 @@ def finish_proposal(answer, run, factory, config, editable, session, provider, i
                 "model": provider["model"],
                 "provider_name": provider["name"],
                 "sources": json.loads(scrub(json.dumps(sources))),
+                **({"findings": findings} if findings is not None else {}),
             },
         ],
         proposal=proposal,

@@ -7,6 +7,9 @@ import time
 from windmill_factory import budgets, core, recovery, spending, usage
 
 
+LIMIT = 40000
+
+
 def credentials(step, run):
     project = core.get("projects", run["project_id"]) or {}
     secrets = [
@@ -30,7 +33,7 @@ def record(step, run, messages, secrets=None):
         for secret in secrets:
             if secret:
                 value = value.replace(secret, "[Credentials hidden]")
-        return value[:40000]
+        return value[:LIMIT]
 
     protected = run.get("flow", {}).get("stations", {}).get(step["stage"], {}).get("tool_policy")
     events = []
@@ -112,14 +115,19 @@ def request(step, run, payload, *, write_workspace=None, remaining=None):
     return response
 
 
+def events(step):
+    """Recorded messages of one visit, or None when nothing was recorded."""
+    path = core.DATA / "jobs" / step["id"] / "session.json"
+    return json.loads(path.read_text())["events"] if path.exists() else None
+
+
 def read(step):
     run = core.get("runs", step["run_id"])
-    path = core.DATA / "jobs" / step["id"] / "session.json"
-    recorded = json.loads(path.read_text()) if path.exists() else {"events": []}
+    recorded = events(step)
     return {
         "step": core.public_step(step),
-        "events": recorded["events"],
-        "recorded": path.exists(),
+        "events": recorded or [],
+        "recorded": recorded is not None,
         "messages": [m for m in run["messages"] if m["station"] == step["stage"]],
         "human_request": core.human_request(run),
     }

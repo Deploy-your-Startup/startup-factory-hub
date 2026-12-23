@@ -60,7 +60,9 @@ function workshop(line,back) {
   if(!back) svg.querySelectorAll('.win').forEach(item=>item.remove());
   dressFloor(svg);
   if(!back) svg.querySelectorAll('.chim-f,.chim-r,.chim-t,.wall-t,.wall-r,.wall-f').forEach(item=>item.remove());
-  svg.querySelectorAll('.ys-cargo').forEach(item=>{if(!line.stations.some(s=>s.status==='running')) item.remove();});
+  // A single order already travels as the rocket. Crates stand for orders in the overview.
+  const carriesRocket=line.live&&line.liveStage;
+  if(carriesRocket||!line.stations.some(s=>s.status==='running'))svg.querySelectorAll('.ys-cargo').forEach(item=>item.remove());
   svg.querySelectorAll('.ys-scenery > .ys-crate,.star,.steam,.slab-t,.slab-r,.slab-s').forEach(item=>item.remove());
   svg.querySelectorAll('.hall-station').forEach(item=>{
     const station=line.stations[Number(item.dataset.site)];
@@ -78,7 +80,7 @@ function workshop(line,back) {
         <rect x="-47" y="-17" width="94" height="22" rx="4"/><text y="-2" text-anchor="middle">${label}</text>
       </g>`);
     }
-    if(station.role==='handoff'&&!(line.live&&line.liveStage)) {
+    if(station.role==='handoff'&&!carriesRocket) {
       const rocket=template.content.querySelector('.rocket .shell');
       const center=item.querySelector('.glow');
       rocket.querySelectorAll('.holo,.flame').forEach(n=>n.remove());
@@ -87,7 +89,7 @@ function workshop(line,back) {
     }
   });
   // Keep the run's workpiece in the same coordinates as the shared floor artwork.
-  if(line.live&&line.liveStage){
+  if(carriesRocket){
     const pallet=template.content.querySelector('[data-pallet]');
     if(pallet){
       const [x,y,width,height]=svg.getAttribute('viewBox').split(' ').map(Number);
