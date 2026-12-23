@@ -314,3 +314,84 @@ def test_validator_cannot_fail_open(tmp_path, body):
     assert result["status"] == "failed"
     assert "outputs" not in result and "output_station" not in result
     assert not list(tmp_path.iterdir())
+
+
+NOTE = "Opened the page at 390 and 1280 px. Both views were readable."
+
+
+@pytest.mark.parametrize(("answer", "expected"), [
+    # Notes beside an explicitly empty output do not reject the candidate.
+    ({"findings": [NOTE], "outputs": {"findings": []}}, "pass"),
+    # A structured finding contradicts the pass, wherever the reviewer put it.
+    ({"findings": [NOTE, FINDING], "outputs": {"findings": []}}, "revise"),
+    ({"findings": [{"problem": "Missing verdict"}], "outputs": {"findings": []}}, "revise"),
+    ({"findings": [NOTE], "outputs": {"findings": [FINDING]}}, "revise"),
+    ({"findings": [], "outputs": {"findings": ["Missing verdict"]}}, "revise"),
+    # Without the declared output, nothing says that the notes are harmless.
+    ({"findings": [NOTE], "outputs": {}}, "revise"),
+    ({"status": "revise", "findings": [NOTE], "outputs": {"findings": []}}, "revise"),
+])
+def test_review_notes_and_findings(tmp_path, answer, expected):
+    config = {
+        "stage": "review",
+        "outputs": {"findings": "array"},
+        "validate_outputs": "scripts.validate",
+        "workdir": str(tmp_path),
+        "harness": {"actions": {"scripts.validate": {"argv": ["validate"]}}},
+    }
+    result = {"status": "pass", "summary": "Reviewed.", **answer}
+    station_outputs.check(config, result, lambda argv: {"exit_code": 0, "output": "[]"})
+    assert result["status"] == expected
+    if expected == "pass":
+        # THEN the note stays readable and no correction is forwarded
+        assert result["summary"] == "Reviewed."
+        assert result["findings"] == [NOTE]
+        assert result["outputs"]["findings"] == []
+    else:
+        assert result["outputs"]["findings"]
+
+
+class NotingReviewer(Reviewer):
+    def model(self, messages):
+        response = super().model(messages)
+        if "content" in response and json.loads(messages[1]["content"])["station"] == "review":
+            result = {"status": "pass", "summary": "Accepted.", "findings": [NOTE],
+                      "outputs": {"decisions": ["ok"], "findings": []}}
+            response["content"] = json.dumps(result)
+        return response
+
+
+def test_review_with_notes_delivers(tmp_path):
+    # GIVEN a reviewer that passes the candidate and adds a general note
+    with local_workspace(tmp_path, NotingReviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        server.builds, server.reviews = [], []
+        project = connect_project(
+            tmp_path / "project",
+            "Review notes",
+            {
+                ".gitignore": "junit.xml\n",
+                "check.py": CHECK,
+                "validate.py": "print('[]')\n",
+                "review.md": "Review repair policy.",
+                "check.md": "Check repair policy.",
+                "factory-interface.yaml": """version: 1
+resources:
+  repair.review: {path: review.md}
+  repair.check: {path: check.md}
+actions:
+  checks.test: {argv: [python3, check.py], report: junit.xml}
+  scripts.validate: {argv: [python3, validate.py]}
+""",
+                "factory.yaml": LINE,
+            },
+            ["case.txt"],
+        )
+        run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
+        station = approve_order(run, env)
+        server.mode = "pass"
+        station("implement")
+        assert station("verify")["status"] == "pass"
+        # THEN the order reaches delivery without spending a rework round
+        assert station("review")["status"] == "pass"
+        assert station("result")["status"] == "pass"

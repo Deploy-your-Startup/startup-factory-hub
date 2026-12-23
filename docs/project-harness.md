@@ -166,5 +166,8 @@ file and prints one JSON array with no other output. Return exit code zero
 and an empty array for success, or objects containing nonempty strings
 `rule`, `file`, `problem` and `fix` for corrections. Keep the response below
 24,000 characters. Nonzero exit or invalid output stops delivery. The script
-cannot turn a rejecting review into a pass. Findings travel through the
+cannot turn a rejecting review into a pass. A reviewer that passes with an
+empty `outputs.findings` may add plain text notes in its own `findings`.
+They stay on the visit and request no changes. A structured entry there
+still requests changes. Findings travel through the
 configured rework transition and consume the normal retry budget.
