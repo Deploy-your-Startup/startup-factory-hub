@@ -1,5 +1,6 @@
 import {FEATURE,chooseLine,runLine} from './factory-lines.js';
 import {orderLimits,showOrderLimits,withRestartApproval} from './budgets.js';
+import {renderFindings} from './conversation-findings.js';
 import {renderCoachHall} from './coach-hall.js';
 import {initCoachModels,updateCoachModels,renderCoachModels,coachModelRequest} from './coach-models.js';
 export {updateCoachModels} from './coach-models.js';
@@ -24,13 +25,13 @@ export function mountFactoryCoach(host){
 
 const key=()=>target.improve?'factory-coach:engineer:'+target.runId:target.scope==='factory'?`factory-coach:factory:${target.factoryId}`+(target.workflow&&target.workflow!==FEATURE?':'+target.workflow:''):`factory-coach:${target.runId}:${target.stage}`;
 const draftKey=()=>session?'factory-coach:draft:'+session.id:key();
-const requestTarget=()=>target.scope==='factory'?{...(target.improve||session?.improve?{improve:true}:{}),factory_id:target.factoryId,...(target.workflow?{workflow:target.workflow}:{}),run_id:session?.improve?session.run_id:target.runId||null,stage:target.stage||null}:{run_id:target.runId,stage:target.stage};
+const requestTarget=()=>target.scope==='factory'?{...(target.improve||session?.improve?{improve:true}:{}),...(target.review&&!session?{conversation_review:true}:{}),factory_id:target.factoryId,...(target.workflow?{workflow:target.workflow}:{}),run_id:session?.improve?session.run_id:target.runId||null,stage:target.stage||null}:{run_id:target.runId,stage:target.stage};
 function renderDiff(value){
  $('coach-diff').replaceChildren(...value.split('\n').map(line=>node('span',line+'\n',line.startsWith('+')?'diff-added':line.startsWith('-')?'diff-removed':line.startsWith('@@')?'diff-location':'')));
 }
 function render(){
  const messages=$('coach-messages');const scrollHost=embedded&&$('factory-designer').dataset.conversation==='true'?messages.closest('.coach-workbench'):messages;const oldScroll=scrollHost.scrollTop;const signature=JSON.stringify([session?.messages||[],pendingMessage]);const changed=messages.dataset.signature!==signature;messages.dataset.signature=signature;const expandedSources=[...messages.querySelectorAll('.coach-sources')].map(e=>e.open);let sourceIndex=0;messages.replaceChildren();
- for(const m of session?.messages||[]){const e=node('article','','chat-message '+m.role);e.append(node('b',m.role==='user'?'You':'Factory agent'+(m.model?' · '+m.model:'')),node('p',m.content));if(m.sources?.length){const details=node('details','','coach-sources');details.open=expandedSources[sourceIndex++]||false;details.append(node('summary','Sources checked · '+m.sources.length));for(const source of m.sources){const names={repository_list:'Searched files',repository_search:'Searched code',repository_read:'Read file',repository_refresh:'Updated source revision',runs_list:'Orders and runs',run_read:'Run details',run_diff:'File changes',step_read:'Process history'};details.append(node('p',(names[source.action]||'Recherche')+(source.path?' · '+source.path:'')+(source.run_id?' · Run '+source.run_id:'')+(source.step_id?' · Process '+source.step_id:'')+(source.sha?' · '+source.sha.slice(0,12):'')+(source.error?' · '+source.error:'')));}e.append(details);}messages.append(e);}
+ for(const m of session?.messages||[]){const e=node('article','','chat-message '+m.role);e.append(node('b',m.role==='user'?'You':'Factory agent'+(m.model?' · '+m.model:'')),node('p',m.content));if(m.findings)e.append(renderFindings(m.findings,hooks.getContext().detail?.run.configuration?.flow?.stations));if(m.sources?.length){const details=node('details','','coach-sources');details.open=expandedSources[sourceIndex++]||false;details.append(node('summary','Sources checked · '+m.sources.length));for(const source of m.sources){const names={repository_list:'Searched files',repository_search:'Searched code',repository_read:'Read file',repository_refresh:'Updated source revision',runs_list:'Orders and runs',run_read:'Run details',run_diff:'File changes',step_read:'Process history'};details.append(node('p',(names[source.action]||'Recherche')+(source.path?' · '+source.path:'')+(source.run_id?' · Run '+source.run_id:'')+(source.step_id?' · Process '+source.step_id:'')+(source.sha?' · '+source.sha.slice(0,12):'')+(source.error?' · '+source.error:'')));}e.append(details);}messages.append(e);}
  if(pendingMessage){const e=node('article','','chat-message user');e.append(node('b','You'),node('p',pendingMessage));messages.append(e);
   const status=node('p','The factory agent is checking your request …','hint');status.setAttribute('role','status');messages.append(status);
  }else if(session?.proposal?.error){
@@ -194,7 +195,7 @@ export function initCoachUi(value){
   try{const run=await withRestartApproval(hooks.api,session.run_id,()=>hooks.api('/factory/coach/'+session.id+'/retry',{}));session.retry_run_id=run.id;await hooks.selectRun(run.id);$('factory-coach').close();hooks.toast('New planning attempt started. Implementation waits for your plan approval again.');}
   catch(error){$('coach-error').textContent=error.message;}finally{busy=false;render();}
  };
- $('coach-new').onclick=()=>{if(busy)return;saveDraft();sessionStorage.setItem(key(),'');session=null;initializing=false;$('coach-input').value=drafts.get(draftKey())||'';$('coach-error').textContent='';render();};
+ $('coach-new').onclick=()=>{if(busy)return;saveDraft();sessionStorage.setItem(key(),'');session=null;target.review=false;initializing=false;$('coach-input').value=drafts.get(draftKey())||'';$('coach-error').textContent='';render();};
  $('coach-manual').onclick=async()=>{if(busy)return;if(!embedded)$('factory-coach').close();if(hooks.getContext().activeFactoryId!==target.factoryId)await hooks.selectFactory(target.factoryId);hooks.openEditor(target.stage);};
  for(const button of document.querySelectorAll('[data-coach-prompt]'))button.onclick=()=>{$('coach-input').value=button.dataset.coachPrompt;$('coach-input').focus();};
 }
@@ -210,20 +211,22 @@ export async function openLineReview(run, saved) {
   factory.effective || factory.configuration, saved);
 }
 
-export async function openEngineer(run, findings) {
+export const openConversationReview=run=>openEngineer(run,[],true);
+
+export async function openEngineer(run, findings, review=false) {
  const {factory,detail}=hooks.getContext();
  if(busy||openingSaved||!factory||factory.id!==run.factory_id||detail?.run.id!==run.id){
   hooks.toast('Return to the selected run when the agent is available.');
   return;
  }
  saveDraft();
- target={scope:'factory',...targetOf(factory),factoryName:factory.name,runId:run.id,stage:null,improve:true};
+ target={scope:'factory',...targetOf(factory),factoryName:factory.name,runId:run.id,stage:null,improve:true,review};
  session=null;
  initializing=false;
  $('coach-title').textContent='Factory Engineer · '+factory.name;
  $('coach-context').textContent='Run '+run.id+' · Review the request and model before sending. Changes require approval.';
  $('coach-error').textContent='';
- $('coach-input').value=[
+ $('coach-input').value=review?'Review the recorded conversation of this run: questions, answers and agent sessions. Show the exact passage for every problem. If the line itself causes one, propose the smallest change.':[
   'Inspect the evidence for this run and the current project interface.',
   ...findings,
   'Propose the smallest justified patch to factory.yaml and, if needed, new named actions in factory-interface.yaml using existing project commands.',

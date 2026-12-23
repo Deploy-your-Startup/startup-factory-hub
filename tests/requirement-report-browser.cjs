@@ -62,6 +62,20 @@ async function exercise(browser, url, evidence, width) {
     await page.locator('#coach-input').waitFor();
     assert.match(await page.locator('#coach-input').inputValue(), /factory-interface.yaml/);
     await page.keyboard.press('Escape');
+    // WHEN the owner asks for a conversation review THEN only a confirmed passage counts as a problem.
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByRole('button', {name:'Review conversation'}).click();
+    assert.match(await page.locator('#coach-input').inputValue(), /recorded conversation/);
+    await page.locator('#coach-send').click();
+    const findings = page.getByRole('region', {name:'Conversation findings'});
+    await findings.getByRole('heading', {name:'1 problem with a confirmed passage'}).waitFor();
+    assert.equal(await findings.locator('blockquote').first().isVisible(), true);
+    await findings.locator('summary').click();
+    await findings.getByText('The cited passage was not found in the recording.').waitFor();
+    assert.ok(await page.locator('#factory-coach').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await findings.locator('h3').scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(evidence, 'conversation-' + width + '.png')});
+    await page.keyboard.press('Escape');
     const open = page.getByRole('button', {name:'Requirement evidence'});
     // WHEN the owner opens the report from the completed run
     await open.click();
