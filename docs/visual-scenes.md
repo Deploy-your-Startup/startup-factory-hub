@@ -51,6 +51,7 @@ the process is unchanged.
 
 The Hub checks the files and binds their hashes to the checked commit. For PRs it
 needs write access to a separate private repository (`evidence_repo` in the
-portfolio). Anyone who should see the images needs read access there. The
+portfolio). A project of another organization can name its own `evidence_repo` in its
+registry entry. Anyone who should see the images needs read access there. The
 selection can be inspected in the review. The check assesses neither the design
 nor whether the scenes cover the requirements completely.

@@ -125,6 +125,15 @@ def test_archive_keeps_attempts_and_evidence_and_does_not_hide_retries(records):
     assert not core.get('runs', 'run3').get('archived')
 
 
+@pytest.mark.parametrize('closed', [True, False])
+def test_archives_a_completed_order_only_after_its_pull_request_was_closed(records, monkeypatch, closed):
+    run('run1', 'completed', flow={}, provider={}, pr_url='https://github.com/org/app/pull/1')
+    monkeypatch.setattr(actions.publication, '_request_action', lambda *_: 'Closed' if closed else 'Draft')
+    result = entry.call('archive_order', {'run_id': 'run1'})
+    assert bool(core.get('runs', 'run1').get('archived')) is closed
+    assert closed or 'closed pull requests' in result['error']['detail']
+
+
 @pytest.mark.parametrize('state', ['running', 'awaiting_approval', 'completed'])
 def test_cannot_archive_active_or_successful_orders(records, state):
     run('run1', state)

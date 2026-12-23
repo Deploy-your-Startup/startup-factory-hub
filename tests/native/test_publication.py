@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from windmill_factory import contracts, core, publication
+from windmill_factory import contracts, core, plan_artifacts, publication
 
 
 def test_overrides():
@@ -262,3 +262,61 @@ def test_ci_requires_current_head_and_every_named_workflow(result):
         assert status() == "passed"
         head["sha"] = "replacement"
         assert status() == "changed"
+
+
+def test_author_sees_the_change_and_only_declared_plan_files(tmp_path, monkeypatch):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    core.git(repo, "init", "-q")
+    identity = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
+
+    def commit(message):
+        core.git(repo, "add", "-A")
+        core.git(repo, *identity, "commit", "-qm", message)
+        return core.git(repo, "rev-parse", "HEAD")
+
+    (repo / ".github").mkdir()
+    (repo / ".github/pull_request_template.md").write_text("## Problem\n## Solution\n")
+    (repo / "app.txt").write_text("old\n")
+    base = commit("base")
+    (repo / "app.txt").write_text("partner tabs\n")
+    sha = commit("change")
+    stations = {
+        "specify": {"role": "specify", "outputs": {
+            "proposal": {"type": "file", "path": "proposal.md"}, "tasks": {"type": "file", "path": "tasks.md"}}},
+        "result": {"role": "result", "kind": "agent", "operation": "handoff", "inputs": ["specify.proposal"]},
+    }
+    run = {"base_sha": base, "flow": {"stations": stations}, "artifact_store": {}, "plan_snapshot": {"revision": "r"}}
+    monkeypatch.setattr(
+        plan_artifacts.artifact_store, "read", lambda snapshot: {"proposal.md": "Stores are hard to find", "tasks.md": "1. Do it"})
+    candidate = {"sha": sha, "title": "Update project", "summary": "Verified project changes.", "checks": ["checks.test"]}
+
+    def author(station):
+        config = {"stage": "result", "workdir": str(repo), "context": {"inputs": {}}}
+        publication.author(config, repo, run, candidate, station)
+        with plan_artifacts.inputs(config, run, station):
+            pass
+        return config["context"]
+
+    context = author(stations["result"])
+    assert "+partner tabs" in context["diff"] and "diff_truncated" not in context
+    assert context["plan"] == {"proposal.md": "Stores are hard to find"}
+    assert "## Problem" in context["guidance"][".github/pull_request_template.md"]
+    # Private planning stays out unless the line asks for it.
+    assert "plan" not in author(dict(stations["result"], inputs=[]))
+    monkeypatch.setattr(publication, "DIFF_LIMIT", 10)
+    context = author(stations["result"])
+    assert len(context["diff"]) == 10 and context["diff_truncated"]
+
+
+@pytest.mark.parametrize("kind", ["agent", "script"])
+def test_only_a_writing_handoff_reads_the_plan(kind):
+    stations = {
+        "specify": {"role": "specify", "outputs": {"proposal": {"type": "file", "path": "proposal.md"}}},
+        "result": {"role": "result", "kind": kind, "inputs": ["specify.proposal"]},
+    }
+    if kind == "agent":
+        plan_artifacts.validate(stations)
+    else:
+        with pytest.raises(ValueError, match="Invalid planning output consumer"):
+            plan_artifacts.validate(stations)

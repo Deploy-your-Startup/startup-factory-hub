@@ -245,3 +245,14 @@ def test_review_only_sees_opted_in_verified_images(case):
         visual_review.review_input(harness, evidence | {"delivery": {"sha": sha, "screenshots": {}}})
     with pytest.raises(ValueError):
         visual_review.review_input(harness, evidence | {"delivery": evidence["delivery"] | {"sha": "a" * 40}})
+
+
+def test_a_project_can_use_its_own_image_storage(tmp_path, monkeypatch):
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    target = tmp_path / "review-evidence.json"
+    target.write_text(json.dumps({"evidence_repo": "team/private-reviews", "projects": {"client/app": "client/images"}}))
+    assert visual_review.evidence_repo("Client/App") == "client/images"
+    assert visual_review.evidence_repo("team/app") == "team/private-reviews"
+    target.write_text(json.dumps({"evidence_repo": None, "projects": {"client/app": "client/images"}}))
+    with pytest.raises(ValueError):
+        visual_review.evidence_repo("team/app")

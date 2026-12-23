@@ -195,9 +195,11 @@ def main():
         raise ValueError("Multiple registry entries refer to the same GitHub repository")
     with core.store.FileLock(data / "portfolio-onboard.lock"):
         target = data / "review-evidence.json"
-        if catalog.get("evidence_repo"):
+        own = {url(row["repo"]).lower().removeprefix("https://github.com/").removesuffix(".git"): row["evidence_repo"]
+               for row in entries if row.get("evidence_repo")}
+        if catalog.get("evidence_repo") or own:
             with tempfile.NamedTemporaryFile(mode="w", dir=data, delete=False) as pending:
-                json.dump({"evidence_repo": catalog["evidence_repo"]}, pending)
+                json.dump({"evidence_repo": catalog.get("evidence_repo"), "projects": own}, pending)
             os.replace(pending.name, target)
         else:
             target.unlink(missing_ok=True)

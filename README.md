@@ -386,6 +386,21 @@ workflows:
 | `branch` | Push the checked branch, without a PR |
 | `pull_request` | Push the branch and open a GitHub PR |
 
+Let an agent write the title and description. It reads the pull request template, the
+Git conventions, `AGENTS.md` and the delivered diff. It has no tools and cannot push.
+Bind planning files only if their content may be paraphrased in the pull request:
+
+```yaml
+result:
+  kind: agent
+  label: Write and open the pull request
+  inputs: [specify.proposal]
+  instructions: Fill in every section of the pull request template.
+  on: {pass: complete, failed: stop}
+```
+
+With `kind: script` and private planning files the title stays the generic "Update project".
+
 With `automatic: false` you start an external publication manually from the result.
 For local Git sources, pushing the branch stays manual. The modes `none` and
 `local` do not allow a push there either. The choice applies to new attempts.
