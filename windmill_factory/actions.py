@@ -897,6 +897,7 @@ def edit_factory_config(value: FactoryEdit, factory_id: str | None = None, workf
 class CoachRequest(BaseModel):
     line_review: StrictBool = False
     improve: StrictBool = False
+    conversation_review: StrictBool = False
     initialize: StrictBool = False
     process_scope: str | None = None
     run_id: str | None = None
