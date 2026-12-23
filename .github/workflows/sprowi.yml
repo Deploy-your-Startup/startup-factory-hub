@@ -44,6 +44,15 @@ jobs:
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/status-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/product-review-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/claude-code-browser.cjs
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Back up a synthetic Hub and restore it into an empty one
+        run: bash scripts/test-backup.sh
   gate-resume:
     runs-on: ubuntu-latest
     timeout-minutes: 20
