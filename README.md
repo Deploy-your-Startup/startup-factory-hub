@@ -77,7 +77,7 @@ python3 scripts/start-compose.py
 
 On first start, Docker compiles Windmill v1.910.0 from the source revision pinned in [Windmill.Dockerfile](Windmill.Dockerfile) and verified by Git checksum. The first build can take longer and needs space for the Rust dependencies. The server and both workers use the same build result. Once the public package is available for both architectures, `WINDMILL_DIST` in [compose.yaml](compose.yaml) can be set to its immutable GHCR digest.
 
-Before upgrading an existing installation, finish running orders, back up PostgreSQL and the local Factory data directory and test the restore. The server migrates the database on start. To return to the previous version, restore the matching data.
+Before upgrading an existing installation, finish running orders and [make a backup](docs/backup.md). The server migrates the database on start. To return to the previous version, restore the matching data.
 
 We build without Enterprise features. The binary is licensed under the AGPLv3. The [sources and build instructions](WINDMILL-SOURCE.md) are freely available. License texts and notices are in `/usr/share/doc/windmill/`.
 

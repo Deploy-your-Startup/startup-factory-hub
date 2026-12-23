@@ -59,7 +59,7 @@ subprocess.run(
     cwd=root,
     check=True,
 )
-subprocess.run(command + ["up", "--build", "-d", "ui"], check=True)
+subprocess.run(command + ["up", "--build", "-d", "ui", "backup"], check=True)
 # A host process owns Docker. Never expose the host socket to Windmill or to project commands.
 workers = subprocess.check_output(command + ["ps", "-q", "worker"], text=True).splitlines()
 container = workers[0]
