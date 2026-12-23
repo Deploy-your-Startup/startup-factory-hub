@@ -121,6 +121,9 @@ def diagnose(run_id):
         findings.append("Check missing test references and assertions for the unresolved scenarios.")
     if current["policy_denials"] or current["owner_denials"]:
         findings.append("Inspect denied requests and document available actions without broadening access.")
+    for failure in run.get("ci_failures", []):
+        findings.append("GitHub CI failed although this line's checks and review passed: "
+                        + ("; ".join(failure["problems"]) or "see the pull request") + ". Propose the missing check.")
     if current["rework"]:
         findings.append("Trace rework to the first missed requirement and propose an earlier check.")
     benchmark = benchmarks.report(run, current, previous, parent, rows, measure)

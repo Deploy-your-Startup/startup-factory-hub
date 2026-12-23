@@ -1,5 +1,6 @@
 """Execute pinned Windmill steps and validate transitions against the saved graph."""
 
+import copy
 import hashlib
 import json
 import re
@@ -238,59 +239,94 @@ def _advance(run_id, stage):
             raise ValueError("A valid station visit is missing for the transition.")
         result = visit["result"]
         status = result["status"]
-        station = graph["stations"][stage]
-        target = station["next"].get(status)
-        if target is None:
-            raise ValueError("Invalid process result.")
-        reason = None
-        quota = station.get("retry", {}).get(status)
-        edge_limit = station.get("retry_limits", {}).get(status)
-        if edge_limit is not None:
-            # Count successful returns on this exact edge of the pinned graph.
-            consumed = sum(
-                edge["source"] == stage and edge["outcome"] == status and edge["target"] == target
-                for edge in transitions
-            )
-        if result.get("error_kind") == "environment":
-            target = "stop"
-        elif edge_limit is not None and consumed >= edge_limit:
-            target = "stop"
-            reason = f"{stage}: Return limit reached for {status}."
-        elif quota:
-            used = run["transition_limits"].get(quota, 0)
-            limit = graph["limits"][quota]
-            counter = graph.get("retry_counters", {}).get(quota)
-            if used >= limit or (counter and run[counter] >= limit):
-                target = "stop"
-                reason = graph.get("retry_labels", {}).get(quota, "The limit for the return path has been reached.")
-            else:
-                run["transition_limits"][quota] = used + 1
-                if quota == "rework" and graph["stations"][target].get("operation") == "build":
-                    run["rework"] += 1
-        transition = {
-            "job_id": job_id, "visit_id": visit["id"], "source": stage, "outcome": status,
-            "target": target, "time": time.time(),
-        }
-        if quota:
-            transition["remaining"] = max(
-                0, graph["limits"][quota] - max(
-                    run["transition_limits"].get(quota, 0),
-                    run.get(graph.get("retry_counters", {}).get(quota), 0),
-                )
-            )
-            if edge_limit is not None:
-                available = edge_limit - consumed - int(target != "stop")
-                transition["remaining"] = max(0, min(available, transition["remaining"]))
+        target, reason = route(run, visit, status, job_id)
         if target == "stop":
             mark_stopped(run, reason or result["summary"], finished=time.time())
         elif target == "complete":
             run.update(state="completed", step=None, finished=run.get("finished", time.time()))
         run["cursor"] = target
-        transitions.append(transition)
+        transition = transitions[-1]
         core.put("runs", run_id, run)
         if target == "complete":
             backend_for(graph).on_complete(run, visit)
         return transition
+
+
+def route(run, visit, status, job_id):
+    """Take one edge of the pinned graph and count it against its limits."""
+    graph, stage, transitions = run["flow"], visit["stage"], run["transitions"]
+    station = graph["stations"][stage]
+    target = station["next"].get(status)
+    if target is None:
+        raise ValueError("Invalid process result.")
+    reason = None
+    quota = station.get("retry", {}).get(status)
+    edge_limit = station.get("retry_limits", {}).get(status)
+    if edge_limit is not None:
+        # Count successful returns on this exact edge of the pinned graph.
+        consumed = sum(
+            edge["source"] == stage and edge["outcome"] == status and edge["target"] == target
+            for edge in transitions
+        )
+    if visit["result"].get("error_kind") == "environment":
+        target = "stop"
+    elif edge_limit is not None and consumed >= edge_limit:
+        target = "stop"
+        reason = f"{stage}: Return limit reached for {status}."
+    elif quota:
+        used = run["transition_limits"].get(quota, 0)
+        limit = graph["limits"][quota]
+        counter = graph.get("retry_counters", {}).get(quota)
+        if used >= limit or (counter and run[counter] >= limit):
+            target = "stop"
+            reason = graph.get("retry_labels", {}).get(quota, "The limit for the return path has been reached.")
+        else:
+            run["transition_limits"][quota] = used + 1
+            if quota == "rework" and graph["stations"][target].get("operation") == "build":
+                run["rework"] += 1
+    transition = {
+        "job_id": job_id, "visit_id": visit["id"], "source": stage, "outcome": status,
+        "target": target, "time": time.time(),
+    }
+    if quota:
+        transition["remaining"] = max(
+            0, graph["limits"][quota] - max(
+                run["transition_limits"].get(quota, 0),
+                run.get(graph.get("retry_counters", {}).get(quota), 0),
+            )
+        )
+        if edge_limit is not None:
+            available = edge_limit - consumed - int(target != "stop")
+            transition["remaining"] = max(0, min(available, transition["remaining"]))
+    transitions.append(transition)
+    return target, reason
+
+
+def return_ci(run_id, findings):
+    """Send red CI back along the declared edge. Without a remaining round the published result stays as it is."""
+    with core.LOCK:
+        run = require_flow(run_id)
+        visit = core.get("steps", run["history"][-1])
+        station = run["flow"]["stations"][visit["stage"]]
+        if (
+            "ci_failed" not in station["next"] or run["state"] != "completed" or run["cursor"] != "complete"
+            or run.get("product_review") or run.get("archived") or core.order_attempts(run)[-1]["id"] != run_id
+        ):
+            return False
+        before = copy.deepcopy(run)
+        target, reason = route(run, visit, "ci_failed", os.environ["WM_JOB_ID"])
+        if target == "stop":
+            before["publish_error"] += " " + (reason or "The line ends here.")
+            core.put("runs", run_id, before)
+            return False
+        summary = "GitHub CI failed on the published revision: " + "; ".join(item["problem"] for item in findings)
+        run.update(state="running", cursor=target, step=None, published=False, replaces=run["delivery"]["sha"],
+                   previous={"status": "ci_failed", "summary": summary[:2000], "findings": findings})
+        for key in ("finished", "publish_error", "check_input", "release_decision"):
+            run.pop(key, None)
+        run["messages"].append({"station": visit["stage"], "text": summary[:2000], "time": time.time()})
+        core.put("runs", run_id, run)
+        return True
 
 
 def prepare_gate(run_id, kind, station=None):

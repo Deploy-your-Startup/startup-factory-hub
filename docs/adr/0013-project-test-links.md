@@ -25,6 +25,19 @@ A check in `factory-interface.yaml` can describe its tests: `files`, `scenario` 
 Without `tests`, the previous Python rule stays the default. Existing startups and saved
 reports do not change.
 
+## Required scenarios
+
+Added on 23 December 2026. With `require_scenarios: true` the final check station
+compares the approved plan with the test reports of its checks. A scenario without an
+executed, passing test sends the order to the `failed` route with the missing IDs. The
+default stays off.
+
+- The plan names an ID in the heading (`### Scenario: SEARCH-EMPTY — Notice`) or in a
+  comment directly below it (`<!-- id: search/results/empty -->`).
+- IDs can have up to eight segments separated by `/` and 160 characters.
+- A plan without IDs stops the order, because rework cannot change an approved plan.
+- The comparison proves that a named test ran. Review still judges what it asserts.
+
 ## Limits
 
 - The ID must appear literally in the source. Names built at runtime are not found.

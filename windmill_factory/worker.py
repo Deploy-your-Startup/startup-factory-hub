@@ -325,6 +325,10 @@ def execute_agent(config, model_request):
             result = agent_result(json.loads(content))
             if runtime.access:
                 result["harness_events"] = runtime.events
+            check = config.get("check_result")
+            if check and result["status"] == "pass" and turn + 1 < config["max_turns"] and (found := check(result)):
+                messages.append({"role": "user", "content": "Correct this and return the complete JSON again: " + " ".join(found)})
+                continue
             return result
         if offset and not 0 < offset <= len(calls):
             raise ValueError("Invalid pending tool position.")

@@ -108,7 +108,7 @@ def forward(config, result):
             if key in received:
                 values[key] = received[key]
             elif key == "findings":
-                values[key] = []
+                values[key] = result.get("findings") or []
             else:
                 raise ValueError(f"Missing incoming output {key}.")
     elif "findings" in config["outputs"]:

@@ -4,9 +4,9 @@ import re
 
 TERMINALS = {"stop", "complete"}
 ACTIONS = {
-    "agent": {"pass", "failed", "revise", "questions"},
+    "agent": {"pass", "failed", "revise", "questions", "ci_failed"},
     "human": {"approve", "revise", "reject"},
-    "script": {"pass", "failed"},
+    "script": {"pass", "failed", "ci_failed"},
 }
 
 

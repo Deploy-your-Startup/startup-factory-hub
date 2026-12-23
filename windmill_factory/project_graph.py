@@ -152,6 +152,8 @@ def compile_graph(source):
             required and primary
         ):
             required.append(key)
+        if "ci_failed" in node["next"] and (operation != "handoff" or not policy.get("ci")):
+            raise ValueError(f"{key}: ci_failed needs the delivery station and publish.ci.")
         advance = "approve" if kind == "human" else "pass"
         if node["next"][advance] in line.TERMINALS:
             primary = False

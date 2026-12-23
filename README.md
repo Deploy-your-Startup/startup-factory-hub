@@ -470,11 +470,12 @@ publish:
   target: main
   body: $summary
   ci: [Tests, Browser]
+  title_types: [feat, fix, docs, chore]
 stations:
   publish:
     role: result
     kind: agent
-    on: {pass: complete, failed: stop}
+    on: {pass: complete, ci_failed: rework, failed: stop}
 ```
 
 The agent writes the title and description from repository guidance, the
@@ -483,6 +484,20 @@ commit. With `ci` configured, Windmill runs push and CI as separate jobs using
 the connected project's token. Grant Actions read access. Enter exact workflow
 names. Missing runs time out after 30 minutes. Failed workflows, changed heads
 and unavailable checks never count as a pass.
+
+The Hub checks the text before it opens the PR. Every heading of the project's
+pull request template must be filled in. Sections with checkboxes always come
+from the template, unticked. `title_types` requires a title such as
+`feat(ABC-1): add search`. The author gets each problem back and can correct it.
+Text that still breaks a rule stops the line without a PR.
+
+`ci_failed` is optional and needs `ci`. When all listed workflows have finished
+and at least one failed, the names of the failed jobs and steps go to that
+station. The line then builds, checks and reviews again and updates the same PR.
+Each return counts against `limits.rework`. Without a round left, or after a
+cancelled workflow, the PR stays open with a message. The Hub replaces only the
+commit it published itself. A commit by someone else blocks the update. The
+Factory Engineer reports every failure that the line's own checks missed.
 
 Earlier Hub configurations remain saved but no longer take precedence for
 connected repositories. In the YAML editor they can be loaded as a draft and

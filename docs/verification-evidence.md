@@ -62,6 +62,10 @@ searches the declared files in the checked commit for the same text:
 Builders and reviewers receive this convention in their instructions. Without `tests`, the
 rule for Python source coordinates above applies. See [ADR 0013](adr/0013-project-test-links.md).
 
+Set `require_scenarios: true` on the final check station to make this link mandatory. The
+station then fails with the missing IDs if an approved scenario has no executed, passing
+test.
+
 The revision of a delivery candidate differs from the internal commit of the station visit. The handoff requires
 the complete list of successful actions for the delivery commit and the current history of checks and reviews. An
 earlier attempt stays visible as its own run.

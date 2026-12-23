@@ -20,7 +20,7 @@ function stations(graph, entries, portfolio) {
   return Array.from(ordered, ([id,s]) => ({
     id, label:labelOf(s) || id, short:s.display?.short || labelOf(s) || id,
     icon:s.display?.icon, kind:s.kind || s.crew, crew:s.crew, uses:s.uses, role:s.role,
-    advance:s.advance || Object.keys(s.on || {}).find(k=>!['failed','revise','reject','questions'].includes(k)),
+    advance:s.advance || Object.keys(s.on || {}).find(k=>!['failed','revise','reject','questions','ci_failed'].includes(k)),
     status:entries.find(e=>isOpen(e) && e.stageId===id)?.status,
     next:s.next || Object.fromEntries(Object.entries(s.on || {}).map(([k,v])=>[k,v.to])),
     active:entries.some(e=>isOpen(e) && e.stageId===id)
