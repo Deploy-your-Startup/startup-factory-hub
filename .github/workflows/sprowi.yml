@@ -26,7 +26,7 @@ jobs:
             tests/native/test_process_files.py tests/native/test_coach_contracts.py tests/native/test_visual*.py \
             tests/native/test_contracts.py tests/native/test_project_harness.py tests/native/test_worker.py tests/native/test_monitoring.py \
             tests/native/test_engine_graph.py tests/native/test_product_measurement.py tests/native/test_verification_evidence.py \
-            tests/native/test_candidate_merge.py tests/native/test_linked_lines.py tests/native/test_publication.py tests/native/test_ci_return.py tests/native/test_required_scenarios.py \
+            tests/native/test_candidate_merge.py tests/native/test_linked_lines.py tests/native/test_publication.py tests/native/test_ci_return.py tests/native/test_delivery_settings.py tests/native/test_required_scenarios.py \
             tests/native/test_release_check.py tests/native/test_release_routing.py tests/native/test_manual_routes.py tests/native/test_station_routing.py tests/native/test_station_outputs.py tests/native/test_plan_artifacts.py tests/native/test_project_graph.py \
             tests/native/test_source_integration.py tests/native/test_named_workflows.py tests/native/test_experiment_handoff.py \
             tests/native/test_requirement_evaluation.py tests/native/test_review_comparison.py tests/native/test_claude_code.py tests/native/test_tool_*.py \
@@ -40,6 +40,7 @@ jobs:
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-runs-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-lines-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/workspace-controls-browser.cjs
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/delivery-settings-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/monitoring-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/status-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/product-review-browser.cjs

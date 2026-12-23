@@ -422,6 +422,14 @@ For local Git sources, pushing the branch stays manual. The modes `none` and
 `local` do not allow a push there either. The choice applies to new attempts.
 “Project & YAML” in the designer shows the effective delivery.
 
+Change these settings in the designer under **Factory properties → Delivery** or on the
+delivery station. The form covers mode, target branch, draft, start, planning documents,
+the author of the pull request text and its instructions, `title_types`, `ci`, `ci_failed`
+and `require_scenarios`. It offers only what the line supports and explains the rest. You
+review the diff of `factory.yaml` before it is saved. Comments and formatting around the
+changed values stay. Edit `branch_prefix`, `commit_prefix`, `body`, `notes_resource`,
+`preview_resource`, `on_accept`, `on_reject` and new stations in the YAML.
+
 Every startup has its own `factory.yaml` and `factory-interface.yaml`.
 The Startup Factory repository contains the project registry and tooling, not a
 shared process file. The chat and the designer read only the process from the

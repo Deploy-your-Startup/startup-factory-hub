@@ -274,6 +274,18 @@ def overlay(raw, base, workflow=None):
     return factory_config.validate_flow(flow)
 
 
+def scenarios_blocked(stations, actions):
+    """Explain why this line cannot compare approved scenarios with executed tests."""
+    roles = {node.get("role", name): node for name, node in stations.items()}
+    files = roles.get("specify", {}).get("outputs", {}).values()
+    if "approval" not in roles or not any(isinstance(kind, dict) for kind in files):
+        return "require_scenarios needs an approved plan with declared files."
+    verify = roles.get("verify", {})
+    if not any("report" in actions.get(key, {}) for key in verify.get("setup", []) + verify.get("checks", [])):
+        return "require_scenarios needs a check with a report."
+    return None
+
+
 def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants=None, workflow=None):
     ref = sha
     if preview and not core.git(repo, "ls-tree", sha, "--", INTERFACE, LEGACY_INTERFACE):
@@ -456,12 +468,8 @@ def resolve(repo, sha, base, preview=None, portfolio=None, *, local_skill_grants
             if key not in harness["actions"]:
                 raise ValueError(f"{stage} needs the missing action {key} in {INTERFACE}.")
     if (flow["stations"].get(primary_check) or {}).get("require_scenarios"):
-        roles = {node.get("role", name): node for name, node in flow["stations"].items()}
-        files = roles.get("specify", {}).get("outputs", {}).values()
-        if "approval" not in roles or not any(isinstance(kind, dict) for kind in files):
-            raise ValueError(f"{primary_check}: require_scenarios needs an approved plan with declared files.")
-        if not any("report" in harness["actions"][key] for key in station_actions[primary_check]):
-            raise ValueError(f"{primary_check}: require_scenarios needs a check with a report.")
+        if problem := scenarios_blocked(flow["stations"], harness["actions"]):
+            raise ValueError(f"{primary_check}: {problem}")
     unused = [
         key for key, action in harness["actions"].items()
         if key.startswith("checks.") and key not in ids and not (key in check_catalog and action.get("selectable"))

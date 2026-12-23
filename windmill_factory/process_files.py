@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from . import blueprint, core, contracts, factory_config, feature_layout, local_skills, project_registry, store
+from . import blueprint, core, contracts, factory_config, feature_layout, local_skills, project_registry, store, yaml_patch
 
 
 def connection(factory_id, scope):
@@ -181,12 +181,19 @@ def patch_document(raw, before, after):
         # Preserve other lines and the delivery workflows they share. Replace the rest as a unit.
         shared = set().union(*(blueprint.closure(workflows, name)
                                for name in blueprint.lines(workflows) if name != workflow))
+        kept = copy.deepcopy(workflows)
         for key in (before.get("routing") or {}).get("workflows", {}):
             if key not in shared:
-                workflows.pop(key, None)
+                kept.pop(key, None)
         if workflow == blueprint.DEFAULT:
-            workflows.pop("integration", None)
-        updated = blueprint.write(after, workflows)
+            kept.pop("integration", None)
+        updated = blueprint.write(after, copy.deepcopy(kept))
+        if before.get("explicit"):
+            # Write only the edited values, so comments and formatting of the project file survive.
+            defaults = factory_config.parse(core.CONFIG_PATH.read_text())
+            edited = yaml_patch.patch(raw, yaml_patch.merge(document, blueprint.write(before, kept), updated))
+            if contracts.overlay(edited, defaults, workflow) == contracts.overlay(dump(updated), defaults, workflow):
+                return edited
         return dump(updated)
     if before.get("integration_workflow") != after.get("integration_workflow"):
         if after.get("integration_workflow"):
@@ -277,7 +284,7 @@ def patch_document(raw, before, after):
         edited = label_edit(raw, document, key, after["stations"][key]["label"], workflow)
         if edited is not None:
             return edited
-    return dump(document)
+    return yaml_patch.patch(raw, document)
 
 
 def require_intact_lines(raw, updated, workflow, defaults):
