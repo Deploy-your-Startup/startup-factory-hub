@@ -5,7 +5,7 @@ from http.server import ThreadingHTTPServer
 
 import pytest
 
-from windmill_factory import actions, core, entry, store
+from windmill_factory import attachments, actions, core, entry, store
 from test_process_files import ProcessServices
 
 
@@ -67,8 +67,12 @@ def test_removes_all_attempts_and_process_chats_but_preserves_git_and_other_orde
     core.git(repo, 'add', '.')
     core.git(repo, '-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'Delivery')
     sha = core.git(repo, 'rev-parse', 'HEAD')
+    for order in ('order', 'other'):
+        attachments.folder(order).mkdir(parents=True)
+        (attachments.folder(order) / 'file').write_text('Screenshot')
     result = delete()
     assert result == {'data': {'deleted': 'order', 'run_ids': ['run1', 'run2']}}
+    assert not attachments.folder('order').exists() and attachments.folder('other').exists()
     assert [r['id'] for r in core.all_items('runs')] == ['run3']
     assert [s['id'] for s in core.all_items('steps')] == ['step-run3']
     assert not (chats / ('a'*32+'.json')).exists()

@@ -14,6 +14,8 @@ from compose_admin import bootstrap
 root = Path(__file__).resolve().parents[1]
 data = root / ".local/compose"
 data.mkdir(parents=True, mode=0o700, exist_ok=True)
+# Create it as the local user. Docker would create a missing mount as root.
+(data / "attachments/inbox").mkdir(parents=True, mode=0o700, exist_ok=True)
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--portfolio", "--sprowi-hub", dest="sprowi_hub", type=Path, help="Trusted portfolio workspace")
 parser.add_argument("--review-engine", default="")

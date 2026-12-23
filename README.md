@@ -131,6 +131,22 @@ The shared worker is the chosen trust boundary. Individual jobs have separate ch
 
 ## Using the Hub
 
+### Add files to an order
+
+Choose **Attach files** when you start an order, answer a question or request a plan
+change. You can also drop files or paste a screenshot. The Hub accepts every format,
+up to 50 MB per file, 20 files and 200 MB per order. Do not attach customer data or
+secrets: the files go to the model of each station.
+
+Every agent station can open the original files, including later attempts of the order.
+Up to eight PNG, JPEG, WebP or GIF images of at most 4 MB each are also shown directly to
+stations with Factory tools. An agent reads other formats with the programs in its environment and
+names each file it could not read. Attachments never enter the repository or the pull
+request by themselves. Deleting the order deletes its files.
+
+Uploads need the passwordless local Hub. A remote or managed installation does not
+offer them yet. See [ADR 0015](docs/adr/0015-order-attachments.md).
+
 ### When a station is interrupted
 
 Open the run status or **View process & reason**. After a technical stop, both

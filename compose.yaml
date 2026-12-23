@@ -86,6 +86,11 @@ services:
   ui:
     build: .
     ports: ["127.0.0.1:8787:8787"]
+    # Only new uploads. The interface never reads the files of an order.
+    environment:
+      FACTORY_UPLOAD_DIR: /attachments
+    volumes:
+      - ${FACTORY_DATA_DIR:?Run scripts/start-compose.py}/attachments/inbox:/attachments
     depends_on: [windmill]
     restart: unless-stopped
 volumes:

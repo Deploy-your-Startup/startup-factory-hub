@@ -13,7 +13,9 @@ import httpx
 from windmill_factory import (
     budgets,
     portfolio_storage,
+    attachments as order_files,
     core,
+    factories,
     feature_execution,
     flow,
     line,
@@ -432,7 +434,7 @@ def validate_decision(run, action, digest=None, feedback="", question_id=None, *
         raise ActionError(409, "This decision is not possible for the current revision.")
 
 
-def decide(run_id, action, **decision):
+def decide(run_id, action, *, attachments=None, **decision):
     with core.LOCK:
         run = require_run(run_id)
         if not run.get("windmill_job_id"):
@@ -458,9 +460,16 @@ def decide(run_id, action, **decision):
                 (core.DATA / "jobs" / run["budget_step"] / "budget-resume.json").unlink(missing_ok=True)
             return core.public_run(run)
         validate_decision(run, action, **decision)
+        if attachments and action not in {"reply", "revise"}:
+            raise ValueError("Add files to an answer or a requested change.")
+        added = order_files.check(attachments, run.get("attachments", ()))
         if run.get("tool_request") and run.get("tool_submitted") == run["gate_job_id"]:
             raise ActionError(409, "A decision has already been submitted for this tool.")
         store.resume_gate(run["gate_job_id"], {"action": action, **decision})
+        if added:
+            # The resumed flow waits for this lock, so its next visit already sees the files.
+            run["attachments"] = order_files.claim(factories.order_id(run), added, run.get("attachments", ()))
+            core.put("runs", run_id, run)
         if run.get("tool_request"):
             run["tool_submitted"] = run["gate_job_id"]
             core.put("runs", run_id, run)
@@ -705,11 +714,13 @@ def _execute_stage(run_id, stage, job_id):
                 checkpoint_path.unlink(missing_ok=True)
                 return response
 
-            result = worker.main(
-                config,
-                request,
-                script=script,
-            )
+            with order_files.provide(config, run, work.parent,
+                                     isolated=order_runner.enabled() or config["sandbox"]["enabled"]):
+                result = worker.main(
+                    config,
+                    request,
+                    script=script,
+                )
         except tool_gate.Pause as pause:
             portfolio_storage.save(tool_path, dict(binding=binding, request=pause.request, resume=config["resume"]))
             raise

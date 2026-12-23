@@ -1,5 +1,6 @@
 """Typed domain functions exposed as individual Windmill scripts, without HTTP routing."""
 
+from windmill_factory.attachments import Attachment
 from windmill_factory.channels import Conversation, exchange
 from windmill_factory.errors import ActionError as HTTPException
 
@@ -87,6 +88,7 @@ class NewRun(BaseModel):
     factory_id: str | None = None
     workflow: str | None = Field(default=None, max_length=48)
     task: str
+    attachments: list[Attachment] = Field(default=[], max_length=20)
 
 
 class PortfolioOrder(BaseModel):
@@ -111,6 +113,7 @@ class Decision(BaseModel):
     digest: str | None = None
     feedback: str = ""
     question_id: str | None = None
+    attachments: list[Attachment] = Field(default=[], max_length=20)
 
 
 def factory_view(factory, link=None, *, mirrored=False):
@@ -544,6 +547,7 @@ def new_run(value: ExperimentOrder | PortfolioOrder | NewRun):
         coach_session=value.coach_session,
         proposal_id=value.proposal_id,
         workflow=value.workflow,
+        attachments=value.attachments,
     )
 
 

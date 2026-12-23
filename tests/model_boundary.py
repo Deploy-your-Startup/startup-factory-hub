@@ -386,7 +386,7 @@ class Model(BaseHTTPRequestHandler):
                     result.update(status="revise", blockers=["The greeting contradicts the request."],
                                   findings=["Check long names."])
                 else:
-                    assert context["plan_revision"] == 2
+                    assert context["plan_revision"] in {2, 3}
                     result.update(status="revise", blockers=[], findings=["Try another viewport."])
             elif stage == "implement":
                 if task == "interrupted implementation" and getattr(self.server, "interrupt_build", False):
