@@ -8,7 +8,7 @@ from contextlib import contextmanager
 import pytest
 
 from test_verification_evidence import Boundaries, approve_order, local_workspace, project_at
-from windmill_factory import budgets, codex_client, codex_limits, core, entry, execution, factory_config, spending
+from windmill_factory import agent_session, budgets, codex_client, codex_limits, core, entry, execution, factory_config, spending
 
 
 class Metered(Boundaries):
@@ -119,6 +119,38 @@ def test_retry_keeps_usage_and_extension(tmp_path):
         core.allow_restart(third["id"])
         fourth = core.retry_run(third["id"])
         assert orders.work(fourth) == "budget_pause" and orders.server.calls == 3
+
+
+def test_native_session_pauses_before_its_first_call(tmp_path):
+    # GIVEN a station with its own agent session in an order that has already used its tokens
+    starts = []
+
+    def session(files, work, state, runner, cache, on_event, should_stop, writable):
+        starts.append(json.loads(files["request.json"]))
+        answer = {"status": "questions", "questions": ["Which view?"], "summary": "Choose a view."}
+        return {"type": "result", "result": answer}
+
+    with factory(tmp_path) as orders:
+        orders.env.setitem(agent_session.execute.__kwdefaults__, "run_container", session)
+        started = orders.start(budget_overrides={budgets.ORDER: {"max_tokens": 150}})
+        run = core.get("runs", started["id"])
+        run["flow"]["stations"]["specify"]["harness"] = {"type": "auto"}
+        run["station_providers"]["specify"]["protocol"] = "claude"
+        login = core.DATA / "claude/.credentials.json"
+        login.parent.mkdir()
+        login.write_text(json.dumps(
+            {"claudeAiOauth": {"accessToken": "synthetic", "expiresAt": (time.time() + 7200) * 1000}}
+        ))
+        core.put("runs", run["id"], run)
+        spending.record(run, {"id": "earlier", "started": time.time(), "total": 200, "state": "done"})
+        # WHEN the station starts THEN the order asks for a budget instead of failing.
+        assert orders.work(run) == "budget_pause" and not starts
+        gate = orders.pause(run)
+        # WHEN the owner extends the budget THEN the same visit begins its session with the full order.
+        orders.extend(run, gate, {budgets.ORDER: {"max_tokens": 900_000}})
+        assert orders.work(run) == "questions"
+        request, = starts
+        assert request["resume"] is None and "Maintain search" in request["prompt"]
 
 
 def test_retry_adopts_usage_from_before_the_ledger(tmp_path):

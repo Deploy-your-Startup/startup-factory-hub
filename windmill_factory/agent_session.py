@@ -459,8 +459,19 @@ def execute(config, runtime, *, step, run, station, seconds, run_container=conta
             record=lambda entry: spending.record(run, entry),
         )
 
+    def hold():
+        """Save what a later visit needs. A limit can be reached before the agent has a session."""
+        config["resume"] = {
+            "before": config["context"].get("before", []), "harness_events": runtime.events.copy(),
+            "session": dict(id=session, harness=harness, usage=cumulative, messages=transcript.messages),
+        }
+
     while True:
-        budgets.check(run)
+        try:
+            budgets.check(run)
+        except budgets.Pause:
+            hold()
+            raise
         access, usable = login(provider, lambda: renew(provider, measured))
         until = min(deadline, time.monotonic() + usable)
         ledger = Ledger(step, run, provider, cumulative)
@@ -511,10 +522,7 @@ def execute(config, runtime, *, step, run, station, seconds, run_container=conta
         if final["type"] == "error":
             fail(final["kind"])
         if reason == "budget":
-            config["resume"] = {
-                "before": config["context"].get("before", []), "harness_events": runtime.events.copy(),
-                "session": dict(id=session, harness=harness, usage=cumulative, messages=transcript.messages),
-            }
+            hold()
             raise budgets.Pause()
         if reason != "login":
             return {
