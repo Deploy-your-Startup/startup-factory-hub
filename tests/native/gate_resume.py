@@ -1,5 +1,6 @@
 """Exercise a real nested question and separate approval with the scoped Hub token."""
 
+import base64
 import io
 import json
 import os
@@ -18,12 +19,20 @@ class AttachmentModel(Model):
     """Read an attachment at the announced path while its station is waiting for the model."""
 
     def do_POST(self):
-        body = self.rfile.read(int(self.headers["Content-Length"]))
-        messages = json.loads(body).get("messages", [])
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        messages = payload.get("messages", [])
+        for message in messages:
+            if isinstance(message["content"], list):
+                # The scripted model works with text. Keep the images that a real model would see.
+                self.server.shown += [base64.b64decode(block["image_url"]["url"].split(",")[1])
+                                      for block in message["content"] if block["type"] == "image_url"]
+                message["content"] = message["content"][0]["text"]
         if len(messages) > 1 and messages[0]["role"] == "system":
             context = json.loads(messages[1]["content"])
             for entry in context.get("attachments", []):
                 self.server.read.append((context["station"], entry["name"], Path(entry["path"]).read_bytes()))
+        body = json.dumps(payload).encode()
+        self.headers.replace_header("Content-Length", str(len(body)))
         self.rfile = io.BytesIO(body)
         super().do_POST()
 
@@ -44,7 +53,7 @@ def main():
         WM_TOKEN=(data / "native-ui-token").read_text().strip(),
     )
     with ThreadingHTTPServer(("127.0.0.1", 0), AttachmentModel) as model:
-        model.read = []
+        model.read, model.shown = [], []
         threading.Thread(target=model.serve_forever, daemon=True).start()
         call(
             "connect_provider",
@@ -154,10 +163,15 @@ def main():
         assert ("specify", "new.pdf", b"%PDF new") in model.read
         print("PASS scoped reply resumes planning and keeps approval separate")
         other = connect(make_repo(folder, "direct"), folder.name + "-direct")
+        model.read.clear()
         subprocess.run(["node", "tests/native/channel-http.mjs", other], check=True, timeout=150, env={
             **os.environ, "PORT": "18787", "HOST": "127.0.0.1",
             "FACTORY_LOCAL_UI_KEY_FILE": str(data / "native-ui-token"),
+            "FACTORY_UPLOAD_DIR": str(data / "attachments/inbox"),
         })
+        # Files of a channel message reach the stations with their bytes, and the model sees the images.
+        assert model.shown and all(content.startswith(b"\x89PNG") for content in model.shown)
+        assert {name for _, name, content in model.read if content.startswith(b"\x89PNG")} == {"screen.png", "detail.png"}
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 import {createHmac, timingSafeEqual} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import {setTimeout as delay} from 'node:timers/promises';
+import {receive} from './uploads.mjs';
 
 function signature(key, data) {
   return createHmac('sha256', key).update('factory.channels.v1.' + data).digest();
@@ -14,18 +15,42 @@ export function issue(key, {factory, channel, actors, expires}) {
   return data + '.' + signature(key.trim(),data).toString('base64url');
 }
 
-export async function exchange(req, res, {localKeyFile, upstream, jobsBase}) {
-  const end = (status, data = {}) => {
-    res.writeHead(status, {'Content-Type':'application/json','Cache-Control':'no-store'});
-    res.end(JSON.stringify(data));
-  };
-  if (!localKeyFile || req.method !== 'POST' || req.headers.origin) return end(403);
+// The binding of a valid, unexpired capability. Anything else returns nothing.
+async function authorize(req, localKeyFile) {
+  if (!localKeyFile || req.method !== 'POST' || req.headers.origin) return;
+  const key = (await readFile(localKeyFile,'utf8')).trim();
+  const parts = /^Bearer ([\w-]+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
+  if (!key || !parts || !timingSafeEqual(signature(key,parts[1]),Buffer.from(parts[2],'base64url'))) return;
+  const policy = JSON.parse(Buffer.from(parts[1],'base64url'));
+  if (Date.now() < policy.expires) return {key,policy};
+}
+
+function reply(res, status, data = {}) {
+  // The rest of a refused body is not read. Close instead of reusing the connection.
+  if (status !== 200) res.setHeader('Connection','close');
+  res.writeHead(status, {'Content-Type':'application/json','Cache-Control':'no-store'});
+  res.end(JSON.stringify(data));
+}
+
+// Store one file for a later message of this binding. The body is the file itself.
+export async function attach(req, res, {localKeyFile, uploads}) {
   try {
-    const key = (await readFile(localKeyFile,'utf8')).trim();
-    const parts = /^Bearer ([\w-]+)\.([\w-]{43})$/.exec(req.headers.authorization || '');
-    if (!key || !parts || !timingSafeEqual(signature(key,parts[1]),Buffer.from(parts[2],'base64url')))
-      return end(403);
-    const policy = JSON.parse(Buffer.from(parts[1],'base64url'));
+    const access = await authorize(req,localKeyFile);
+    if (!access || req.headers['x-factory-channel'] !== access.policy.channel ||
+        !access.policy.actors.includes(req.headers['x-factory-actor'])) return reply(res,403);
+  } catch {
+    return reply(res,503);
+  }
+  if (!uploads) return reply(res,404,{detail:'This Hub does not accept files.'});
+  return receive(req,res,uploads);
+}
+
+export async function exchange(req, res, {localKeyFile, upstream, jobsBase}) {
+  const end = (status, data) => reply(res,status,data);
+  try {
+    const access = await authorize(req,localKeyFile);
+    if (!access) return end(403);
+    const {key,policy} = access;
     let body = '';
     req.setEncoding('utf8');
     for await (const chunk of req) {
@@ -33,8 +58,7 @@ export async function exchange(req, res, {localKeyFile, upstream, jobsBase}) {
       if (body.length > 64000) return end(413);
     }
     const value = JSON.parse(body);
-    if (Date.now() >= policy.expires || value.channel !== policy.channel ||
-        !policy.actors.includes(value.actor)) return end(403);
+    if (value.channel !== policy.channel || !policy.actors.includes(value.actor)) return end(403);
     value.factory = policy.factory;
     const signal = AbortSignal.timeout(90000);
     async function windmill(path, payload) {
@@ -55,6 +79,8 @@ export async function exchange(req, res, {localKeyFile, upstream, jobsBase}) {
       if (!job.success) return end(502);
       const result = job.result === 'WINDMILL_TOO_BIG'
         ? await windmill('/jobs_u/completed/get_result/'+id) : job.result;
+      // Only this status explains a file problem that the person in the channel can solve.
+      if (result.error?.status === 422) return end(422,{detail:result.error.detail});
       if (result.error) return end([400,404,409].includes(result.error.status) ? result.error.status : 400);
       return end(200,result.data);
     }

@@ -1,4 +1,4 @@
-import {exchange} from "./channel-api.mjs";
+import {attach, exchange} from "./channel-api.mjs";
 import {receive} from "./uploads.mjs";
 // Static files + transparent Windmill reverse proxy. No application state or job routing.
 import http from 'node:http';
@@ -66,6 +66,7 @@ const server = http.createServer(async (req,res) => {
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   if (!managed && pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
+  if (!managed && pathname === '/api/v1/conversations/attachments') return attach(req,res,{localKeyFile,uploads});
   if (pathname === '/api/v1/attachments') {
     if (!uploads || !localAccess || req.method !== 'POST' || req.url !== pathname ||
         req.headers['x-factory-local'] !== '1' || req.headers['sec-fetch-site'] !== 'same-origin' ||
