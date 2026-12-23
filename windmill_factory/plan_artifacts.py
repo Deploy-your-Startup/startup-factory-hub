@@ -53,7 +53,10 @@ def validate(stations):
             raise ValueError("Approval accepts only planning outputs.")
         if role in ("approval", "plan_review", "implement") and selected != outputs.keys():
             raise ValueError(f"{name}: Bind every planning output explicitly.")
-        if selected and role not in ("approval", "plan_review", "implement", "frontend", "review", "second_review", "agent"):
+        writer = role == "result" and node.get("kind") == "agent"
+        if selected and not writer and role not in (
+            "approval", "plan_review", "implement", "frontend", "review", "second_review", "agent"
+        ):
             raise ValueError(f"{name}: Invalid planning output consumer.")
 
 
@@ -120,6 +123,10 @@ def inputs(config, run, station):
     if outputs is None and "artifact_store" in run:
         outputs = {}
     if outputs is None:
+        yield
+        return
+    if station.get("operation") == "handoff":
+        # The pull request author has no tools. publication.author passes its declared files as text.
         yield
         return
     context = config["context"]

@@ -311,6 +311,9 @@ async function checkProcessLayout(page,state){
  const hull=['part-base','part-core','part-top'];
  assert.deepEqual(await paintedParts(),hull);
  assert.equal(await page.locator('#stations [data-station="implement"]').getAttribute('data-state'),'pending');
+ // The rocket is this order's workpiece, so no crates travel through it on the belt.
+ await page.locator('#factory-hall').screenshot({path:path.join(root,'.local/building-hall.png')});
+ assert.equal(await page.locator('#factory-hall .ys-cargo').count(),0);
 
  // WHEN the handoff completes THEN every piece is painted and actions have space.
  detail.steps=['verify','review','result'].map((stage,i)=>step(String(i+3),stage,'pass','Ready.'));

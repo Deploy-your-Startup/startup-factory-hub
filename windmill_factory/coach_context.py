@@ -31,7 +31,7 @@ TOOL = {
             "runs_list lists attempts newest first; run_read includes configuration, human answers and steps; "
             "run_diff shows changes for path (list changed_files via run_read first). "
             "run_read section=configuration reads the frozen factory YAML; summary returns paged attempts details. "
-            "step_read sections: summary, log, session. offset is a zero-based file/line/event/attempt offset. "
+            "step_read sections: summary, log, session. A long session event spans several parts. offset is a zero-based file/line/event/attempt offset. "
             "Use next_offset to continue. Secrets, binary files and symlink targets are not readable."
         ),
         "parameters": {
@@ -79,6 +79,22 @@ def page(items, offset, count=60):
         size += length
     end = offset + len(selected)
     return {"items": selected, "next_offset": end if end < len(items) else None, "total": len(items)}
+
+
+def event_parts(events, size=8000):
+    """Split long events so that every recorded character stays readable page by page."""
+    result = []
+    for number, event in enumerate(events):
+        text = event["text"]
+        parts = [text[i : i + size] for i in range(0, len(text), size)] or [""]
+        for index, part in enumerate(parts, 1):
+            row = {**event, "event": number, "text": part}
+            if len(parts) > 1:
+                row.update(part=index, parts=len(parts))
+            if len(text) >= sessions.LIMIT and index == len(parts):
+                row["note"] = "The recording stops here. The original output was longer."
+            result.append(row)
+    return result
 
 
 class Reader:
@@ -288,7 +304,7 @@ class Reader:
                 else:
                     result = {"items": [], "next_offset": None, "note": "No log available."}
             elif section == "session":
-                result = page(sessions.read(step)["events"], offset, 30)
+                result = page(event_parts(sessions.events(step) or []), offset, 30)
             elif section == "summary":
                 result = core.public_step(step)
             else:

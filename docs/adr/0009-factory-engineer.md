@@ -38,6 +38,18 @@ nothing about which acceptance scenarios its tests exercised.
    to the configured project branch. A stale base requires a new proposal.
    Prior runs retain their original configuration and evidence.
 
+## Conversation review
+
+Added on 23 December 2026. Counts cannot show that an agent asked for something the owner had
+already answered. The owner can therefore start a review of the recorded conversation.
+
+- It is a request in the existing Engineer chat, not a new action or service. Proposals keep
+  the same limits.
+- The rules are fixed in the Hub, so reviews of different runs stay comparable.
+- A model can invent evidence. A problem only counts when the Hub finds its quote in the
+  recording. The judgment itself stays with the owner.
+- It never runs on a timer, because every review costs tokens.
+
 ## How to judge an improvement
 
 For example, if review caught a missing permission check, inspect the test that

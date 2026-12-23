@@ -145,6 +145,28 @@ Coverage includes tests/native/test_coach_contracts.py (both files, failed
 permission changes and stale proposals), tests/native/tool_gate_live.py (real
 Windmill decisions) and tests/requirement-report-browser.cjs (mobile and desktop).
 
+### Reviewing the conversation
+
+The local analysis counts results. It does not read what was said. Choose **Review
+conversation** to have an agent check one run against fixed rules: clear questions,
+listening to the owner, own research, consistent findings, honest reports, fit with the
+repository and the plan. The [rule texts](../windmill_factory/conversation_review.py) are
+the single source.
+
+The Hub hands over all questions, answers and station results in order, plus a list of the
+recorded agent sessions. The agent reads the sessions itself. Nothing starts before you
+send the prepared request. It uses the selected model and may cost money. A run without
+any recording is refused before a model call.
+
+Every problem names its passage. The Hub looks the quote up in the recording. If it is not
+there, the finding is shown as **Unclear**. This confirms that the passage exists, not that
+the judgment is right. Read the passage before changing the line. A proposal from the review
+follows the same limits as any other Factory Engineer proposal.
+
+The review covers one run. Each stored session entry ends after 40,000 characters, and the
+agent sees where a recording was cut. Messages in Slack count only when they reached the
+Factory as an order or an answer. Under a tool policy, tool arguments are not recorded.
+
 ### Reviewing recurring issues
 
 Open a completed or stopped standalone feature attempt and choose **Factory Engineer**.

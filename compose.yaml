@@ -64,6 +64,25 @@ services:
       ENABLE_UNSHARE_PID: "false"
       FORCE_WORKER_TAGS: factory-control,flow,dependency
       NUM_WORKERS: "1"
+  # Workers must not reach this folder. Set FACTORY_BACKUP_DIR to another disk.
+  backup:
+    image: postgres:18.6
+    command: [bash, /backup.sh, loop]
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      FACTORY_BACKUP_KEEP: ${FACTORY_BACKUP_KEEP:-7}
+    volumes:
+      - ./scripts/backup.sh:/backup.sh:ro
+      - ${FACTORY_DATA_DIR:?Run scripts/start-compose.py}:/factory-data:ro
+      - ${FACTORY_BACKUP_DIR:-./.local/backups}:/backups
+    depends_on:
+      db: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, bash, /backup.sh, healthy]
+      interval: 5m
+      start_period: 15m
+    init: true
+    restart: unless-stopped
   ui:
     build: .
     ports: ["127.0.0.1:8787:8787"]

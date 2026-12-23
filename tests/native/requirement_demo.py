@@ -15,7 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 import uuid
 
-from windmill_factory import contracts, core, entry, execution, store
+from windmill_factory import contracts, core, entry, execution, model_registry, store
 
 TOKEN = "fixture-only"
 RUN = "demo-search"
@@ -96,6 +96,16 @@ def reply(server, model, payload):
     if model == "fixture-error":
         return None
     data = json.loads(payload["messages"][1]["content"])
+    if model == "fixture-coach":
+        # The external model stand-in cites one real passage and one that does not exist.
+        entry = next(e for e in data["conversation"]["dialogue"] if e["from"] == "agent")
+        answer = {"reply": "One problem in the planning conversation.", "findings": [
+            {"rule": "clear_questions", "verdict": "fail", "explanation": "The report does not name the open choice.",
+             "source": entry["id"], "event": None, "quote": entry["text"]},
+            {"rule": "honest_state", "verdict": "fail", "explanation": "Invented claim.",
+             "source": entry["id"], "event": None, "quote": "This sentence was never recorded."},
+        ]}
+        return {"choices": [{"message": {"role": "assistant", "content": json.dumps(answer)}}]}
     if model == "fixture-line":
         return {"choices": [{"message": line_reply(server, data, payload["messages"])}]}
     if model == "fixture-invented":
@@ -428,6 +438,8 @@ def main():
         if os.environ.get("TEST_LINE_REVIEW"):
             from project_workflow import materialize
 
+            model_registry.save({"name": "Local model", "protocol": "openai", "base_url": endpoint + "/v1",
+                                 "model": "fixture-coach"}, make_default=True)
             source = data / "source"
             materialize(source / "factory.yaml")
             core.git(source, "commit", "-am", "Declare the complete line")
