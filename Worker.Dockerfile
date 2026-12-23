@@ -15,6 +15,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl
     postgresql libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
     libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
     libpango-1.0-0 libcairo2 fonts-liberation fonts-noto-color-emoji chromium && rm -rf /var/lib/apt/lists/*
+# Programs that read attachments. The guide for agents is in windmill_factory/attachments.py.
+RUN apt-get update && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-deu \
+    ffmpeg file unzip p7zip-full libreoffice-calc-nogui libreoffice-writer-nogui libreoffice-impress-nogui \
+    && rm -rf /var/lib/apt/lists/*
 COPY --from=node_tools /usr/local/bin/node /usr/local/bin/node
 COPY --from=node_tools /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -sf /usr/local/lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm && ln -sf /usr/local/lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx && ln -sf /usr/local/lib/node_modules/@openai/codex/bin/codex.js /usr/local/bin/codex && ln -sf /usr/local/lib/node_modules/@anthropic-ai/claude-code/bin/claude.exe /usr/local/bin/claude && claude --version
@@ -28,6 +32,10 @@ WORKDIR /opt/factory
 COPY requirements.txt ./
 ENV UV_PYTHON_INSTALL_DIR=/opt/python
 RUN uv venv --python 3.12 /opt/factory/.venv && uv pip install --python /opt/factory/.venv/bin/python -r requirements.txt
+COPY requirements-documents.txt ./
+RUN uv venv --python 3.12 /opt/documents && uv pip install --python /opt/documents/bin/python -r requirements-documents.txt \
+    && printf '#!/bin/sh\nexec /opt/documents/bin/python "$@"\n' > /usr/local/bin/document-python && chmod 755 /usr/local/bin/document-python
+COPY --chmod=755 scripts/document-to-pdf.sh /usr/local/bin/document-to-pdf
 COPY windmill_factory ./windmill_factory
 COPY windmill ./windmill
 COPY sprowi/experiment-metrics.mjs sprowi/measure-experiment.mjs ./sprowi/

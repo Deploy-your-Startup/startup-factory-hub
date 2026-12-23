@@ -24,6 +24,11 @@ PYTHONPATH=scripts python3 -c \
   "$FACTORY_DATA_DIR/admin-password" "${compose[@]}"
 docker run --rm --network none -i --entrypoint /opt/factory/.venv/bin/python \
   "$("${compose[@]}" images -q worker | head -1)" - < tests/native/codex_receipt.py
+# Agent sessions read attachments as this user. The shell stations run as root.
+for user in 1000 0; do
+  docker run --rm --network none --user "$user" -e HOME=/tmp -i --entrypoint /usr/bin/python3 \
+    "$("${compose[@]}" images -q worker | head -1)" - < tests/native/attachment_readers.py
+done
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password

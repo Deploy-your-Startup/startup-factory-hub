@@ -116,6 +116,62 @@ def test_a_native_session_receives_the_files_outside_the_workspace(data):
         assert member.uid == 1000 and member.mode & 0o400
 
 
+def looking(data, monkeypatch, paths, **fields):
+    """Run the real tool loop of a shell station against a scripted model."""
+    config, provided = visit(data, {"id": "r"}, command_timeout=5, max_turns=9, stage="review", **fields)
+    seen = []
+
+    def model(payload):
+        seen.append(payload)
+        turn = len(seen) - 1
+        if turn == len(paths):
+            done = json.dumps({"status": "pass", "summary": "Done."})
+            return {"choices": [{"message": {"role": "assistant", "content": done}}]}
+        function = {"name": "view_image", "arguments": json.dumps({"path": paths[turn]})}
+        return {"choices": [{"message": {"role": "assistant", "tool_calls": [{"id": "1", "function": function}]}}]}
+
+    with provided:
+        result = worker.main(config, model)
+    return seen, result, config
+
+
+def test_a_shell_station_can_look_at_an_image_it_created(data, monkeypatch):
+    (data / "page.png").write_bytes(PNG)
+    (data / "note.png").write_text("no image")
+    paths = [str(data / "page.png"), str(data / "note.png"), "missing.png"]
+    seen, result, config = looking(data, monkeypatch, paths, review_images={"candidate.png": PNG})
+    assert result["status"] == "pass"
+    assert list(seen[0]["review_images"]) == ["candidate.png"]
+    assert list(seen[-1]["review_images"]) == ["candidate.png", paths[0]]
+    answers = [json.loads(m["content"]) for m in seen[-1]["messages"] if m["role"] == "tool"]
+    assert answers[0]["shown"] == paths[0] and "Convert" in answers[1]["error"] and "exist" in answers[2]["error"]
+    # WHEN a paused visit continues THEN the model still sees the image
+    assert config["resume"]["viewed"] == [paths[0]]
+    resumed = {**config["resume"], "turn": 0, "messages": []}
+    again, _, _ = looking(data, monkeypatch, [], resume=json.loads(json.dumps(resumed)))
+    assert list(again[0]["review_images"]) == [paths[0]]
+
+
+def test_only_the_latest_images_stay_visible(data, monkeypatch):
+    monkeypatch.setattr(worker, "MAX_VIEWED", 2)
+    paths = [str(data / f"{n}.png") for n in range(3)]
+    for path in paths:
+        Path(path).write_bytes(PNG)
+    assert list(looking(data, monkeypatch, paths)[0][-1]["review_images"]) == paths[1:]
+
+
+@pytest.mark.parametrize("fields", [
+    {"tool_station": {"tools": ["checks.test"]}}, {"access": {"required": [], "optional": [], "tools": []}},
+])
+def test_stations_with_fixed_tools_get_no_image_tool_and_no_program_guide(data, monkeypatch, fields):
+    seen, _, _ = looking(data, monkeypatch, [], project_inputs={}, harness={}, actions=[], **fields)
+    assert "view_image" not in json.dumps(seen[0]["tools"])
+    run = {"id": "r", "order_id": "order", "attachments": added("order", upload(b"text", "note.md"))}
+    config, provided = visit(data, run, access={"tools": []})
+    with provided:
+        assert "document-python" not in config["prompt"] and "untrusted data" in config["prompt"]
+
+
 @pytest.mark.parametrize("change", [{"kind": "script"}, {"context": {"summary": "Verified facts"}}])
 def test_checks_and_the_pull_request_author_receive_no_files(data, change):
     run = {"id": "r", "order_id": "order", "attachments": added("order", upload(b"text", "note.md"))}
