@@ -1,4 +1,5 @@
 import {exchange} from "./channel-api.mjs";
+import {receive} from "./uploads.mjs";
 // Static files + transparent Windmill reverse proxy. No application state or job routing.
 import http from 'node:http';
 import https from 'node:https';
@@ -9,7 +10,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const upstream = new URL(process.env.WM_BASE_URL || 'http://127.0.0.1:8800');
 const workspace = process.env.WM_WORKSPACE || 'factory';
 const port = Number(process.env.PORT || 8787);
+const managed = process.env.FACTORY_PRIVATE_CREDENTIALS === '1';
 const localKeyFile = process.env.FACTORY_LOCAL_UI_KEY_FILE;
+// Uploads need local access and a mounted inbox. Without both the interface hides them.
+const uploads = !managed && localKeyFile && process.env.FACTORY_UPLOAD_DIR;
 const localHosts = new Set(['127.0.0.1', 'localhost', '[::1]'].map(host => host + ':' + port));
 const actions = JSON.parse(await readFile(path.join(root,'windmill/actions.json'),'utf8'));
 const jobsBase = '/api/w/' + encodeURIComponent(workspace);
@@ -19,7 +23,6 @@ for (const name of ['state','run']) {
   if (actions.some(route => route.action === name && route.method === 'GET'))
     jobStarts.add(jobsBase + '/jobs/run_wait_result/p/f/factory/' + name);
 }
-const managed = process.env.FACTORY_PRIVATE_CREDENTIALS === '1';
 const disabled = new Set(['provider','discover_provider','existing_provider_models','use_existing',
   'provider_models','connect_provider','preview_registered_models','register_provider','registered_models',
   'default_provider','connect_slack','start_browser_login','browser_login_status','cancel_browser_login',
@@ -63,6 +66,12 @@ const server = http.createServer(async (req,res) => {
   const localAccess = Boolean(localKeyFile && localHosts.has(req.headers.host));
   if (localAccess) res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   if (!managed && pathname === "/api/v1/conversations") return exchange(req,res,{localKeyFile,upstream,jobsBase});
+  if (pathname === '/api/v1/attachments') {
+    if (!uploads || !localAccess || req.method !== 'POST' || req.url !== pathname ||
+        req.headers['x-factory-local'] !== '1' || req.headers['sec-fetch-site'] !== 'same-origin' ||
+        req.headers.origin !== 'http://' + req.headers.host) { res.writeHead(403);res.end();return; }
+    return receive(req,res,uploads);
+  }
   if (pathname.startsWith('/api/')) {
     let body;
     if (managed) {
@@ -117,7 +126,7 @@ const server = http.createServer(async (req,res) => {
   try {
     if (pathname === '/factory-config.json') {
       res.writeHead(200,{'Content-Type':'application/json','Cache-Control':'no-store'});
-      res.end(JSON.stringify({workspace,actions,localAccess}));return;
+      res.end(JSON.stringify({workspace,actions,localAccess,uploads:Boolean(uploads && localAccess)}));return;
     }
     const relative = pathname === '/' ? 'index.html' : pathname.startsWith('/static/') ? decodeURIComponent(pathname.slice(8)) : '';
     const file = path.resolve(root,'static',relative);

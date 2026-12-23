@@ -6,12 +6,14 @@ import {renderVerification} from './verification-details.js';
 import {skillName} from './station-skills.js';
 import {renderRunModel,resetRunModel,runModel} from './run-model.js';
 import {openCoach} from './coach-ui.js';
+import {attachmentPicker} from './attachments.js';
 import {runStatus,processStatus,releasePending} from './run-status.js';
 import {reviewDraftKey,readReviewDraft,reviewEntries,reviewFeedback,clearReviewDraft} from './review-drafts.js';
 const $=id=>document.getElementById(id);
 const node=(tag,value,cls)=>{const e=document.createElement(tag);e.textContent=value;if(cls)e.className=cls;return e;};
 export const humanIcon='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="3"/><path d="M5 21v-4a7 7 0 0 1 14 0v4M9 15v6m6-6v6"/></svg>';
 let hooks,menuStage='',chat=null,draft=null,chatSignature='',polling=false,processBusy=false,chatSequence=0;
+const answerFiles=attachmentPicker($('chat-attachments'),$('chat-answer'),$('chat-answer-form')),revisionFiles=attachmentPicker($('revision-attachments'),$('chat-feedback'),$('chat-revision-comment'));
 const answerDrafts=new Map(),configDrafts=new Map();
 let editorConfig='',editorGeneration=0;
 const answerKey=target=>target?.runId+':'+target?.stepId;
@@ -135,13 +137,18 @@ export async function openProcessMenu(stage){
 async function sendAnswer(decision){
  const target=chat;
  if(!target||$('chat-reply').disabled||$('chat-answer-form').hidden)return;
+ let files;
+ try{
+  if(decision.action!=='reply'&&answerFiles.any())throw new Error('Send your files with a requested change, or remove them first.');
+  files=answerFiles.fields();
+ }catch(error){$('chat-error').textContent=error.message;return;}
  const controls=[$('chat-reply'),...$('chat-request').querySelectorAll('button')];
  controls.forEach(button=>button.disabled=true);
  $('chat-error').textContent='';
  try{
-  await hooks.api('/runs/'+target.runId+'/decision',{...decision,question_id:target.stepId});
+  await hooks.api('/runs/'+target.runId+'/decision',{...decision,...files,question_id:target.stepId});
   if(chat===target){$('chat-answer').value='';$('process-chat').close();}
-  answerDrafts.delete(answerKey(target));
+  answerDrafts.delete(answerKey(target));answerFiles.clear(answerKey(target));
   await hooks.refresh();
   hooks.toast(decision.action==='request_draft'?'Specification requested.':'Answer accepted. Planning continues.');
  }catch(error){if(chat===target)$('chat-error').textContent=error.message;}
@@ -259,11 +266,14 @@ async function approvePlan(action){
  const inlineFeedback=reviewFeedback(reviewTarget(target)),extra=$('chat-feedback').value.trim();
  if(action==='approve'&&inlineFeedback){$('chat-error').textContent='Please send the saved annotations for revision or delete them in the files.';return;}
  if(action==='approve'&&extra){showRevisionComment();$('chat-error').textContent='Your requested change has not been sent yet. Please send it for revision or clear the text.';return;}
+ if(action==='approve'&&revisionFiles.any()){showRevisionComment();$('chat-error').textContent='Your files have not been sent yet. Send them for revision or remove them.';return;}
+ let files={};
+ if(action==='revise')try{files=revisionFiles.fields();}catch(error){$('chat-error').textContent=error.message;return;}
  const feedback=[inlineFeedback,extra].filter(Boolean).join('\n\n');
  if(action==='revise'&&!feedback){showRevisionComment();return;}
  $('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');
  processBusy=true;updateProcessUi();$('chat-error').textContent='';
- try{await hooks.api('/runs/'+target.runId+'/decision',{action,digest:target.approvalDigest,feedback});clearReviewDraft(reviewTarget(target));$('process-chat').close();await hooks.refresh();}
+ try{await hooks.api('/runs/'+target.runId+'/decision',{action,digest:target.approvalDigest,feedback,...files});revisionFiles.clear(answerKey(target));clearReviewDraft(reviewTarget(target));$('process-chat').close();await hooks.refresh();}
  catch(e){$('chat-error').textContent=e.message;}finally{processBusy=false;updateProcessUi();}
 }
 async function processAction(action){
@@ -302,6 +312,7 @@ export async function openProcessChat(stage,human=false,visitId=null){
  const step=human&&request?.step_id?detail.steps.find(s=>s.id===request.step_id):steps.find(s=>s.id===visitId)||steps.at(-1);
  chat={openId:++chatSequence,runId:detail?.run.id,stage,stepId:step?.id,human,approvalDigest:detail?.run.approval_digest,sha:detail?.run.sha,followLatest:!visitId};$('chat-files-list').replaceChildren();$('chat-feedback').value='';$('chat-revision-comment').hidden=true;$('chat-revise-menu').hidden=true;$('chat-revise-options').setAttribute('aria-expanded','false');$('visit-technical').open=false;$('chat-evidence').open=!!step&&!human;chatSignature='';
  $('chat-title').textContent=label(stage);$('chat-mode').textContent=human?'HUMAN NEEDED · CLARIFY TOGETHER':'VIEW PROCESS · READ ONLY';$('chat-error').textContent='';$('chat-answer').value=answerDrafts.get(answerKey(chat))||'';
+ answerFiles.show(answerKey(chat));revisionFiles.show(answerKey(chat));
  renderQuestions(request?.station===stage?request:null,human);
  $('process-chat').querySelector('.tool-history')?.remove();
  toolHistory($('chat-request').parentElement,detail?.run.tool_events,stage);

@@ -7,13 +7,16 @@ import httpx
 
 
 def image_blocks(images, protocol):
+    from .attachments import image_type
+
     blocks = []
     for name, data in images.items():
+        media = image_type(data) or "image/png"
         encoded = base64.b64encode(data).decode("ascii")
-        url = "data:image/png;base64," + encoded
+        url = f"data:{media};base64," + encoded
         blocks.append({"type": "input_text" if protocol == "responses" else "text", "text": name})
         if protocol == "anthropic":
-            blocks.append({"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": encoded}})
+            blocks.append({"type": "image", "source": {"type": "base64", "media_type": media, "data": encoded}})
         elif protocol == "responses":
             blocks.append({"type": "input_image", "image_url": url})
         elif protocol == "codex":

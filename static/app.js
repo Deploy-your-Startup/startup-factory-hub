@@ -15,6 +15,7 @@ import {runModel,modelLabel} from './run-model.js';
 import {initPortfolioReport} from './portfolio-report.js';
 import {initIdeaHandoff} from './idea-handoff.js';
 import {nativeApi,config} from './windmill-api.js';
+import {attachmentPicker,showAttachments} from './attachments.js';
 import {showReader,initReaderUi} from './reader-ui.js';
 import {initHomeUi,updateHomeUi,boardSnapshot,restoreBoard,findPlot,showRuns,enterFactory} from './home-ui.js';
 import {initBoardNavigation,initialDestination,ensureDestination,factoryHref,plotHref,visit,navigateHome,navigatePlot} from './board-navigation.js';
@@ -44,7 +45,7 @@ if(destination){
  viewMode=destination.view||'home';
 }
 let busy = false, lastDetail = '', toastTimer,renderedFactoryId='';
-const orderDrafts=new Map();
+const orderDrafts=new Map(),orderFiles=attachmentPicker($('task-attachments'),$('task'),$('composer'));
 $('task').addEventListener('input',()=>orderDrafts.set(renderedFactoryId,$('task').value));
 const labels = {budget_paused:'Budget approval needed', queued:'Waiting for the next job', running:'The factory is working', awaiting_approval:'Your approval is needed', completed:'Result branch ready', stopped:'Run stopped', needs_input:'Your answer is needed'};
 function text(tag, value, cls) { const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;return el; }
@@ -315,6 +316,7 @@ async function refresh(force=false,reuse=false){
   }
  }else detail=null;
  if(renderedFactoryId!==activeFactoryId){renderedFactoryId=activeFactoryId;$('task').value=orderDrafts.get(activeFactoryId)||'';}
+ orderFiles.show(activeFactoryId);showAttachments($('order-attachments'),detail?.run.attachments);
  document.querySelector('main').dataset.runId=activeId;document.querySelector('main').dataset.factoryId=activeFactoryId;
  const experiment=experimentContext();
  const status=experimentStatus(detail)||labels[detail?.run.state];
@@ -394,9 +396,9 @@ $('composer-provider').onclick=()=>openProvider();
 $('composer').onsubmit=e=>{e.preventDefault();action(async()=>{
  if(viewMode!=='order'||activeId||$('composer').hidden||renderedFactoryId!==activeFactoryId||$('start').disabled)return;
  const factoryId=activeFactoryId,task=$('task').value,workflow=currentFactory()?.lines&&currentFactory().workflow;
- const budgets=orderLimits();
- const run=await api('/runs',{factory_id:factoryId,task,...(workflow?{workflow}:{}),...(Object.keys(budgets).length?{budgets}:{})});
- $('order-budget').dataset.owner='';
+ const budgets=orderLimits(),files=orderFiles.fields();
+ const run=await api('/runs',{factory_id:factoryId,task,...files,...(workflow?{workflow}:{}),...(Object.keys(budgets).length?{budgets}:{})});
+ $('order-budget').dataset.owner='';orderFiles.clear(factoryId);
  if(orderDrafts.get(factoryId)===task)orderDrafts.delete(factoryId);
  // The owner can change halls or edit a new draft while Windmill accepts this one.
  if(renderedFactoryId===factoryId&&$('task').value===task){

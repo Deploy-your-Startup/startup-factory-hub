@@ -192,6 +192,9 @@ def pack(path, work, files, state):
             if os.path.lexists(work / name):
                 target.add(work / name, arcname="workspace/" + name, recursive=False, filter=owned)
         for name, content in files.items():
+            if isinstance(content, Path):
+                target.add(content, arcname="session/" + name, recursive=False, filter=owned)
+                continue
             entry = tarfile.TarInfo("session/" + name)
             entry.size, entry.mode = len(content), 0o600
             target.addfile(owned(entry), io.BytesIO(content))
@@ -490,6 +493,7 @@ def execute(config, runtime, *, step, run, station, seconds, run_container=conta
         files = {
             "request.json": json.dumps(request).encode(), "login.json": json.dumps(access).encode(),
             "system.txt": system.encode(), **images,
+            **config.get("session_files", {}),
         }
         try:
             final = run_container(files, work, state, station.get("runner") or {}, cache, on_event, should_stop, writable)

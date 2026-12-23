@@ -1,14 +1,39 @@
 """Exercise a real nested question and separate approval with the scoped Hub token."""
 
+import io
+import json
 import os
 import subprocess
 import tempfile
 import threading
 import time
+import uuid
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 from engine_check import Model, call, connect, make_repo
+
+
+class AttachmentModel(Model):
+    """Read an attachment at the announced path while its station is waiting for the model."""
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        messages = json.loads(body).get("messages", [])
+        if len(messages) > 1 and messages[0]["role"] == "system":
+            context = json.loads(messages[1]["content"])
+            for entry in context.get("attachments", []):
+                self.server.read.append((context["station"], entry["name"], Path(entry["path"]).read_bytes()))
+        self.rfile = io.BytesIO(body)
+        super().do_POST()
+
+
+def attach(data, name, content):
+    """Leave a file in the inbox like the interface does."""
+    inbox, key = data / "attachments/inbox", uuid.uuid4().hex
+    inbox.mkdir(parents=True, exist_ok=True)
+    (inbox / key).write_bytes(content)
+    return {"id": key, "name": name}
 
 
 def main():
@@ -18,7 +43,8 @@ def main():
         WM_WORKSPACE="gate-test",
         WM_TOKEN=(data / "native-ui-token").read_text().strip(),
     )
-    with ThreadingHTTPServer(("127.0.0.1", 0), Model) as model:
+    with ThreadingHTTPServer(("127.0.0.1", 0), AttachmentModel) as model:
+        model.read = []
         threading.Thread(target=model.serve_forever, daemon=True).start()
         call(
             "connect_provider",
@@ -107,12 +133,25 @@ def main():
         assert wait("awaiting_approval")["gate_job_id"] == approval["gate_job_id"]
         # GIVEN a blocker followed by advice only, WHEN the plan returns from revision,
         # THEN the real flow waits for approval and preserves advice across both reviews.
-        run_id = call("new_run", value={"factory_id": factory, "task": "Review a greeting"})["id"]
+        run_id = call("new_run", value={"factory_id": factory, "task": "Review a greeting",
+            "attachments": [attach(data, "figures.xlsx", b"PK sheet")]})["id"]
         offer = wait("needs_input")
         call("decision", run_id=run_id, value=accept(offer))
         reviewed = wait("awaiting_approval")
         assert reviewed["revision"] == 2 and not reviewed.get("approved_sha")
         assert reviewed["plan_advice"] == ["Check long names.", "Try another viewport."]
+        # THEN the planning stations could open the original file, and its content stayed out of the records.
+        assert {(name, content) for _, name, content in model.read} == {("figures.xlsx", b"PK sheet")}
+        assert {"specify", "plan_review"} <= {station for station, _, _ in model.read}
+        [saved] = reviewed["attachments"]
+        assert saved["name"] == "figures.xlsx" and saved["size"] == 8 and "PK sheet" not in json.dumps(reviewed)
+        # WHEN the owner requests a change with another file THEN the next draft can open it too.
+        model.read.clear()
+        call("decision", run_id=run_id, value={
+            "action": "revise", "digest": reviewed["approval_digest"], "feedback": "Use the new figures",
+            "attachments": [attach(data, "new.pdf", b"%PDF new")]})
+        wait("awaiting_approval", reviewed["gate_job_id"])
+        assert ("specify", "new.pdf", b"%PDF new") in model.read
         print("PASS scoped reply resumes planning and keeps approval separate")
         other = connect(make_repo(folder, "direct"), folder.name + "-direct")
         subprocess.run(["node", "tests/native/channel-http.mjs", other], check=True, timeout=150, env={

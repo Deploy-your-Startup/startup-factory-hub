@@ -1,0 +1,13 @@
+.attachment-picker:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:8px 0 12px; border-radius:8px}
+.attachment-picker .hint {flex:1 1 200px; margin:0}
+.attachment-picker[data-drop] {outline:2px dashed var(--accent); outline-offset:4px}
+.attachment-picker .dialog-error {flex-basis:100%; margin:0}
+.attachment-picker .dialog-error:empty {display:none}
+.attachment-list:not([hidden]) {display:flex; flex-wrap:wrap; gap:8px; flex-basis:100%; min-width:0; list-style:none; padding:0; margin:0}
+.attachment-list li {display:flex; align-items:center; gap:8px; min-width:0; max-width:100%; padding:4px 10px; border:1px solid var(--border); border-radius:8px; font-size:13px}
+.attachment-list li[data-failed] {border-color:var(--r)}
+.attachment-name {min-width:0; overflow-wrap:anywhere}
+.attachment-list small {color:var(--muted); font-size:12px}
+.attachment-list li:not([data-failed]) small {flex:none}
+.attachment-list button {flex:none; min-height:32px; min-width:32px; padding:4px}
+#order-attachments:not([hidden]) {margin-top:8px}

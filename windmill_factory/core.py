@@ -414,10 +414,14 @@ def start_run(
     scheduled_provider="",
     conversation=None,
     workflow=None,
+    attachments=None,
 ):
     with LOCK:
         if not task.strip() or len(task) > 16000:
             raise ValueError("Please describe a feature using at most 16,000 characters.")
+        from windmill_factory import attachments as order_files
+
+        attachments = order_files.check(attachments)
         factory = factories.require(factory_id) if factory_id else factories.default_for_project(project_id)
         if project_id and factory["project_id"] != project_id:
             raise ValueError("The repository and factory do not belong together.")
@@ -635,6 +639,8 @@ def start_run(
             # Stations clone the mirror. From a shallow mirror Git copies only commits that a branch
             # reaches, and a fetch by itself leaves the new source commit unreferenced.
             git(mirror(project), "update-ref", "refs/heads/sources/" + run["sha"], run["sha"])
+        if files := order_files.claim(run["order_id"], attachments, (retry_source or {}).get("attachments", ())):
+            run["attachments"] = files
         put("runs", run_id, run)
         from windmill_factory import execution
 
