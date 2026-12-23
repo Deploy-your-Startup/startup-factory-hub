@@ -86,7 +86,8 @@ def configure(spec, tokens, token_for):
         raise ValueError("Existing artifact storage differs. Keep the saved store.")
     repo = spec["repository"]
     evidence = core.DATA / "review-evidence.json"
-    if evidence.exists() and json.loads(evidence.read_text())["evidence_repo"].lower() == repo.lower():
+    images = json.loads(evidence.read_text()) if evidence.exists() else {}
+    if repo.lower() in {str(name).lower() for name in (images.get("evidence_repo"), *images.get("projects", {}).values())}:
         raise ValueError("Keep screenshot and planning repositories separate.")
     projects = core.all_items("projects")
     existing = core.get("artifact_accounts", str(spec["id"])) or {}
