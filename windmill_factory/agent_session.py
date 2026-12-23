@@ -188,9 +188,11 @@ def pack(path, work, files, state):
             folder.type, folder.mode = tarfile.DIRTYPE, 0o755
             target.addfile(owned(folder))
         target.add(work / ".git", arcname="workspace/.git", filter=owned)
-        for name in listed(work):
-            if os.path.lexists(work / name):
-                target.add(work / name, arcname="workspace/" + name, recursive=False, filter=owned)
+        files_here = [name for name in listed(work) if os.path.lexists(work / name)]
+        # Docker creates folders that the archive does not name as root. The agent could add no file there.
+        folders = {parent.as_posix() for name in files_here for parent in list(Path(name).parents)[:-1]}
+        for name in (*sorted(folders), *files_here):
+            target.add(work / name, arcname="workspace/" + name, recursive=False, filter=owned)
         for name, content in files.items():
             if isinstance(content, Path):
                 target.add(content, arcname="session/" + name, recursive=False, filter=owned)

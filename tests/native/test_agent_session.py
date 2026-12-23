@@ -6,6 +6,7 @@ import json
 import subprocess
 import tarfile
 import time
+from pathlib import Path
 
 import pytest
 
@@ -176,3 +177,25 @@ def test_text_without_a_result_is_not_accepted(text):
 def test_agent_cannot_supply_factory_evidence():
     result = worker.agent_result({"status": "pass", "summary": "ok", "checks": ["forged"], "candidate_sha": "x"})
     assert result == {"status": "pass", "summary": "ok"}
+
+
+def test_the_session_owns_every_folder_of_the_checkout(tmp_path):
+    """Docker creates a folder that the archive does not name as root. The agent could then add no file to it."""
+    work = tmp_path / "work"
+    (work / "backend" / "collection").mkdir(parents=True)
+    (work / "backend" / "collection" / "models.py").write_text("x")
+    (work / "README.md").write_text("x")
+    subprocess.run(["git", "init", "-q", str(work)], check=True)
+
+    agent_session.pack(tmp_path / "input.tar", work, {}, None)
+
+    with tarfile.open(tmp_path / "input.tar") as archive:
+        members = archive.getmembers()
+    folders = {member.name: member for member in members if member.isdir()}
+    for member in members:
+        for parent in list(Path(member.name).parents)[:-1]:
+            assert str(parent) in folders, member.name
+    assert all(member.uid == member.gid == 1000 for member in members)
+    names = [member.name for member in members]
+    assert len(names) == len(set(names))
+    assert names.index("workspace/backend") < names.index("workspace/backend/collection/models.py")
