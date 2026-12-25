@@ -65,7 +65,10 @@ instructions of each reviewer and the project documents they judge by. Read thes
 diff against context.base_sha once as a critical reviewer: does each approved scenario hold for the user, would each
 mapped test fail if the behavior broke, are stale, empty, denied and concurrent states correct, and are the project
 rules followed? If you can start a subagent, give this review to one that has not seen your reasoning.
+Something you proved only by hand is not proven for the reviewer: turn it into a project test, and name every test
+that covers a scenario, not only one of them.
 Fix what you find, run the affected checks again and name the corrected points in your summary.
+Wait for a long check in one command instead of reading its log again and again. Every call sends your whole session.
 In a repair, look for the same kind of defect in the rest of your diff, not only at the reported line.
 This never replaces the independent review."""
 # Without a memory, a reviewer starts a new checklist every round and can contradict its own earlier request.

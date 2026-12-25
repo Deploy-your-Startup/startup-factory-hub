@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from windmill_factory import contracts, core, plan_artifacts, publication
+from windmill_factory import contracts, core, plan_artifacts, publication, station_outputs
 
 
 def test_overrides():
@@ -295,7 +295,7 @@ def test_author_sees_the_change_and_only_declared_plan_files(tmp_path, monkeypat
         config = {"stage": "result", "workdir": str(repo), "context": {"inputs": {}}}
         publication.author(config, repo, run, candidate, station)
         with plan_artifacts.inputs(config, run, station):
-            pass
+            station_outputs.configure(config, station, {})
         return config["context"]
 
     context = author(stations["result"])

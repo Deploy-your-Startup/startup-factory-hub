@@ -36,3 +36,14 @@ This is a deliberate read of the station's own earlier visits. It does not chang
   stays as a safety net. A stop there is a case for the [Factory Engineer](0009-factory-engineer.md).
 - Self-review costs tokens in every build. Compare rework rounds and total tokens per order
   before and after the change. Fewer rounds alone do not prove better code.
+
+## First real order
+
+Kartenalbum order `ed2572b0d363`, 25 December 2026, one order and no comparison group:
+
+- The first review found four different defects in six entries, the second found none.
+- The builder did review itself. It read the decision records again and tested the upgrade of an
+  existing profile, but only by hand. The reviewer rightly asked for that test. Builders are now
+  told to turn such proof into a project test and to name every test of a scenario.
+- 35 of 113 shell calls in both builds read the end of a log. Every call sends the whole session,
+  so 97 percent of the builders' tokens were cached input. Builders are now told to wait instead.
