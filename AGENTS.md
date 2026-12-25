@@ -12,6 +12,11 @@ Agents answer the owner in the startup's `language`. See [ADR 0012](docs/adr/001
 
 [ADR 0009 · Factory Engineer](docs/adr/0009-factory-engineer.md) describes how completed
 feature orders inform proposals, trials and changes to a production line.
+**When an order stops or its review keeps sending work back, follow
+[its improvement loop](docs/adr/0009-factory-engineer.md#when-an-order-stops-improve-the-line-and-try-again):
+find the cause, fix the line or the Hub, retry through the Factory. Do not ask whether to do this
+and never finish the order by hand.** Before changing review or rework, read
+[ADR 0016 · Converging reviews](docs/adr/0016-converging-reviews.md).
 
 Before changing station data flow, validators, retries or workflow examples, read
 [ADR 0010 · Station inputs and outputs](docs/adr/0010-station-inputs-and-outputs.md).

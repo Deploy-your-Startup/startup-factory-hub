@@ -55,8 +55,27 @@ Return pass with a truthful description of changes. Return failed if unable to i
 Read test evidence in context.previous. If required images cannot be inspected and only
 visual confirmation is outstanding, return questions with the exact missing evidence instead of
 sending the same code back to implementation. Never claim to see images based on hashes alone. Do not edit code or planning files.
+Report every blocking defect you can find in this visit. Do not stop at the first ones.
 Return pass only when requirements and tests are satisfied, otherwise revise with actionable findings.""",
 }
+# A builder that knows the review can pass it. Without this, each review round costs a full build and check.
+SELF_REVIEW = """
+Before you return pass, review your own work the way the next station will. context.upcoming_reviews holds the
+instructions of each reviewer and the project documents they judge by. Read these documents. Then read your complete
+diff against context.base_sha once as a critical reviewer: does each approved scenario hold for the user, would each
+mapped test fail if the behavior broke, are stale, empty, denied and concurrent states correct, and are the project
+rules followed? If you can start a subagent, give this review to one that has not seen your reasoning.
+Fix what you find, run the affected checks again and name the corrected points in your summary.
+In a repair, look for the same kind of defect in the rest of your diff, not only at the reported line.
+This never replaces the independent review."""
+# Without a memory, a reviewer starts a new checklist every round and can contradict its own earlier request.
+REPEATED_REVIEW = """
+You already sent this build back. context.earlier_reviews holds your findings per round, oldest first, with the
+revision you reviewed. First decide for each finding whether it is resolved. An unresolved finding still blocks.
+Check the changes since the last reviewed_sha for new defects. Do not start a new checklist and do not reject a
+solution that you asked for earlier. Block on something new only if it breaks an approved scenario, violates a
+mandatory project rule, loses or exposes data, or came in with a correction. Never pass such a defect because it is
+late. Put every other improvement in findings as plain text notes and return pass."""
 
 
 LANGUAGE = """

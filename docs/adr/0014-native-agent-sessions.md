@@ -41,6 +41,26 @@ implement:
 `tools`, `tool_policy` and an active `sandbox` cannot be combined with a harness. The CLI brings
 its own tools, so accepting these settings would silently drop a restriction.
 
+## What a builder can do compared with a direct session
+
+Checked on 25 December 2026 in a session container with the checkout of a real Django project.
+`tests/session-parity.sh` repeats the tool part of this check without a model.
+
+| Ability | Builder with `harness` |
+| --- | --- |
+| Shell, file edits, search, Git history | Yes |
+| Change and add files in every folder | Yes, since the archive names every folder |
+| Install dependencies, internet access | Yes. Downloads are cached per project |
+| Own PostgreSQL through `pg_virtualenv`, lint, integration and browser tests | Yes |
+| Start the application, use it in Chromium, open screenshots | Yes |
+| Keep a server running between commands | Yes |
+| Read office files, PDF, audio and video attachments | Yes |
+| Project skills | As files to read, not as commands |
+| Docker and Docker Compose | No. Such a project cannot run its full stack here |
+| Personal connectors, sign-ins, MCP servers, pushing and deploying | No, on purpose |
+
+A station without `harness` has none of the native tools. Set it on each agent station.
+
 ## Why not the Windmill AI sandbox
 
 Windmill documents [the same pattern](https://www.windmill.dev/docs/core_concepts/ai_sandbox): a script

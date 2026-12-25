@@ -38,6 +38,28 @@ nothing about which acceptance scenarios its tests exercised.
    to the configured project branch. A stale base requires a new proposal.
    Prior runs retain their original configuration and evidence.
 
+## When an order stops, improve the line and try again
+
+Added on 25 December 2026. A coding agent that looks after orders for the owner acts on this
+without asking again:
+
+1. **Never finish the order by hand.** Do not write its feature code, repair its branch or open its
+   pull request. The goal is a line that delivers, not one delivered feature.
+2. **Find the cause.** Read the visits with `startup factory runs show <id>` and the evidence in the
+   Hub. Separate a Hub defect, a gap in the project's line and a real product defect.
+3. **Fix it at the source.** Correct a Hub defect here, with a regression test. Change a weak
+   instruction, missing check or missing tool in the startup's `factory.yaml` or
+   `factory-interface.yaml`. Move each repeated finding to the earliest station that can catch it.
+   If a review keeps sending work back, let the builder meet that standard first
+   ([ADR 0016](0016-converging-reviews.md)).
+4. **Retry through the Factory** and compare rounds, tokens and stop reason with the last attempt.
+   Repeat from step 2 with the new evidence. Do not retry unchanged, except after an outage.
+5. **Report** what stopped the order, what changed in the line and what the retry showed.
+
+Ask the owner only for a product decision, the approval of a plan, an exceeded budget, or a
+permission the agent does not have. A failed review is none of these. This duty grants no
+permissions: approvals, budgets, branch rules and explicit adoption of model proposals stay.
+
 ## Conversation review
 
 Added on 23 December 2026. Counts cannot show that an agent asked for something the owner had
