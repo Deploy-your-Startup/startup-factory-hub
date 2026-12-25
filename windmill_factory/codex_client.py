@@ -19,6 +19,13 @@ from windmill_factory import core, recovery
 RESOURCE = "https://chatgpt.com/backend-api/codex"
 
 
+def stopped(message):
+    """Codex ended before it answered. The recorded kind separates this from a lost network connection."""
+    lost = recovery.ConnectionLost(message)
+    lost.kind = "codexStopped"
+    return lost
+
+
 def home_for(account_id):
     if not isinstance(account_id, str) or not re.fullmatch(r"[a-f0-9]{32}", account_id):
         raise ValueError("Invalid ChatGPT access.")
@@ -109,7 +116,7 @@ class Client:
             self.process.stdin.write(json.dumps(message) + "\n")
             self.process.stdin.flush()
         except (OSError, ValueError):
-            raise ValueError("The connection to Codex was closed. Please try again.") from None
+            raise stopped("The connection to Codex was closed. Please try again.") from None
 
     def _receive(self, timeout):
         try:
@@ -117,7 +124,7 @@ class Client:
         except queue.Empty:
             raise recovery.ResponseTimeout("Codex did not respond in time. Please try again.") from None
         if message is None:
-            raise ValueError("Codex has stopped. Please reconnect.")
+            raise stopped("Codex has stopped. Please reconnect.")
         return message
 
     def request(self, method, params=None, timeout=30):
@@ -138,9 +145,12 @@ class Client:
                             "ChatGPT security settings or ask your workspace admin. "
                             "Also check the connection to OpenAI and your Codex version."
                         )
-                    raise ValueError(
+                    rejected = ValueError(
                         "Codex could not complete the request. Please check access and model."
                     )
+                    # Our own method name is safe to record. The server's message is not.
+                    rejected.kind = "rejected " + method
+                    raise rejected
                 return message["result"]
             if "id" in message and "method" in message and method != "turn/start":
                 self.reject(message)
@@ -292,7 +302,12 @@ def completion(provider, payload, *, write_workspace=None):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise recovery.ResponseTimeout("Codex did not respond in time.")
-            event = client.event(remaining)
+            try:
+                event = client.event(remaining)
+            except recovery.ConnectionLost as error:
+                if acted:
+                    raise ValueError(str(error)) from None
+                raise
             params = event.get("params", {})
             method = event.get("method")
             if (method == "model/rerouted" and params.get("threadId") == thread
