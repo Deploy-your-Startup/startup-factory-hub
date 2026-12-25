@@ -61,7 +61,10 @@ for line in sys.stdin:
     if "error" in request:
         continue
     params = request.get("params", {})
-    if method == "initialize":
+    if method == "initialize" and mode().get("stops", 0) > 0:
+        control.write_text(json.dumps({**mode(), "stops": mode()["stops"] - 1}))
+        sys.exit(1)
+    elif method == "initialize":
         assert params["clientInfo"]["name"] == "startup_factory"
         assert params["capabilities"]["experimentalApi"] is True
         result = {"userAgent": "fixture"}
@@ -105,6 +108,9 @@ for line in sys.stdin:
             if not params["cursor"]
             else {"data": [{"model": "fixture-two", "hidden": False}], "nextCursor": None}
         )
+    elif method == "thread/start" and mode().get("rejected"):
+        send({"id": request["id"], "error": {"code": -32600, "message": "fixture-access-secret"}})
+        continue
     elif method == "thread/start":
         assert params["experimentalRawEvents"]
         assert params["ephemeral"] and params["environments"] == []

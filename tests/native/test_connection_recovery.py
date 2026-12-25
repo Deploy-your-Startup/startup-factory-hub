@@ -102,6 +102,20 @@ def test_answers_limits_and_started_edits_are_never_repeated(order, state, kind)
     assert "fixture-access-secret" not in json.dumps(calls())
 
 
+def test_a_codex_that_ends_before_answering_is_started_again(order):
+    ask, calls = order
+    assert ask(stops=1)["choices"][0]["message"]["content"] == "OK"
+    assert [(c["state"], c.get("failure_kind")) for c in calls()] == [("failed", "codexStopped"), ("done", None)]
+
+
+def test_a_rejected_request_names_its_step_and_is_not_repeated(order):
+    ask, calls = order
+    with pytest.raises(ValueError, match="could not complete the request"):
+        ask(rejected=True)
+    assert [(c["failure"], c["failure_kind"]) for c in calls()] == [("provider", "rejected thread/start")]
+    assert "fixture-access-secret" not in json.dumps(calls())
+
+
 def test_repeats_stay_within_the_station_time(monkeypatch):
     monkeypatch.setattr(recovery, "CONNECTION_WAITS", (5, 5))
     limits = []
