@@ -1,5 +1,5 @@
 # Factory is a static surface with a transparent proxy to Windmill.
-FROM node:26.15.0-bookworm-slim
+FROM node:26.15.1-bookworm-slim
 WORKDIR /opt/factory
 COPY static ./static
 COPY windmill/actions.json ./windmill/actions.json
