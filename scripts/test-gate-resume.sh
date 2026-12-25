@@ -29,6 +29,8 @@ for user in 1000 0; do
   docker run --rm --network none --user "$user" -e HOME=/tmp -i --entrypoint /usr/bin/python3 \
     "$("${compose[@]}" images -q worker | head -1)" - < tests/native/attachment_readers.py
 done
+# A builder needs the tools of a direct agent session. See ADR 0014.
+bash tests/session-parity.sh "$("${compose[@]}" images -q worker | head -1)"
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password

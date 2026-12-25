@@ -327,6 +327,8 @@ NOTE = "Opened the page at 390 and 1280 px. Both views were readable."
     ({"findings": [{"problem": "Missing verdict"}], "outputs": {"findings": []}}, "revise"),
     ({"findings": [NOTE], "outputs": {"findings": [FINDING]}}, "revise"),
     ({"findings": [], "outputs": {"findings": ["Missing verdict"]}}, "revise"),
+    # What the reviewer merely checked is no defect to correct.
+    ({"status": "revise", "findings": [NOTE], "outputs": {"findings": [FINDING]}}, "revise"),
     # Without the declared output, nothing says that the notes are harmless.
     ({"findings": [NOTE], "outputs": {}}, "revise"),
     ({"status": "revise", "findings": [NOTE], "outputs": {"findings": []}}, "revise"),
@@ -348,7 +350,10 @@ def test_review_notes_and_findings(tmp_path, answer, expected):
         assert result["findings"] == [NOTE]
         assert result["outputs"]["findings"] == []
     else:
-        assert result["outputs"]["findings"]
+        forwarded = result["outputs"]["findings"]
+        assert forwarded
+        if FINDING in forwarded:
+            assert NOTE not in forwarded
 
 
 class NotingReviewer(Reviewer):
@@ -395,3 +400,79 @@ actions:
         # THEN the order reaches delivery without spending a rework round
         assert station("review")["status"] == "pass"
         assert station("result")["status"] == "pass"
+
+
+class StrictReviewer(Reviewer):
+    """Sends the build back twice, then accepts. Keeps every context it saw."""
+
+    def model(self, messages):
+        response = super().model(messages)
+        context = json.loads(messages[1]["content"])
+        self.server.seen.append((context["station"], context, messages[0]["content"]))
+        if "content" in response and context["station"] == "review":
+            count = sum(station == "review" for station, *_ in self.server.seen)
+            finding = {**FINDING, "problem": f"Problem {count}"}
+            response["content"] = json.dumps({
+                "status": "revise" if count < 3 else "pass", "summary": f"Visit {count}.", "findings": [NOTE],
+                "outputs": {"decisions": ["ok"], "findings": [finding] if count < 3 else []},
+            })
+        return response
+
+
+def test_builder_knows_the_review_and_the_reviewer_remembers_its_findings(tmp_path):
+    line = LINE.replace(
+        "        validate_outputs: scripts.validate\n",
+        "        validate_outputs: scripts.validate\n        instructions: Check the empty state on a phone.\n",
+    ).replace("inputs: [verify.scenario_tests]\n        outputs: {decisions", "inputs: [verify.scenario_tests, repair.review]\n        outputs: {decisions")
+    with local_workspace(tmp_path, StrictReviewer) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        server.builds, server.reviews, server.seen = [], [], []
+        project = connect_project(
+            tmp_path / "project",
+            "Converging review",
+            {
+                ".gitignore": "junit.xml\n",
+                "check.py": CHECK,
+                "validate.py": "print('[]')\n",
+                "review.md": "Review repair policy.",
+                "check.md": "Check repair policy.",
+                "factory-interface.yaml": """version: 1
+resources:
+  repair.review: {path: review.md}
+  repair.check: {path: check.md}
+actions:
+  checks.test: {argv: [python3, check.py], report: junit.xml}
+  scripts.validate: {argv: [python3, validate.py]}
+""",
+                "factory.yaml": line,
+            },
+            ["case.txt"],
+        )
+        run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
+        station = approve_order(run, env)
+        for mode in ("pass", "pass-second", "pass-third"):
+            server.mode = mode
+            assert station("implement")["status"] == "pass"
+            assert station("verify")["status"] == "pass"
+            review = station("review")
+            if review["status"] == "revise":
+                # THEN only the defect goes back, not the reviewer's note
+                assert [item["problem"] for item in station("rework")["outputs"]["findings"]] == [review["findings"][0]["problem"]]
+        assert review["status"] == "pass"
+
+        def last(name):
+            return [(context, prompt) for station, context, prompt in server.seen if station == name]
+
+        # THEN the builder reads what the reviewer will be told
+        context, prompt = last("implement")[0]
+        assert context["upcoming_reviews"] == {
+            "review": {"instructions": "Check the empty state on a phone.", "inputs": {"repair.review": "review.md"}}
+        }
+        assert "review your own work" in prompt
+        # THEN the first review starts without a verdict and later ones know every earlier round
+        assert "earlier_reviews" not in last("review")[0][0] and "Do not start a new checklist" not in last("review")[0][1]
+        context, prompt = last("review")[-1]
+        assert [[f["problem"] for f in entry["findings"]] for entry in context["earlier_reviews"]] == [["Problem 1"], ["Problem 2"]]
+        assert "Do not start a new checklist" in prompt
+        # THEN planning stations receive neither
+        assert not any("upcoming_reviews" in context for context, _ in last("specify"))

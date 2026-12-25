@@ -191,8 +191,10 @@ def check(config, result, shell):
         and all(isinstance(item, str) for item in remarks)
     ):
         return
-    findings.extend(item for item in remarks if item not in findings)
     findings.extend(extra)
+    # Notes about what was checked are not defects. Alone they are the only reason a reviewer gave.
+    concrete = [item for item in remarks if not isinstance(item, str)]
+    findings.extend(item for item in (concrete if concrete or findings else remarks) if item not in findings)
     findings.extend(
         {"rule": "outputs", "file": "result.json", "problem": text, "fix": "Return the declared output type."}
         for text in problems

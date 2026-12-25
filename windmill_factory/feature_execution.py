@@ -10,12 +10,15 @@ import uuid
 from windmill_factory import (
     core, delivery, feature_layout, human_decisions, line, local_skills, result_routes, verification, write_policy,
 )
-from windmill_factory.prompts import BASE, INTERNAL_MAPPING, owner_language, station_prompt
+from windmill_factory.prompts import (
+    BASE, INTERNAL_MAPPING, REPEATED_REVIEW, SELF_REVIEW, owner_language, station_prompt,
+)
 from . import plan_artifacts
 
 
 BUILDERS = {"build", "build_followup"}
 CHECKS = {"check_candidate", "verify_candidate"}
+MAX_REVIEW_ROUNDS = 6
 
 
 class RepeatedQuestion(ValueError):
@@ -138,6 +141,36 @@ def feedback_station(run, stage):
         if operation not in BUILDERS:
             break
     return None
+
+
+def upcoming_reviews(run, stage):
+    """What the reviewers of this build will be told. Only the last builder before the checks gets it."""
+    graph = run["flow"]
+    if operation_for(graph, graph["stations"][stage]["next"].get("pass", stage)) in BUILDERS:
+        return {}
+    resources = run["harness"].get("resources", {})
+    return {
+        name: {
+            "instructions": station.get("instructions", ""),
+            "inputs": {key: resources[key]["path"] for key in station.get("inputs", []) if key in resources},
+        }
+        for name, station in graph["stations"].items() if operation_for(graph, name) == "review_candidate"
+    }
+
+
+def earlier_reviews(run, stage):
+    """Findings this reviewer already sent back on this build, oldest first, also across a resumed attempt."""
+    rounds, seen = [], set()
+    while run and run["id"] not in seen:
+        seen.add(run["id"])
+        for step_id in reversed(run["history"]):
+            step = core.get("steps", step_id)
+            result = (step or {}).get("result") or {}
+            if step and step["stage"] == stage and result.get("status") == "revise":
+                rounds.append({"reviewed_sha": step["input_sha"], "summary": result.get("summary", ""),
+                               "findings": result.get("findings", [])})
+        run = core.get("runs", run["parent_run_id"]) if run.get("resume_verify") and run.get("parent_run_id") else None
+    return rounds[:MAX_REVIEW_ROUNDS][::-1]
 
 
 def start_station(run):
@@ -385,6 +418,9 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
         if run.get("plan_advice"):
             config["context"]["plan_advice"] = run["plan_advice"]
             config["prompt"] += "\nConsider context.plan_advice as optional suggestions within the approved scope."
+        if reviews := upcoming_reviews(run, stage):
+            config["context"]["upcoming_reviews"] = reviews
+            config["prompt"] += SELF_REVIEW
         from windmill_factory import visual_scenes
 
         visual_scenes.configure(config)
@@ -451,6 +487,9 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
             )
         # Give both reviewers fresh checks rather than the previous reviewer's verdict.
         config["context"]["previous"] = evidence
+        if rounds := earlier_reviews(run, stage):
+            config["context"]["earlier_reviews"] = rounds
+            config["prompt"] += REPEATED_REVIEW
         questions = set()
         for transition in reversed(run.get("transitions", [])):
             if transition["source"] == stage and transition["outcome"] == "questions":

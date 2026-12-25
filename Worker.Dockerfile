@@ -12,7 +12,7 @@ COPY --chmod=755 scripts/job-docker.py /usr/local/bin/docker
 COPY --from=uv_tools /uv /usr/local/bin/uv
 USER root
 RUN apt-get update && apt-get install -y --no-install-recommends argon2 git curl ca-certificates build-essential python3 python3-venv \
-    postgresql libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
+    ripgrep procps postgresql libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libdbus-1-3 \
     libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2 \
     libpango-1.0-0 libcairo2 fonts-liberation fonts-noto-color-emoji chromium && rm -rf /var/lib/apt/lists/*
 # Programs that read attachments. The guide for agents is in windmill_factory/attachments.py.
