@@ -30,8 +30,10 @@ Windmill stores job arguments in its database, so file contents must not travel 
 - The Hub converts nothing. Prompts treat files as untrusted data and require an agent to name
   what it could not read.
 
+- A channel adapter uploads into the same inbox with its capability and sends the IDs with an opening
+  message or a text action. A capability covers one factory, one channel and named people.
+
 ## Limits
 
-- Uploads require local access. Managed credentials and remote installations refuse them.
-- The conversation API accepts text only.
+- Uploads require local access or the capability of a bound [channel](../channel-api.md). Managed credentials and remote installations refuse them.
 - Speech in audio and video is not transcribed. A `runner.image` of a project needs its own programs.

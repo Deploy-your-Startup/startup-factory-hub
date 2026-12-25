@@ -5,6 +5,7 @@ import json
 
 from pydantic import BaseModel, Field
 
+from . import attachments as order_files
 from . import core, engineer, factories
 from .errors import ActionError
 
@@ -19,6 +20,7 @@ class Conversation(BaseModel):
     text: str = Field(default="", max_length=16000)
     action: str = Field(default="", max_length=80)
     start: bool = False
+    attachments: list[order_files.Attachment] = Field(default=[], max_length=order_files.MAX_FILES)
 
 
 def fingerprint(*parts):
@@ -100,6 +102,14 @@ def present(run, submitted=None, diagnosis=None):
                 revision=fingerprint(text, public)), actions
 
 
+def check_files(value, run=None):
+    """The person in the channel can solve a file problem, so its reason crosses the boundary."""
+    try:
+        order_files.check(value.attachments, (run or {}).get("attachments", ()))
+    except ValueError as error:
+        raise ActionError(422, str(error)) from None
+
+
 def exchange(value):
     key = fingerprint(value.factory, value.channel, value.thread)
     with core.LOCK:
@@ -108,7 +118,9 @@ def exchange(value):
             if not value.start or not value.text.strip() or not value.event or value.action:
                 raise ActionError(404)
             factory = factories.require(value.factory)
-            core.start_run(factory["project_id"], value.text, value.factory, conversation=key)
+            check_files(value)
+            core.start_run(factory["project_id"], value.text, value.factory, conversation=key,
+                           attachments=value.attachments)
             record = core.get("conversations", key)
             record["opened_by"] = value.actor
             core.put("conversations", key, record)
@@ -116,7 +128,7 @@ def exchange(value):
         if not run or run.get("factory_id") != value.factory:
             raise ActionError(409)
         view, actions = present(run, record.get("submitted"), record.get("diagnosis"))
-        if value.start or not (value.action or value.text):
+        if value.start or not (value.action or value.text or value.attachments):
             return view
         if not value.event:
             raise ActionError(400)
@@ -126,12 +138,17 @@ def exchange(value):
         action = actions.get(value.action)
         if not action or bool(value.text.strip()) != (action["input"] == "text"):
             raise ActionError(409)
+        if value.attachments:
+            if action["input"] != "text":
+                raise ActionError(409)
+            check_files(value, run)
         if action["operation"] == "diagnose":
             record["diagnosis"] = {"action": value.action, "lines": stopped_report(run)}
         else:
             request = core.human_request(run)
             core.decide(run["id"], action=action["operation"], digest=run.get("gate_digest"),
-                        question_id=request.get("step_id"), feedback=value.text)
+                        question_id=request.get("step_id"), feedback=value.text,
+                        attachments=value.attachments)
             record["submitted"] = run["gate_job_id"]
         record.setdefault("events", {})[event] = [value.actor, action["operation"]]
         core.put("conversations", key, record)
