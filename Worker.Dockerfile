@@ -4,7 +4,7 @@ ARG CODEX_VERSION=0.167.0
 ARG CLAUDE_CODE_VERSION=2.1.311
 ARG PLAYWRIGHT_VERSION=1.66.0
 RUN npm install --global @openai/codex@${CODEX_VERSION} @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} playwright-core@${PLAYWRIGHT_VERSION}
-FROM ghcr.io/astral-sh/uv:0.13.16 AS uv_tools
+FROM ghcr.io/astral-sh/uv:0.14.0 AS uv_tools
 FROM windmill-base
 COPY --from=engine_tools /usr/local/bin/docker /usr/local/libexec/docker-cli
 COPY --from=engine_tools /usr/local/libexec/docker/cli-plugins/ /usr/local/libexec/docker/cli-plugins/
