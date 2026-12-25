@@ -1,4 +1,4 @@
-FROM docker:29.3.0-dind-rootless@sha256:7b90623a6a8d610e766d0dda84f20c7fbafeefe68a83ba01ecb4d6921b777b49 AS engine_tools
+FROM docker:29.10.2-dind-rootless@sha256:e56c5ebc87cf108b571f65b11955793eeeda593c7ef40565e368a222c28f9ad9 AS engine_tools
 FROM node:26.15.1-bookworm-slim AS node_tools
 ARG CODEX_VERSION=0.167.0
 ARG CLAUDE_CODE_VERSION=2.1.311
