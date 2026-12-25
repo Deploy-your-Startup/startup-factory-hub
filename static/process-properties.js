@@ -90,6 +90,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
  const definitions=stage?[['overview','Overview'],['execution',c.after.stations[stage].kind==='agent'?'Task & model':c.after.stations[stage].kind==='script'?'Script':'Decision'],...(c.after.stations[stage].kind==='agent'?[['skills','Skills & inputs']]:[]),...(c.after.stations[stage].kind!=='human'?[['resources','Resources']]:[]),['contract','Project & YAML'],['rules','Factory rules']]:[['overview','Overview'],['resources','Resources'],['contract','Project & YAML'],['rules','Rules & access']];
  if(stage&&c.after.stations[stage].kind!=='human')definitions.splice(-2,0,['sandbox','Sandbox']);
  if(!stage||c.after.stations[stage].kind==='agent')definitions.splice(-2,0,['budget','Budget']);
+ if(!stage||(c.after.stations[stage].role||stage)==='result')definitions.splice(-2,0,['delivery','Delivery']);
  const panels=new Map(),buttons=[];
  for(const [id,title] of definitions){
   const panel=node('section','','properties-tab-panel');panel.id='property-panel-'+id;panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby','property-tab-'+id);panel.tabIndex=0;panels.set(id,panel);host.append(panel);
@@ -120,7 +121,7 @@ export function renderProcessProperties({host,c,stage,projects,stationRows,globa
   for(const b of buttons){const selected=b.dataset.tab===id;b.setAttribute('aria-selected',String(selected));b.tabIndex=selected?0:-1;panels.get(b.dataset.tab).hidden=!selected;if(selected&&focus)b.focus();}
   if(id==='sandbox'&&!panels.get(id).childElementCount)host.dispatchEvent(new CustomEvent('sandbox-open',{detail:panels.get(id)}));
   if(id==='skills'&&!c.pending)host.dispatchEvent(new CustomEvent('skills-open',{detail:panels.get(id)}));
-  if(id==='contract'||id==='budget')host.dispatchEvent(new CustomEvent('contract-open',{detail:panels.get(id)}));
+  if(['contract','budget','delivery'].includes(id))host.dispatchEvent(new CustomEvent('contract-open',{detail:panels.get(id)}));
   host.scrollTop=0;
  }
  for(const button of buttons){

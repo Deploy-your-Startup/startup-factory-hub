@@ -105,3 +105,15 @@
 #visit-findings:empty,#visit-info:empty { display: none; }
 #visit-findings p { margin: 0; }
 #visit-out .taken-route { border-left: 4px solid var(--accent); background: var(--accent); }
+
+.delivery-form fieldset{gap:16px;padding-bottom:22px;margin-bottom:22px;border-bottom:1px solid #34373c}
+.delivery-form label{display:block;font-size:13px}
+.delivery-form :is(select,input:not([type=checkbox]),textarea){margin-top:7px}
+.delivery-form .delivery-check{display:flex;align-items:center;gap:10px;min-height:24px}
+.delivery-form :is(input:not([type=checkbox]),select,textarea){width:100%;min-width:0}
+.delivery-form input[type=checkbox]{width:17px;height:17px;flex:none;margin:0;accent-color:#64dba0}
+.delivery-form small{display:block;margin-top:6px;color:#aeb5bd;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.delivery-form :disabled{opacity:.6;cursor:not-allowed}
+.delivery-wide{grid-column:1/-1}
+.delivery-form>.primary{justify-self:start}
+@media(max-width:680px){.delivery-form>.primary{justify-self:stretch}}

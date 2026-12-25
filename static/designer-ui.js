@@ -3,6 +3,7 @@ import {sandboxForm} from './station-sandbox.js';
 import {lifecycleButtons} from './factory-lifecycle.js';
 import {FEATURE,configHref,lineName} from './factory-lines.js';
 import {designLimits} from './budgets.js';
+import {deliveryForm} from './delivery-settings.js';
 import {openSkills,skillName} from './station-skills.js';
 import {initLineEditor} from './line-editor.js';
 import {initLinkedLines} from './linked-lines.js';
@@ -104,14 +105,20 @@ async function openContract(panel){
   const config=await hooks.api(url+(stage?'&stage='+encodeURIComponent(stage):''));
   if(!panel.isConnected||owner!==factoryId)return;
   const {harness,effective}=config;
+  const saveForm=async(value,done)=>{
+   await hooks.api(url,{revision:config.revision,...value});
+   await hooks.refresh();
+   if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
+   hooks.toast(done);
+  };
   if(panel.id==='property-panel-budget'){
    panel.replaceChildren();
-   designLimits(panel,stage,config,comparison().pending,async budget=>{
-    await hooks.api(url,{revision:config.revision,stage,budget});
-    await hooks.refresh();
-    if(panel.isConnected){panel.replaceChildren();await openContract(panel);}
-    hooks.toast('Budget for new runs saved.');
-   });
+   designLimits(panel,stage,config,comparison().pending,budget=>saveForm({stage,budget},'Budget for new runs saved.'));
+   return;
+  }
+  if(panel.id==='property-panel-delivery'){
+   panel.replaceChildren();
+   deliveryForm(panel,config.delivery,comparison().pending,delivery=>saveForm({delivery},'Delivery for new orders saved.'));
    return;
   }
   if(harness){

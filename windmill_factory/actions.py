@@ -763,6 +763,7 @@ class FactoryEdit(BaseModel):
     process_scope: str = "startup"
     process_digest: str | None = None
     budget: dict | None = None
+    delivery: dict | None = None
     model_config = {"extra": "forbid"}
     stage: str | None = None
     content: str | None = Field(default=None, max_length=60000)
@@ -798,6 +799,10 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None,
     current = factory_config.read(factory_id, workflow)  # Refresh the project SHA before resolving its resources.
     project = target_project(factory_id)
     document = config_view(current, project)
+    from windmill_factory import delivery_settings
+
+    document["delivery"] = delivery_settings.view(
+        factory_config.editable_flow(current, project), document["effective"], document.get("harness"), project)
     if stage is not None:
         station = document["effective"]["stations"].get(stage)
         if not station:
@@ -820,7 +825,17 @@ def read_factory_config(factory_id: str | None = None, stage: str | None = None,
 
 
 def edited_yaml(value, current, project, factory_id):
-    if value.sandbox is not None:
+    if value.delivery is not None:
+        from windmill_factory import delivery_settings, publication
+
+        if not factory_id or any(x is not None for x in (
+            value.content, value.selection, value.line, value.rework, value.additional_checks, value.budget, value.sandbox
+        )):
+            raise ValueError("Save the delivery of one line separately.")
+        base = delivery_settings.edit(factory_config.editable_flow(current, project), value.delivery)
+        if project:
+            publication.options({"flow": base}, project)
+    elif value.sandbox is not None:
         if not factory_id or not value.stage or any(x is not None for x in (
             value.content, value.selection, value.line, value.rework, value.additional_checks, value.budget
         )):
