@@ -64,6 +64,9 @@ const root=path.resolve(__dirname,'..'),origin='http://delivery.test';
 
     // WHEN opening the line's properties THEN the delivery is reachable by keyboard and starts with the saved values
     await page.goto(origin+'/?fabrik=alpha&view=design');
+    // While the chat loads, the button opens the chat instead of the properties.
+    await page.locator('#designer-title').filter({hasText:'Print shop'}).waitFor();
+    await page.locator('#coach-preview[aria-busy="false"]').waitFor({state:'attached'});
     await page.locator('#designer-rules').click();
     await page.getByRole('tab',{name:'Overview'}).focus();
     for(let i=0;i<8&&await page.locator('#property-tab-delivery').getAttribute('aria-selected')!=='true';i++)await page.keyboard.press('ArrowRight');
