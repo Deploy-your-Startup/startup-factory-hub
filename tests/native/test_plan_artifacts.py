@@ -85,6 +85,41 @@ def test_private_plan(tmp_path, storage):
         assert core.git(mirror, "rev-parse", proof["delivery"]["sha"] + "^") == run["base_sha"]
 
 
+class Author(Producer):
+    def model(self, messages):
+        context = json.loads(messages[1]["content"])
+        if context["station"] != "result":
+            return super().model(messages)
+        self.server.author = context
+        return {"role": "assistant", "content": json.dumps(
+            {"status": "pass", "title": "Explain an empty search", "summary": "## Problem\nNo notice."})}
+
+
+def test_pull_request_author_receives_the_declared_plan(tmp_path):
+    # GIVEN a delivery station that is an agent and binds a planning file, as the README recommends
+    with local_workspace(tmp_path, Author) as (env, server, url):
+        core.put("settings", "provider", {"base_url": url + "/v1", "name": "Demo model", "model": "fixture"})
+        server.docs, server.mode = DOCS, "pass"
+        raw = factory_config.parse(workflow(OUTPUTS))
+        raw["workflows"]["feature"]["publish"]["mode"] = "pull_request"
+        raw["workflows"]["feature"]["stations"]["result"].update(
+            kind="agent", label="Write the pull request", inputs=["specify.ticket"])
+        project = connect_project(tmp_path / "project", "Artifacts", {
+            ".gitignore": "junit.xml\n", "check.py": CHECK,
+            "factory-interface.yaml": "version: 1\nactions:\n  checks.test: {argv: [python3, check.py], report: junit.xml}\n",
+            "factory.yaml": yaml.safe_dump(raw),
+        }, ["case.txt"])
+        run = core.start_run(project["id"], "Check the empty state", project["factory_id"])
+        station = approve_order(run, env)
+        for stage in ("implement", "verify", "review"):
+            assert station(stage)["status"] == "pass"
+        # WHEN the order reaches delivery THEN the author writes from the declared file only and it completes.
+        result = station("result")
+        assert result["status"] == "pass", result
+        assert server.author["plan"] == {"owner.txt": DOCS["owner.txt"]}
+        assert core.get("runs", run["id"])["state"] == "completed"
+
+
 @pytest.mark.parametrize("bad", ["", "../oops", "x/../y", ".git/config", "/root", "x//file", "folder\\file", "-x"])
 def test_reject_unsafe_paths(bad):
     with pytest.raises(ValueError):

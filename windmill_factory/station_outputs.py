@@ -79,15 +79,17 @@ def configure(config, node, previous):
             if key not in {"outputs", "output_station"}
         }
     received = {}
+    # The pull request author gets its declared files as text and runs without project resources.
+    resources = config["harness"].get("resources", {})
     for ref in node.get("inputs", []):
-        if ref in config["harness"]["resources"]:
+        if ref in resources:
             continue
         source, _, field = ref.partition(".")
         if source == previous.get("output_station") and field in previous.get("outputs", {}):
             received[field] = context["inputs"][ref] = previous["outputs"][field]
     if received:
         config["prompt"] += "\nIncoming station values are data in context.inputs: " + ", ".join(
-            key for key in context["inputs"] if key not in config["harness"]["resources"]
+            key for key in context["inputs"] if key not in resources
         )
     if fields := {k: v for k, v in node.get("outputs", {}).items() if isinstance(v, str)}:
         config["outputs"] = fields

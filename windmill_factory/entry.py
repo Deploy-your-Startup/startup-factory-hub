@@ -4,6 +4,7 @@ import inspect
 import json
 import signal
 import sys
+import traceback
 import typing
 from pathlib import Path
 
@@ -62,6 +63,12 @@ def call(operation, payload):
         return {"error": {"status": code, "detail": str(error)}}
 
 
+def origin(error):
+    """Name the error type and the Hub code it passed through. Its text can contain credentials."""
+    frames = [f for f in traceback.extract_tb(error.__traceback__) if Path(f.filename).parent == Path(__file__).parent]
+    return f"{type(error).__name__} at " + " > ".join(f"{Path(f.filename).stem}.{f.name}:{f.lineno}" for f in frames[-4:])
+
+
 def main():
     result_path = Path.cwd() / "result.json"
     operation = sys.argv[1]
@@ -81,6 +88,7 @@ def main():
             if operation != "execute_stage":
                 raise
             # Keep raw command errors and provider payloads out of native tracebacks.
+            print("Station failed: " + origin(error), file=sys.stderr)
             code = execution.failure_code(error)
             raise RuntimeError(execution.FAILURES[code][0]) from None
         result_path.write_text(json.dumps(result, ensure_ascii=False))
