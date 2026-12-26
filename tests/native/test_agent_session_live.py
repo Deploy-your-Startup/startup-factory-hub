@@ -133,6 +133,26 @@ def test_session_builds_keeps_processes_and_sees_its_screenshot(hub, model, kind
 
 
 @pytest.mark.parametrize("kind", KINDS)
+def test_the_agent_starts_the_compose_stack_and_uses_it_in_the_browser(hub, model, kind):
+    # GIVEN no engine WHEN the agent builds and starts the stack of the project
+    engines = docker("ps", "-aq", "--filter", "name=factory-engine-")
+    volumes = set(docker("volume", "ls", "-q").split())
+    before = len(model[1]())
+    result, _ = visit(hub, model, kind, "compose", seconds=400)
+    text = json.dumps([r["body"] for r in model[1]()[before:]])
+    # THEN the published port serves a file of the checkout in the browser of the agent
+    events = json.loads((hub[1].parent / "session.json").read_text())["events"]
+    assert result == {"status": "pass", "summary": "Image seen."}, "\n".join(e["text"] for e in events[1:])
+    assert "BROWSER from-compose" in text
+    # AND a container writes into the checkout, while the login stays out of reach
+    assert (hub[1] / "site/written.txt").read_text() == "ready\n"
+    assert "/engine-root/session: No such file" in text and "/engine-root/workspace\\n" in text
+    # AND the engine and its data end with the visit
+    assert docker("ps", "-aq", "--filter", "name=factory-engine-") == engines and not sessions(hub[0])
+    assert not {v for v in set(docker("volume", "ls", "-q").split()) - volumes if not v.startswith("factory-cache-")}
+
+
+@pytest.mark.parametrize("kind", KINDS)
 def test_missing_result_object_is_requested_in_the_same_conversation(hub, model, kind):
     result, _ = visit(hub, model, kind, "prose")
     assert result["status"] == "pass"

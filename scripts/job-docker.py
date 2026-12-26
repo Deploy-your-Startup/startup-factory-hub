@@ -1,5 +1,8 @@
 #!/usr/bin/python3
-"""Start a station-scoped Docker engine through the local runner, then use the real CLI."""
+"""Start a station-scoped Docker engine through the local runner, then use the real CLI.
+
+A native agent session shares /engine with its engine. Its driver passes the request on.
+"""
 
 import os
 from pathlib import Path
@@ -7,7 +10,8 @@ import socket
 import sys
 import time
 
-task = os.environ.get("JOB_ENGINE_REQUEST")
+session = os.environ.get("DOCKER_HOST") == "unix:///engine/docker.sock"
+task = "/engine" if session else os.environ.get("JOB_ENGINE_REQUEST")
 if not task:
     sys.exit("Docker requires a Factory project station with a local engine runner.")
 path = Path(task)
@@ -24,7 +28,7 @@ if not endpoint.is_socket():
         if endpoint.is_socket():
             break
         heartbeat = path.parent / "heartbeat"
-        if not heartbeat.exists() or time.time() - heartbeat.stat().st_mtime > 15:
+        if not session and (not heartbeat.exists() or time.time() - heartbeat.stat().st_mtime > 15):
             sys.exit("Factory engine runner unavailable.")
         time.sleep(0.1)
     else:

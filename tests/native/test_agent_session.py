@@ -139,6 +139,7 @@ def test_only_builders_are_told_to_fix_visual_defects():
     texts = {op: agent_session.prompt(config, runtime, "codex", op) for op in ("build", "review_candidate", "draft_plan")}
     assert "Fix what looks" in texts["build"] and "Fix what looks" not in texts["review_candidate"]
     assert all("/usr/bin/chromium" in texts[op] and "{" * 2 not in texts[op] for op in ("build", "review_candidate"))
+    assert all("docker" in text and "Compose stack" in text for text in texts.values())
     assert "as a finding" in texts["review_candidate"] and "screenshots" not in texts["draft_plan"]
 
 

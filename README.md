@@ -1222,11 +1222,16 @@ ChatGPT or OpenAI access. The designer shows the session under **Task & model** 
 shows its messages, commands and viewed images live.
 
 Each visit gets a new container from the worker image. It holds the checkout and one login, and it
-has no Factory data or Docker socket. Chromium and Playwright are ready for the agent's own checks. The project
+has no Factory data and no access to the Docker socket of the host. Chromium and Playwright are ready for the agent's own checks. The project
 installs its other dependencies there, including a browser version its tests pin. Downloads stay in a
 Docker volume `factory-cache-…` per project, which you can delete at any time. Remove `tools`, `tool_policy`
 and an active `sandbox` from the station first. Plan memory for parallel orders: each session may use
 its full `memory_mb`. A custom `runner.image` must extend the worker image and be available locally.
+
+The agent can start the project's Docker Compose stack and use the application in its browser. The first
+`docker` command starts a private engine for this visit, with bind mounts from the checkout and published ports
+on `localhost`. It may use up to 5 GiB in addition to `memory_mb`. Give Docker Desktop enough memory. Containers, images
+and data end with the visit. [Details and limits](docs/adr/0014-native-agent-sessions.md#docker-compose-in-a-session)
 
 Check the terms of your model access before you run a subscription unattended. See
 [ADR 0014 · Native agent sessions](docs/adr/0014-native-agent-sessions.md) for limits and reasons.

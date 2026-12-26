@@ -19,7 +19,7 @@ git -C "$temporary/repo" add .
 git -C "$temporary/repo" -c user.name=Test -c user.email=test@localhost commit -qm start
 cat > "$temporary/probe.sh" <<'PROBE'
 set -euo pipefail
-for tool in git rg jq curl python3 node npm uv mise psql pg_virtualenv chromium ffmpeg pdftotext document-python claude codex; do
+for tool in docker git rg jq curl python3 node npm uv mise psql pg_virtualenv chromium ffmpeg pdftotext document-python claude codex; do
   command -v "$tool" >/dev/null || { echo "Missing: $tool"; exit 1; }
 done
 test "$(id -u)" = 1000
