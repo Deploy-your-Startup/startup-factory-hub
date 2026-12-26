@@ -8,6 +8,8 @@ import threading
 import time
 import uuid
 
+import job_engines
+
 LEASE_SECONDS = 60
 MAX_SECONDS = 3700
 IMAGE = re.compile(r"[a-z0-9][a-z0-9._/-]*(?::[a-zA-Z0-9_.-]+)?(?:@sha256:[0-9a-f]{64})?")
@@ -34,6 +36,10 @@ def options(request, base):
         "--log-driver=local", "--log-opt=max-size=20m", "--workdir=/workspace",
         # Downloads survive between visits of one project. The home directory and every login do not.
         "--mount", f"type=volume,source=factory-cache-{cache},target=/cache",
+        # The Docker engine of this session sees these volumes at the same paths, so bind mounts work.
+        # The login stays in /session, which is no volume.
+        "--mount", "type=volume,target=/workspace", "--mount", "type=volume,target=/engine",
+        "--env=DOCKER_HOST=unix:///engine/docker.sock",
         "--env=HOME=/home/agent", "--env=XDG_CACHE_HOME=/cache/xdg", "--env=MISE_DATA_DIR=/cache/mise",
         "--env=npm_config_cache=/cache/npm", "--env=UV_CACHE_DIR=/cache/uv",
         "--env=UV_PYTHON_INSTALL_DIR=/cache/python", "--env=PLAYWRIGHT_BROWSERS_PATH=/cache/playwright",
@@ -41,8 +47,41 @@ def options(request, base):
     ]
 
 
+class Engine:
+    """A private Docker daemon beside one session. It starts with the first docker command."""
+
+    def __init__(self, session, docker, remove):
+        self.session, self.docker, self.remove = session, docker, remove
+        self.name, self.closed, self.thread = "factory-engine-" + uuid.uuid4().hex, threading.Event(), None
+
+    def request(self):
+        if self.thread is None:
+            self.thread = threading.Thread(target=self.start, daemon=True)
+            self.thread.start()
+
+    def start(self):
+        try:
+            job_engines.start(self.docker, self.name, self.session, MAX_SECONDS, "--volumes-from=" + self.session)
+            job_engines.wait(self.name, self.closed)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            print("Session engine failed:", type(error).__name__, error if isinstance(error, RuntimeError) else "",
+                  flush=True)
+            try:
+                self.docker("exec", self.session, "touch", "/engine/failed")
+            except (OSError, subprocess.SubprocessError):
+                pass  # The session already ended.
+        if self.closed.is_set():
+            self.remove("rm", "-f", "-v", self.name)
+
+    def close(self):
+        self.closed.set()
+        if self.thread:
+            self.remove("rm", "-f", "-v", self.name)
+
+
 def serve(task, base, docker, remove, file_at):
     name = "factory-session-" + uuid.uuid4().hex
+    engine = Engine(name, docker, remove)
     result = {"error": "session"}
     try:
         with file_at(task, "request", "rb") as source:
@@ -56,13 +95,14 @@ def serve(task, base, docker, remove, file_at):
             process = subprocess.Popen(
                 ["docker", "start", "--attach", name], stdin=subprocess.DEVNULL, stdout=events, stderr=subprocess.DEVNULL
             )
-            result = supervise(task, name, process)
+            result = supervise(task, name, process, engine)
         with file_at(task, "output.tar", "xb") as target:
             docker("cp", name + ":/session/out/.", "-", stdout=target, timeout=300)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print("Agent session failed:", type(error).__name__, flush=True)
         result = {"error": "session", **{k: v for k, v in result.items() if k != "error"}}
     finally:
+        engine.close()
         remove("rm", "-f", "-v", name)
         try:
             with file_at(task, "reply", "x") as target:
@@ -73,7 +113,7 @@ def serve(task, base, docker, remove, file_at):
         os.close(task)
 
 
-def supervise(task, name, process):
+def supervise(task, name, process, engine):
     """A worker that disappears stops renewing its lease. Compare values, not clocks."""
     deadline = time.monotonic() + MAX_SECONDS
     lease, renewed, stopping = None, time.monotonic(), None
@@ -84,6 +124,8 @@ def supervise(task, name, process):
             current = lease
         if current != lease:
             lease, renewed = current, time.monotonic()
+        if exists(task, "engine"):
+            engine.request()
         now = time.monotonic()
         if stopping is None and (exists(task, "stop") or now > deadline or now - renewed > LEASE_SECONDS):
             stopping = threading.Thread(

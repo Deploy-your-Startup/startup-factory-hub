@@ -56,10 +56,36 @@ Checked on 25 December 2026 in a session container with the checkout of a real D
 | Keep a server running between commands | Yes |
 | Read office files, PDF, audio and video attachments | Yes |
 | Project skills | As files to read, not as commands |
-| Docker and Docker Compose | No. Such a project cannot run its full stack here |
+| Docker and Docker Compose, with bind mounts and published ports | Yes, since 26 December 2026. See below |
 | Personal connectors, sign-ins, MCP servers, pushing and deploying | No, on purpose |
 
 A station without `harness` has none of the native tools. Set it on each agent station.
+
+## Docker Compose in a session
+
+The first `docker` command of a visit starts a private rootless engine beside the session. It shares
+the session's network, so published ports are on `localhost` for the agent and its browser. It also mounts
+the volumes of the session at the same paths. A bind mount such as `./backend:/app` therefore works. The
+Factory's own `shell` tool still cannot offer that.
+
+- The driver announces the request, the worker passes it on and the host runner starts the engine.
+  Neither the session nor the engine receives the Docker socket of the host. The login of the visit stays outside
+  the engine's mounts.
+- Only the engine's outer container is privileged, as for other stations. Use it for trusted repositories only.
+- Every visit gets a new engine. Images, containers and named volumes end with it. A later
+  station or a continued session has to start the stack again.
+  Images are downloaded again each time. The stack of one real project with a large emulator image
+  took almost seven minutes to become healthy. Plan the station's time limit for it.
+- The engine may use up to 5 GiB in addition to `runner.memory_mb`. A visit without a `docker`
+  command starts none.
+- The engine is rootless. Files that a container writes as root belong to the agent. A container with
+  another user may not be able to write to a mounted folder.
+- Ubuntu 24.04 and later restrict user namespaces, which a rootless engine needs. CI sets
+  `kernel.apparmor_restrict_unprivileged_userns=0` for its test. Docker Desktop needs no change. If the engine does not
+  start, the `docker` command reports it and the runner log names the reason.
+- A program that opens the Docker socket itself, such as Testcontainers, needs one `docker` command first.
+
+`tests/native/test_agent_session_live.py` starts a stack through both real CLIs and opens it in Chromium.
 
 ## Why not the Windmill AI sandbox
 
@@ -77,7 +103,6 @@ driver does not know who started it. A later Windmill sandbox can replace the ru
   a restricted key for sessions.
 - The container has open internet access. Only use it for repositories you trust.
 - Downloads persist in one Docker volume per project. A builder and a reviewer share it.
-- Docker Compose inside a session is not available yet. Such stations keep the Factory tools.
 - `agent_turns` does not apply. Time and token limits do. Codex reports usage after a tool
   returns, so a budget can stop one call late.
 - The provider's terms decide whether a subscription covers unattended use. API access is the

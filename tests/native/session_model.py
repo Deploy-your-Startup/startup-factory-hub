@@ -32,6 +32,26 @@ def search(query):
     return matches, "" if matches else "No matches"
 PYTHON
 cat .factory-inputs-*/proposal.md && python3 -B check_search.py && echo CHECKED"""
+# A stack like in a real project: a built image, a folder from the checkout and a published port.
+STACK = """set -e
+test ! -S /var/run/docker.sock && test ! -S /engine/docker.sock
+mkdir -p site && echo from-compose > site/feature.txt
+printf 'FROM nginx:1.29-alpine\\nRUN echo ready > /ready\\n' > Dockerfile
+cat > compose.yaml <<'YAML'
+services:
+  web:
+    build: .
+    command: sh -c "cat /ready > /usr/share/nginx/html/written.txt && exec nginx -g 'daemon off;'"
+    volumes: ["./site:/usr/share/nginx/html"]
+    ports: ["8123:80"]
+YAML
+docker compose up -d --build 2>&1 | tail -5
+"""
+PLAY = """set -e
+curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:8123/feature.txt
+docker compose exec -T web cat /ready
+docker run --rm -v /:/engine-root:ro nginx:1.29-alpine ls -d /engine-root/workspace /engine-root/session || true
+""" + LOOK
 PAUSE = "touch /tmp/waiting; sleep 300"
 
 
@@ -40,6 +60,8 @@ def step(done, mode, image, repaired):
         return "shell", PAUSE
     if mode == "resumed":
         return "text", json.dumps({"status": "pass", "summary": f"Continued after {done} results."})
+    if mode == "compose" and done < 3:
+        return ("shell", STACK) if done == 0 else ("shell", PLAY) if done == 1 else ("image", SHOT)
     if mode in ("search", "review"):
         if done == 0:
             return "shell", SEARCH if mode == "search" else "grep -c 'No matches' search.py; echo leftover > note.tmp"
