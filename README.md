@@ -503,7 +503,8 @@ stations:
 ```
 
 The agent writes the title and description from repository guidance, the
-change summary and verified checks. Only the publisher can push the verified
+change summary and the results of the verified checks, including passed and
+skipped test counts. Only the publisher can push the verified
 commit. With `ci` configured, Windmill runs push and CI as separate jobs using
 the connected project's token. Grant Actions read access. Enter exact workflow
 names. Missing runs time out after 30 minutes. Failed workflows, changed heads

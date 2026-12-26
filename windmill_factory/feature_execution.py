@@ -534,7 +534,7 @@ def execute(run, step, station, work, prior, resuming, evidence, current, execut
     if publishing:
         from . import publication
 
-        publication.author(config, work, run, evidence["delivery"], station)
+        publication.author(config, work, run, evidence, station)
     candidate = None
     if operation == "project_action":
         config["require_checks"] = False

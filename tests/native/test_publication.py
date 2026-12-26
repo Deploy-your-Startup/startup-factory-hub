@@ -286,14 +286,20 @@ def test_author_sees_the_change_and_only_declared_plan_files(tmp_path, monkeypat
             "proposal": {"type": "file", "path": "proposal.md"}, "tasks": {"type": "file", "path": "tasks.md"}}},
         "result": {"role": "result", "kind": "agent", "operation": "handoff", "inputs": ["specify.proposal"]},
     }
-    run = {"base_sha": base, "flow": {"stations": stations}, "artifact_store": {}, "plan_snapshot": {"revision": "r"}}
+    actions = {"checks.stack": {"tests": {"files": ["e2e/**/*.spec.ts"]}}}
+    run = {"base_sha": base, "harness": {"actions": actions}, "flow": {"stations": stations}, "artifact_store": {}, "plan_snapshot": {"revision": "r"}}
     monkeypatch.setattr(
         plan_artifacts.artifact_store, "read", lambda snapshot: {"proposal.md": "Stores are hard to find", "tasks.md": "1. Do it"})
-    candidate = {"sha": sha, "title": "Update project", "summary": "Verified project changes.", "checks": ["checks.test"]}
+    candidate = {"sha": sha, "title": "Update project", "summary": "Verified project changes.", "checks": ["checks.lint", "checks.stack"]}
+    evidence = {"delivery": candidate, "checks": [
+        {"action": "setup.install", "outcome": "passed", "exit_code": 0},
+        {"action": "checks.lint", "outcome": "passed", "exit_code": 0, "output": "private log"},
+        {"action": "checks.stack", "outcome": "passed", "exit_code": 0, "report": {"tests": 400, "skipped": 3}},
+    ]}
 
     def author(station):
         config = {"stage": "result", "workdir": str(repo), "context": {"inputs": {}}}
-        publication.author(config, repo, run, candidate, station)
+        publication.author(config, repo, run, evidence, station)
         with plan_artifacts.inputs(config, run, station):
             station_outputs.configure(config, station, {})
         return config["context"]
@@ -302,6 +308,12 @@ def test_author_sees_the_change_and_only_declared_plan_files(tmp_path, monkeypat
     assert "+partner tabs" in context["diff"] and "diff_truncated" not in context
     assert context["plan"] == {"proposal.md": "Stores are hard to find"}
     assert "## Problem" in context["guidance"][".github/pull_request_template.md"]
+    # The author can report real test results, but never sees command output.
+    assert context["checks"] == [
+        {"check": "checks.lint", "result": "passed"},
+        {"check": "checks.stack", "result": "passed", "passed_tests": 397, "skipped_tests": 3,
+         "test_files": ["e2e/**/*.spec.ts"]},
+    ]
     # Private planning stays out unless the line asks for it.
     assert "plan" not in author(dict(stations["result"], inputs=[]))
     monkeypatch.setattr(publication, "DIFF_LIMIT", 10)
