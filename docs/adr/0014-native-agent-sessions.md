@@ -80,6 +80,9 @@ Factory's own `shell` tool still cannot offer that.
   command starts none.
 - The engine is rootless. Files that a container writes as root belong to the agent. A container with
   another user may not be able to write to a mounted folder.
+- Ubuntu 24.04 and later restrict user namespaces, which a rootless engine needs. CI sets
+  `kernel.apparmor_restrict_unprivileged_userns=0` for its test. Docker Desktop needs no change. If the engine does not
+  start, the `docker` command reports it and the runner log names the reason.
 - A program that opens the Docker socket itself, such as Testcontainers, needs one `docker` command first.
 
 `tests/native/test_agent_session_live.py` starts a stack through both real CLIs and opens it in Chromium.

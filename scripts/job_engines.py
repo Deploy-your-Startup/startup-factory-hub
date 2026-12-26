@@ -21,6 +21,28 @@ def start(docker, name, neighbor, seconds, *mounts):
     )
 
 
+def wait(name, closed, seconds=90):
+    """Return once the daemon answers. Without this check its clients would wait for a dead engine."""
+    output, deadline = "", time.monotonic() + seconds
+    while time.monotonic() < deadline and not closed.is_set():
+        ready = subprocess.run(
+            ["docker", "exec", "-e", "DOCKER_HOST=unix:///engine/docker.sock", name, "docker", "version"],
+            capture_output=True, timeout=30,
+        )
+        if ready.returncode == 0:
+            return
+        logs = subprocess.run(
+            ["docker", "logs", "--tail", "15", name],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=30, text=True, errors="replace",
+        )
+        if logs.returncode:
+            break  # The container is gone. Keep its last output.
+        output = logs.stdout
+        time.sleep(0.5)
+    if not closed.is_set():
+        raise RuntimeError("The Docker daemon did not start. " + output[-2000:])
+
+
 def serve(task, workers, docker, remove, file_at):
     name = "factory-engine-" + uuid.uuid4().hex
     try:

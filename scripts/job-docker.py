@@ -24,7 +24,7 @@ if not endpoint.is_socket():
         temporary.replace(request)
     for _ in range(1200):
         if (path / "failed").exists():
-            sys.exit("Factory engine failed. Check the local Docker installation and runner log.")
+            sys.exit("Factory engine failed. Continue without Docker. The owner finds the reason in the runner log.")
         if endpoint.is_socket():
             break
         heartbeat = path.parent / "heartbeat"

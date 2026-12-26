@@ -62,8 +62,10 @@ class Engine:
     def start(self):
         try:
             job_engines.start(self.docker, self.name, self.session, MAX_SECONDS, "--volumes-from=" + self.session)
-        except (OSError, subprocess.SubprocessError) as error:
-            print("Session engine failed:", type(error).__name__, flush=True)
+            job_engines.wait(self.name, self.closed)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            print("Session engine failed:", type(error).__name__, error if isinstance(error, RuntimeError) else "",
+                  flush=True)
             try:
                 self.docker("exec", self.session, "touch", "/engine/failed")
             except (OSError, subprocess.SubprocessError):
