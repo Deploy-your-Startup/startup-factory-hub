@@ -39,6 +39,9 @@ if not envfile.exists():
         "POSTGRES_PASSWORD=" + secrets.token_urlsafe(32) + "\nFACTORY_DATA_DIR=" + str(data) + "\n"
     )
     envfile.chmod(0o600)
+if not os.environ.get("HUB_REVISION"):
+    head = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True)
+    os.environ["HUB_REVISION"] = head.stdout.strip() if head.returncode == 0 else ""
 command = ["docker", "compose", "--env-file", str(envfile)]
 os.chdir(root)
 subprocess.run(command + ["up", "--build", "-d", "windmill", "worker", "control"], check=True)

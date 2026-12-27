@@ -72,6 +72,25 @@ already answered. The owner can therefore start a review of the recorded convers
   recording. The judgment itself stays with the owner.
 - It never runs on a timer, because every review costs tokens.
 
+## Current knowledge, cause and memory
+
+Added on 27 December 2026. The Engineer had a fixed prompt. It did not know newer station settings,
+proposed instructions for defects of the Hub and started every conversation from zero.
+
+- **Knowledge comes from the installed Hub.** The list of station settings is built from the
+  validator. A test fails when a setting has no explanation. The guides and the Python code of the
+  installed version are readable, so a claim about the Hub can be checked. The rights to propose stay the same.
+- **The cause comes first.** The answer names the line, the Hub, the product, an outage or an unknown
+  cause. The Hub looks up every cited run, visit and Hub file. Without a confirmed run the cause counts
+  as not established. This confirms that the evidence exists, not that the judgment is right.
+- **A Hub defect becomes a report.** The Hub refuses a line change next to it, because an instruction
+  cannot repair the Hub. The owner copies the report. Nothing is sent, because Hub issues are public.
+- **The line remembers.** For each line the Hub keeps the last 40 findings with cause, change and
+  adoption. Trial results are read from the runs. The next conversation gets them as evidence.
+  Order texts are not stored. Deleting a chat removes its entries.
+
+Reading open pull requests of the Hub is left out. It needs network access and a GitHub account.
+
 ## How to judge an improvement
 
 For example, if review caught a missing permission check, inspect the test that

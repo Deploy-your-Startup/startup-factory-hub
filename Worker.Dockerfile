@@ -37,10 +37,14 @@ RUN uv venv --python 3.12 /opt/documents && uv pip install --python /opt/documen
     && printf '#!/bin/sh\nexec /opt/documents/bin/python "$@"\n' > /usr/local/bin/document-python && chmod 755 /usr/local/bin/document-python
 COPY --chmod=755 scripts/document-to-pdf.sh /usr/local/bin/document-to-pdf
 COPY windmill_factory ./windmill_factory
+COPY docs ./docs
 COPY windmill ./windmill
 COPY sprowi/experiment-metrics.mjs sprowi/measure-experiment.mjs ./sprowi/
 COPY scripts/git-askpass.py scripts/install-windmill-native.py ./scripts/
 ENV PATH=/opt/factory/.venv/bin:/usr/local/bin:/usr/bin:/bin
 # /factory-data is persistent and executable. There is no noexec HOME tmpfs.
+# Name the commit in Factory Engineer reports. Unknown when the build does not pass it.
+ARG HUB_REVISION=""
+ENV HUB_REVISION=$HUB_REVISION
 ENV FACTORY_DATA=/factory-data HOME=/factory-data/worker-home
 CMD ["windmill"]

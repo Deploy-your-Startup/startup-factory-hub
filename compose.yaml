@@ -3,6 +3,8 @@ x-worker: &worker
   build:
     context: .
     dockerfile: Worker.Dockerfile
+    args:
+      HUB_REVISION: ${HUB_REVISION:-}
     additional_contexts:
       windmill-base: service:windmill
   volumes:

@@ -21,6 +21,7 @@ from windmill_factory import (
     model_registry,
     coach_context,
     conversation_review as conversations,
+    engineer_cause,
 )
 
 SYSTEM = """You are the Startup Factory configuration adviser. Respond in {language}, concretely and briefly.
@@ -161,8 +162,15 @@ def read(session_id):
 
 
 def delete(session_id):
-    """Remove only the conversation; configuration and runs remain independent."""
+    """Remove the conversation and what the line remembers from it. Configuration and runs remain."""
+    from . import engineer_memory
+
     with core.LOCK:
+        try:
+            session = read(session_id)
+        except ValueError:  # Already deleted, or a file nobody can read any more.
+            session = {}
+        engineer_memory.forget(session)
         path_for(session_id).unlink(missing_ok=True)
     return {"deleted": session_id}
 
@@ -633,16 +641,18 @@ def discuss(
         before = factory_config.parse(config["content"])
         original = json.dumps(session, sort_keys=True)
         messages = [{"role": m["role"], "content": m["content"] + (
-            "\n\nChecked findings: " + json.dumps(m["findings"], ensure_ascii=False) if m.get("findings") else "")}
+            "\n\nChecked findings: " + json.dumps(m["findings"], ensure_ascii=False) if m.get("findings") else "") + (
+            "\n\nChecked cause: " + json.dumps(m["diagnosis"], ensure_ascii=False) if m.get("diagnosis") else "")}
             for m in session["messages"][-12:]] + [
             {"role": "user", "content": scrub(message)}
         ]
         if run:
             supplied_context = context(run, stage, config)
             if improve:
-                from . import engineer
+                from . import engineer, hub_knowledge
 
                 supplied_context["engineer"] = engineer.diagnose(run_id)
+                supplied_context["hub"] = hub_knowledge.describe(engineer.EDITABLE)
             if conversation_review:
                 supplied_context["conversation"], quotable = conversations.collect(run)
         else:
@@ -713,6 +723,7 @@ def discuss(
         "messages": [
             {"role": "system", "content": SYSTEM.replace(
                 "{language}", editable.get("language", "English"), 1)
+                + (engineer_cause.PROMPT if improve else "")
                 + (conversations.PROMPT if conversation_review else "")},
             {
                 "role": "user",
@@ -840,9 +851,10 @@ def review_line(run_id, factory_id):
 def finish_proposal(answer, run, factory, config, editable, session, provider, identity, sources,
                     message, initialize, improve, process_scope, session_id, original, existing_checks, effective_before,
                     findings=None):
-    from . import engineer
+    from . import engineer, engineer_memory
 
     scope = session.get("scope", "process")
+    diagnosis = engineer_cause.check(answer, factory["id"]) if improve else None
     before = factory_config.parse(config["content"])
     proposal = None
     effective_preview = {}
@@ -869,6 +881,7 @@ def finish_proposal(answer, run, factory, config, editable, session, provider, i
         try:
             if improve:
                 engineer.validate(answer, effective_before, existing_checks)
+                engineer_cause.refuse_change(answer)
             next_meta = metadata(answer.get("factory"), factory)
             if initialize and next_meta != metadata(None, factory):
                 raise ValueError("Initialization changes only the missing process files, not the factory assignment.")
@@ -999,6 +1012,7 @@ def finish_proposal(answer, run, factory, config, editable, session, provider, i
                 "provider_name": provider["name"],
                 "sources": json.loads(scrub(json.dumps(sources))),
                 **({"findings": findings} if findings is not None else {}),
+                **({"diagnosis": diagnosis} if diagnosis else {}),
             },
         ],
         proposal=proposal,
@@ -1013,6 +1027,8 @@ def finish_proposal(answer, run, factory, config, editable, session, provider, i
     with core.LOCK:
         if session_id and json.dumps(read(session_id), sort_keys=True) != original:
             raise factory_config.Conflict("The conversation has changed in the meantime. Please reload.")
+        if improve:
+            engineer_memory.remember(run, session, answer["reply"], diagnosis)
         save(session)
     return public(session)
 
@@ -1068,7 +1084,7 @@ def apply(session_id, proposal_id):
 
                 if lifecycle.portfolio() is not None or core.get("settings", "project_registry"):
                     raise ValueError("Please connect the repository directly in the factory.")
-            from . import process_files
+            from . import engineer_memory, process_files
 
             change = proposal.get("process_change")
             if change or proposal["content"] != current["content"]:
@@ -1087,6 +1103,7 @@ def apply(session_id, proposal_id):
             )
             session["applied_revision"] = saved["revision"]
             save(session)
+            engineer_memory.adopt(session, proposal_id)
         return public(session)
 
 
