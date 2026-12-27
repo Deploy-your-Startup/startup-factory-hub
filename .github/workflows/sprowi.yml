@@ -63,5 +63,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951
+      - name: Allow the rootless Docker engine of an agent session
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Run orders through Windmill, including native Claude Code and Codex sessions
         run: FACTORY_TEST_SESSIONS=1 bash scripts/test-gate-resume.sh

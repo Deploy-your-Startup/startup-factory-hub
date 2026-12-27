@@ -31,6 +31,12 @@ for user in 1000 0; do
 done
 # A builder needs the tools of a direct agent session. See ADR 0014.
 bash tests/session-parity.sh "$("${compose[@]}" images -q worker | head -1)"
+if [[ "${FACTORY_TEST_SESSIONS:-0}" == 1 ]]; then
+  # The agent builds the project's stack, opens it in Chromium and leaves nothing behind.
+  FACTORY_SESSION_IMAGE="$("${compose[@]}" images -q worker | head -1)" PYTHONPATH=. \
+    uv run -q --no-project --python 3.12 --with-requirements requirements-dev.txt \
+    python -m pytest -q tests/native/test_agent_session_live.py -k compose
+fi
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password

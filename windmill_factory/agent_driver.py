@@ -21,6 +21,7 @@ ROOT = Path(os.environ.get("FACTORY_SESSION_ROOT", "/"))
 SESSION = ROOT / "session"
 WORKSPACE = ROOT / "workspace"
 STATE = SESSION / "state"
+ENGINE = ROOT / "engine"
 LIMIT = 20000
 REPAIR = (
     "Your last message was not the required JSON object. Do no further work. Return ONLY the final "
@@ -43,7 +44,16 @@ STOP = threading.Event()
 
 
 def emit(kind, **fields):
-    print(json.dumps({"type": kind, **fields}, ensure_ascii=False), flush=True)
+    # One write per line, because the engine request comes from another thread.
+    sys.stdout.write(json.dumps({"type": kind, **fields}, ensure_ascii=False) + "\n")
+    sys.stdout.flush()
+
+
+def announce_engine():
+    """The first docker command asks for the engine. Only the host runner can start it."""
+    while not (ENGINE / "request").exists():
+        time.sleep(0.3)
+    emit("engine")
 
 
 def clip(value):
@@ -395,6 +405,7 @@ def main():
     login = json.loads((SESSION / "login.json").read_text())
     (SESSION / "login.json").unlink()
     STATE.mkdir(exist_ok=True)
+    threading.Thread(target=announce_engine, daemon=True).start()
     try:
         result = {"claude-code": claude, "codex": codex}[request["harness"]](request, login)
         final = {"type": "result", "result": result}

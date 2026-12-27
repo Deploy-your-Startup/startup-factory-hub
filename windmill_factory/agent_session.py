@@ -40,6 +40,13 @@ SERVERS = {
         "It stays open while you test it. Processes sent to the background end with their command."
     ),
 }
+DOCKER = (
+    " Docker and Docker Compose work here with an engine that belongs to this visit. It starts with the first "
+    "docker command, so run docker info before a tool that opens the Docker socket itself. Published ports are "
+    "on localhost and bind mounts work below /workspace. If the project describes a Compose stack, start it, wait "
+    "until it is healthy and use the application like a person would. Each visit downloads the images again, which can "
+    "take several minutes. Give that command enough time. Containers and data end with this visit. "
+)
 VISUAL = (
     "\nFor every change people can see: start the application, use the affected flow in a real browser with "
     "synthetic data, take screenshots at desktop and phone width and open them with your image tool. {next} "
@@ -183,7 +190,7 @@ def owned(member):
 def pack(path, work, files, state):
     """The checkout with its history, without ignored files from the worker."""
     with tarfile.open(path, "w") as target:
-        for name in ("workspace", "session", "session/state"):
+        for name in ("workspace", "engine", "session", "session/state"):
             folder = tarfile.TarInfo(name)
             folder.type, folder.mode = tarfile.DIRTYPE, 0o755
             target.addfile(owned(folder))
@@ -391,6 +398,8 @@ def container(files, work, state, runner, cache, on_event, should_stop, writable
                         continue
                     if event["type"] in ("result", "stopped", "error"):
                         final = event
+                    elif event["type"] == "engine":
+                        (task / "engine").touch()
                     else:
                         on_event(event)
             if done:
@@ -411,7 +420,7 @@ def container(files, work, state, runner, cache, on_event, should_stop, writable
 def prompt(config, runtime, harness, operation):
     from .feature_execution import BUILDERS
 
-    text = config["prompt"].replace(OLD_SHELL, PROMPT + SERVERS[harness])
+    text = config["prompt"].replace(OLD_SHELL, PROMPT + SERVERS[harness] + DOCKER)
     optional = {k: v for k, v in runtime.packages.items() if k not in runtime.active}
     if optional:
         text += "\nOptional project skills. Read SKILL.md in the folder before using one: " + json.dumps(
