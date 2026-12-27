@@ -85,6 +85,10 @@ Factory's own `shell` tool still cannot offer that.
   start, the `docker` command reports it and the runner log names the reason.
 - A program that opens the Docker socket itself, such as Testcontainers, needs one `docker` command first.
 
+The host runner writes the events of a session and renews the times of that file while it runs. Docker
+Desktop otherwise shows a worker container the added lines only when the session is over. The engine request,
+the live transcript, tool durations and a budget stop all depend on it.
+
 `tests/native/test_agent_session_live.py` starts a stack through both real CLIs and opens it in Chromium.
 
 ## Why not the Windmill AI sandbox

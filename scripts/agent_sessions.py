@@ -124,6 +124,9 @@ def supervise(task, name, process, engine):
             current = lease
         if current != lease:
             lease, renewed = current, time.monotonic()
+        # Docker Desktop shows a worker the new size of an appended file only after its times change.
+        # Without this the worker reads every event, also the engine request, when the session is over.
+        os.utime("events", dir_fd=task)
         if exists(task, "engine"):
             engine.request()
         now = time.monotonic()

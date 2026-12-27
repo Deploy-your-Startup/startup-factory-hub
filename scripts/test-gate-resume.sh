@@ -35,7 +35,7 @@ if [[ "${FACTORY_TEST_SESSIONS:-0}" == 1 ]]; then
   # The agent builds the project's stack, opens it in Chromium and leaves nothing behind.
   FACTORY_SESSION_IMAGE="$("${compose[@]}" images -q worker | head -1)" PYTHONPATH=. \
     uv run -q --no-project --python 3.12 --with-requirements requirements-dev.txt \
-    python -m pytest -q tests/native/test_agent_session_live.py -k compose
+    python -m pytest -q tests/native/test_agent_session_live.py -k "compose or reads_events"
 fi
 worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
