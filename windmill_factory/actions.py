@@ -742,12 +742,19 @@ def diff(run_id: str):
     )
 
 
+def native_log(step_id):
+    return str(store.request("GET", store.api("/jobs_u/get_logs/" + step_id)))
+
+
 def step_log(step_id: str):
     step = core.get("steps", step_id)
     if not step:
         raise HTTPException(404)
     if step.get("execution") == "windmill":
-        return str(store.request("GET", store.api("/jobs_u/get_logs/" + step_id)))
+        from . import diagnostics
+
+        failed = diagnostics.failed_output(core.DATA / "jobs" / step_id)
+        return failed + native_log(step_id)
     path = core.DATA / "jobs" / step_id / "container.log"
     return PlainTextResponse(path.read_text()[-60000:] if path.exists() else "Job is waiting for a worker.")
 

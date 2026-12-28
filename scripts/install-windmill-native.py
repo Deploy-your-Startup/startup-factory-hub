@@ -29,6 +29,9 @@ parser.add_argument("--password-file", type=Path, default=ROOT / ".local/windmil
 args = parser.parse_args()
 if args.private_credentials and not args.kubernetes_runners:
     parser.error("Private credentials require isolated project commands.")
+min_free_gb = float(os.environ.get("FACTORY_MIN_FREE_GB") or 0)
+if not 0 <= min_free_gb < 10000:
+    parser.error("FACTORY_MIN_FREE_GB must be a number of gigabytes.")
 local_admin = not os.environ.get("WM_TOKEN")
 if local_admin:
     password = args.password_file.read_text().strip() if args.password_file.exists() else "changeme"
@@ -152,6 +155,8 @@ for operation in operations:
             *certificate_exports,
             *(["export FACTORY_PRIVATE_CREDENTIALS=1"] if args.private_credentials else []),
             *(["export FACTORY_KUBERNETES_RUNNERS=1"] if args.kubernetes_runners else []),
+            # Compose sets this limit on the worker that runs the installer.
+            *([f"export FACTORY_MIN_FREE_GB={min_free_gb}"] if min_free_gb else []),
             "export PYTHONPATH=" + shlex.quote(str(release)),
             "export FACTORY_DATA=" + shlex.quote(str(args.data.resolve())),
             "export HOME=" + shlex.quote(str(home)),

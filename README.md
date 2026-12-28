@@ -881,6 +881,13 @@ FACTORY_CONTROL_MEMORY=512m
 
 Then run `docker compose --env-file .local/compose.env up -d worker control`. Changes can restart workers; finish running work first. Windmill starts one worker per container. The defaults allow up to 8 GiB across four project workers and 1 GiB across two control workers. The memory values apply **per container**. When upgrading, check the previous values in `.local/compose.env` so that the total limit does not multiply unintentionally. For memory-intensive jobs you can reduce the number and increase the memory per container.
 
+Before a station starts an agent session or project checks, the Hub needs 5 GB of free space on Docker's disk and on
+the disk with the Factory data. With less, the order stops, names the reason and uses no tokens. It also stops when a
+check runs out of space, instead of sending the code back for rework. Free space, for example with
+`docker builder prune`, then use **Try again**. Interrupted checks repeat on the finished build. Set another
+limit with `FACTORY_MIN_FREE_GB=8` in `.local/compose.env` and run `scripts/start-compose.py` again. `0` turns the check
+before a station off.
+
 `Worker.Dockerfile` contains Python, Node/npm, Git, Codex, mise, uv and basic build tools. Project-specific services or additional system packages must be added there. Local Git sources must be mounted at the same path for the Compose workers; alternatively, use HTTPS remotes. `HOME` is on the executable persistent volume, not on a `noexec` tmpfs.
 
 The Compose configuration has been validated. A complete rebuild of this image was not carried out on the present host; the migration in operation was checked with the local Windmill workers.

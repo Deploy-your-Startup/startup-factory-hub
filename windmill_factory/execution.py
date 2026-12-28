@@ -15,6 +15,7 @@ from windmill_factory import (
     portfolio_storage,
     attachments as order_files,
     core,
+    disk,
     factories,
     feature_execution,
     flow,
@@ -685,6 +686,9 @@ def _execute_stage(run_id, stage, job_id):
             config["tool_timing"] = lambda name, start, output: diagnostics.record(
                 core.DATA / "jobs" / step["id"], name, start, output, bool(station.get("tool_policy"))
             )
+            config["failed_output"] = lambda action, output: diagnostics.keep_output(
+                core.DATA / "jobs" / step["id"], action, output, sessions.credentials(step, run)
+            )
             config["tool_station"] = station
             config["tool_binding"] = dict(stage=stage, run_id=run_id, sha=step["input_sha"], job_id=job_id)
             config["tool_record"] = lambda event: tool_gate.record(run_id, job_id, event)
@@ -732,6 +736,9 @@ def _execute_stage(run_id, stage, job_id):
         return result
 
     try:
+        # A resumed conversation keeps its saved state, so it continues even with little space.
+        if not resuming and (station.get("harness") or line.station_actions(station)):
+            disk.require()
         return backend.execute(run, step, station, work, prior, resuming, evidence, current, execute_worker)
     except recovery.Continue:
         with core.LOCK:
@@ -808,6 +815,10 @@ FAILURES = {
         "The model response could not be processed.",
         "Check the model configuration and test the connection before a new attempt.",
     ),
+    "disk": (
+        "The disk of the Factory is full or almost full.",
+        "Free space on the computer and in Docker, then use Try again. Interrupted checks repeat on the finished build.",
+    ),
     "station": (
         "The station could not complete its work.",
         "Check the job log in Windmill and fix the cause before a new attempt.",
@@ -826,6 +837,8 @@ def failure_code(error):
         return "response_timeout"
     if isinstance(error, recovery.ConnectionLost):
         return "connection"
+    if isinstance(error, disk.Full):
+        return "disk"
     if isinstance(error, feature_execution.RepeatedQuestion):
         return "repeat"
     text = str(error).lower()
