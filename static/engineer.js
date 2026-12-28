@@ -1,4 +1,5 @@
 import {openConversationReview, openEngineer, openLineReview} from './coach-ui.js';
+import {renderMemory} from './engineer-cause.js';
 
 const byId = id => document.getElementById(id);
 const dialog = byId('engineer');
@@ -94,7 +95,7 @@ function scores(report) {
   return section;
 }
 
-function render(run, {current, previous, findings, trial, history, order, versions, benchmark, line_review: line}, api) {
+function render(run, {current, previous, findings, trial, history, order, versions, benchmark, memory, line_review: line}, api) {
   const metrics = node('table', '');
   const header = metrics.insertRow();
   header.append(node('th', 'Run evidence'));
@@ -184,6 +185,7 @@ function render(run, {current, previous, findings, trial, history, order, versio
     body.append(section);
   }
   body.append(diagnosis, conversation);
+  if (memory?.length) body.append(renderMemory(memory));
   if (history) {
     const stopped = Object.values(history.stops).reduce((sum, n) => sum + n, 0);
     body.append(node('h3', history.partial ? 'Partial attempt history' : 'Order history'),

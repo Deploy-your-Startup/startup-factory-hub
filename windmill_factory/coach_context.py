@@ -7,7 +7,7 @@ import subprocess
 import yaml
 from pathlib import PurePosixPath
 
-from windmill_factory import core, factories, sessions, write_policy
+from windmill_factory import core, factories, hub_knowledge, sessions, write_policy
 
 ACTIONS = (
     "repository_list",
@@ -18,6 +18,9 @@ ACTIONS = (
     "run_read",
     "run_diff",
     "step_read",
+    "hub_list",
+    "hub_read",
+    "hub_search",
 )
 TOOL = {
     "type": "function",
@@ -32,6 +35,7 @@ TOOL = {
             "run_diff shows changes for path (list changed_files via run_read first). "
             "run_read section=configuration reads the frozen factory YAML; summary returns paged attempts details. "
             "step_read sections: summary, log, session. A long session event spans several parts. offset is a zero-based file/line/event/attempt offset. "
+            "hub_list, hub_read and hub_search read the guides and Python code of the installed Factory Hub. "
             "Use next_offset to continue. Secrets, binary files and symlink targets are not readable."
         ),
         "parameters": {
@@ -175,11 +179,29 @@ class Reader:
         except UnicodeDecodeError:
             raise ValueError("The file is not UTF-8 text.") from None
 
+    def hub(self, action, path, query, offset):
+        if action == "hub_read":
+            return {"path": path, "offset": offset, **page(hub_knowledge.read(path).splitlines(), offset, 120)}
+        names = hub_knowledge.paths()
+        if action == "hub_list":
+            return page([name for name in names if query.casefold() in name.casefold()], offset, 100)
+        if not query.strip():
+            raise ValueError("Please enter a search text.")
+        hits = [
+            {"path": name, "line": number, "text": line[:300]}
+            for name in names
+            for number, line in enumerate(hub_knowledge.read(name).splitlines(), 1)
+            if query.casefold() in line.casefold()
+        ]
+        return page(hits, offset, 40)
+
     def inspect(self, action, path="", query="", run_id="", step_id="", section="summary", offset=0):
         if action not in ACTIONS or type(offset) is not int or not 0 <= offset <= 10_000_000:
             raise ValueError("Invalid research request.")
         if not all(isinstance(v, str) and len(v) <= 1000 for v in (path, query, run_id, step_id, section)):
             raise ValueError("Invalid research parameters.")
+        if action.startswith("hub_"):
+            return clean({"hub_revision": hub_knowledge.revision(), **self.hub(action, path, query, offset)})
         if action.startswith("repository_"):
             project, sha = self.snapshot(run_id)
             if action == "repository_refresh":

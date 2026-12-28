@@ -7,5 +7,7 @@ __pycache__
 
 node_modules
 tests
-docs
+# The Factory Engineer reads the guides of the installed Hub.
+docs/**
+!docs/**/*.md
 .build-tools
