@@ -4,7 +4,11 @@ from collections import Counter
 import hashlib
 import json
 
-from . import benchmarks, factories, line_review, requirement_evaluation as evidence, run_insights, store
+from . import benchmarks, engineer_memory, factories, line_review, requirement_evaluation as evidence, run_insights, store
+
+
+# The only station settings a proposal may touch.
+EDITABLE = {"instructions", "checks"}
 
 
 def fingerprint(value):
@@ -146,6 +150,7 @@ def diagnose(run_id):
         review["available"] = bool(review["rules"] or review["turn_limits"])
         review["scheduled"] = store.get("line_reviews", line_review.key(run))
     return {"line_review": review, "history": history, "current": current, "previous": previous, "findings": findings,
+            "memory": engineer_memory.recall(run),
             "trial": bool(trial), "order": order, "versions": versions, "benchmark": benchmark}
 
 
@@ -168,7 +173,7 @@ def validate(answer, before, existing_checks):
     if not isinstance(stations, dict):
         raise ValueError("Expected station patches.")
     for key, edits in stations.items():
-        if not isinstance(edits, dict) or set(edits) - {"instructions", "checks"}:
+        if not isinstance(edits, dict) or set(edits) - EDITABLE:
             raise ValueError("Keep the existing tools, budgets, models and permissions.")
         if "checks" in edits:
             checks = edits["checks"]
@@ -177,7 +182,7 @@ def validate(answer, before, existing_checks):
                 raise ValueError("Keep every existing check in order.")
 
 
-def bind_trial(run, source_id):
+def bind_trial(run, source_id, proposal_id=None):
     """Keep the original input, with fresh plan approval and no remote delivery."""
     source = evidence.require_run(source_id, allow_stopped=True)
     if (factories.for_run(source) != factories.for_run(run)
@@ -185,6 +190,7 @@ def bind_trial(run, source_id):
             or source.get("run_inputs") or source.get("workflow_route")):
         raise ValueError("An Engineer trial needs the original task and Git base of a standalone run.")
     run["engineer_source"] = source_id
+    run["engineer_proposal"] = proposal_id
     policy = run["flow"]["publish"]
     if policy["mode"] != "none":
         policy.update(mode="local", automatic=False, on_accept="record", on_reject="record", preview_resource="")

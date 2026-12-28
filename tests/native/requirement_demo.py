@@ -104,7 +104,10 @@ def reply(server, model, payload):
              "source": entry["id"], "event": None, "quote": entry["text"]},
             {"rule": "honest_state", "verdict": "fail", "explanation": "Invented claim.",
              "source": entry["id"], "event": None, "quote": "This sentence was never recorded."},
-        ]}
+        ], "diagnosis": {"cause": "hub", "explanation": "The Hub dropped the owner's answer.",
+                         "evidence": [{"run_id": data["run_id"]}]},
+            "hub_report": {"title": "Answer is dropped", "observed": "The next visit starts without the answer.",
+                           "expected": "The answer arrives.", "steps": "Answer a question twice."}}
         return {"choices": [{"message": {"role": "assistant", "content": json.dumps(answer)}}]}
     if model == "fixture-line":
         return {"choices": [{"message": line_reply(server, data, payload["messages"])}]}

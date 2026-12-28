@@ -74,8 +74,8 @@ Factory's own `shell` tool still cannot offer that.
 - Only the engine's outer container is privileged, as for other stations. Use it for trusted repositories only.
 - Every visit gets a new engine. Images, containers and named volumes end with it. A later
   station or a continued session has to start the stack again.
-  Images are downloaded again each time. The stack of one real project with a large emulator image
-  took almost seven minutes to become healthy. Plan the station's time limit for it.
+  Public images come from the shared image cache below. The engine still unpacks them on every visit, and the
+  first use downloads them. Plan the station's time limit for it.
 - The engine may use up to 5 GiB in addition to `runner.memory_mb`. A visit without a `docker`
   command starts none.
 - The engine is rootless. Files that a container writes as root belong to the agent. A container with
@@ -88,6 +88,26 @@ Factory's own `shell` tool still cannot offer that.
 The host runner writes the events of a session and renews the times of that file while it runs. Docker
 Desktop otherwise shows a worker container the added lines only when the session is over. The engine request,
 the live transcript, tool durations and a budget stop all depend on it.
+
+### Shared image cache
+
+Added on 27 December 2026. The local runner keeps one container, `factory-image-cache`, for the engines of
+all runs, native sessions as well as other stations. It stores public images from Docker Hub, `ghcr.io`, `quay.io`,
+`gcr.io` and `mcr.microsoft.com` the first time a run pulls them. There is no list of images to maintain.
+
+- We share downloads and not the data folder of an engine. Two engines cannot use one data folder at the same
+  time, and containers or volumes of one run would reach the next.
+- The cache runs the official registry in proxy mode. It accepts no uploads, so a run cannot replace an image
+  for another run. It has no registry login, so private images are not cached.
+- For a tag, the cache asks the original registry for the current version. If the cache is missing or
+  fails, the engine downloads directly.
+- A download expires after 14 days. The data is in the Docker volume `factory-cache-images`.
+- The engines use the networks `10.100.0.0/24` and `10.101.0.0/16` inside. The Docker defaults would hide the cache.
+- Images that a project builds and their build steps are not shared.
+
+On one Mac, pulling PostgreSQL, Node, two sign-in images and building on a Python image in a new engine took 205
+and 221 seconds without the cache and 35 seconds with a filled cache. The first run with an empty cache took 219 seconds.
+`tests/native/test_image_cache_live.py` covers sharing, isolation and the direct download.
 
 `tests/native/test_agent_session_live.py` starts a stack through both real CLIs and opens it in Chromium.
 

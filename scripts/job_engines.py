@@ -6,18 +6,21 @@ import subprocess
 import time
 import uuid
 
+import image_cache
+
 IMAGE = "docker:29.3.0-dind-rootless@sha256:7b90623a6a8d610e766d0dda84f20c7fbafeefe68a83ba01ecb4d6921b777b49"
 
 
 def start(docker, name, neighbor, seconds, *mounts):
     """Start one daemon beside a container. It shares only the network and the named mounts."""
+    cache = image_cache.address(docker, neighbor)
     # Only the pinned rootless daemon needs outer privileges. No Factory data,
     # host socket, project flags or credentials are mounted.
     docker(
         "run", "--rm", "-d", "--name", name, "--privileged", "--memory=5g",
         "--pids-limit=2048", "--network=container:" + neighbor, *mounts,
-        "--entrypoint=timeout", IMAGE, "-s", "TERM", str(seconds), "dockerd-entrypoint.sh",
-        "dockerd", "--host=unix:///engine/docker.sock", timeout=300,
+        "--entrypoint=timeout", IMAGE, "-s", "TERM", str(seconds), *image_cache.daemon(cache),
+        "--host=unix:///engine/docker.sock", timeout=300,
     )
 
 

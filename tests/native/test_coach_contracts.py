@@ -536,6 +536,7 @@ def test_engineer_trial_uses_same_base_and_disables_publication(tmp_path, outcom
         saved = core.get("runs", trial["id"])
         # THEN the trial has fresh gates and no remote handoff
         assert saved["engineer_source"] == run["id"] and saved["base_sha"] == sha
+        assert saved["engineer_proposal"] == proposal["proposal"]["id"]
         assert saved["approved_sha"] is None and not saved.get("tool_grants")
         assert saved["flow"]["publish"]["mode"] == "local"
         assert saved["flow"]["stations"]["review"]["instructions"] == "Check every scenario."

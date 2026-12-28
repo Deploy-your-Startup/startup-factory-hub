@@ -1,6 +1,7 @@
 import {FEATURE,chooseLine,runLine} from './factory-lines.js';
 import {orderLimits,showOrderLimits,withRestartApproval} from './budgets.js';
 import {renderFindings} from './conversation-findings.js';
+import {renderDiagnosis} from './engineer-cause.js';
 import {renderCoachHall} from './coach-hall.js';
 import {initCoachModels,updateCoachModels,renderCoachModels,coachModelRequest} from './coach-models.js';
 export {updateCoachModels} from './coach-models.js';
@@ -31,7 +32,7 @@ function renderDiff(value){
 }
 function render(){
  const messages=$('coach-messages');const scrollHost=embedded&&$('factory-designer').dataset.conversation==='true'?messages.closest('.coach-workbench'):messages;const oldScroll=scrollHost.scrollTop;const signature=JSON.stringify([session?.messages||[],pendingMessage]);const changed=messages.dataset.signature!==signature;messages.dataset.signature=signature;const expandedSources=[...messages.querySelectorAll('.coach-sources')].map(e=>e.open);let sourceIndex=0;messages.replaceChildren();
- for(const m of session?.messages||[]){const e=node('article','','chat-message '+m.role);e.append(node('b',m.role==='user'?'You':'Factory agent'+(m.model?' · '+m.model:'')),node('p',m.content));if(m.findings)e.append(renderFindings(m.findings,hooks.getContext().detail?.run.configuration?.flow?.stations));if(m.sources?.length){const details=node('details','','coach-sources');details.open=expandedSources[sourceIndex++]||false;details.append(node('summary','Sources checked · '+m.sources.length));for(const source of m.sources){const names={repository_list:'Searched files',repository_search:'Searched code',repository_read:'Read file',repository_refresh:'Updated source revision',runs_list:'Orders and runs',run_read:'Run details',run_diff:'File changes',step_read:'Process history'};details.append(node('p',(names[source.action]||'Recherche')+(source.path?' · '+source.path:'')+(source.run_id?' · Run '+source.run_id:'')+(source.step_id?' · Process '+source.step_id:'')+(source.sha?' · '+source.sha.slice(0,12):'')+(source.error?' · '+source.error:'')));}e.append(details);}messages.append(e);}
+ for(const m of session?.messages||[]){const e=node('article','','chat-message '+m.role);e.append(node('b',m.role==='user'?'You':'Factory agent'+(m.model?' · '+m.model:'')),node('p',m.content));if(m.diagnosis)e.append(renderDiagnosis(m.diagnosis,hooks.getContext().detail?.run.configuration?.flow?.stations));if(m.findings)e.append(renderFindings(m.findings,hooks.getContext().detail?.run.configuration?.flow?.stations));if(m.sources?.length){const details=node('details','','coach-sources');details.open=expandedSources[sourceIndex++]||false;details.append(node('summary','Sources checked · '+m.sources.length));for(const source of m.sources){const names={repository_list:'Searched files',repository_search:'Searched code',repository_read:'Read file',repository_refresh:'Updated source revision',runs_list:'Orders and runs',run_read:'Run details',run_diff:'File changes',step_read:'Process history',hub_list:'Hub files',hub_read:'Read Hub file',hub_search:'Searched the Hub'};details.append(node('p',(names[source.action]||'Recherche')+(source.path?' · '+source.path:'')+(source.run_id?' · Run '+source.run_id:'')+(source.step_id?' · Process '+source.step_id:'')+(source.sha?' · '+source.sha.slice(0,12):'')+(source.error?' · '+source.error:'')));}e.append(details);}messages.append(e);}
  if(pendingMessage){const e=node('article','','chat-message user');e.append(node('b','You'),node('p',pendingMessage));messages.append(e);
   const status=node('p','The factory agent is checking your request …','hint');status.setAttribute('role','status');messages.append(status);
  }else if(session?.proposal?.error){
@@ -229,7 +230,8 @@ export async function openEngineer(run, findings, review=false) {
  $('coach-input').value=review?'Review the recorded conversation of this run: questions, answers and agent sessions. Show the exact passage for every problem. If the line itself causes one, propose the smallest change.':[
   'Inspect the evidence for this run and the current project interface.',
   ...findings,
-  'Propose the smallest justified patch to factory.yaml and, if needed, new named actions in factory-interface.yaml using existing project commands.',
+  'Name the cause first: this line, the Factory Hub, the product code or an outage. Prepare a report for a Hub defect instead of a new instruction.',
+  'For a gap in the line, propose the smallest justified patch to factory.yaml and, if needed, new named actions in factory-interface.yaml using existing project commands.',
   'Append checks, enable a second review or refine station instructions. Preserve permissions, budgets, approvals and delivery. Explain missing evidence and how to compare the change.'
  ].join(' ');
  render();

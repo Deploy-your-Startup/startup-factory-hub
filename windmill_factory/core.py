@@ -566,7 +566,7 @@ def start_run(
             if session.get("improve"):
                 from . import engineer
 
-                engineer.bind_trial(run, session["run_id"])
+                engineer.bind_trial(run, session["run_id"], proposal_id)
         if flow.get("engine"):
             from windmill_factory import recovery
 

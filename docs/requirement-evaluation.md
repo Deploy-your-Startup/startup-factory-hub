@@ -145,6 +145,22 @@ Coverage includes tests/native/test_coach_contracts.py (both files, failed
 permission changes and stale proposals), tests/native/tool_gate_live.py (real
 Windmill decisions) and tests/requirement-report-browser.cjs (mobile and desktop).
 
+### Cause, Hub report and memory
+
+An answer of the agent starts with the **Cause**: a gap in this line, a defect in the Factory
+Hub, a product defect, an outage or not established. The Hub shows only evidence it could find.
+For a Hub defect, open **Report for the Factory Hub** and copy the text. The Hub sends nothing.
+Check it for private details first, because Hub issues are public. A change to the line is
+refused for a Hub defect or an outage.
+
+**Earlier improvements of this line** lists earlier findings, whether the owner adopted the change
+and how its trials ended. The agent receives the same list. Deleting the chat removes its entry.
+Conversations from before this version are not included.
+
+The agent reads the guides and code of the installed Hub. `scripts/start-compose.py` passes the
+Git commit as `HUB_REVISION`. Other installers can set the same variable for the image build.
+Without it a report says that the revision is unknown.
+
 ### Reviewing the conversation
 
 The local analysis counts results. It does not read what was said. Choose **Review

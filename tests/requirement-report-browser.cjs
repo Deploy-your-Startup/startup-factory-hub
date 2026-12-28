@@ -73,8 +73,23 @@ async function exercise(browser, url, evidence, width) {
     await findings.locator('summary').click();
     await findings.getByText('The cited passage was not found in the recording.').waitFor();
     assert.ok(await page.locator('#factory-coach').evaluate(el => el.scrollWidth <= el.clientWidth));
+    const cause = page.getByRole('region', {name:'Cause'});
+    await cause.getByText('Report for the Factory Hub').click();
+    await cause.getByText('Nothing was sent.', {exact:false}).waitFor();
+    assert.match(await cause.locator('pre').textContent(), /^# Answer is dropped\n[^]*Run `demo-search`/);
+    assert.ok(await page.locator('#factory-coach').evaluate(el => el.scrollWidth <= el.clientWidth));
+    await cause.scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(evidence, 'cause-' + width + '.png')});
     await findings.locator('h3').scrollIntoViewIfNeeded();
     await page.screenshot({path:path.join(evidence, 'conversation-' + width + '.png')});
+    await page.keyboard.press('Escape');
+    // WHEN the cause lies in the Hub THEN the owner gets a report and the line remembers the finding.
+    await page.getByRole('button', {name:'Factory Engineer'}).click();
+    await engineer.getByText(/^Earlier improvements of this line/).click();
+    await engineer.getByText(/Factory Hub defect · Advice only/).first().waitFor();
+    assert.ok(await engineer.evaluate(el => el.scrollWidth <= el.clientWidth));
+    await engineer.locator('.engineer-memory').scrollIntoViewIfNeeded();
+    await page.screenshot({path:path.join(evidence, 'memory-' + width + '.png')});
     await page.keyboard.press('Escape');
     const open = page.getByRole('button', {name:'Requirement evidence'});
     // WHEN the owner opens the report from the completed run
