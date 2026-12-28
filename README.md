@@ -1203,6 +1203,12 @@ when the station releases its request. Restricted sandbox commands retain their
 existing policy and do not receive the engine. Model permissions, review write
 rules and publication approvals remain in effect.
 
+Engines share downloads of public images, for example PostgreSQL, through the container
+`factory-image-cache`. It starts with the Hub and also serves native sessions. Downloads expire after 14
+days. It keeps running when you stop the Hub. To delete it with its data, run
+`docker rm -f factory-image-cache` and `docker volume rm factory-cache-images`. The next start of the Hub creates it again.
+[Details and limits](docs/adr/0014-native-agent-sessions.md#shared-image-cache)
+
 Run `FACTORY_TEST_ENGINES=1 bash scripts/test-gate-resume.sh` to test a real
 Windmill order with a local model fixture and Docker Compose.
 

@@ -10,12 +10,14 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_sessions  # noqa: E402
+import image_cache  # noqa: E402
 import job_engines  # noqa: E402
 from windmill_factory.sandbox import policy  # noqa: E402
 
@@ -183,6 +185,8 @@ def main():
             time.sleep(0.1)
     else:
         return
+    # Orders do not wait for it. An engine without the cache downloads directly.
+    threading.Thread(target=image_cache.prepare, args=(docker,), daemon=True).start()
     next_check = 0
     with (
         concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool,
