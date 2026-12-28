@@ -152,6 +152,42 @@ def test_the_agent_starts_the_compose_stack_and_uses_it_in_the_browser(hub, mode
     assert not {v for v in set(docker("volume", "ls", "-q").split()) - volumes if not v.startswith("factory-cache-")}
 
 
+def test_a_worker_container_reads_events_while_the_session_runs(tmp_path):
+    # GIVEN a worker in a container, as in the installed Hub, that shares the queue with the host runner
+    sys.path.insert(0, str(ROOT / "scripts"))
+    import agent_sessions
+
+    names = ["factory-events-" + uuid.uuid4().hex[:8] for _ in range(2)]
+    reader = (
+        "import pathlib,time\n"
+        "end=time.time()+60\n"
+        "while time.time()<end and b'second' not in pathlib.Path('/task/events').read_bytes(): time.sleep(.2)\n"
+        "pathlib.Path('/task/seen').touch()\n"
+    )
+    task = os.open(tmp_path, os.O_DIRECTORY)
+    (tmp_path / "lease").touch()
+    try:
+        with (tmp_path / "events").open("xb") as events:
+            docker("run", "-d", "--name", names[0], "-v", f"{tmp_path}:/task", "--entrypoint=python3", IMAGE,
+                   "-c", reader)
+            docker("create", "--name", names[1], "--entrypoint=sh", IMAGE,
+                   "-c", "sleep 3; echo first; sleep 2; echo second; sleep 12")
+            # WHEN the session writes events and keeps running
+            process = subprocess.Popen(["docker", "start", "--attach", names[1]], stdout=events)
+            result = agent_sessions.supervise(task, names[1], process, None)
+        ended = time.time()
+        # THEN the worker has read them long before the session ends. Closing the file would show them too.
+        for _ in range(50):
+            if (tmp_path / "seen").exists():
+                break
+            time.sleep(0.1)
+        assert result["exit_code"] == 0
+        assert ended - (tmp_path / "seen").stat().st_mtime > 5
+    finally:
+        os.close(task)
+        subprocess.run(["docker", "rm", "-f", "-v", *names], capture_output=True)
+
+
 @pytest.mark.parametrize("kind", KINDS)
 def test_missing_result_object_is_requested_in_the_same_conversation(hub, model, kind):
     result, _ = visit(hub, model, kind, "prose")
