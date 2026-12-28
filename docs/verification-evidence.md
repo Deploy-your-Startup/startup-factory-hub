@@ -5,7 +5,9 @@ The mandatory check saves its evidence in `step.result.checks`. Every entry name
 `exit_code`. If there is no process code, the value is `null`. `report_status` describes the evaluation of
 the agreed JUnit report. `report_path` is the relative contract path; `report` contains, where readable, the
 number of test cases and of skipped cases. Command arguments, console output, test names and XML texts are
-not stored here. Declared numbers of all tests and of skipped tests must match the test cases contained,
+not stored here. When a check fails, the Hub saves the last 24,000 characters it printed with the visit and
+hides the credentials it knows. The owner reads them under **Job output**. Other agents never receive them,
+see [ADR 0010](adr/0010-station-inputs-and-outputs.md). Declared numbers of all tests and of skipped tests must match the test cases contained,
 including in nested suites. Pytest counts each subtest but lists only the test that contains it. The Hub
 accepts this surplus from a pytest report that declares its failures, errors and skipped tests. `report`
 then counts the listed tests. The report does not show which subtests passed. For JUnit test cases with valid Python source coordinates, `scenario_sources` can

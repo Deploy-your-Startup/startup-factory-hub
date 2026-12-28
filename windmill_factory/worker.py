@@ -81,6 +81,26 @@ def run_action(key, action, revision=None):
     return verification.run_action(WORKDIR, key, action, shell, revision)
 
 
+def station_action(config, key, action, run, revision):
+    """Keep the output of a failed command for the owner. The evidence for later stations never contains it."""
+    from . import disk
+
+    seen = []
+
+    def observe(command):
+        response = run(command)
+        seen.append(response["output"])
+        return response
+
+    record = verification.run_action(WORKDIR, key, action, observe, revision)
+    if record["outcome"] != "passed" and seen:
+        if keep := config.get("failed_output"):
+            keep(key, seen[-1])
+        if record["outcome"] == "exit_nonzero" and disk.exhausted(seen[-1]):
+            raise disk.Full()
+    return record
+
+
 @contextmanager
 def job_engine():
     """Only materialize the private daemon on the first Docker CLI invocation."""
@@ -135,7 +155,7 @@ def run_station(config, model_request, script):
                     record["output"] = result["output"]
                 return result
 
-            record.update(verification.run_action(WORKDIR, key, action, run_hook, revision))
+            record.update(station_action(config, key, action, run_hook, revision))
             records.append(verification.historical(record) | {"phase": phase})
             if record["outcome"] != "passed":
                 return {"status": "failed", "summary": f"Script {key} failed.", "hooks": records}
@@ -179,7 +199,7 @@ def execute_actions(config):
                 observation["output"] = response["output"]
             return response
 
-        record = verification.run_action(WORKDIR, key, harness["actions"][key], run_command, revision)
+        record = station_action(config, key, harness["actions"][key], run_command, revision)
         results.append(record | observation)
         if record["outcome"] == "revision_changed" or (
             key.startswith("setup.") and record["outcome"] != "passed"

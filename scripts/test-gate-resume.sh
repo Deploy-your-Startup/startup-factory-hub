@@ -41,6 +41,7 @@ worker=("${compose[@]}" exec -T worker .venv/bin/python)
 "${worker[@]}" scripts/install-windmill-native.py --workspace gate-test --data /factory-data \
   --base-url http://windmill:8000 --password-file /factory-data/admin-password
 "${worker[@]}" tests/native/read_answers.py
+"${worker[@]}" tests/native/disk_limit_live.py
 "${worker[@]}" tests/native/claude_signin.py
 "${worker[@]}" tests/native/gate_resume.py
 "${worker[@]}" tests/native/tool_gate_live.py

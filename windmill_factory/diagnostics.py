@@ -1,7 +1,8 @@
-"""Per-visit evidence for the run view. No prompts, commands, arguments or output."""
+"""Per-visit evidence for the run view. No prompts, commands or arguments. Output only of failed checks."""
 
 from collections import defaultdict
 import json
+import os
 import time
 
 from .monitoring import elapsed
@@ -9,6 +10,8 @@ from .monitoring import elapsed
 TOOLS = {"shell", "activate_skill", "read_skill_file", "run_action",
          # Tools of native agent sessions.
          "edit", "view_image", "web_search", "Read", "Write", "Edit", "Glob", "Grep", "Task", "WebFetch", "WebSearch"}
+
+FAILED_OUTPUT = "failed-output.log"
 
 
 def record(directory, name, started, result, protected=False):
@@ -24,6 +27,24 @@ def record(directory, name, started, result, protected=False):
     except OSError:
         # Diagnostics must not change the result of a project action.
         pass
+
+
+def keep_output(directory, action, output, secrets):
+    """Save what a failed action printed. Only the owner reads it through the job output of the visit."""
+    for secret in secrets:
+        output = output.replace(secret, "[Credentials hidden]")
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        with open(directory / FAILED_OUTPUT, "a", opener=lambda path, flags: os.open(path, flags, 0o600)) as out:
+            out.write(f"== {action} failed ==\n{output.rstrip()}\n\n")
+    except OSError:
+        # A full disk must not hide the result of the check.
+        pass
+
+
+def failed_output(directory):
+    path = directory / FAILED_OUTPUT
+    return path.read_text() if path.exists() else ""
 
 
 def tools(directory):

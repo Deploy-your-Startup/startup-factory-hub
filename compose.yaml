@@ -53,6 +53,7 @@ services:
       DISABLE_NSJAIL: "true"
       ENABLE_UNSHARE_PID: "false"
       FORCE_WORKER_TAGS: factory-work,flow,dependency
+      FACTORY_MIN_FREE_GB: ${FACTORY_MIN_FREE_GB:-5}
       NUM_WORKERS: "1"
   control:
     <<: *worker

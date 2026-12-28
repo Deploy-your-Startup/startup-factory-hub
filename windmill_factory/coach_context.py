@@ -310,7 +310,8 @@ class Reader:
                 if step.get("execution") == "windmill":
                     from windmill_factory import actions
 
-                    result = page(actions.step_log(step_id).splitlines(), offset, 120)
+                    # Command output is for the owner. ADR 0010 keeps it away from other agents.
+                    result = page(actions.native_log(step_id).splitlines(), offset, 120)
                 elif log.exists():
                     with log.open(errors="replace") as handle:
                         import itertools

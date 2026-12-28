@@ -290,7 +290,7 @@ def verification_interrupted(source, step):
 
     if (
         step.get("state") != "failed"
-        or step.get("failure_code") not in {"timeout", "worker"}
+        or step.get("failure_code") not in {"timeout", "worker", "disk"}
         or (step.get("result") or {}).get("checks")
         or source["history"][-1] != step["id"]
         or len(source["history"]) < 2
