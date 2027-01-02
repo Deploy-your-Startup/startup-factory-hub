@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 
 import httpx
 
-from windmill_factory import core, portfolio_flow, store
+from windmill_factory import core, ideas, portfolio_flow, store
 from windmill_factory.errors import ActionError
 from windmill_factory.portfolio_storage import order_key, read, save
 
@@ -74,7 +74,10 @@ def report(job):
                 None,
             )
         if not entry:
-            raise ActionError(404)
+            research = ideas.research_run(core.DATA, job)
+            if research is None:
+                raise ActionError(404)
+            return {**research, "kind": "discovery"}
         result = reconcile(entry)
         if result.get("next") and not result.get("next_label"):
             order = read(core.DATA / "portfolio-orders" / (entry["project"] + ".json"))
@@ -153,12 +156,10 @@ def history():
 
 
 def snapshot():
-    from .ideas import history as research_history
-
     catalog = read(core.DATA / "portfolio.json")
     if catalog:
         with core.LOCK:
-            catalog["discovery_runs"] = research_history(core.DATA)
+            catalog["discovery_runs"] = ideas.history(core.DATA)
             recent = history()
             for hall in catalog["halls"]:
                 hall["runs"] = recent.get(hall["name"], [])

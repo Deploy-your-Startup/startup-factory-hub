@@ -2,12 +2,14 @@
 
 import importlib.util
 import json
+from argparse import Namespace
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
 
-from windmill_factory import portfolio_flow, portfolio_review
+from windmill_factory import core, ideas, portfolio_flow, portfolio_review, portfolio_runs
+from windmill_factory.errors import ActionError
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
@@ -48,6 +50,29 @@ def test_disconnected_worker_returns_failed_outcome(tmp_path):
     result = portfolio_review.review({"job": str(uuid4())}, tmp_path)
     assert result["outcome"] == "failed"
     assert not list(tmp_path.iterdir())
+
+
+def test_missing_sbx_failure_is_saved_and_visible_in_the_run_report(monkeypatch, tmp_path):
+    bin_dir = tmp_path / "empty-bin"
+    bin_dir.mkdir()
+    monkeypatch.setenv("PATH", str(bin_dir))
+    monkeypatch.setattr(core, "DATA", tmp_path)
+    job = str(uuid4())
+    request = {"kind": "discovery", "project": "garden", "brief": "Find ideas", "job": job}
+
+    def review(order, data):
+        return worker.discover(Namespace(), order, data, None)
+
+    result = ideas.run_discovery(request, tmp_path, review, core.LOCK)
+    assert result["outcome"] == "failed"
+    assert "Docker Sandboxes (sbx)" in result["error"]
+    row, = ideas.history(tmp_path)
+    assert row["error"] == result["error"]
+    assert portfolio_runs.report(job) == {**row, "kind": "discovery"}
+    for missing in (str(uuid4()), "../discovery-runs/" + job):
+        with pytest.raises(ActionError) as error:
+            portfolio_runs.report(missing)
+        assert error.value.status_code == 404
 
 
 def test_provider_events_do_not_double_count_cached_or_reasoning_tokens(tmp_path):
