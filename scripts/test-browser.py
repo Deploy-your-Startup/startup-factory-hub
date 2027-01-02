@@ -37,6 +37,7 @@ commands = [
     ["node", "tests/campus-browser.cjs"],
     ["node", "tests/board-browser.cjs"],
     ["node", "tests/factory-runs-browser.cjs"],
+    ["node", "tests/research-run-browser.cjs"],
     ["node", "tests/sprowi-browser.cjs"],
     ["node", "tests/line-browser.cjs"],
     ["node", "tests/workspace-controls-browser.cjs"],

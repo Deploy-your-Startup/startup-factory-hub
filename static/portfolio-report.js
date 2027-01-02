@@ -65,6 +65,22 @@ function traceView(run, step) {
   }
 }
 
+function renderResearch(run) {
+  el('report-title').textContent = 'Idea development run';
+  el('report-project').textContent = run.project || 'New startups';
+  el('report-status').textContent = {running:'Research in progress',failed:'Research failed',passed:'Research completed'}[run.outcome];
+  el('report-identity').textContent = ['Windmill ' + run.job, run.commit && 'Git ' + run.commit.slice(0,12)].filter(Boolean).join(' · ');
+  const duration = Math.round((Date.parse(run.finished) - Date.parse(run.started)) / 1000);
+  if (Number.isFinite(duration)) el('report-metrics').textContent = 'Duration · ' + number.format(duration) + ' s';
+  if (run.outcome !== 'failed') return;
+  const log = '.factory-hub/sprowi/runs/_windmill/' + run.job + '/worker.log';
+  el('report-findings').replaceChildren(
+    node('p',run.error || 'No failure reason was recorded.'),
+    node('p','If a worker log was created, it is in your local Factory folder at:'),
+    node('code',log)
+  );
+}
+
 function render(run) {
   const review = run.assessment;
   const next = labelOf({label:run.next_label || run.next});
@@ -157,6 +173,8 @@ export function initPortfolioReport(api) {
       return;
     }
     el('report-details').open = false;
+    el('report-stations-title').hidden = true;
+    el('report-trace').className = '';
     selectedStep = url.searchParams.get('schritt');
     for (const id of ['report-stations','report-trace','report-findings','report-metrics','report-identity','report-project']) el(id).replaceChildren();
     el('report-title').textContent = 'Run evaluation';
@@ -168,7 +186,8 @@ export function initPortfolioReport(api) {
         try {
           const run = await api('/runs/portfolio-' + encodeURIComponent(job));
           if (generation !== generationId) return;
-          render(run);
+          if (run.kind === 'discovery') renderResearch(run);
+          else render(run);
           if (run.outcome !== 'running') return;
         } catch (error) {
           if (generation !== generationId) return;

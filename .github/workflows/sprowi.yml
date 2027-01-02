@@ -38,6 +38,7 @@ jobs:
           CHROMIUM_PATH="$(command -v google-chrome)" npm run test:requirements
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-floor-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-runs-browser.cjs
+          CHROMIUM_PATH="$(command -v google-chrome)" node tests/research-run-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/factory-lines-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/workspace-controls-browser.cjs
           CHROMIUM_PATH="$(command -v google-chrome)" node tests/delivery-settings-browser.cjs

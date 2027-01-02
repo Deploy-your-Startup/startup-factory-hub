@@ -76,6 +76,7 @@
 #research-history li {display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;padding:.55rem 0;border-bottom:1px solid var(--border)}
 #research-history ul {padding:0}
 #research-history small {color:var(--muted)}
+#research-history a {color:var(--accent)}
 #idea-tools {display:flex;align-items:center;gap:.5rem;flex-wrap:wrap;margin:.6rem 0}
 #idea-tools select {max-width:100%;width:auto}
 #startup-cli code {display:block;white-space:pre-wrap;overflow-wrap:anywhere;margin:.6rem 0}

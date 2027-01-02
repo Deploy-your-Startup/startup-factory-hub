@@ -228,6 +228,7 @@ html:has(#portfolio-ideas-dialog[open]) {overflow:hidden}
 #report-identity,.report-heading small,#report-metrics small,#report-findings small {color:var(--muted);overflow-wrap:anywhere}
 #report-findings article {border-top:1px solid var(--border);padding:.8rem 0}
 #report-findings article p {margin:.3rem 0}
+#report-findings code {overflow-wrap:anywhere}
 #report-stations {padding-left:1.3rem;line-height:1.7}
 #portfolio-station-trace {color:var(--accent);font-size:.8rem}
 #portfolio-report {width:min(60rem,94vw)}

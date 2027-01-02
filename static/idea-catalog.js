@@ -63,6 +63,10 @@ export function showResearch(portfolio,project='') {
       run.review && 'Merged · '+run.review.merge.slice(0,8),run.error].filter(Boolean).join(' · ');
     info.title = run.job;
     row.append(info);
+    const report = document.createElement('a');
+    report.href = '?lauf=' + encodeURIComponent(run.job);
+    report.textContent = 'View run';
+    row.append(report);
     const action = document.createElement('button');
     action.className = 'quiet';
     if (run.outcome === 'passed') {

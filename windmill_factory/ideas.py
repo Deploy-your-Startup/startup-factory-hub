@@ -65,18 +65,26 @@ def run_discovery(request, data, review, lock):
         save(path, receipt)
 
 
+def research_run(data, job):
+    row = read(data / "discovery-runs" / (job + ".json"))
+    if not row or row.get("job") != job:
+        return None
+    review = read(data / "discovery-reviews" / (job + ".json"))
+    if review and review["job"] == job:
+        row["review"] = review
+    if row["outcome"] == "running" and (
+        datetime.now(timezone.utc) - datetime.fromisoformat(row["started"])
+    ).total_seconds() > 1860:
+        row.update(outcome="failed", error="Time limit exceeded. Check the worker log.")
+    return row
+
+
 def history(data):
     files = (data / "discovery-runs").glob("*.json")
-    rows = [read(path) for path in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:50]]
-    for row in rows:
-        review = read(data / "discovery-reviews" / (row["job"] + ".json"))
-        if review and review["job"] == row["job"]:
-            row["review"] = review
-        if row["outcome"] == "running" and (
-            datetime.now(timezone.utc) - datetime.fromisoformat(row["started"])
-        ).total_seconds() > 1860:
-            row.update(outcome="failed", error="Time limit exceeded. Check the worker log.")
-    return rows
+    return [
+        row for path in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)[:50]
+        if (row := research_run(data, path.stem))
+    ]
 
 
 def owns_lines(value):

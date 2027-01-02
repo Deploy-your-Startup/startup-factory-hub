@@ -5,6 +5,7 @@ import fcntl
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -118,6 +119,12 @@ def discover(args, request, directory, heartbeat):
             admission["options"]["for"] = project
     else:
         admission = claim_ticket(args, request)
+    if not shutil.which("sbx"):
+        return {
+            "outcome": "failed",
+            "error": "Docker Sandboxes (sbx) is missing from the local worker's PATH. "
+                     "Install it and sign in with sbx login.",
+        }
     claimed = directory / "admission.json"
     save(claimed, admission)
     execute(["node", str(ROOT / "sprowi/station.mjs"), str(claimed)], args, directory, heartbeat)
